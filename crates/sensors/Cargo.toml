@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "fairwhirl-sensors"
+description = "Launch monitor input for Fairwhirl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+fairwhirl-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true

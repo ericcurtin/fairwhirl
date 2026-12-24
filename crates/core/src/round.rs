@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Rules and scoring for a round of golf.
+
+use crate::{Club, Ground, Launch, Phase, Sim, Surface, units::Units};
+use glam::{DVec2, DVec3};
+use serde::{Deserialize, Serialize};
+
+/// What happens once the ball is on the green.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Putting {
+    /// The hole ends and putts are added from the distance.
+    #[default]
+    None,
+    AlwaysOne,
+    AlwaysTwo,
+    /// Inside this many metres the putt is given, for one stroke.
+    Gimme(f64),
+    /// Putt with the mouse, touch or controller.
+    OnScreen,
+    /// Putt a real ball into the sensor.
+    Real,
+}
+
+/// Up to this far counts as one putt when putts are added for you.
+pub const ONE_PUTT: f64 = 2.5;
+/// Up to this far counts as two.
+pub const TWO_PUTTS: f64 = 18.0;
+
+impl Putting {
+    pub const CHOICES: [Putting; 6] =
+        [Putting::None, Putting::AlwaysOne, Putting::AlwaysTwo, Putting::Gimme(3.0), Putting::OnScreen, Putting::Real];
+    pub fn label(self) -> &'static str {
+        match self {
+            Putting::None => "No putting",
+            Putting::AlwaysOne => "Always one putt",
+            Putting::AlwaysTwo => "Always two putts",
+            Putting::Gimme(_) => "Gimmes",
+            Putting::OnScreen => "Putt on screen",
+            Putting::Real => "Real putts",
+        }
+    }
+    /// One line that says exactly what will be added.
+    pub fn rule(self, u: Units) -> String {
+        match self {
+            Putting::None => format!(
+                "On the green the hole is over. 1 putt inside {}, 2 inside {}, otherwise 3.",
+                u.putt(ONE_PUTT),
+                u.putt(TWO_PUTTS)
+            ),
+            Putting::AlwaysOne => "On the green the hole is over and 1 putt is added.".into(),
+            Putting::AlwaysTwo => "On the green the hole is over and 2 putts are added.".into(),
+            Putting::Gimme(d) => format!("Inside {} the putt is given, for 1 stroke. Longer putts are played.", u.putt(d)),
+            Putting::OnScreen => "Putt with the mouse, touch or a controller.".into(),
+            Putting::Real => "Putt a real ball. Your launch monitor must be able to read putts.".into(),
+        }
+    }
+    /// Putts to add from here, or `None` if the player putts it.
+    pub fn given(self, distance: f64) -> Option<u32> {
+        match self {
+            Putting::None if distance <= ONE_PUTT => Some(1),
+            Putting::None if distance <= TWO_PUTTS => Some(2),
+            Putting::None => Some(3),
+            Putting::AlwaysOne => Some(1),
+            Putting::AlwaysTwo => Some(2),
+            Putting::Gimme(d) if distance <= d => Some(1),
+            _ => None,
+        }
+    }
+    pub fn played_by_hand(self) -> bool {
+        matches!(self, Putting::Gimme(_) | Putting::OnScreen | Putting::Real)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PuttRule {
+    pub putting: Putting,
+    /// Treat the fringe as green.
+    pub fringe: bool,
+}
+
+/// The facts of one hole that the rules need.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HoleFacts {
+    pub par: u32,
+    pub tee: DVec3,
+    pub pin: DVec2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Outcome {
+    InPlay,
+    /// Water: one stroke, drop near where it crossed.
+    Water,
+    /// Out of bounds or lost: one stroke, replay.
+    OutOfBounds,
+    Holed,
+    /// Putts added by the putting rule.
+    Conceded(u32),
+    /// Reached the stroke limit.
+    PickedUp,
+}
+
+/// One hole in progress.
+#[derive(Clone, Debug)]
+pub struct HolePlay {
+    pub facts: HoleFacts,
+    pub ball: DVec3,
+    pub lie: Surface,
+    pub strokes: u32,
+    pub penalties: u32,
+    pub putts: u32,
+    pub finished: Option<Outcome>,
+    /// Shots taken, for the scorecard and progress.
+    pub shots: Vec<ShotRecord>,
+    /// Strokes when the ball first reached the green.
+    pub on_in: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShotRecord {
+    pub club: Club,
+    pub carry: f64,
+    pub total: f64,
+    /// Metres right of the aim line at rest.
+    pub offline: f64,
+    pub speed: f64,
+    pub from: Surface,
+    pub end: Surface,
+    /// Distance to the pin at rest.
+    pub left: f64,
+    pub outcome: Outcome,
+}
+
+/// Double par plus three, then pick up. Keeps a bad hole short.
+pub fn stroke_limit(par: u32) -> u32 {
+    par * 2 + 3
+}
+
+impl HolePlay {
+    pub fn new(facts: HoleFacts) -> Self {
+        Self {
+            facts,
+            ball: facts.tee,
+            lie: Surface::Tee,
+            strokes: 0,
+            penalties: 0,
+            putts: 0,
+            finished: None,
+            shots: Vec::new(),
+            on_in: None,
+        }
+    }
+    pub fn to_pin(&self) -> f64 {
+        DVec2::new(self.ball.x, self.ball.z).distance(self.facts.pin)
+    }
+    pub fn score(&self) -> u32 {
+        self.strokes + self.penalties
+    }
+    fn on_green(&self, rule: PuttRule) -> bool {
+        self.lie == Surface::Green || (rule.fringe && self.lie == Surface::Fringe)
+    }
+
+    /// Applies a finished shot. `heading` is the aim line.
+    pub fn apply(
+        &mut self,
+        sim: &Sim,
+        club: Club,
+        launch: &Launch,
+        heading: f64,
+        ground: &impl Ground,
+        rule: PuttRule,
+    ) -> Outcome {
+        if self.finished.is_some() {
+            return Outcome::InPlay;
+        }
+        let from = self.lie;
+        self.strokes += 1;
+        if club == Club::Putter {
+            self.putts += 1;
+        }
+        let rest = sim.ball.pos;
+        let mut outcome = Outcome::InPlay;
+        let mut end = ground.surface(rest.x, rest.z);
+        match sim.ball.phase {
+            Phase::Holed => {
+                outcome = Outcome::Holed;
+                end = Surface::Green;
+                self.finished = Some(outcome);
+                self.on_in.get_or_insert(self.strokes + self.penalties);
+            }
+            Phase::Water => {
+                self.penalties += 1;
+                outcome = Outcome::Water;
+                end = Surface::Water;
+                self.ball = drop_point(sim.last_dry, self.facts.pin, ground).unwrap_or(sim.start);
+                self.lie = ground.surface(self.ball.x, self.ball.z);
+            }
+            Phase::Lost => {
+                self.penalties += 1;
+                outcome = Outcome::OutOfBounds;
+            }
+            _ => {
+                self.ball = rest;
+                self.lie = end;
+            }
+        }
+        let left = if outcome == Outcome::Holed { 0.0 } else { self.to_pin() };
+        if self.finished.is_none() && self.on_green(rule) {
+            self.on_in.get_or_insert(self.strokes + self.penalties);
+            if let Some(n) = rule.putting.given(left) {
+                self.strokes += n;
+                self.putts += n;
+                outcome = Outcome::Conceded(n);
+                self.finished = Some(outcome);
+            }
+        }
+        if self.finished.is_none() && self.score() >= stroke_limit(self.facts.par) {
+            outcome = Outcome::PickedUp;
+            self.finished = Some(outcome);
+        }
+        let d = rest - sim.start;
+        self.shots.push(ShotRecord {
+            club,
+            carry: sim.carry(),
+            total: sim.total(),
+            offline: d.x * libm::cos(heading) + d.z * libm::sin(heading),
+            speed: launch.speed,
+            from,
+            end,
+            left,
+            outcome,
+        });
+        outcome
+    }
+
+    /// Applies a rule changed mid-hole, so a ball already on the green can end the hole.
+    pub fn recheck(&mut self, rule: PuttRule) -> Option<Outcome> {
+        if self.finished.is_some() || self.strokes == 0 || !self.on_green(rule) {
+            return None;
+        }
+        let n = rule.putting.given(self.to_pin())?;
+        self.strokes += n;
+        self.putts += n;
+        self.finished = Some(Outcome::Conceded(n));
+        self.finished
+    }
+
+    pub fn result(&self, putting: Putting) -> HoleResult {
+        HoleResult {
+            par: self.facts.par,
+            score: self.score(),
+            putts: self.putts,
+            penalties: self.penalties,
+            gir: self.on_in.is_some_and(|n| n + 2 <= self.facts.par),
+            fairway: (self.facts.par > 3).then(|| {
+                self.shots.first().is_some_and(|s| matches!(s.end, Surface::Fairway | Surface::Green | Surface::Fringe))
+            }),
+            putting,
+        }
+    }
+}
+
+/// A dry, playable spot near where the ball crossed into the water, no nearer the hole.
+pub fn drop_point(crossed: DVec3, pin: DVec2, ground: &impl Ground) -> Option<DVec3> {
+    let c = DVec2::new(crossed.x, crossed.z);
+    let away = (c - pin).normalize_or(DVec2::X);
+    for ring in 0..40 {
+        for turn in 0..16 {
+            let side = if turn % 2 == 0 { 1.0 } else { -1.0 };
+            let a = side * (turn / 2) as f64 * 0.2;
+            let dir = DVec2::from_angle(a).rotate(away);
+            let p = c + dir * (1.5 + ring as f64 * 1.5);
+            let ok = ground.water(p.x, p.y).is_none()
+                && !ground.out_of_bounds(p.x, p.y)
+                && !matches!(ground.surface(p.x, p.y), Surface::Water | Surface::Rock | Surface::Sand | Surface::Beach)
+                && ground.normal(p.x, p.y).y > 0.94;
+            if ok {
+                return Some(DVec3::new(p.x, ground.height(p.x, p.y), p.y));
+            }
+        }
+    }
+    None
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HoleResult {
+    pub par: u32,
+    pub score: u32,
+    pub putts: u32,
+    pub penalties: u32,
+    pub gir: bool,
+    pub fairway: Option<bool>,
+    pub putting: Putting,
+}
+
+impl HoleResult {
+    pub fn to_par(&self) -> i32 {
+        self.score as i32 - self.par as i32
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Card {
+    pub holes: Vec<HoleResult>,
+}
+
+impl Card {
+    pub fn total(&self) -> u32 {
+        self.holes.iter().map(|h| h.score).sum()
+    }
+    pub fn to_par(&self) -> i32 {
+        self.holes.iter().map(HoleResult::to_par).sum()
+    }
+    pub fn stableford(&self) -> u32 {
+        self.holes.iter().map(|h| (2 - h.to_par()).max(0) as u32).sum()
+    }
+    /// The putting rule used, or `None` if it changed during the round.
+    pub fn putting(&self) -> Option<Putting> {
+        let first = self.holes.first()?.putting;
+        self.holes.iter().all(|h| h.putting == first).then_some(first)
+    }
+    /// Shown beside every score.
+    pub fn putting_label(&self) -> &'static str {
+        match self.putting() {
+            Some(p) => p.label(),
+            None if self.holes.is_empty() => "",
+            None => "Mixed putting",
+        }
+    }
+}
+
+pub fn score_name(score: u32, par: u32) -> &'static str {
+    if score == 1 {
+        return "Hole in one";
+    }
+    match score as i32 - par as i32 {
+        ..=-4 => "Condor",
+        -3 => "Albatross",
+        -2 => "Eagle",
+        -1 => "Birdie",
+        0 => "Par",
+        1 => "Bogey",
+        2 => "Double bogey",
+        3 => "Triple bogey",
+        _ => "Hole complete",
+    }
+}
+
+pub fn par_text(to_par: i32) -> String {
+    match to_par {
+        0 => "E".into(),
+        n if n > 0 => format!("+{n}"),
+        n => format!("\u{2212}{}", -n),
+    }
+}
+
+/// Match play standing after some holes. Positive means the first side leads.
+pub fn match_status(a: &[u32], b: &[u32], holes: usize) -> (i32, bool) {
+    let mut up = 0;
+    for (i, (x, y)) in a.iter().zip(b).enumerate() {
+        up += (*y as i32 - *x as i32).signum();
+        if up.unsigned_abs() as usize > holes.saturating_sub(i + 1) {
+            return (up, true);
+        }
+    }
+    (up, a.len().min(b.len()) >= holes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Air, ground::Flat};
+
+    struct Pond;
+    impl Ground for Pond {
+        fn height(&self, _: f64, z: f64) -> f64 {
+            if (-60.0..-40.0).contains(&z) { -2.0 } else { 0.0 }
+        }
+        fn surface(&self, x: f64, z: f64) -> Surface {
+            if self.water(x, z).is_some() { Surface::Water } else { Surface::Fairway }
+        }
+        fn water(&self, _: f64, z: f64) -> Option<f64> {
+            (-60.0..-40.0).contains(&z).then_some(-0.4)
+        }
+    }
+
+    fn facts(d: f64) -> HoleFacts {
+        HoleFacts { par: 3, tee: DVec3::ZERO, pin: DVec2::new(0.0, -d) }
+    }
+
+    fn play(h: &mut HolePlay, g: &impl Ground, l: Launch, c: Club, r: PuttRule) -> Outcome {
+        let mut s = Sim::new(h.ball, l, 0.0, Air::default(), Some(h.facts.pin));
+        s.finish(g);
+        h.apply(&s, c, &l, 0.0, g, r)
+    }
+
+    #[test]
+    fn no_putting_ends_the_hole_from_distance() {
+        for (d, n) in [(1.0, 1), (10.0, 2), (30.0, 3)] {
+            assert_eq!(Putting::None.given(d), Some(n));
+        }
+        let mut h = HolePlay::new(facts(100.0));
+        let rule = PuttRule::default();
+        let l = Launch { speed: 30.0, angle: 30.0, spin: 6000.0, ..Default::default() };
+        let o = play(&mut h, &Flat(Surface::Green), l, Club::Sand, rule);
+        assert!(matches!(o, Outcome::Conceded(_)));
+        assert_eq!(h.score(), 1 + h.putts);
+        assert!(h.finished.is_some());
+        let before = h.score();
+        play(&mut h, &Flat(Surface::Green), l, Club::Sand, rule);
+        assert_eq!(h.score(), before, "a finished hole takes no more strokes");
+    }
+
+    #[test]
+    fn switching_rule_on_the_green_works() {
+        let mut h = HolePlay::new(facts(100.0));
+        let on = PuttRule { putting: Putting::OnScreen, fringe: false };
+        let l = Launch { speed: 30.0, angle: 30.0, spin: 6000.0, ..Default::default() };
+        assert_eq!(play(&mut h, &Flat(Surface::Green), l, Club::Sand, on), Outcome::InPlay);
+        assert!(h.recheck(on).is_none());
+        assert_eq!(h.recheck(PuttRule { putting: Putting::AlwaysTwo, fringe: false }), Some(Outcome::Conceded(2)));
+        assert_eq!(h.score(), 3);
+    }
+
+    #[test]
+    fn water_costs_one_and_drops_dry() {
+        let mut h = HolePlay::new(facts(150.0));
+        let l = Launch { speed: 22.0, angle: 35.0, spin: 5000.0, ..Default::default() };
+        assert_eq!(play(&mut h, &Pond, l, Club::Sand, PuttRule::default()), Outcome::Water);
+        assert_eq!(h.score(), 2);
+        assert!(Pond.water(h.ball.x, h.ball.z).is_none());
+        assert!(h.ball.z > -41.0, "never nearer the hole than the water");
+    }
+
+    #[test]
+    fn long_holes_end() {
+        let mut h = HolePlay::new(facts(400.0));
+        let l = Launch { speed: 2.0, angle: 20.0, ..Default::default() };
+        for _ in 0..40 {
+            play(&mut h, &Flat(Surface::Rough), l, Club::Lob, PuttRule::default());
+        }
+        assert_eq!(h.finished, Some(Outcome::PickedUp));
+        assert_eq!(h.score(), stroke_limit(3));
+    }
+
+    #[test]
+    fn names_and_match_play() {
+        assert_eq!(score_name(1, 3), "Hole in one");
+        assert_eq!(score_name(3, 4), "Birdie");
+        assert_eq!(par_text(-2), "\u{2212}2");
+        assert_eq!(match_status(&[3, 3, 3], &[4, 4, 4], 5), (3, true));
+        assert_eq!(match_status(&[3, 4], &[4, 3], 18), (0, false));
+    }
+
+    #[test]
+    fn card_says_which_putting_was_used() {
+        let r = |putting| HoleResult { par: 4, score: 4, putts: 2, penalties: 0, gir: true, fairway: Some(true), putting };
+        let mut c = Card { holes: vec![r(Putting::None)] };
+        assert_eq!(c.putting_label(), "No putting");
+        c.holes.push(r(Putting::OnScreen));
+        assert_eq!(c.putting_label(), "Mixed putting");
+        assert_eq!(c.stableford(), 4);
+    }
+}
