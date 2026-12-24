@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Buildings, boats and other set pieces.
+
+use super::kit::{Kit, Parts};
+use bevy::{platform::collections::HashMap, prelude::*};
+use fairwhirl_content::HoleMap;
+
+type Made = Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>;
+
+#[derive(Resource, Default)]
+pub struct Yard {
+    models: HashMap<String, Made>,
+}
+
+/// Names used by courses that differ from the file.
+fn file_name(site: &str) -> &str {
+    match site {
+        "wall" => "drywall_4m",
+        s => s,
+    }
+}
+
+impl Yard {
+    pub fn new(kit: &Kit, parts: &Parts, plain: &mut Assets<StandardMaterial>) -> Self {
+        let mut models = HashMap::default();
+        for name in kit.models.keys().filter(|n| !n.starts_with("plants/")) {
+            models.insert(name.rsplit('/').next().unwrap_or(name).to_string(), parts.standard(kit, name, plain));
+        }
+        Self { models }
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.models.contains_key(name)
+    }
+
+    pub fn put(&self, commands: &mut Commands, parent: Entity, name: &str, at: Transform) -> Option<Entity> {
+        let made = self.models.get(name)?;
+        let e = commands.spawn((at, Visibility::default(), Name::new(name.to_string()), ChildOf(parent))).id();
+        for (mesh, mat, t) in made {
+            commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
+        }
+        Some(e)
+    }
+
+    pub fn build(&self, commands: &mut Commands, root: Entity, map: &HoleMap) {
+        for (name, at, turn, scale) in &map.sites {
+            let place = Transform {
+                translation: at.as_vec3(),
+                // Models face +z, headings are measured from -z.
+                rotation: Quat::from_rotation_y(std::f32::consts::PI - *turn as f32),
+                scale: Vec3::splat(*scale as f32),
+            };
+            if self.put(commands, root, file_name(name), place).is_none() {
+                debug!("no model for {name}");
+            }
+        }
+    }
+}

@@ -428,7 +428,7 @@ impl HoleMap {
                 break;
             }
             for i in 0..12 {
-                let p = want + DVec2::from_angle(i as f64 * 0.5236) * ring as f64 * 0.6;
+                let p = want + DVec2::from_angle(i as f64 * std::f64::consts::FRAC_PI_6) * ring as f64 * 0.6;
                 let s = slope(p);
                 if self.spot(p.x, p.y).green < -2.8 && s < best.0 {
                     best = (s, p);

@@ -12,7 +12,7 @@ No accounts, no ads, no purchases.
 - [x] Ball physics, checked against published carry figures
 - [x] Rules, scoring and clubs
 - [x] First 18-hole course: a sunny coastal resort (land and layout, checked by a bot)
-- [ ] Course rendering: terrain, water, sky, plants, village
+- [x] Course rendering: terrain, water, sky, plants, village (first version)
 - [ ] Three golfers and a caddie
 - [ ] Swing with mouse, touch, controller and keyboard
 - [x] Launch monitor drivers (see [docs/sensors.md](docs/sensors.md); not yet tried with a real device)

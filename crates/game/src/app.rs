@@ -1,0 +1,363 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the screens and the round share. Screens read [`Hud`], [`Profile`] and
+//! [`Round`], and send [`Act`]. They never change a round themselves.
+
+use crate::quality::Tier;
+use bevy::prelude::*;
+use fairwhirl_content::{Course, Golfer};
+use fairwhirl_core::{
+    Club, Surface,
+    progress::{Achievement, Day, Gain, Progress},
+    round::{Card, Outcome, PuttRule, Putting},
+    swing::{Assist, Contact},
+    units::Units,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Screen {
+    /// Pictures and models are being read.
+    #[default]
+    Loading,
+    Title,
+    Home,
+    Golfers,
+    /// Course, holes, putting rule, then play.
+    Courses,
+    Play,
+    /// After the last hole.
+    Results,
+    Progress,
+    Settings,
+    Sensor,
+}
+
+/// Course, golfers and achievements, read once.
+#[derive(Resource)]
+pub struct Book {
+    pub courses: Vec<Course>,
+    pub golfers: Vec<Golfer>,
+    pub awards: Vec<Achievement>,
+}
+
+impl Book {
+    pub fn golfer(&self, id: &str) -> &Golfer {
+        self.golfers.iter().find(|g| g.id == id).unwrap_or(&self.golfers[0])
+    }
+}
+
+/// Everything that is saved.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Profile {
+    pub progress: Progress,
+    pub settings: Settings,
+    pub golfer: String,
+    /// The interactive lesson was finished or skipped.
+    pub taught: bool,
+    /// Rounds started, used to number them.
+    pub rounds: u64,
+    /// The last finished rounds, newest first: day, course, golfer, card.
+    pub history: Vec<(Day, String, String, Card)>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Colours {
+    #[default]
+    Usual,
+    /// Blue and orange in place of green and red.
+    Safe,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub units: Units,
+    pub left_handed: bool,
+    pub assist: Assist,
+    /// `None` chooses by measuring.
+    pub quality: Option<Tier>,
+    pub fullscreen: bool,
+    pub vsync: bool,
+    /// 0 to 1.
+    pub music: f32,
+    pub effects: f32,
+    pub ambience: f32,
+    /// 0.8 to 1.6.
+    pub text: f32,
+    pub calm: bool,
+    pub colours: Colours,
+    pub rumble: bool,
+    /// Full pull as a share of screen height.
+    pub reach: f32,
+    pub rule: PuttRule,
+    pub sensor: SensorKind,
+    pub port: u16,
+    pub lan: bool,
+    /// Metres from monitor to ball.
+    pub tee_distance: Option<f64>,
+    /// Metres above the sea where you play, for a monitor that wants it.
+    pub altitude: f64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            units: Units::Yards,
+            left_handed: false,
+            assist: Assist::Relaxed,
+            quality: None,
+            fullscreen: false,
+            vsync: true,
+            music: 0.5,
+            effects: 0.8,
+            ambience: 0.6,
+            text: 1.0,
+            calm: false,
+            colours: Colours::Usual,
+            rumble: true,
+            reach: 0.32,
+            rule: PuttRule { putting: Putting::OnScreen, fringe: false },
+            sensor: SensorKind::Off,
+            port: fairwhirl_sensors::DEFAULT_PORT,
+            lan: false,
+            tee_distance: None,
+            altitude: 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SensorKind {
+    #[default]
+    Off,
+    R10,
+    OpenConnect,
+    FlightScope,
+    SquareOmni,
+    ExPutt,
+    Simulated,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Stroke,
+    /// One hole, balls without end, nothing counts towards a score.
+    Practice,
+    /// The short lesson.
+    Lesson,
+}
+
+/// What to play. Insert it, then go to [`Screen::Play`].
+#[derive(Resource, Clone, Debug)]
+pub struct Plan {
+    pub course: usize,
+    /// First hole from 0, and how many.
+    pub first: usize,
+    pub holes: usize,
+    pub mode: Mode,
+    /// Golfer ids, one for each player, up to 4.
+    pub players: Vec<String>,
+    pub seed: u64,
+}
+
+/// One player's round so far.
+#[derive(Clone, Debug)]
+pub struct Player {
+    pub golfer: String,
+    pub card: Card,
+}
+
+/// The round being played, or the last one played.
+#[derive(Resource, Clone, Debug)]
+pub struct Round {
+    pub id: u64,
+    pub plan: Plan,
+    pub players: Vec<Player>,
+    /// Index into `players`.
+    pub turn: usize,
+    /// Hole on the course, from 0.
+    pub hole: usize,
+    pub rule: PuttRule,
+    /// Everything earned in this round.
+    pub gain: Gain,
+    pub with_sensor: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stage {
+    /// The hole is being made.
+    #[default]
+    Loading,
+    Flyover,
+    /// Choosing club and line. The swing starts from here.
+    Aim,
+    /// The gesture is under way.
+    Swing,
+    Flight,
+    /// The ball is at rest, short pause with the result.
+    Rest,
+    /// The hole is over: score name, then the card.
+    HoleOver,
+    Replay,
+}
+
+/// What the player sees during a round. Written every frame by the round.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Hud {
+    pub stage: Stage,
+    pub paused: bool,
+    /// From 1.
+    pub hole: usize,
+    pub hole_name: String,
+    pub par: u32,
+    /// Metres.
+    pub length: f64,
+    pub to_pin: f64,
+    /// Pin height above the ball, metres.
+    pub rise: f64,
+    /// Strokes so far on this hole, and the round to par.
+    pub strokes: u32,
+    pub to_par: i32,
+    /// m/s, and radians clockwise from the way the player looks.
+    pub wind: f64,
+    pub wind_turn: f64,
+    pub lie: Surface,
+    pub club: Option<Club>,
+    /// Carry and total of the chosen club from here at the guide power, metres.
+    pub carry: f64,
+    pub total: f64,
+    /// Power to reach the target, 0 to 1.1, shown as a mark on the power guide.
+    pub guide: f64,
+    /// Current pull and deepest pull, 0 to 1.1.
+    pub pull: f64,
+    pub power: f64,
+    /// -1 to 1, draw to fade and low to high.
+    pub shape: f64,
+    pub spin: f64,
+    /// Slope at the ball, degrees: uphill, ball above feet.
+    pub slope: (f64, f64),
+    pub putting: bool,
+    /// Break of the putt in cups to the right, and its rise in centimetres.
+    pub putt_break: f64,
+    pub putt_rise: f64,
+    pub grid: bool,
+    pub contact: Option<Contact>,
+    /// During and after a flight, metres and m/s.
+    pub flown: f64,
+    pub apex: f64,
+    pub ball_speed: f64,
+    pub last: Option<LastShot>,
+    /// Where the landing mark is on screen, logical pixels, and its distance.
+    pub mark: Option<(Vec2, f64)>,
+    /// Where the flag is on screen.
+    pub flag: Option<Vec2>,
+    /// The caddie or golfer speaks: who, what.
+    pub speech: Option<(String, String)>,
+    /// The lesson step text, with its number and the count.
+    pub lesson: Option<(String, usize, usize)>,
+    pub over: Option<HoleEnd>,
+    /// Seconds until the game goes on by itself, for sensor play.
+    pub go_on: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LastShot {
+    pub club: Club,
+    pub carry: f64,
+    pub total: f64,
+    pub offline: f64,
+    pub ball_speed: f64,
+    pub launch: f64,
+    pub spin: f64,
+    pub axis: f64,
+    pub club_speed: Option<f64>,
+    pub apex: f64,
+    pub outcome: Outcome,
+    /// These came from a launch monitor. `true` in a slot marks an estimate:
+    /// launch, spin, axis, club speed.
+    pub measured: Option<[bool; 4]>,
+}
+
+#[derive(Clone, Debug)]
+pub struct HoleEnd {
+    pub score: u32,
+    pub par: u32,
+    pub name: &'static str,
+    /// Putts added by the rule.
+    pub given: Option<u32>,
+    pub gain: Gain,
+}
+
+/// The launch monitor as the screens show it.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Monitor {
+    pub status: fairwhirl_sensors::Status,
+    pub kind: SensorKind,
+    pub last: Option<fairwhirl_sensors::Shot>,
+    /// Why the last reading was not used, and how long ago in seconds.
+    pub refused: Option<(String, f32)>,
+}
+
+/// What a player can ask for. Buttons, keys and controllers all send these.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub enum Act {
+    /// Next longer (-1) or shorter (1) club.
+    Club(i32),
+    /// Turn the aim by degrees, positive to the right.
+    Aim(f64),
+    /// Set shape and spin, -1 to 1.
+    Shape(f64, f64),
+    /// Look from above, from the green, then back.
+    View,
+    Grid,
+    /// Skip the flyover, flight, pause or replay, and go to the next hole.
+    Next,
+    Replay,
+    /// Take the caddie's club and line again.
+    Suggest,
+    Pause,
+    Resume,
+    /// Change the putting rule mid-round.
+    Rule(PuttRule),
+    /// Leave the round.
+    Leave,
+    /// Pick up and take the stroke limit.
+    PickUp,
+    Mulligan,
+}
+
+/// A short notice at the side of the screen.
+#[derive(Message, Clone, Debug)]
+pub struct Toast {
+    pub kind: ToastKind,
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToastKind {
+    Award,
+    Level,
+    Ring,
+    Record,
+    Challenge,
+    Note,
+}
+
+/// Plays a sound by its name in `sound/sound.json`.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct Play(pub &'static str);
+
+/// Today in local time.
+pub fn today() -> Day {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    (now + zone()).div_euclid(86_400) as Day
+}
+
+/// Seconds that local time is ahead of UTC.
+fn zone() -> i64 {
+    use chrono::Offset;
+    chrono::Local::now().offset().fix().local_minus_utc() as i64
+}

@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+use crate::{quality::Quality, world::water::MAIN_ONLY};
+use bevy::{
+    anti_alias::fxaa::Fxaa,
+    camera::{Exposure, Hdr, RenderTarget, visibility::RenderLayers},
+    core_pipeline::tonemapping::Tonemapping,
+    light::ShadowFilteringMethod,
+    pbr::ScreenSpaceAmbientOcclusion,
+    post_process::bloom::Bloom,
+    prelude::*,
+    render::{
+        render_resource::TextureFormat,
+        view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
+    },
+};
+
+/// The camera the player looks through.
+#[derive(Component)]
+pub struct Eye;
+
+/// Sees the world from below the sea for reflections.
+#[derive(Component)]
+pub struct Mirror;
+
+#[derive(Resource)]
+pub struct MirrorPicture(pub Handle<Image>);
+
+pub const FOV: f32 = 0.82;
+
+/// Makes the cameras. Without a target the picture goes to the window.
+pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, target: Option<Handle<Image>>, size: UVec2) {
+    let lens = Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.08, far: 20000.0, ..default() });
+    let exposure = Exposure { ev100: 11.8 };
+    let mut eye = commands.spawn((
+        Eye,
+        Camera3d::default(),
+        Hdr,
+        lens.clone(),
+        Transform::from_xyz(0.0, 20.0, 5.0),
+        exposure,
+        Tonemapping::TonyMcMapface,
+        ColorGrading {
+            global: ColorGradingGlobal { exposure: 0.0, post_saturation: 1.12, ..default() },
+            shadows: ColorGradingSection { contrast: 1.03, ..default() },
+            midtones: ColorGradingSection { contrast: 1.05, ..default() },
+            highlights: ColorGradingSection::default(),
+        },
+        ShadowFilteringMethod::Gaussian,
+        RenderLayers::from_layers(&[0, MAIN_ONLY]),
+        match q.msaa {
+            4 => Msaa::Sample4,
+            2 => Msaa::Sample2,
+            _ => Msaa::Off,
+        },
+    ));
+    if let Some(t) = target {
+        eye.insert(RenderTarget::Image(t.into()));
+    }
+    if q.bloom {
+        eye.insert(Bloom { intensity: 0.07, ..Bloom::NATURAL });
+    }
+    if q.ao {
+        eye.insert((ScreenSpaceAmbientOcclusion::default(), Fxaa::default()));
+    }
+    if q.mirror > 0.0 {
+        let s = (size.as_vec2() * q.mirror).as_uvec2().max(UVec2::splat(64));
+        let mut img = Image::new_target_texture(s.x, s.y, TextureFormat::Rgba16Float, None);
+        img.sampler = bevy::image::ImageSampler::linear();
+        let img = images.add(img);
+        commands.insert_resource(MirrorPicture(img.clone()));
+        commands.spawn((
+            Mirror,
+            Camera3d::default(),
+            Hdr,
+            Camera { order: -1, invert_culling: true, clear_color: ClearColorConfig::Custom(Color::NONE), ..default() },
+            RenderTarget::Image(img.into()),
+            lens,
+            Transform::default(),
+            exposure,
+            Tonemapping::None,
+            Msaa::Off,
+        ));
+    }
+}
+
+/// Keeps the mirror camera under the sea, looking up.
+pub fn reflect(
+    eye: Query<(&Transform, &Projection), (With<Eye>, Without<Mirror>)>,
+    mut mirror: Query<(&mut Transform, &mut Projection, &mut Camera), With<Mirror>>,
+    world: Option<Res<crate::world::Loaded>>,
+) {
+    let (Ok((e, lens)), Ok((mut m, mut l, mut c))) = (eye.single(), mirror.single_mut()) else { return };
+    c.is_active = world.is_some_and(|w| w.map.land.has_sea()) && e.translation.y > 0.0;
+    *m = Transform::from_matrix(Mat4::from_scale(Vec3::new(1.0, -1.0, 1.0)) * e.to_matrix());
+    *l = lens.clone();
+}

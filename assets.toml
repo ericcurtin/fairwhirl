@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: Apache-2.0
+# Files of the asset bundle. `cargo xtask assets` fetches and checks them.

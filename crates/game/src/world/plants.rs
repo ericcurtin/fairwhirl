@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+use super::{
+    kit::{FoliageMaterial, Kit, Parts, engine_material},
+    water::MAIN_ONLY,
+};
+use crate::quality::Quality;
+use bevy::{
+    camera::visibility::{RenderLayers, VisibilityRange},
+    gltf::GltfMaterial,
+    light::NotShadowCaster,
+    pbr::{ExtendedMaterial, MaterialExtension},
+    platform::collections::HashMap,
+    prelude::*,
+    render::render_resource::*,
+    shader::ShaderRef,
+};
+use fairwhirl_content::{Kind, terrain::Plant};
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
+pub struct FoliageExt {
+    /// Wind x, z, strength, 1 for leaves.
+    #[uniform(100)]
+    pub wind: Vec4,
+    /// Colour scale, then how much it varies.
+    #[uniform(100)]
+    pub tint: Vec4,
+}
+
+const FOLIAGE: &str = "embedded://fairwhirl/shaders/foliage.wesl";
+
+impl MaterialExtension for FoliageExt {
+    fn vertex_shader() -> ShaderRef {
+        FOLIAGE.into()
+    }
+    fn fragment_shader() -> ShaderRef {
+        FOLIAGE.into()
+    }
+    fn prepass_vertex_shader() -> ShaderRef {
+        FOLIAGE.into()
+    }
+}
+
+/// Drawable parts of one variant: near, middle and far.
+#[derive(Clone, Default)]
+struct Model {
+    lods: [Vec<(Handle<Mesh>, Handle<FoliageMaterial>, Transform)>; 2],
+    /// Metres tall in the file.
+    height: f32,
+}
+
+#[derive(Resource, Default)]
+pub struct Nursery {
+    models: HashMap<Kind, Vec<Model>>,
+    pub materials: Vec<Handle<FoliageMaterial>>,
+}
+
+impl Nursery {
+    pub fn new(kit: &Kit, parts: &Parts, foliage: &mut Assets<FoliageMaterial>) -> Self {
+        let mut out = Self::default();
+        for kind in Kind::ALL {
+            for name in kit.named(&format!("plants/{}", kind.file())) {
+                let mut model = Model::default();
+                let mut done: HashMap<AssetId<GltfMaterial>, Handle<FoliageMaterial>> = default();
+                for p in parts.of(kit, &name) {
+                    let Some(mh) = &p.material else { continue };
+                    let Some(src) = parts.gmats.get(mh) else { continue };
+                    let mat = done.entry(mh.id()).or_insert_with(|| {
+                        let mut base = engine_material(src);
+                        let leaf = !matches!(base.alpha_mode, AlphaMode::Opaque) || base.double_sided || !kind.is_tree();
+                        if leaf {
+                            base.alpha_mode = AlphaMode::Mask(0.42);
+                            base.double_sided = false;
+                            base.cull_mode = None;
+                            base.perceptual_roughness = base.perceptual_roughness.max(0.62);
+                        }
+                        base.metallic = 0.0;
+                        let tint = Vec4::new(1.0, 1.0, 1.0, if leaf { 0.22 } else { 0.1 });
+                        let h = foliage.add(ExtendedMaterial {
+                            base,
+                            extension: FoliageExt { wind: Vec4::new(1.0, 0.0, 0.6, leaf as u32 as f32), tint },
+                        });
+                        out.materials.push(h.clone());
+                        h
+                    });
+                    if let Some(m) = parts.meshes.get(&p.mesh)
+                        && let Some(pos) = m.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3())
+                    {
+                        let top = pos.iter().map(|v| p.place.transform_point3(Vec3::from_array(*v)).y).fold(0.0, f32::max);
+                        model.height = model.height.max(top);
+                    }
+                    let lod = p.path.contains("lod1") as usize;
+                    model.lods[lod].push((p.mesh.clone(), mat.clone(), Transform::from_matrix(p.place)));
+                }
+                if model.lods[0].is_empty() && model.lods[1].is_empty() {
+                    continue;
+                }
+                if model.height <= 0.0 {
+                    model.height = kind.build().height as f32;
+                }
+                out.models.entry(kind).or_default().push(model);
+            }
+        }
+        out
+    }
+
+    pub fn set_wind(&self, wind: Vec2, foliage: &mut Assets<FoliageMaterial>) {
+        let d = wind.normalize_or(Vec2::X);
+        let s = (wind.length() / 4.0).clamp(0.35, 1.8);
+        for h in &self.materials {
+            if let Some(mut m) = foliage.get_mut(h) {
+                let leaf = m.extension.wind.w;
+                m.extension.wind = Vec4::new(d.x, d.y, s, leaf);
+            }
+        }
+    }
+
+    pub fn plant(&self, commands: &mut Commands, parent: Entity, list: &[Plant], q: &Quality, near: bool) {
+        for p in list {
+            let Some(models) = self.models.get(&p.kind) else { continue };
+            let m = &models[p.variant as usize % models.len()];
+            let b = p.kind.build();
+            let size = (b.height * p.scale) as f32 / m.height;
+            let place = Transform {
+                translation: p.pos.as_vec3() - Vec3::Y * 0.05,
+                rotation: Quat::from_rotation_y(p.turn as f32),
+                scale: Vec3::splat(size),
+            };
+            let swap = if p.kind.is_tree() { 48.0 } else { 26.0 } * q.trees * (b.height as f32 / 8.0).clamp(0.7, 1.4);
+            let end = if p.kind.is_tree() { 9000.0 } else { 190.0 * q.trees * (b.height as f32).max(1.0) };
+            let single = m.lods[1].is_empty() || m.lods[0].is_empty();
+            for (i, parts) in m.lods.iter().enumerate() {
+                if parts.is_empty() || (!near && i == 0 && !single) {
+                    continue;
+                }
+                let range = match (single, near, i) {
+                    (true, ..) => VisibilityRange { start_margin: 0.0..0.0, end_margin: end..end * 1.1, use_aabb: false },
+                    (_, true, 0) => VisibilityRange { start_margin: 0.0..0.0, end_margin: swap..swap * 1.15, use_aabb: false },
+                    (_, true, _) => {
+                        VisibilityRange { start_margin: swap..swap * 1.15, end_margin: end..end * 1.1, use_aabb: false }
+                    }
+                    _ => VisibilityRange { start_margin: 0.0..0.0, end_margin: end..end * 1.1, use_aabb: false },
+                };
+                for (mesh, mat, t) in parts {
+                    let mut e = commands.spawn((
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(mat.clone()),
+                        place * *t,
+                        range.clone(),
+                        ChildOf(parent),
+                    ));
+                    if !near {
+                        e.insert(NotShadowCaster);
+                    }
+                    if !p.kind.is_tree() {
+                        e.insert(RenderLayers::layer(MAIN_ONLY));
+                        if b.height < 1.0 {
+                            e.insert(NotShadowCaster);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
