@@ -15,7 +15,8 @@ No accounts, no ads, no purchases.
 - [ ] Course rendering: terrain, water, sky, plants, village
 - [ ] Three golfers and a caddie
 - [ ] Swing with mouse, touch, controller and keyboard
-- [ ] Launch monitor support
+- [x] Launch monitor drivers (see [docs/sensors.md](docs/sensors.md); not yet tried with a real device)
+- [ ] Launch monitor play inside the game
 - [ ] Putting options, including no putting
 - [ ] Rings, levels, streaks and achievements
 - [ ] Menus, HUD, scorecard and settings

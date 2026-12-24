@@ -1,0 +1,104 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Launch monitors
+
+Fairwhirl can take real shots from a launch monitor. The real shot decides the result: there are no stat boosts.
+
+**Nothing on this page has been tested with a real device yet.** All tests use synthetic data, or frames recorded by the authors of the drivers.
+
+Fairwhirl is not affiliated with Garmin, GSPro, FlightScope, Square Golf or ExPutt. Their names only say which device or program is meant.
+
+| Sensor | How it connects | Status |
+| --- | --- | --- |
+| Garmin Approach R10 | Bluetooth, directly. Windows, macOS, Linux | Tested on synthetic data |
+| Any monitor with a GSPro Open Connect v1 connector | The connector program sends shots over TCP, port 921 | Server tested on synthetic data. Monitors: expected through a connector |
+| FlightScope Xi | Its own Wi-Fi network. All platforms | Tested on recorded data |
+| FlightScope Mevo+, Mevo Gen2 | Its own Wi-Fi network. All platforms | Not tested here. Same driver as the Xi |
+| Square Golf Omni | Bluetooth, directly. Windows, macOS, Linux | Tested on synthetic data |
+| ExPutt RG (putting only) | Wi-Fi network. All platforms | Tested on synthetic data |
+| Simulated monitor | Built in | For tests and demos |
+
+"Tested on hardware" will only appear here once somebody has done it.
+
+## R10 on Windows 11
+
+You need a PC with Bluetooth. No Garmin subscription is used or bypassed: Fairwhirl only reads the shots the R10 sends.
+
+1. Charge the R10. On your phone, close the Garmin Golf app and switch Bluetooth off. The R10 talks to one device at a time.
+2. Hold the R10's button until its light turns blue. It can now be paired.
+3. On the PC open **Settings > Bluetooth & devices > Add device > Bluetooth** and choose **Approach R10**. This is needed once. If it is not listed, open **Bluetooth & devices > Devices**, set **Bluetooth devices discovery** to **Advanced** and try again.
+4. Place the R10 on level ground 2 to 2.5 m (6 to 8 ft) behind the ball, pointing at the target.
+5. In Fairwhirl choose **Garmin Approach R10**. The search takes about ten seconds. Set the tee distance to what you measured.
+6. Wait for **Ready**, then hit. The club you pick in the game is the club that counts.
+
+If the R10 falls asleep, press its button. Fairwhirl finds it again without help.
+
+| Message | What to do |
+| --- | --- |
+| No R10 found | Switch it on, close the phone app, check that it is paired |
+| Found another Garmin device | A Garmin watch is nearby. Switch its Bluetooth off |
+| Does not answer | Remove the R10 from the Bluetooth settings and pair it again |
+| Not level | Level it. Fairwhirl wakes it again after ten seconds |
+
+On Linux pair it with `bluetoothctl pair <address>` and `bluetoothctl trust <address>`. On macOS allow Bluetooth when asked.
+
+The battery level is shown on Windows and Linux. The R10 library has no battery reading, so Fairwhirl asks the system for it. macOS shows none.
+
+With an unmarked ball the R10 works out the spin itself, so Fairwhirl shows that spin as estimated.
+
+## Open Connect
+
+Many launch monitors have a program that sends shots to GSPro. Fairwhirl listens in the same way, so those programs should work unchanged.
+
+1. Close GSPro. It uses the same port.
+2. In Fairwhirl choose **Open Connect**. It waits on `127.0.0.1`, port 921.
+3. Start the connector program and let it connect to "GSPro".
+
+- **Port in use:** Fairwhirl says so and offers a free port. Set the same port in the connector.
+- **Linux and macOS:** ports below 1024 may need administrator rights. Use the port that Fairwhirl offers, for example 9210. Do not run the game as administrator.
+- **Connector on another computer:** switch on network access. Anyone on your network can then send shots, because the protocol has no password. Leave it off otherwise.
+
+Fairwhirl tells the connector the club and the hand, and answers every shot.
+
+## What counts as a shot
+
+- Practice swings, readings without a ball, impossible values and repeated messages are ignored, with the reason shown.
+- Only the ball speed is required. Missing launch angle, direction, spin, axis or club speed are estimated from the ball speed and the club, and marked as estimated.
+- Every shot has an id made from its number and values. A shot sent again, also after a reconnect, never counts twice.
+
+## Phones and tablets
+
+| | Android | iPhone, iPad |
+| --- | --- | --- |
+| R10, Square Omni | Not yet | Not yet |
+| FlightScope, ExPutt, Open Connect | Compiles, not tried | Compiles, not tried |
+
+What the R10 needs:
+
+- **Android:** the library uses `btleplug` 0.11, which needs its Java part built into the app, a start call from the activity, and the `BLUETOOTH_SCAN` and `BLUETOOTH_CONNECT` permissions asked for at run time. Pairing should happen in the Android settings.
+- **iPhone:** `btleplug` supports iOS. The app needs `NSBluetoothAlwaysUsageDescription` in its `Info.plist`, and iOS asks for pairing on the first protected read. The library itself is not tested there.
+- **Both:** a wrapper that implements the library's `Transport` trait with the system's own Bluetooth calls would also do. The protocol part has no platform code.
+
+Local network use on iPhone also needs `NSLocalNetworkUsageDescription`. On Android the game must keep using a Wi-Fi network without internet, or a monitor's own network is dropped.
+
+## Later: the phone as a club
+
+A plan, not built. The phone reads its gyroscope and accelerometer at 100 Hz or more while it is held like a club.
+
+1. Hold still at address for half a second. This sets the zero.
+2. Swing. The peak turn rate times the club's length gives the club speed. Path and face come from the turn about the other two axes at the lowest point.
+3. The game turns that into a shot with the same estimates as for a monitor. Every value except the timing is marked as estimated.
+
+It fits the existing `Driver` trait. On the same phone it reads the sensors directly. With a second screen it sends them over the local network, after pairing with a code. It needs a strap warning and a speed limit. It must never be called a launch monitor.
+
+## Other monitors we looked at
+
+| Project | Why it is not built in |
+| --- | --- |
+| `flightrelay` over the network | Used here only to run the drivers above. `flighthook`, the program that speaks it, can also send Open Connect |
+| `trakr` (SkyTrak) | Its licence forbids commercial use, so it cannot be part of an Apache-2.0 game |
+| `mlm2pro-gspro-connector` (Rapsodo MLM2PRO) | GPL-3.0. Use it as a connector program |
+| `thumbswing` (trackball) | Not a launch monitor, and Linux only |
+
+## For developers
+
+Building with the `r10` feature needs `protoc` (package `protobuf-compiler` or `protobuf`). The Bluetooth features have no effect on Android and iOS.
