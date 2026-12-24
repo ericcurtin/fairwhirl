@@ -1,8 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Runs without a window and saves pictures. Used for demos, tests and reviews.
+//! Demos: plays a script with the real game code. Without a window it saves
+//! pictures and films, on a fixed clock so every run is the same.
+//!
+//! One command per line or between `;`. `#` starts a comment.
+//!
+//! ```text
+//! play hole=1 holes=2 golfer=saige rule=none seed=7 mode=stroke
+//! screen home | wait 2 | until aim | next | view | grid | suggest | replay
+//! club 1 | aim -3 | shape 0.5 0.2
+//! swing 0.95 line=2 tempo=0.1 | best
+//! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
+//! set text=1.3 units=metres calm=1 | quit
+//! ```
 
 use crate::{
-    camera::{self, Eye},
+    app::{Act, Mode, Plan, Profile, Round, Screen, Stage},
+    camera,
+    director::{Director, View},
+    pipes::Pipes,
+    play::{Game, input::Fake},
     quality::{Quality, Tier},
     world,
 };
@@ -10,57 +26,94 @@ use bevy::{
     app::ScheduleRunnerPlugin,
     prelude::*,
     render::{
-        render_resource::TextureFormat,
+        gpu_readback::{Readback, ReadbackComplete},
+        render_resource::{TextureFormat, TextureUsages},
         view::screenshot::{Screenshot, save_to_disk},
     },
+    time::TimeUpdateStrategy,
     window::ExitCondition,
     winit::WinitPlugin,
 };
-use std::time::Duration;
+use fairwhirl_core::{
+    Ground,
+    round::{PuttRule, Putting},
+    units::Units,
+};
+use std::{
+    collections::VecDeque,
+    io::Write,
+    process::{Child, Command, Stdio},
+    sync::Mutex,
+    time::Duration,
+};
 
-#[derive(Clone, Debug, Default, Resource)]
+#[derive(Clone, Debug, Resource)]
 pub struct Args {
-    /// Pictures to take: name, hole from 1, where the eye is and what it looks at.
-    pub shots: Vec<(String, usize, [f32; 6])>,
+    pub demo: Option<VecDeque<String>>,
+    /// No window: pictures and film only.
+    pub headless: bool,
     pub out: String,
+    pub film: Option<String>,
     pub size: (u32, u32),
-    pub tier: Tier,
+    pub fps: u32,
+    pub tier: Option<Tier>,
+    pub help: bool,
 }
+
+const HELP: &str = "fairwhirl [--demo FILE] [--quality low|medium|high|ultra]
+  --demo FILE   play a scripted round (or --script 'commands')
+  --headless    no window; save pictures and film
+  --out DIR     where pictures go
+  --film FILE   record to a video file with ffmpeg (with --headless)
+  --size WxH    picture size, --fps N film speed
+Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
 
 impl Args {
     pub fn read() -> Self {
-        let mut a = Self { size: (1920, 1200), out: ".".into(), tier: Tier::High, ..default() };
+        let mut a = Self {
+            demo: None,
+            headless: false,
+            out: ".".into(),
+            film: None,
+            size: (1920, 1200),
+            fps: 60,
+            tier: None,
+            help: false,
+        };
+        let lines = |t: &str| -> VecDeque<String> {
+            t.split(['\n', ';'])
+                .map(|l| l.split('#').next().unwrap_or("").trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
+        };
         let mut it = std::env::args().skip(1);
         while let Some(k) = it.next() {
             let mut v = || it.next().unwrap_or_default();
             match k.as_str() {
+                "--demo" => {
+                    let f = v();
+                    match std::fs::read_to_string(&f) {
+                        Ok(t) => a.demo = Some(lines(&t)),
+                        Err(e) => eprintln!("cannot read {f}: {e}"),
+                    }
+                }
+                "--script" => a.demo = Some(lines(&v())),
+                "--headless" => a.headless = true,
                 "--out" => a.out = v(),
-                "--shots" => {
-                    for part in v().split(';') {
-                        let mut it = part.split(':');
-                        let (name, hole, eye) = (it.next(), it.next(), it.next());
-                        let n: Vec<f32> = eye.unwrap_or("").split(',').filter_map(|x| x.parse().ok()).collect();
-                        if let (Some(name), Some(hole), Ok(eye)) = (name, hole.and_then(|h| h.parse().ok()), n.try_into()) {
-                            a.shots.push((name.into(), hole, eye));
-                        }
-                    }
-                }
+                "--film" => a.film = Some(v()),
+                "--fps" => a.fps = v().parse().unwrap_or(60).clamp(10, 120),
                 "--size" => {
-                    let s = v();
-                    if let Some((w, h)) = s.split_once('x') {
-                        a.size = (w.parse().unwrap_or(1920), h.parse().unwrap_or(1200));
+                    if let Some((w, h)) = v().split_once('x') {
+                        a.size = (w.parse().unwrap_or(1920).clamp(64, 7680), h.parse().unwrap_or(1200).clamp(64, 4320));
                     }
                 }
-                "--quality" => {
-                    a.tier = match v().as_str() {
-                        "low" => Tier::Low,
-                        "medium" => Tier::Medium,
-                        "ultra" => Tier::Ultra,
-                        _ => Tier::High,
-                    }
-                }
-                _ => {}
+                "--quality" => a.tier = Tier::named(&v()),
+                "--help" | "-h" => a.help = true,
+                _ => eprintln!("unknown option {k}, see --help"),
             }
+        }
+        if a.help {
+            println!("{HELP}");
         }
         a
     }
@@ -69,80 +122,286 @@ impl Args {
 pub fn engine(app: &mut App, args: &Args) {
     let assets = AssetPlugin { file_path: crate::bundle::folder(), ..default() };
     let plugins = DefaultPlugins.set(assets);
-    if !args.shots.is_empty() {
+    if args.headless {
         app.add_plugins(
             plugins
                 .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
                 .disable::<WinitPlugin>(),
         )
-        .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO));
+        .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / args.fps as f64)));
     } else {
-        app.add_plugins(plugins);
+        app.add_plugins(plugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "Fairwhirl".into(),
+                name: Some("io.github.ericcurtin.fairwhirl".into()),
+                resolution: (1600, 1000).into(),
+                ..default()
+            }),
+            ..default()
+        }));
     }
 }
 
-#[derive(Resource)]
-struct Still {
-    target: Handle<Image>,
-    at: usize,
-    frames: u32,
-    spent: f32,
+/// The picture everything is drawn to when there is no window.
+#[derive(Resource, Clone)]
+pub struct Target(pub Handle<Image>);
+
+pub struct StudioPlugin(pub Args);
+
+impl Plugin for StudioPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(self.0.clone()).add_systems(Startup, setup);
+        if self.0.demo.is_some() {
+            app.init_resource::<Fake>().init_resource::<Reel>().add_systems(PreUpdate, run);
+        }
+    }
 }
 
-pub fn still(app: &mut App, args: &Args) {
-    app.insert_resource(args.clone()).add_systems(Startup, setup).add_systems(Update, run);
+#[derive(Resource, Default)]
+struct Reel {
+    wait: f32,
+    until: Option<Stage>,
+    settle: u32,
+    film: bool,
+    pipe: Option<Mutex<Child>>,
+    skip: u32,
+    spent: (f32, u32),
 }
 
 fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, args: Res<Args>, q: Res<Quality>) {
     let (w, h) = args.size;
-    let target = images.add(Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None));
-    camera::spawn(&mut commands, &mut images, &q, Some(target.clone()), UVec2::new(w, h));
-    commands.insert_resource(Still { target, at: 0, frames: 0, spent: 0.0 });
+    if args.headless {
+        let mut img = Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None);
+        img.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+        let target = images.add(img);
+        camera::spawn(&mut commands, &mut images, &q, Some(target.clone()), UVec2::new(w, h));
+        commands.insert_resource(Target(target.clone()));
+        if args.film.is_some() {
+            commands.spawn(Readback::texture(target)).observe(frame);
+        }
+    } else {
+        camera::spawn(&mut commands, &mut images, &q, None, UVec2::new(1600, 1000));
+    }
+}
+
+/// Sends a finished frame to ffmpeg.
+fn frame(e: On<ReadbackComplete>, mut reel: ResMut<Reel>, args: Res<Args>) {
+    if !reel.film {
+        return;
+    }
+    // Frames in flight when filming began belong to the scene before.
+    if reel.skip > 0 {
+        reel.skip -= 1;
+        return;
+    }
+    if reel.pipe.is_none() {
+        let Some(file) = &args.film else { return };
+        let (w, h) = args.size;
+        let child = Command::new("ffmpeg")
+            .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba"])
+            .args(["-s", &format!("{w}x{h}"), "-r", &args.fps.to_string(), "-i", "-"])
+            .args(["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file])
+            .stdin(Stdio::piped())
+            .spawn();
+        match child {
+            Ok(c) => reel.pipe = Some(Mutex::new(c)),
+            Err(e) => {
+                error!("ffmpeg did not start: {e}");
+                reel.film = false;
+                return;
+            }
+        }
+    }
+    if let Some(p) = &reel.pipe
+        && let Ok(mut c) = p.lock()
+        && let Some(i) = &mut c.stdin
+        && let Err(e) = i.write_all(&e.data)
+    {
+        error!("film: {e}");
+    }
 }
 
 fn run(
     mut commands: Commands,
-    mut s: ResMut<Still>,
-    args: Res<Args>,
-    order: Option<Res<world::Order>>,
-    loaded: Option<Res<world::Loaded>>,
-    mut eye: Query<&mut Transform, With<Eye>>,
-    pipes: Res<crate::pipes::Pipes>,
-    time: Res<Time<Real>>,
+    mut args: ResMut<Args>,
+    mut reel: ResMut<Reel>,
+    mut fake: ResMut<Fake>,
+    mut director: ResMut<Director>,
+    mut profile: ResMut<Profile>,
+    mut acts: MessageWriter<Act>,
+    mut next: ResMut<NextState<Screen>>,
+    mut exit: MessageWriter<AppExit>,
+    (game, round, loaded): (Option<Res<Game>>, Option<Res<Round>>, Option<Res<world::Loaded>>),
+    (screen, pipes, time, target): (Res<State<Screen>>, Res<Pipes>, Res<Time>, Option<Res<Target>>),
+    mut clock: Local<Option<std::time::Instant>>,
 ) {
-    let Some((name, hole, e)) = args.shots.get(s.at) else {
-        s.frames += 1;
-        if s.frames > 20 {
-            commands.write_message(AppExit::Success);
+    let took = clock.replace(std::time::Instant::now()).map_or(0.0, |t| t.elapsed().as_secs_f32());
+    if *screen.get() == Screen::Loading {
+        return;
+    }
+    reel.spent.0 += took;
+    reel.spent.1 += 1;
+    if reel.wait > 0.0 {
+        reel.wait -= time.delta_secs();
+        return;
+    }
+    if reel.settle > 0 {
+        if pipes.waiting() == 0 {
+            reel.settle -= 1;
+        }
+        return;
+    }
+    if let Some(u) = reel.until {
+        if game.as_ref().is_none_or(|g| g.stage != u) {
+            return;
+        }
+        reel.until = None;
+    }
+    let Some(line) = args.demo.as_mut().and_then(|d| d.pop_front()) else {
+        if args.headless && reel.film {
+            reel.film = false;
+            close(&mut reel);
+        }
+        if args.headless {
+            exit.write(AppExit::Success);
         }
         return;
     };
-    let hole = (*hole).clamp(1, 18) - 1;
-    if order.is_none_or(|o| o.hole != hole) {
-        let (speed, to) = fairwhirl_content::courses()[0].holes[hole].wind;
-        let to = to.to_radians() as f32;
-        let wind = Vec2::new(to.sin(), -to.cos()) * speed as f32;
-        commands.insert_resource(world::Order { course: 0, hole, pin: 0, wind });
-        return;
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let num = |i: usize| words.get(i).and_then(|w| w.parse::<f64>().ok());
+    let key = |k: &str| words.iter().find_map(|w| w.strip_prefix(k)?.strip_prefix('='));
+    let knum = |k: &str| key(k).and_then(|v| v.parse::<f64>().ok());
+    match words[0] {
+        "wait" => reel.wait = num(1).unwrap_or(1.0) as f32,
+        "until" => {
+            reel.until = match words.get(1).copied() {
+                Some("fly") => Some(Stage::Flyover),
+                Some("flight") => Some(Stage::Flight),
+                Some("rest") => Some(Stage::Rest),
+                Some("over") => Some(Stage::HoleOver),
+                Some("replay") => Some(Stage::Replay),
+                _ => Some(Stage::Aim),
+            }
+        }
+        "play" => {
+            let rule = match key("rule") {
+                Some("none") => Putting::None,
+                Some("one") => Putting::AlwaysOne,
+                Some("two") => Putting::AlwaysTwo,
+                Some("gimme") => Putting::Gimme(3.0),
+                _ => Putting::OnScreen,
+            };
+            profile.settings.rule = PuttRule { putting: rule, fringe: false };
+            commands.insert_resource(Plan {
+                course: 0,
+                first: knum("hole").map_or(0, |h| (h as usize).clamp(1, 18) - 1),
+                holes: knum("holes").map_or(1, |h| (h as usize).clamp(1, 18)),
+                mode: match key("mode") {
+                    Some("practice") => Mode::Practice,
+                    Some("lesson") => Mode::Lesson,
+                    _ => Mode::Stroke,
+                },
+                players: key("golfer").unwrap_or("juno").split(',').map(String::from).collect(),
+                seed: knum("seed").map_or(7, |s| s as u64),
+            });
+            next.set(Screen::Play);
+            reel.settle = 3;
+        }
+        "screen" => {
+            let to = match words.get(1).copied().unwrap_or("home") {
+                "title" => Screen::Title,
+                "golfers" => Screen::Golfers,
+                "courses" => Screen::Courses,
+                "results" => Screen::Results,
+                "progress" => Screen::Progress,
+                "settings" => Screen::Settings,
+                "sensor" => Screen::Sensor,
+                _ => Screen::Home,
+            };
+            next.set(to);
+            reel.settle = 6;
+        }
+        "next" => _ = acts.write(Act::Next),
+        "view" => _ = acts.write(Act::View),
+        "grid" => _ = acts.write(Act::Grid),
+        "suggest" => _ = acts.write(Act::Suggest),
+        "replay" => _ = acts.write(Act::Replay),
+        "pause" => _ = acts.write(Act::Pause),
+        "resume" => _ = acts.write(Act::Resume),
+        "club" => _ = acts.write(Act::Club(num(1).unwrap_or(1.0) as i32)),
+        "aim" => _ = acts.write(Act::Aim(num(1).unwrap_or(0.0))),
+        "shape" => _ = acts.write(Act::Shape(num(1).unwrap_or(0.0), num(2).unwrap_or(0.0))),
+        "swing" | "best" => {
+            let guide = game.as_ref().zip(round.as_ref()).map_or(1.0, |(g, r)| g.guide(r.turn));
+            let power = num(1).unwrap_or(guide);
+            *fake = Fake::swing(power, knum("line").unwrap_or(0.0), knum("tempo").unwrap_or(0.0));
+        }
+        "hold" => {
+            let n: Vec<f32> = words.get(1).unwrap_or(&"").split(',').filter_map(|x| x.parse().ok()).collect();
+            director.hold = match (n.len() >= 6, loaded) {
+                (true, Some(w)) => {
+                    let ground = |x: f32, z: f32| w.map.height(x as f64, z as f64).max(0.0) as f32;
+                    Some(View {
+                        eye: Vec3::new(n[0], ground(n[0], n[2]) + n[1], n[2]),
+                        look: Vec3::new(n[3], ground(n[3], n[5]) + n[4], n[5]),
+                        fov: n.get(6).copied().unwrap_or(camera::FOV),
+                    })
+                }
+                _ => None,
+            };
+            reel.settle = 4;
+        }
+        "still" => {
+            let name = words.get(1).copied().unwrap_or("still");
+            info!("{name}: {:.1} ms a frame", reel.spent.0 * 1000.0 / reel.spent.1.max(1) as f32);
+            reel.spent = (0.0, 0);
+            if let Some(t) = target {
+                commands.spawn(Screenshot::image(t.0.clone())).observe(save_to_disk(format!("{}/{name}.png", args.out)));
+            } else {
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{}/{name}.png", args.out)));
+            }
+            reel.settle = 2;
+        }
+        "film" => {
+            let on = words.get(1) != Some(&"off");
+            if on && !reel.film {
+                reel.skip = 4;
+            }
+            reel.film = on;
+        }
+        "set" => {
+            let s = &mut profile.settings;
+            if let Some(t) = knum("text") {
+                s.text = t as f32;
+            }
+            if let Some(c) = knum("calm") {
+                s.calm = c > 0.0;
+            }
+            if let Some(l) = knum("left") {
+                s.left_handed = l > 0.0;
+            }
+            if let Some(u) = key("units") {
+                s.units = if u == "metres" { Units::Metres } else { Units::Yards };
+            }
+            if let Some(x) = knum("xp") {
+                profile.progress.xp = x as u64;
+            }
+        }
+        "quit" => {
+            args.demo = Some(VecDeque::new());
+            close(&mut reel);
+            exit.write(AppExit::Success);
+        }
+        w => warn!("unknown command {w}"),
     }
-    let Some(w) = loaded.filter(|l| l.order.hole == hole) else { return };
-    let ground = |x: f32, z: f32| fairwhirl_core::Ground::height(&*w.map, x as f64, z as f64).max(0.0) as f32;
-    let from = Vec3::new(e[0], ground(e[0], e[2]) + e[1], e[2]);
-    let to = Vec3::new(e[3], ground(e[3], e[5]) + e[4], e[5]);
-    if let Ok(mut t) = eye.single_mut() {
-        *t = Transform::from_translation(from).looking_at(to, Vec3::Y);
-    }
-    if s.frames < 12 && pipes.waiting() > 0 {
-        s.frames = s.frames.min(4);
-    }
-    s.frames += 1;
-    if s.frames > 12 {
-        s.spent += time.delta_secs();
-    }
-    if s.frames == 32 {
-        info!("{name}: average frame {:.1} ms", s.spent * 1000.0 / 20.0);
-        let path = format!("{}/{name}.png", args.out);
-        commands.spawn(Screenshot::image(s.target.clone())).observe(save_to_disk(path));
-        (s.at, s.frames, s.spent) = (s.at + 1, 0, 0.0);
+}
+
+fn close(reel: &mut Reel) {
+    if let Some(p) = reel.pipe.take()
+        && let Ok(mut c) = p.into_inner()
+    {
+        drop(c.stdin.take());
+        c.wait().ok();
     }
 }

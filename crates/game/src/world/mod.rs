@@ -84,7 +84,7 @@ impl Plugin for WorldPlugin {
 fn fetch(mut commands: Commands, server: Res<AssetServer>, mut kit: ResMut<kit::Kit>) {
     commands.insert_resource(land::GroundArt::load(&server));
     commands.insert_resource(Lights(["day", "bright", "gold"].map(|n| (n, server.load(format!("sky/{n}_env.rgbe.png")))).into()));
-    for f in ["plants", "rocks", "village"] {
+    for f in ["plants", "rocks", "village", "props"] {
         kit.load(&server, f);
     }
 }

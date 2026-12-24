@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Chooses where the camera stands: address, flight, landing, green, flyover
+//! and replays.
+
+use crate::{
+    app::{Hud, Profile, Round, Screen, Stage},
+    camera::{Eye, FOV},
+    play::{Game, Live, Moment, Motion},
+};
+use bevy::prelude::*;
+use fairwhirl_content::HoleMap;
+use fairwhirl_core::{BallEvent, Club, Ground};
+
+/// A place to look from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    pub eye: Vec3,
+    pub look: Vec3,
+    pub fov: f32,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self { eye: Vec3::new(0.0, 20.0, 5.0), look: Vec3::ZERO, fov: FOV }
+    }
+}
+
+#[derive(Resource, Default)]
+pub struct Director {
+    now: View,
+    /// The kind of view, so a change of kind cuts instead of gliding.
+    kind: Kind,
+    shake: f32,
+    clock: f32,
+    /// A fixed view for pictures.
+    pub hold: Option<View>,
+    land: Option<View>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Kind {
+    #[default]
+    None,
+    Fly,
+    Address,
+    Above,
+    Green,
+    Follow,
+    Landing,
+    Rest,
+    Replay(u8),
+    Card,
+}
+
+pub struct DirectorPlugin;
+
+impl Plugin for DirectorPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Director>().add_systems(PostUpdate, direct.before(TransformSystems::Propagate));
+    }
+}
+
+fn above(map: &HoleMap, p: Vec3, by: f32) -> Vec3 {
+    let g = map.height(p.x as f64, p.z as f64) as f32;
+    let sea = if map.land.has_sea() { 0.0 } else { f32::MIN };
+    Vec3::new(p.x, p.y.max(g.max(sea) + by), p.z)
+}
+
+/// Clear of leaves: comes closer to what it looks at until nothing is in the way.
+fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
+    for i in 0..8 {
+        let p = look.lerp(eye, 1.0 - i as f32 * 0.1);
+        if map.leaves(p.as_dvec3()) <= 0.0 {
+            return p;
+        }
+    }
+    eye
+}
+
+fn address(g: &Game, turn: usize, left: bool) -> View {
+    let ball = g.play(turn).ball.as_vec3();
+    let f = g.aim_dir();
+    let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
+    let putt = g.club == Club::Putter;
+    let (back, side, up, fov) = if putt { (3.1, 0.55, 1.42, 0.80) } else { (3.55, 0.42, 1.42, FOV) };
+    let eye = above(&g.map, ball - f * back + r * side + Vec3::Y * up, 1.05);
+    let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 + Vec3::Y * 0.6 };
+    // Look along the slope a little, so greens above and below stay in view.
+    let tilt = if putt { 0.0 } else { ((g.map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
+    View { eye: clear(&g.map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov }
+}
+
+fn follow(map: &HoleMap, l: &Live) -> View {
+    let p = l.pos();
+    let v = l.sim.ball.vel.as_vec3();
+    let flat = Vec3::new(v.x, 0.0, v.z);
+    let h = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
+    let dir = if flat.length() > 2.0 { flat.normalize() } else { h };
+    let putt = l.club == Club::Putter;
+    if putt {
+        let eye = above(map, p - dir * 2.6 + Vec3::Y * 1.25, 0.8);
+        return View { eye, look: p + dir * 1.6, fov: 0.80 };
+    }
+    let t = l.sim.time as f32;
+    let back = (4.0 + t * 7.0).min(15.0);
+    let eye = above(map, p - dir * back + Vec3::Y * (1.6 + t * 0.7).min(3.6), 1.6);
+    View { eye, look: p + dir * 10.0 - Vec3::Y * (t * 0.6).min(1.5), fov: 0.86 }
+}
+
+/// Stands past the landing spot and lets the ball come towards it.
+fn landing(map: &HoleMap, l: &Live) -> View {
+    let (land, end) = (l.land.as_vec3(), l.end.as_vec3());
+    let h = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
+    let side = Vec3::new(-h.z, 0.0, h.x);
+    let pin = Vec3::new(map.pin.x as f32, 0.0, map.pin.y as f32);
+    let near = (Vec3::new(end.x, 0.0, end.z) - pin).length() < 45.0;
+    let run = (end - land).length();
+    let mid = land.lerp(end, 0.6);
+    let mut eye = if near {
+        // Beyond the green, with the flag between.
+        let away = (pin - Vec3::new(land.x, 0.0, land.z)).normalize_or(h);
+        let base = Vec3::new(pin.x, end.y, pin.z) + (away + side * 0.55).normalize() * 13.0;
+        Vec3::new(base.x, end.y + 3.4, base.z)
+    } else {
+        mid + h * (13.0 + run * 0.45) + side * 7.0 + Vec3::Y * 3.2
+    };
+    eye = above(map, eye, 1.7);
+    for i in 0..6 {
+        if map.leaves(eye.as_dvec3()) <= 0.0 && map.water(eye.x as f64, eye.z as f64).is_none() {
+            break;
+        }
+        eye = above(map, eye.lerp(mid, 0.18) + Vec3::Y * (i as f32 * 0.4), 1.7);
+    }
+    View { eye, look: l.pos(), fov: 0.72 }
+}
+
+/// A pass over the hole from the green back to the tee, ending behind the player.
+fn flyover(map: &HoleMap, k: f32, end: View) -> View {
+    let axis = map.land.axis();
+    let len = map.length();
+    let k = k.clamp(0.0, 1.0);
+    let at = |along: f64, up: f32| {
+        let p = axis.at(along.clamp(0.0, len));
+        Vec3::new(p.x as f32, (map.height(p.x, p.y) as f32).max(0.0) + up, p.y as f32)
+    };
+    let ease = |x: f32| x * x * (3.0 - 2.0 * x);
+    // First a look at the green, then a long glide home, always facing the green.
+    let s = ease((k / 0.92).min(1.0)) as f64;
+    let along = (len - 48.0) * (1.0 - s);
+    let up = 13.0 + 15.0 * (s as f32 * std::f32::consts::PI).sin();
+    let fly = View { eye: at(along, up), look: at(along + 60.0 + 60.0 * s, 1.0), fov: 0.88 };
+    if k > 0.74 { mix(fly, end, ease((k - 0.74) / 0.26)) } else { fly }
+}
+
+fn mix(a: View, b: View, t: f32) -> View {
+    View { eye: a.eye.lerp(b.eye, t), look: a.look.lerp(b.look, t), fov: a.fov + (b.fov - a.fov) * t }
+}
+
+pub fn direct(
+    mut d: ResMut<Director>,
+    game: Option<Res<Game>>,
+    round: Option<Res<Round>>,
+    profile: Option<Res<Profile>>,
+    hud: Option<Res<Hud>>,
+    screen: Option<Res<State<Screen>>>,
+    time: Res<Time>,
+    mut moments: MessageReader<Moment>,
+    mut eye: Query<(&mut Transform, &mut Projection), With<Eye>>,
+) {
+    let Ok((mut t, mut lens)) = eye.single_mut() else { return };
+    let dt = time.delta_secs().min(0.1);
+    let calm = profile.as_ref().is_some_and(|p| p.settings.calm);
+    for m in moments.read() {
+        match m {
+            Moment::Strike { club, contact, .. } if *club != Club::Putter && !calm => {
+                d.shake = if contact.is_good() { 0.5 } else { 0.25 };
+            }
+            Moment::Ball { event: BallEvent::Splash, .. } if !calm => d.shake = 0.3,
+            _ => {}
+        }
+    }
+    d.shake = (d.shake - dt * 2.4).max(0.0);
+    let playing = screen.is_some_and(|s| *s.get() == Screen::Play);
+    let view = if let Some(v) = d.hold {
+        d.kind = Kind::None;
+        Some(v)
+    } else if let (Some(g), Some(round), true) = (game, round, playing) {
+        if hud.is_some_and(|h| h.paused) { None } else { Some(pick(&mut d, &g, &round, profile.as_deref(), dt)) }
+    } else {
+        d.kind = Kind::None;
+        None
+    };
+    let Some(v) = view else { return };
+    d.now = v;
+    let s = d.shake * d.shake * 0.05;
+    let c = time.elapsed_secs();
+    let wobble = Vec3::new((c * 71.0).sin(), (c * 83.0).cos(), 0.0) * s;
+    *t = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y);
+    let turned = t.rotation * wobble;
+    t.translation += turned;
+    if let Projection::Perspective(p) = &mut *lens {
+        // Tall screens see the same width.
+        let wide = p.aspect_ratio.max(0.3);
+        p.fov = if wide < 1.2 { 2.0 * ((v.fov * 0.5).tan() * (1.2 / wide).min(1.9)).atan() } else { v.fov };
+    }
+}
+
+fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt: f32) -> View {
+    let turn = round.turn;
+    let left = profile.is_some_and(|p| p.settings.left_handed);
+    let calm = profile.is_some_and(|p| p.settings.calm);
+    let base = address(g, turn, left);
+    d.clock += dt;
+    let (kind, want, speed) = match g.stage {
+        Stage::Flyover if calm => (Kind::Address, base, 0.0),
+        Stage::Flyover => (Kind::Fly, flyover(&g.map, g.clock / 7.4, base), 0.0),
+        Stage::Aim | Stage::Swing | Stage::Loading => match g.view {
+            1 => {
+                let ball = g.play(turn).ball.as_vec3();
+                let end = g.reach.map_or(ball + g.aim_dir() * 100.0, |r| r.end.as_vec3());
+                let long = (end - ball).length().max(20.0);
+                let mid = ball.lerp(end, 0.55);
+                let eye = mid - g.aim_dir() * long * 0.42 + Vec3::Y * long * 0.92;
+                (Kind::Above, View { eye, look: mid + g.aim_dir() * long * 0.08, fov: 0.80 }, 7.0)
+            }
+            2 => {
+                let p = g.map.pin;
+                let pin = Vec3::new(p.x as f32, g.map.height(p.x, p.y) as f32, p.y as f32);
+                let ball = g.play(turn).ball.as_vec3();
+                let back = (ball - pin).with_y(0.0).normalize_or(Vec3::Z);
+                let a = (d.clock * 0.16).sin() * 0.7;
+                let dir = Quat::from_rotation_y(a) * back;
+                let eye = above(&g.map, pin + dir * 17.0 + Vec3::Y * 5.0, 2.0);
+                (Kind::Green, View { eye: clear(&g.map, pin, eye), look: pin + Vec3::Y * 0.4, fov: 0.8 }, 7.0)
+            }
+            _ => {
+                let mut v = base;
+                if let Motion::Back(p) | Motion::Flick(_, p) | Motion::Down(_, p) = g.motion {
+                    v.fov -= 0.03 * p;
+                }
+                (Kind::Address, v, 9.0)
+            }
+        },
+        Stage::Flight => match &g.live {
+            None => (d.kind, d.now, 0.0),
+            Some(l) => {
+                let t = l.sim.time as f32;
+                let putt = l.club == Club::Putter;
+                let air = l.land_time as f32;
+                if putt {
+                    if t < 0.35 { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(&g.map, l), 3.2) }
+                } else if t < 1.15 || air < 1.4 {
+                    // Stay with the golfer and lift the eyes after the ball.
+                    let p = l.pos();
+                    let away = (p - base.eye).length();
+                    let look = base.look.lerp(p, (t * 1.6).min(0.85));
+                    let v = View { eye: base.eye + Vec3::Y * 0.1, look, fov: base.fov - (away * 0.0008).min(0.12) };
+                    (Kind::Address, v, 8.0)
+                } else if t < air - 1.5 {
+                    (Kind::Follow, follow(&g.map, l), 5.0)
+                } else {
+                    let v = *d.land.get_or_insert_with(|| landing(&g.map, l));
+                    (Kind::Landing, View { look: l.pos() + Vec3::Y * 0.15, ..v }, 11.0)
+                }
+            }
+        },
+        Stage::Rest if d.kind == Kind::Landing || d.kind == Kind::Follow => {
+            let v = d.now;
+            if g.clock < 1.0 {
+                (d.kind, v, 0.0)
+            } else {
+                (Kind::Rest, reaction(g, turn, left, g.clock - 1.0), 0.0)
+            }
+        }
+        Stage::Rest if d.kind == Kind::Rest => (Kind::Rest, reaction(g, turn, left, g.clock - 1.0), 0.0),
+        Stage::Rest => (d.kind, d.now, 0.0),
+        Stage::HoleOver => (Kind::Card, reaction(g, turn, left, g.clock + 1.0), 0.0),
+        Stage::Replay => replay(g, d.now),
+    };
+    if !matches!(kind, Kind::Landing | Kind::Rest) {
+        d.land = None;
+    }
+    let cut = kind != d.kind && !(d.kind == Kind::Fly && kind == Kind::Address);
+    d.kind = kind;
+    if cut || speed == 0.0 {
+        return want;
+    }
+    mix(d.now, want, 1.0 - (-dt * speed).exp())
+}
+
+/// Close on the golfer's face and hands after the shot.
+fn reaction(g: &Game, turn: usize, left: bool, t: f32) -> View {
+    let from = g.live.as_ref().map_or(g.play(turn).ball, |l| l.before).as_vec3();
+    let h = g.live.as_ref().map_or(g.heading, |l| l.heading);
+    let f = Vec3::new(h.sin() as f32, 0.0, -h.cos() as f32);
+    let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
+    let body = from - r * 0.75;
+    let a = 0.9 - t * 0.06;
+    let eye = body + (f * a.cos() + r * a.sin()) * 3.0 + Vec3::Y * 1.35;
+    let eye = above(&g.map, eye, 1.0);
+    View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look: body + Vec3::Y * 1.12, fov: 0.62 }
+}
+
+fn replay(g: &Game, now: View) -> (Kind, View, f32) {
+    let Some(tape) = &g.tape else { return (Kind::Replay(0), now, 0.0) };
+    let l = &tape.live;
+    let t = g.clock;
+    let from = l.before.as_vec3();
+    let h = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
+    let r = Vec3::new(-h.z, 0.0, h.x);
+    let at = at_time(l, t - 0.8);
+    if t < 2.6 && l.end_time > 3.0 {
+        // Low, from in front, looking back at the strike.
+        let eye = above(&g.map, from + h * 4.2 + r * 1.6 + Vec3::Y * 0.55, 0.45);
+        return (Kind::Replay(0), View { eye, look: from + Vec3::Y * 0.9, fov: 0.75 }, 0.0);
+    }
+    let land = l.land_time as f32;
+    if t - 0.8 < land - 1.3 {
+        let eye = above(&g.map, from.lerp(l.land.as_vec3(), 0.45) + r * 26.0 + Vec3::Y * 7.0, 3.0);
+        return (Kind::Replay(1), View { eye, look: at, fov: 0.62 }, 0.0);
+    }
+    let v = landing(&g.map, l);
+    (Kind::Replay(2), View { look: at, fov: 0.5, ..v }, 0.0)
+}
+
+/// Position along the kept path. Points are evenly spaced, so time is found by share.
+pub fn at_time(l: &Live, t: f32) -> Vec3 {
+    let k = replay_index(l, t);
+    let i = (k as usize).min(l.path.len() - 1);
+    let j = (i + 1).min(l.path.len() - 1);
+    l.path[i].lerp(l.path[j], k.fract())
+}
+
+pub fn replay_index(l: &Live, t: f32) -> f32 {
+    let i = l.times.partition_point(|x| *x <= t.max(0.0)).saturating_sub(1);
+    let j = (i + 1).min(l.times.len() - 1);
+    let span = (l.times[j] - l.times[i]).max(1e-4);
+    i as f32 + ((t.max(0.0) - l.times[i]) / span).clamp(0.0, 1.0)
+}

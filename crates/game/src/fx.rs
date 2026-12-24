@@ -1,0 +1,538 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The ball, flag, tracer, marks on the ground and flying bits.
+
+use crate::{
+    app::{Hud, Profile, Screen, Stage},
+    camera::Eye,
+    director,
+    play::{Game, Moment},
+    world::{Loaded, sites::Yard, water::MAIN_ONLY},
+};
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::visibility::{NoFrustumCulling, RenderLayers},
+    light::{NotShadowCaster, NotShadowReceiver},
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+};
+use fairwhirl_core::{BallEvent, Club, Ground, Rng, Surface, swing::LONG_PUTT};
+
+pub struct FxPlugin;
+
+impl Plugin for FxPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Bits>()
+            .add_systems(Startup, setup)
+            .add_systems(Update, (furnish, burst).run_if(in_state(Screen::Play)))
+            .add_systems(PostUpdate, (ball, trace, marks, bits, flag).before(TransformSystems::Propagate));
+    }
+}
+
+#[derive(Component)]
+struct BallModel;
+#[derive(Component)]
+struct Peg;
+#[derive(Component)]
+struct Tracer;
+#[derive(Component)]
+struct Marks;
+#[derive(Component)]
+struct Cloud;
+#[derive(Component)]
+struct Flag;
+
+fn empty() -> Mesh {
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0f32; 3]; 3])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; 3])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.5f32; 2]; 3])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[0.0f32; 4]; 3])
+        .with_inserted_indices(Indices::U32(vec![0, 1, 2]))
+}
+
+#[derive(Default)]
+struct Strip {
+    pos: Vec<[f32; 3]>,
+    uv: Vec<[f32; 2]>,
+    colour: Vec<[f32; 4]>,
+    index: Vec<u32>,
+}
+
+impl Strip {
+    fn quad(&mut self, p: [Vec3; 4], uv: [[f32; 2]; 4], c: [f32; 4]) {
+        let i = self.pos.len() as u32;
+        self.pos.extend(p.map(|v| v.to_array()));
+        self.uv.extend(uv);
+        self.colour.extend([c; 4]);
+        self.index.extend([i, i + 1, i + 2, i + 2, i + 1, i + 3]);
+    }
+    fn fill(self, mesh: &mut Mesh) {
+        if self.pos.is_empty() {
+            *mesh = empty();
+            return;
+        }
+        let n = self.pos.len();
+        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.pos);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; n]);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uv);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, self.colour);
+        mesh.insert_indices(Indices::U32(self.index));
+    }
+}
+
+/// A soft round dot.
+fn dot(edge: f32) -> Image {
+    const N: usize = 64;
+    let data = (0..N * N)
+        .flat_map(|i| {
+            let (x, y) = ((i % N) as f32 + 0.5 - 32.0, (i / N) as f32 + 0.5 - 32.0);
+            let d = (x * x + y * y).sqrt() / 31.0;
+            let a = 1.0 - ((d - edge) / (1.0 - edge)).clamp(0.0, 1.0);
+            [255, 255, 255, (a * a * (3.0 - 2.0 * a) * 255.0) as u8]
+        })
+        .collect();
+    let size = Extent3d { width: N as u32, height: N as u32, depth_or_array_layers: 1 };
+    Image::new(size, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD)
+}
+
+fn setup(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let soft = images.add(dot(0.35));
+    let glow = |mode, tex: Option<Handle<Image>>, bias: f32| StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: tex,
+        unlit: true,
+        alpha_mode: mode,
+        cull_mode: None,
+        depth_bias: bias,
+        fog_enabled: false,
+        ..default()
+    };
+    let common = || (NotShadowCaster, NotShadowReceiver, NoFrustumCulling, RenderLayers::layer(MAIN_ONLY), Visibility::Hidden);
+    commands.spawn((
+        Tracer,
+        Mesh3d(meshes.add(empty())),
+        MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 0.0))),
+        common(),
+    ));
+    commands.spawn((
+        Marks,
+        Mesh3d(meshes.add(empty())),
+        MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 60.0))),
+        common(),
+    ));
+    commands.spawn((
+        Cloud,
+        Mesh3d(meshes.add(empty())),
+        MeshMaterial3d(mats.add(glow(AlphaMode::Blend, Some(soft), 0.0))),
+        common(),
+    ));
+}
+
+/// Puts the flag, tee markers and ball on a new hole.
+fn furnish(
+    mut commands: Commands,
+    loaded: Option<Res<Loaded>>,
+    yard: Option<Res<Yard>>,
+    mut done: Local<Option<Entity>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let (Some(l), Some(yard)) = (loaded, yard) else { return };
+    if *done == Some(l.root) {
+        return;
+    }
+    *done = Some(l.root);
+    let at = |x: f64, z: f64| Vec3::new(x as f32, l.map.height(x, z) as f32, z as f32);
+    let pin = at(l.map.pin.x, l.map.pin.y);
+    let wind = l.order.wind;
+    // The flag flies the way the wind blows.
+    let turn = (-wind.y).atan2(wind.x);
+    if let Some(e) = yard.put(&mut commands, l.root, "flagstick", Transform::from_translation(pin).with_rotation(Quat::from_rotation_y(turn))) {
+        commands.entity(e).insert(Flag);
+    }
+    // The cup: a dark sleeve with a white rim.
+    let dark = mats.add(StandardMaterial { base_color: Color::srgb(0.03, 0.05, 0.03), cull_mode: None, perceptual_roughness: 1.0, ..default() });
+    let white = mats.add(StandardMaterial { base_color: Color::srgb(0.9, 0.9, 0.88), cull_mode: None, ..default() });
+    commands.spawn((
+        Mesh3d(meshes.add(Cylinder::new(0.0545, 0.16).mesh().without_caps())),
+        MeshMaterial3d(white),
+        Transform::from_translation(pin - Vec3::Y * 0.105),
+        ChildOf(l.root),
+    ));
+    commands.spawn((
+        Mesh3d(meshes.add(Circle::new(0.056))),
+        MeshMaterial3d(dark),
+        Transform::from_translation(pin - Vec3::Y * 0.13).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+        ChildOf(l.root),
+    ));
+    for x in [-2.6, 2.6] {
+        yard.put(&mut commands, l.root, "tee_marker", Transform::from_translation(at(x, -0.1)));
+    }
+    let ball = commands.spawn((BallModel, Transform::default(), Visibility::default(), ChildOf(l.root))).id();
+    if yard.put(&mut commands, ball, "ball", Transform::from_xyz(0.0, 0.0, 0.0)).is_none() {
+        commands.spawn((
+            Mesh3d(meshes.add(Sphere::new(0.02135))),
+            MeshMaterial3d(mats.add(Color::WHITE)),
+            Transform::from_xyz(0.0, 0.02135, 0.0),
+            ChildOf(ball),
+        ));
+    }
+    if let Some(e) = yard.put(&mut commands, l.root, "tee", Transform::from_translation(at(0.0, 0.0))) {
+        commands.entity(e).insert(Peg);
+    }
+}
+
+fn ball(
+    game: Option<Res<Game>>,
+    round: Option<Res<crate::app::Round>>,
+    eye: Query<&Transform, (With<Eye>, Without<BallModel>, Without<Peg>)>,
+    mut ball: Query<(&mut Transform, &mut Visibility), (With<BallModel>, Without<Peg>)>,
+    mut peg: Query<(&mut Transform, &mut Visibility), (With<Peg>, Without<BallModel>)>,
+    mut spin: Local<f32>,
+    time: Res<Time>,
+) {
+    let (Some(g), Some(round), Ok(eye)) = (game, round, eye.single()) else { return };
+    let on_tee = g.play(round.turn).lie == Surface::Tee && g.play(round.turn).strokes == 0;
+    let lift = crate::play::tee_lift(g.club) as f32;
+    for (mut t, mut v) in &mut ball {
+        let mut p = g.ball(round.turn);
+        if g.live.is_none() && on_tee {
+            p.y += lift;
+        }
+        if g.stage == Stage::Replay
+            && let Some(tape) = &g.tape
+        {
+            p = director::at_time(&tape.live, g.clock - 0.8);
+        }
+        if let Some(l) = &g.live {
+            let v = l.sim.ball.vel.length() as f32;
+            *spin += v / 0.0213 * time.delta_secs() * 0.25;
+            let side = Vec3::new(l.heading.cos() as f32, 0.0, l.heading.sin() as f32);
+            t.rotation = Quat::from_axis_angle(-side, *spin % std::f32::consts::TAU);
+        } else {
+            t.rotation = Quat::IDENTITY;
+        }
+        // Far away the ball is drawn larger, so it never gets lost.
+        let far = p.distance(eye.translation);
+        let size = (far * 0.115).clamp(1.0, 22.0).max(1.0);
+        t.scale = Vec3::splat(size);
+        let r = 0.02135;
+        // Turns about its middle, rests on its bottom.
+        t.translation = p + Vec3::Y * r * size - t.rotation * Vec3::Y * r * size;
+        let sunk = g.live.as_ref().is_some_and(|l| {
+            matches!(l.sim.ball.phase, fairwhirl_core::Phase::Holed | fairwhirl_core::Phase::Water) && g.stage != Stage::Replay
+        });
+        *v = if sunk { Visibility::Hidden } else { Visibility::Inherited };
+    }
+    for (mut t, mut v) in &mut peg {
+        let struck = g.play(round.turn).strokes > 0 || g.live.is_some();
+        *v = if struck || !on_tee { Visibility::Hidden } else { Visibility::Inherited };
+        t.translation.y = g.play(round.turn).ball.y as f32 + lift - TEE_TOP;
+    }
+}
+
+/// Height of the cup of the tee model above its origin.
+const TEE_TOP: f32 = 0.038;
+
+/// A bright ribbon behind the ball.
+fn trace(
+    game: Option<Res<Game>>,
+    eye: Query<&Transform, With<Eye>>,
+    mut q: Query<(&Mesh3d, &mut Visibility), With<Tracer>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    let Ok((mesh, mut vis)) = q.single_mut() else { return };
+    let show = game.as_ref().and_then(|g| {
+        let replay = g.stage == Stage::Replay;
+        let l = if replay { g.tape.as_ref().map(|t| &t.live) } else { g.live.as_ref() }?;
+        (l.club != Club::Putter && matches!(g.stage, Stage::Flight | Stage::Rest | Stage::Replay)).then_some((l, replay, g.clock, g.stage))
+    });
+    let (Some((l, replay, clock, stage)), Ok(eye)) = (show, eye.single()) else {
+        *vis = Visibility::Hidden;
+        return;
+    };
+    *vis = Visibility::Visible;
+    let until = if replay { director::replay_index(l, clock - 0.8) as usize + 1 } else { l.path.len() };
+    let mut pts: Vec<Vec3> = l.path[..until.min(l.path.len())].to_vec();
+    pts.push(if replay { director::at_time(l, clock - 0.8) } else { l.pos() });
+    // Stop drawing where it lands, so bounces stay clean.
+    let fade = if stage == Stage::Rest { (1.0 - clock * 0.8).clamp(0.0, 1.0) } else { 1.0 };
+    let n = pts.len();
+    let mut s = Strip::default();
+    if n > 2 && fade > 0.0 {
+        for (i, p) in pts.iter().enumerate() {
+            let dir = (pts[(i + 1).min(n - 1)] - pts[i.saturating_sub(1)]).normalize_or(Vec3::Z);
+            let to = eye.translation - *p;
+            let far = to.length();
+            let side = dir.cross(to).normalize_or(Vec3::X) * (far * 0.0021).clamp(0.012, 0.5);
+            let head = i as f32 / (n - 1) as f32;
+            let a = (0.12 + 0.88 * head.powf(1.6)) * fade * ((far - 1.5) / 3.0).clamp(0.0, 1.0);
+            let c = Vec3::new(1.0, 0.42, 0.10).lerp(Vec3::new(1.0, 0.95, 0.75), head.powi(6)) * 1.8;
+            let k = s.pos.len() as u32;
+            s.pos.extend([(*p + side + Vec3::Y * 0.02).to_array(), (*p - side + Vec3::Y * 0.02).to_array()]);
+            s.uv.extend([[0.5, 0.5]; 2]);
+            s.colour.extend([[c.x, c.y, c.z, a]; 2]);
+            if i > 0 {
+                s.index.extend([k - 2, k - 1, k, k, k - 1, k + 1]);
+            }
+        }
+    }
+    if let Some(mut m) = meshes.get_mut(&mesh.0) {
+        s.fill(&mut m);
+    }
+}
+
+/// The landing ring, and the line of a putt.
+fn marks(
+    game: Option<Res<Game>>,
+    round: Option<Res<crate::app::Round>>,
+    hud: Option<Res<Hud>>,
+    mut q: Query<(&Mesh3d, &mut Visibility), With<Marks>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    time: Res<Time>,
+    mut grounds: ResMut<Assets<crate::world::land::GroundMaterial>>,
+    loaded: Option<Res<Loaded>>,
+    mut grid: Local<f32>,
+) {
+    let Ok((mesh, mut vis)) = q.single_mut() else { return };
+    let (Some(g), Some(round), Some(hud)) = (game, round, hud) else {
+        *vis = Visibility::Hidden;
+        return;
+    };
+    let aiming = matches!(g.stage, Stage::Aim | Stage::Swing);
+    let want = if hud.grid && aiming { 1.0 } else { 0.0 };
+    let was = *grid;
+    *grid += (want - *grid) * (time.delta_secs() * 6.0).min(1.0);
+    if (*grid - was).abs() > 0.0005
+        && let Some(l) = &loaded
+        && let Some(mut m) = grounds.get_mut(&l.fields.ground)
+    {
+        m.extension.look.grid = *grid;
+    }
+    if !aiming {
+        *vis = Visibility::Hidden;
+        return;
+    }
+    *vis = Visibility::Visible;
+    let on = |x: f32, z: f32, up: f32| Vec3::new(x, g.map.height(x as f64, z as f64).max(0.0) as f32 + up, z);
+    let mut s = Strip::default();
+    let ball = g.play(round.turn).ball.as_vec3();
+    let f = g.aim_dir();
+    let r = Vec3::new(-f.z, 0.0, f.x);
+    if g.club == Club::Putter {
+        // Beads along the aim. Their reach follows the pull.
+        let p = if hud.pull > 0.02 { hud.pull } else { hud.guide } as f32;
+        let long = (p * p * LONG_PUTT as f32).min(40.0);
+        let gap = 0.28;
+        let slide = (time.elapsed_secs() * 0.5).fract() * gap;
+        let n = (long / gap) as usize;
+        for i in 0..n.min(160) {
+            let d = 0.18 + i as f32 * gap + slide;
+            let c = ball + f * d;
+            let w = 0.018;
+            let a = 0.95 * (1.0 - (d / long.max(0.5)).powi(4)).max(0.0);
+            let q = |u: f32, v: f32| {
+                let p = c + r * u * w + f * v * w * 3.2;
+                on(p.x, p.z, 0.012)
+            };
+            s.quad([q(-1.0, -1.0), q(1.0, -1.0), q(-1.0, 1.0), q(1.0, 1.0)], [[0.5, 0.5]; 4], [1.0, 0.97, 0.75, a]);
+        }
+    } else if let Some(reach) = g.reach {
+        let c = reach.land.as_vec3();
+        let far = c.distance(ball);
+        let size = (far * 0.017).clamp(0.6, 3.6) * (1.0 + 0.06 * (time.elapsed_secs() * 3.0).sin());
+        let mut ring = |r0: f32, r1: f32, col: [f32; 4]| {
+            const N: usize = 40;
+            for i in 0..N {
+                let (a, b) = (i as f32 / N as f32 * std::f32::consts::TAU, (i + 1) as f32 / N as f32 * std::f32::consts::TAU);
+                let q = |a: f32, k: f32| on(c.x + a.cos() * k, c.z + a.sin() * k, 0.05 + far * 0.0006);
+                s.quad([q(a, r0), q(a, r1), q(b, r0), q(b, r1)], [[0.5, 0.5]; 4], col);
+            }
+        };
+        ring(size * 0.72, size, [1.0, 0.92, 0.55, 0.95]);
+        ring(0.0, size * 0.16, [1.0, 0.92, 0.55, 0.95]);
+        ring(size, size * 1.08, [0.02, 0.10, 0.12, 0.5]);
+    }
+    if let Some(mut m) = meshes.get_mut(&mesh.0) {
+        s.fill(&mut m);
+    }
+}
+
+fn flag(mut q: Query<(&mut Transform, &Children), With<Flag>>, mut parts: Query<&mut Transform, (Without<Flag>, Without<Eye>)>, time: Res<Time>, eye: Query<&Transform, (With<Eye>, Without<Flag>)>, loaded: Option<Res<Loaded>>) {
+    let (Ok(eye), Some(l)) = (eye.single(), loaded) else { return };
+    let t = time.elapsed_secs();
+    let speed = l.order.wind.length();
+    for (mut root, kids) in &mut q {
+        // The flag stays readable from the tee.
+        let far = root.translation.distance(eye.translation);
+        root.scale = Vec3::splat((far / 95.0).clamp(1.0, 2.6));
+        for k in kids {
+            if let Ok(mut p) = parts.get_mut(*k)
+                && p.translation.y > 1.0
+            {
+                let a = (t * (2.0 + speed)).sin() * 0.10 + (t * 5.3).sin() * 0.05;
+                p.rotation = Quat::from_rotation_y(a) * Quat::from_rotation_z(-(0.55 - speed * 0.12).clamp(0.0, 0.55));
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Bit {
+    p: Vec3,
+    v: Vec3,
+    size: f32,
+    grow: f32,
+    colour: [f32; 4],
+    age: f32,
+    life: f32,
+    fall: f32,
+    drag: f32,
+}
+
+#[derive(Resource)]
+pub struct Bits {
+    list: Vec<Bit>,
+    rng: Rng,
+}
+
+impl Default for Bits {
+    fn default() -> Self {
+        Self { list: Vec::new(), rng: Rng::new(7) }
+    }
+}
+
+impl Bits {
+    fn r(&mut self, a: f32, b: f32) -> f32 {
+        self.rng.range(a as f64, b as f64) as f32
+    }
+    /// A spray of bits up and along a direction.
+    fn spray(&mut self, n: usize, at: Vec3, along: Vec3, speed: f32, colour: [f32; 4], size: f32, fall: f32) {
+        for _ in 0..n {
+            let v = along * self.r(0.3, 1.0) * speed
+                + Vec3::new(self.r(-1.0, 1.0), self.r(0.2, 1.4), self.r(-1.0, 1.0)) * speed * 0.35;
+            let shade = self.r(0.75, 1.15);
+            let c = [colour[0] * shade, colour[1] * shade, colour[2] * shade, colour[3]];
+            let (size, life) = (size * self.r(0.5, 1.5), self.r(0.35, 0.95));
+            self.push(Bit { p: at, v, size, grow: 0.0, colour: c, age: 0.0, life, fall, drag: 0.8 });
+        }
+    }
+    fn puff(&mut self, n: usize, at: Vec3, spread: f32, colour: [f32; 4], size: f32) {
+        for _ in 0..n {
+            let v = Vec3::new(self.r(-1.0, 1.0), self.r(0.1, 0.8), self.r(-1.0, 1.0)) * spread;
+            let life = self.r(0.5, 1.1);
+            self.push(Bit { p: at, v, size, grow: size * 2.4, colour, age: 0.0, life, fall: 0.0, drag: 3.0 });
+        }
+    }
+    fn push(&mut self, b: Bit) {
+        if self.list.len() < 700 {
+            self.list.push(b);
+        }
+    }
+}
+
+fn burst(mut moments: MessageReader<Moment>, mut bits: ResMut<Bits>, game: Option<Res<Game>>, profile: Option<Res<Profile>>) {
+    let Some(g) = game else { return };
+    let calm = profile.is_some_and(|p| p.settings.calm);
+    for m in moments.read() {
+        match m {
+            Moment::Strike { club, contact, lie, at, .. } if *club != Club::Putter => {
+                let f = g.aim_dir();
+                let up = (f + Vec3::Y * 0.7).normalize();
+                match lie {
+                    Surface::Sand | Surface::Beach => {
+                        bits.spray(110, *at, up, 5.5, [0.86, 0.76, 0.56, 0.95], 0.035, 9.8);
+                        bits.puff(10, *at + Vec3::Y * 0.1, 0.9, [0.90, 0.82, 0.64, 0.35], 0.14);
+                    }
+                    Surface::Tee if club.is_wood() => bits.spray(8, *at, up, 2.6, [0.20, 0.42, 0.08, 1.0], 0.012, 9.8),
+                    _ => {
+                        bits.spray(34, *at, up, 4.2, [0.16, 0.36, 0.06, 1.0], 0.017, 9.8);
+                        bits.spray(10, *at, up, 3.2, [0.22, 0.13, 0.06, 1.0], 0.022, 9.8);
+                    }
+                }
+                if contact.is_good() && !calm {
+                    let bright = if *contact == fairwhirl_core::swing::Contact::Perfect { 1.0 } else { 0.5 };
+                    bits.push(Bit {
+                        p: *at + Vec3::Y * 0.05,
+                        v: Vec3::ZERO,
+                        size: 0.10,
+                        grow: 2.6 * bright,
+                        colour: [2.2, 1.9, 1.1, 0.8 * bright],
+                        age: 0.0,
+                        life: 0.16,
+                        fall: 0.0,
+                        drag: 0.0,
+                    });
+                    bits.spray((22.0 * bright) as usize, *at + Vec3::Y * 0.05, f, 7.0, [2.4, 1.8, 0.7, 1.0], 0.012, 2.0);
+                }
+            }
+            Moment::Ball { event, at } => match event {
+                BallEvent::Bounce { surface, speed } if *speed > 1.5 => {
+                    let k = (*speed as f32 / 12.0).min(1.4);
+                    match surface {
+                        Surface::Sand | Surface::Beach => bits.spray((50.0 * k) as usize, *at, Vec3::Y, 3.6 * k, [0.88, 0.78, 0.58, 1.0], 0.05, 9.8),
+                        Surface::Rock | Surface::Path => bits.puff(5, *at, 0.8, [0.7, 0.66, 0.6, 0.4], 0.12),
+                        _ => bits.spray((22.0 * k) as usize, *at, Vec3::Y, 2.6 * k, [0.18, 0.40, 0.07, 1.0], 0.026, 9.8),
+                    }
+                }
+                BallEvent::Splash => {
+                    bits.spray(130, *at, Vec3::Y, 7.5, [0.80, 0.93, 1.0, 0.85], 0.085, 9.8);
+                    bits.puff(16, *at + Vec3::Y * 0.2, 1.8, [0.9, 0.97, 1.0, 0.35], 0.35);
+                }
+                BallEvent::Leaves => bits.spray(26, *at, Vec3::NEG_Y, 1.4, [0.16, 0.36, 0.08, 1.0], 0.05, 3.0),
+                BallEvent::Holed if !calm => {
+                    for i in 0..90 {
+                        let c = [[1.0, 0.36, 0.30], [1.0, 0.78, 0.22], [0.16, 0.74, 0.72], [0.98, 0.97, 0.92]][i % 4];
+                        let v = Vec3::new(bits.r(-1.3, 1.3), bits.r(2.6, 5.4), bits.r(-1.3, 1.3));
+                        let life = bits.r(1.2, 2.4);
+                        bits.push(Bit { p: *at + Vec3::Y * 0.1, v, size: 0.026, grow: 0.0, colour: [c[0], c[1], c[2], 1.0], age: 0.0, life, fall: 4.2, drag: 1.3 });
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+}
+
+fn bits(
+    mut bits: ResMut<Bits>,
+    mut q: Query<(&Mesh3d, &mut Visibility), With<Cloud>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    eye: Query<&Transform, With<Eye>>,
+    time: Res<Time>,
+) {
+    let (Ok((mesh, mut vis)), Ok(eye)) = (q.single_mut(), eye.single()) else { return };
+    let dt = time.delta_secs().min(0.05);
+    for b in &mut bits.list {
+        b.age += dt;
+        b.v.y -= b.fall * dt;
+        b.v *= (-b.drag * dt).exp();
+        b.p += b.v * dt;
+        b.size += b.grow * dt;
+    }
+    bits.list.retain(|b| b.age < b.life);
+    if bits.list.is_empty() {
+        *vis = Visibility::Hidden;
+        return;
+    }
+    *vis = Visibility::Visible;
+    let (r, u) = (eye.right().as_vec3(), eye.up().as_vec3());
+    let mut s = Strip::default();
+    for b in &bits.list {
+        let k = b.age / b.life;
+        let a = b.colour[3] * (1.0 - k * k);
+        let (x, y) = (r * b.size, u * b.size);
+        let uv = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+        s.quad([b.p - x + y, b.p + x + y, b.p - x - y, b.p + x - y], uv, [b.colour[0], b.colour[1], b.colour[2], a]);
+    }
+    if let Some(mut m) = meshes.get_mut(&mesh.0) {
+        s.fill(&mut m);
+    }
+}

@@ -11,6 +11,21 @@ pub enum Tier {
     Ultra,
 }
 
+impl Tier {
+    pub const ALL: [Tier; 4] = [Tier::Low, Tier::Medium, Tier::High, Tier::Ultra];
+    pub fn label(self) -> &'static str {
+        match self {
+            Tier::Low => "Low",
+            Tier::Medium => "Medium",
+            Tier::High => "High",
+            Tier::Ultra => "Ultra",
+        }
+    }
+    pub fn named(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.label().eq_ignore_ascii_case(s))
+    }
+}
+
 /// What a tier turns on.
 #[derive(Resource, Clone, Debug)]
 pub struct Quality {
