@@ -183,11 +183,14 @@ pub struct Skill {
     pub spin: f64,
     /// 0 to 1. Reduces the cost of bad lies.
     pub recovery: f64,
+    /// 0 to 1. Steadies putts.
+    #[serde(default)]
+    pub putting: f64,
 }
 
 impl Default for Skill {
     fn default() -> Self {
-        Self { strength: 0.86, control: 0.5, spin: 0.5, recovery: 0.5 }
+        Self { strength: 0.86, control: 0.5, spin: 0.5, recovery: 0.5, putting: 0.5 }
     }
 }
 
@@ -225,11 +228,22 @@ pub fn grade(s: &Strike) -> Contact {
     }
 }
 
-/// The launch for a strike. `rng` only adds the small spread of a bad lie.
+/// Spread a golfer adds even to a good swing. A pure strike nearly removes it.
+fn wobble(skill: f64, contact: Contact) -> f64 {
+    let loose = 1.0 - skill.clamp(0.0, 1.0);
+    let miss = match contact {
+        Contact::Perfect => 0.25,
+        Contact::Great => 0.6,
+        _ => 1.0,
+    };
+    loose * loose * miss
+}
+
+/// The launch for a strike. `rng` adds the small spread of the lie and the golfer.
 pub fn resolve(strike: &Strike, sit: &Situation, rng: &mut Rng) -> (Launch, Contact) {
     let contact = grade(strike);
     if sit.club == Club::Putter {
-        return (putt(strike, sit), contact);
+        return (putt(strike, sit, contact, rng), contact);
     }
     let err = sit.assist.scale() * (1.15 - 0.5 * sit.skill.control.clamp(0.0, 1.0));
     let dead = |v: f64, d: f64| v.signum() * (v.abs() - d).max(0.0);
@@ -262,7 +276,7 @@ pub fn resolve(strike: &Strike, sit: &Situation, rng: &mut Rng) -> (Launch, Cont
     l.direction = -shape * 3.4 * k + line * 0.45 - sit.stance.side * 0.25;
     l.axis = shape * 9.5 * k + line * 0.9 + bend * 0.7 - sit.stance.side * 0.7;
     let spread = feel.spread * (1.0 - relief) * sit.assist.scale();
-    l.direction += rng.normal() * spread * 0.5;
+    l.direction += rng.normal() * (spread * 0.5 + wobble(sit.skill.control, contact) * 1.5);
     l.speed *= 1.0 + rng.normal() * spread * 0.008;
 
     l.angle = l.angle.clamp(3.0, 70.0);
@@ -285,13 +299,14 @@ pub fn putt_power(d: f64) -> f64 {
     libm::sqrt((d / LONG_PUTT).clamp(0.0, 1.21))
 }
 
-fn putt(strike: &Strike, sit: &Situation) -> Launch {
-    let err = sit.assist.scale() * 0.35;
+fn putt(strike: &Strike, sit: &Situation, contact: Contact, rng: &mut Rng) -> Launch {
+    let err = sit.assist.scale() * (0.5 - 0.3 * sit.skill.putting.clamp(0.0, 1.0));
+    let loose = wobble(sit.skill.putting, contact);
     let line = strike.line.signum() * (strike.line.abs() - DEAD_LINE).max(0.0);
     Launch {
-        speed: putt_speed(strike.power * strike.power * LONG_PUTT),
+        speed: putt_speed(strike.power * strike.power * LONG_PUTT) * (1.0 + rng.normal() * loose * 0.06),
         angle: 0.0,
-        direction: (line * err).clamp(-15.0, 15.0),
+        direction: (line * err + rng.normal() * loose * 1.6).clamp(-15.0, 15.0),
         spin: 0.0,
         axis: 0.0,
     }
@@ -382,9 +397,11 @@ mod tests {
 
     #[test]
     fn putt_power_round_trips() {
+        let mut s = sit(Club::Putter);
+        s.skill.putting = 1.0;
         for d in [1.0, 3.0, 9.0, 20.0] {
             let p = putt_power(d);
-            let l = putt(&Strike { power: p, ..Default::default() }, &sit(Club::Putter));
+            let l = resolve(&Strike { power: p, ..Default::default() }, &s, &mut Rng::new(1)).0;
             assert!((l.speed - putt_speed(d)).abs() < 1e-9);
         }
     }

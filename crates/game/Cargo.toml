@@ -11,8 +11,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+bevy.workspace = true
 fairwhirl-core.workspace = true
 fairwhirl-content.workspace = true
-fairwhirl-sensors.workspace = true
 serde.workspace = true
 serde_json.workspace = true

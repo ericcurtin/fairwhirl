@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Yardages, caddie advice and computer players.
+
+use crate::terrain::HoleMap;
+use fairwhirl_core::{
+    Air, Club, Ground, Launch, Phase, Rng, Sim, Surface,
+    flight::yardage,
+    round::{HolePlay, HoleResult, PuttRule},
+    swing::{Assist, Intent, Situation, Skill, Stance, Strike, resolve},
+};
+use glam::{DVec2, DVec3};
+
+const POWERS: [f64; 8] = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+
+/// How far each club goes for one golfer, metres on the level.
+#[derive(Clone, Debug)]
+pub struct Bag {
+    carry: Vec<[f64; 8]>,
+    total: Vec<[f64; 8]>,
+    pub skill: Skill,
+}
+
+impl Bag {
+    pub fn new(skill: Skill) -> Self {
+        let table = |f: fn((f64, f64)) -> f64| {
+            Club::ALL[..14].iter().map(|c| POWERS.map(|p| f(yardage(c.launch(p, skill.strength), Air::default())))).collect()
+        };
+        Self { carry: table(|y| y.0), total: table(|y| y.1), skill }
+    }
+    pub fn carry(&self, club: Club, power: f64) -> f64 {
+        self.carry.get(club as usize).map_or(0.0, |t| lookup(t, power))
+    }
+    pub fn total(&self, club: Club, power: f64) -> f64 {
+        self.total.get(club as usize).map_or(0.0, |t| lookup(t, power))
+    }
+    /// Power for a carry, or full power if it is out of reach.
+    pub fn power_for(&self, club: Club, carry: f64) -> f64 {
+        let Some(t) = self.carry.get(club as usize) else { return 1.0 };
+        if carry <= t[0] {
+            return (POWERS[0] * (carry / t[0]).max(0.0).sqrt()).max(0.08);
+        }
+        for i in 0..7 {
+            if carry <= t[i + 1] {
+                return POWERS[i] + 0.1 * (carry - t[i]) / (t[i + 1] - t[i]).max(1e-6);
+            }
+        }
+        1.0
+    }
+    /// The shortest club that carries this far, from a lie.
+    pub fn club_for(&self, carry: f64, lie: Surface) -> Club {
+        let keep = lie.feel().speed;
+        let first = if lie == Surface::Tee { 0 } else { 1 };
+        let longest = match lie {
+            Surface::Sand => Club::Iron8,
+            Surface::DeepRough => Club::Iron6,
+            Surface::Rough => Club::Hybrid4,
+            _ => Club::ALL[first],
+        };
+        (longest as usize..14).rev().map(|i| Club::ALL[i]).find(|c| self.carry(*c, 1.0) * keep >= carry * 1.01).unwrap_or(longest)
+    }
+}
+
+fn lookup(t: &[f64; 8], p: f64) -> f64 {
+    if p <= 0.3 {
+        return t[0] * (p / 0.3).max(0.0).powi(2);
+    }
+    let u = (p - 0.3) / 0.1;
+    let i = (u as usize).min(6);
+    t[i] + (t[i + 1] - t[i]) * (u - i as f64)
+}
+
+pub fn heading(from: DVec3, to: DVec2) -> f64 {
+    libm::atan2(to.x - from.x, -(to.y - from.z))
+}
+
+/// Slope under the feet for a shot along a heading.
+pub fn stance(ground: &impl Ground, p: DVec3, heading: f64) -> Stance {
+    let n = ground.normal(p.x, p.z);
+    let (s, c) = (libm::sin(heading), libm::cos(heading));
+    let ahead = -(n.x * s - n.z * c) / n.y;
+    // The golfer stands left of the line, so a fall to the left puts the ball above the feet.
+    let right = -(n.x * c + n.z * s) / n.y;
+    Stance { up: libm::atan(ahead).to_degrees(), side: libm::atan(right).to_degrees() }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plan {
+    pub club: Club,
+    pub power: f64,
+    pub heading: f64,
+    /// Where it should finish.
+    pub target: DVec3,
+}
+
+/// Rough strokes still to play from a spot.
+fn to_go(left: f64, lie: Surface, phase: Phase) -> f64 {
+    if phase == Phase::Holed {
+        return 0.0;
+    }
+    let on = match lie {
+        Surface::Green => return 1.0 + (left / 16.0).min(1.3),
+        Surface::Fringe => return 1.25 + (left / 16.0).min(1.3),
+        Surface::Fairway | Surface::Tee | Surface::FirstCut => 0.0,
+        Surface::Rough => 0.22,
+        Surface::Path | Surface::Beach | Surface::Sand => 0.5,
+        Surface::DeepRough => 0.55,
+        Surface::Rock => 0.9,
+        Surface::Water => 1.6,
+    };
+    let lost = if phase == Phase::Lost { 1.8 } else { 0.0 };
+    2.2 + left / 175.0 + on + lost
+}
+
+/// Picks a sensible shot by trying a few in the simulation.
+pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air) -> Plan {
+    let at = DVec2::new(ball.x, ball.z);
+    let pin = map.pin;
+    let left = at.distance(pin);
+    let long = bag.club_for(1e9, lie);
+    let reach = bag.total(long, 1.0) * lie.feel().speed;
+    let mut goals = vec![pin];
+    if left > reach * 0.96 {
+        let axis = map.land.axis();
+        let here = axis.near(at).along;
+        goals = [0.98, 0.88, 0.76, 0.62].map(|k| axis.at((here + reach * k).min(axis.length()))).to_vec();
+        goals.push(pin);
+    }
+    let mut best = (f64::MAX, Plan { club: long, power: 1.0, heading: heading(ball, pin), target: ball });
+    for goal in goals {
+        let d = at.distance(goal);
+        let rise = map.height(goal.x, goal.y) - ball.y;
+        let want = (d + rise * 0.9 - if d > 60.0 { 4.0 } else { 1.0 }).max(3.0);
+        let first = bag.club_for(want, lie);
+        for club in [first, first.step(-1), first.step(1)] {
+            if lie != Surface::Tee && club == Club::Driver {
+                continue;
+            }
+            let power = bag.power_for(club, want / lie.feel().speed);
+            for turn in [0.0, -2.5, 2.5, -6.0, 6.0, -11.0, 11.0] {
+                let aim = heading(ball, goal) + f64::to_radians(turn);
+                let l = expected(club, power, lie, bag.skill, stance(map, ball, aim));
+                let mut sim = Sim::new(ball, l, aim, air, Some(pin));
+                sim.finish(map);
+                let end = sim.ball.pos;
+                let surface = map.surface(end.x, end.z);
+                // Trouble just past the landing spot counts too.
+                let mut risk = 0.0;
+                for side in [-9.0, 9.0] {
+                    let q = DVec2::new(end.x + side * libm::cos(aim), end.z + side * libm::sin(aim));
+                    risk += match map.surface(q.x, q.y) {
+                        Surface::Water => 0.28,
+                        Surface::Rock => 0.15,
+                        _ if map.out_of_bounds(q.x, q.y) => 0.25,
+                        _ => 0.0,
+                    };
+                }
+                let score = to_go(DVec2::new(end.x, end.z).distance(pin), surface, sim.ball.phase) + risk;
+                if score < best.0 {
+                    best = (score, Plan { club, power, heading: aim, target: end });
+                }
+            }
+        }
+    }
+    best.1
+}
+
+/// The launch of a clean swing with no luck involved.
+pub fn expected(club: Club, power: f64, lie: Surface, skill: Skill, stance: Stance) -> Launch {
+    let steady = Skill { control: 1.0, ..skill };
+    let sit = Situation { club, lie, stance, skill: steady, intent: Intent::default(), assist: Assist::Relaxed };
+    let mut l = resolve(&Strike { power, line: 0.0, ..Default::default() }, &sit, &mut Rng::new(0)).0;
+    l.direction = -stance.side.clamp(-20.0, 20.0) * 0.25;
+    l
+}
+
+/// Plays a hole. `form` is 0 for a hacker, 1 for a tour player.
+pub fn play_hole(map: &HoleMap, bag: &Bag, form: f64, air: Air, rule: PuttRule, rng: &mut Rng) -> HoleResult {
+    let mut play = HolePlay::new(map.facts());
+    let loose = 1.0 - form.clamp(0.0, 1.0);
+    while play.finished.is_none() {
+        let p = plan(map, play.ball, play.lie, bag, air);
+        let strike = Strike {
+            power: (p.power * (1.0 + rng.normal() * (0.012 + 0.05 * loose))).clamp(0.02, 1.02),
+            tempo: rng.normal() * 0.6 * loose,
+            line: rng.normal() * (0.8 + 4.5 * loose),
+            bend: rng.normal() * 5.0 * loose,
+        };
+        let sit = Situation {
+            club: p.club,
+            lie: play.lie,
+            stance: stance(map, play.ball, p.heading),
+            skill: bag.skill,
+            intent: Intent::default(),
+            assist: Assist::Standard,
+        };
+        let (l, _) = resolve(&strike, &sit, rng);
+        let mut sim = Sim::new(play.ball, l, p.heading, air, Some(map.pin));
+        sim.finish(map);
+        play.apply(&sim, p.club, &l, p.heading, map, rule);
+    }
+    play.result(rule.putting)
+}

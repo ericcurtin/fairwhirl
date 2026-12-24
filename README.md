@@ -11,7 +11,7 @@ No accounts, no ads, no purchases.
 - [x] Workspace and licence
 - [x] Ball physics, checked against published carry figures
 - [x] Rules, scoring and clubs
-- [ ] First 18-hole course: a sunny coastal resort
+- [x] First 18-hole course: a sunny coastal resort (land and layout, checked by a bot)
 - [ ] Course rendering: terrain, water, sky, plants, village
 - [ ] Three golfers and a caddie
 - [ ] Swing with mouse, touch, controller and keyboard
