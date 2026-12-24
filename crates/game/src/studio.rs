@@ -42,6 +42,7 @@ use fairwhirl_core::{
 use std::{
     collections::VecDeque,
     io::Write,
+    ops::Not,
     process::{Child, Command, Stdio},
     sync::Mutex,
     time::Duration,
@@ -81,10 +82,7 @@ impl Args {
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
-            t.split(['\n', ';'])
-                .map(|l| l.split('#').next().unwrap_or("").trim().to_string())
-                .filter(|l| !l.is_empty())
-                .collect()
+            t.split(['\n', ';']).map(|l| l.split('#').next().unwrap_or("").trim().to_string()).filter(|l| !l.is_empty()).collect()
         };
         let mut it = std::env::args().skip(1);
         while let Some(k) = it.next() {
@@ -166,6 +164,8 @@ struct Reel {
     film: bool,
     pipe: Option<Mutex<Child>>,
     skip: u32,
+    files: Vec<String>,
+    tries: u32,
     spent: (f32, u32),
 }
 
@@ -258,15 +258,10 @@ fn run(
         }
         reel.until = None;
     }
-    let Some(line) = args.demo.as_mut().and_then(|d| d.pop_front()) else {
-        if args.headless && reel.film {
-            reel.film = false;
-            close(&mut reel);
-        }
-        if args.headless {
-            exit.write(AppExit::Success);
-        }
-        return;
+    let line = match args.demo.as_mut().and_then(|d| d.pop_front()) {
+        Some(l) => l,
+        None if args.headless => "quit".into(),
+        None => return,
     };
     let words: Vec<&str> = line.split_whitespace().collect();
     let num = |i: usize| words.get(i).and_then(|w| w.parse::<f64>().ok());
@@ -356,11 +351,11 @@ fn run(
             let name = words.get(1).copied().unwrap_or("still");
             info!("{name}: {:.1} ms a frame", reel.spent.0 * 1000.0 / reel.spent.1.max(1) as f32);
             reel.spent = (0.0, 0);
-            if let Some(t) = target {
-                commands.spawn(Screenshot::image(t.0.clone())).observe(save_to_disk(format!("{}/{name}.png", args.out)));
-            } else {
-                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{}/{name}.png", args.out)));
-            }
+            let file = format!("{}/{name}.png", args.out);
+            std::fs::remove_file(&file).ok();
+            let shot = target.map_or_else(Screenshot::primary_window, |t| Screenshot::image(t.0.clone()));
+            commands.spawn(shot).observe(save_to_disk(file.clone()));
+            reel.files.push(file);
             reel.settle = 2;
         }
         "film" => {
@@ -388,8 +383,21 @@ fn run(
                 profile.progress.xp = x as u64;
             }
         }
+        // Tries out light and colour without a rebuild.
+        "tune" => {
+            let v = ["sun", "fill", "ev", "reach", "sat", "con", "sky"].map(&knum);
+            let tone = key("tone").map(String::from);
+            commands.queue(move |w: &mut World| tune(w, v, tone));
+            reel.settle = 3;
+        }
         "quit" => {
-            args.demo = Some(VecDeque::new());
+            // The last pictures must reach the disk first.
+            let late = reel.files.iter().any(|f| std::fs::metadata(f).is_ok_and(|m| m.len() > 0).not());
+            if late && reel.tries < 900 {
+                args.demo = Some(VecDeque::from(["quit".to_string()]));
+                (reel.film, reel.settle, reel.tries) = (false, 2, reel.tries + 1);
+                return;
+            }
             close(&mut reel);
             exit.write(AppExit::Success);
         }
@@ -403,5 +411,55 @@ fn close(reel: &mut Reel) {
     {
         drop(c.stdin.take());
         c.wait().ok();
+    }
+}
+
+fn tune(w: &mut World, [sun, fill, ev, reach, sat, con, sky]: [Option<f64>; 7], tone: Option<String>) {
+    use bevy::{camera::Exposure, core_pipeline::tonemapping::Tonemapping, pbr::*, render::view::ColorGrading};
+    if let Some(v) = sun {
+        w.query::<&mut DirectionalLight>().iter_mut(w).for_each(|mut l| l.illuminance = v as f32);
+    }
+    if let Some(v) = fill {
+        w.query::<&mut GeneratedEnvironmentMapLight>().iter_mut(w).for_each(|mut l| l.intensity = v as f32);
+        w.query::<&mut EnvironmentMapLight>().iter_mut(w).for_each(|mut l| l.intensity = v as f32);
+    }
+    if let Some(v) = ev {
+        w.query::<&mut Exposure>().iter_mut(w).for_each(|mut l| l.ev100 = v as f32);
+    }
+    if let Some(v) = reach {
+        w.query::<&mut DistanceFog>()
+            .iter_mut(w)
+            .for_each(|mut l| l.falloff = FogFalloff::Exponential { density: 1.0 / v as f32 });
+    }
+    for mut g in w.query::<&mut ColorGrading>().iter_mut(w) {
+        if let Some(v) = sat {
+            g.global.post_saturation = v as f32;
+        }
+        if let Some(v) = con {
+            g.shadows.contrast = v as f32;
+            g.midtones.contrast = v as f32;
+            g.highlights.contrast = v as f32;
+        }
+    }
+    if let Some(v) = sky {
+        let mut skies = w.resource_mut::<Assets<world::sky::SkyMaterial>>();
+        let ids: Vec<_> = skies.ids().collect();
+        for id in ids {
+            if let Some(mut m) = skies.get_mut(id) {
+                m.look.y = v as f32;
+            }
+        }
+    }
+    if let Some(t) = tone {
+        let t = match t.as_str() {
+            "aces" => Tonemapping::AcesFitted,
+            "agx" => Tonemapping::AgX,
+            "blender" => Tonemapping::BlenderFilmic,
+            "neutral" => Tonemapping::KhronosPbrNeutral,
+            "boring" => Tonemapping::SomewhatBoringDisplayTransform,
+            "reinhard" => Tonemapping::ReinhardLuminance,
+            _ => Tonemapping::TonyMcMapface,
+        };
+        w.query_filtered::<&mut Tonemapping, With<camera::Eye>>().iter_mut(w).for_each(|mut l| *l = t);
     }
 }

@@ -266,11 +266,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         },
         Stage::Rest if d.kind == Kind::Landing || d.kind == Kind::Follow => {
             let v = d.now;
-            if g.clock < 1.0 {
-                (d.kind, v, 0.0)
-            } else {
-                (Kind::Rest, reaction(g, turn, left, g.clock - 1.0), 0.0)
-            }
+            if g.clock < 1.0 { (d.kind, v, 0.0) } else { (Kind::Rest, reaction(g, turn, left, g.clock - 1.0), 0.0) }
         }
         Stage::Rest if d.kind == Kind::Rest => (Kind::Rest, reaction(g, turn, left, g.clock - 1.0), 0.0),
         Stage::Rest => (d.kind, d.now, 0.0),

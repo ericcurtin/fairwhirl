@@ -141,7 +141,8 @@ pub fn read(
         return;
     }
     // With a launch monitor the real club swings, except for putts on screen.
-    let real = monitor.kind != SensorKind::Off && !(g.club == Club::Putter && round.rule.putting != fairwhirl_core::round::Putting::Real);
+    let real = monitor.kind != SensorKind::Off
+        && !(g.club == Club::Putter && round.rule.putting != fairwhirl_core::round::Putting::Real);
     if real {
         return;
     }
@@ -269,8 +270,7 @@ pub fn read(
             g.go(Stage::Aim);
         } else if power > 0.03 {
             g.stage = Stage::Swing;
-            g.motion =
-                if pull > power - 0.04 { Motion::Back(pull) } else { Motion::Flick(1.0 - pull / power.max(0.01), power) };
+            g.motion = if pull > power - 0.04 { Motion::Back(pull) } else { Motion::Flick(1.0 - pull / power.max(0.01), power) };
         }
     } else if ended {
         g.pointer = default();
@@ -297,11 +297,7 @@ impl Fake {
         let flick = 0.16 * (0.45 + 0.55 * power) / 2f64.powf(tempo);
         for i in 1..=24 {
             let k = i as f64 / 20.0;
-            samples.push(Sample {
-                t: down + 0.12 + flick * k,
-                x: power * k * line.to_radians().tan(),
-                y: power * (1.0 - k),
-            });
+            samples.push(Sample { t: down + 0.12 + flick * k, x: power * k * line.to_radians().tan(), y: power * (1.0 - k) });
         }
         Self { samples, clock: None }
     }

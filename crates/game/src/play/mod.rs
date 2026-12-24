@@ -55,10 +55,25 @@ pub enum Feeling {
 /// Things that happen in play. Sound, effects, crowd and camera listen.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum Moment {
-    Strike { club: Club, contact: Contact, lie: Surface, speed: f32, at: Vec3 },
-    Ball { event: BallEvent, at: Vec3 },
-    Rest { outcome: Outcome, left: f32, feeling: Feeling },
-    HoleOver { to_par: i32 },
+    Strike {
+        club: Club,
+        contact: Contact,
+        lie: Surface,
+        speed: f32,
+        at: Vec3,
+    },
+    Ball {
+        event: BallEvent,
+        at: Vec3,
+    },
+    Rest {
+        outcome: Outcome,
+        left: f32,
+        feeling: Feeling,
+    },
+    HoleOver {
+        to_par: i32,
+    },
     /// A new shot is being set up.
     Setup,
 }

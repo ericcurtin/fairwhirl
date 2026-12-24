@@ -56,7 +56,7 @@ pub fn teach(
     }
     for m in moments.read() {
         match m {
-            Moment::Strike { club, .. } => match l.step {
+            Moment::Strike { .. } => match l.step {
                 0..=2 => l.step += 1,
                 3 | 4 if l.ready => (l.step, l.ready) = (l.step + 1, false),
                 _ => {}

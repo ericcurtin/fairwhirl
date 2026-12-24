@@ -30,7 +30,7 @@ pub const FOV: f32 = 0.82;
 /// Makes the cameras. Without a target the picture goes to the window.
 pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, target: Option<Handle<Image>>, size: UVec2) {
     let lens = Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.08, far: 20000.0, ..default() });
-    let exposure = Exposure { ev100: 11.8 };
+    let exposure = Exposure { ev100: 11.35 };
     let mut eye = commands.spawn((
         Eye,
         Camera3d::default(),
@@ -38,11 +38,11 @@ pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, t
         lens.clone(),
         Transform::from_xyz(0.0, 20.0, 5.0),
         exposure,
-        Tonemapping::TonyMcMapface,
+        Tonemapping::KhronosPbrNeutral,
         ColorGrading {
-            global: ColorGradingGlobal { exposure: 0.0, post_saturation: 1.12, ..default() },
-            shadows: ColorGradingSection { contrast: 1.03, ..default() },
-            midtones: ColorGradingSection { contrast: 1.05, ..default() },
+            global: ColorGradingGlobal { exposure: 0.0, post_saturation: 1.04, ..default() },
+            shadows: ColorGradingSection { contrast: 1.0, ..default() },
+            midtones: ColorGradingSection { contrast: 1.04, ..default() },
             highlights: ColorGradingSection::default(),
         },
         ShadowFilteringMethod::Gaussian,

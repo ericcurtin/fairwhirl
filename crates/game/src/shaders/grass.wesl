@@ -101,8 +101,8 @@ fn vertex(in: In) -> Out {
     out.position = position_world_to_clip(p);
     out.normal = normalize(ground + vec3(lean.x, 0.0, lean.y) * 2.0 + in.normal * 9.0);
     // Match the ground below so the blades grow out of it.
-    let short_c = vec3(0.215, 0.50, 0.055);
-    let rough_c = vec3(0.115, 0.315, 0.030);
+    let short_c = vec3(0.275, 0.43, 0.105);
+    let rough_c = vec3(0.155, 0.29, 0.045);
     let stripe = smoothstep(-0.05, 0.05, sin(b.z * 0.4488) * 0.5);
     let lane = smoothstep(-0.05, 0.05, sin(xz.x * 1.9) * 0.5);
     let on_short = 1.0 - rough;

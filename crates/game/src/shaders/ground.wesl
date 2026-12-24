@@ -72,7 +72,9 @@ fn layer(i: i32, uv: vec2<f32>, scale: f32, d: Slopes) -> Layer {
     let q = uv / scale;
     let c = textureSampleGrad(colours, layer_s, q, i, d.dx / scale, d.dy / scale);
     let r = textureSampleGrad(reliefs, layer_s, q, i, d.dx / scale, d.dy / scale);
-    return Layer(c.rgb, r.xy * 2.0 - 1.0, r.z, r.w);
+    // Mown turf is warmer and less vivid than the pictures.
+    let k = select(vec3(1.0), vec3(1.28, 0.86, 1.9), i == FAIRWAY || i == GREEN) * select(vec3(1.0), vec3(1.35, 0.92, 1.5), i == ROUGH);
+    return Layer(c.rgb * k, r.xy * 2.0 - 1.0, r.z, r.w);
 }
 
 fn blend(a: Layer, b: Layer, t: f32) -> Layer {
@@ -185,13 +187,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         first.colour = hue(turf.colour, 0.0, 0.80);
         o = blend(o, first, cut);
     }
-    let mown = edge(fairway + frayed * 0.3, soft) * step(tee, 90.0);
+    let mown = edge(fairway + frayed * 0.3, soft);
     let stripe_soft = max(0.035, px / 7.0);
     let s1 = smoothstep(-stripe_soft, stripe_soft, sin(side * 0.4488) * 0.5);
     if mown > 0.0 {
         var f = turf;
         // Two mowing directions: blades leaning away shine, towards you are dark.
-        f.colour = hue(turf.colour, (n1.x - 0.5) * 0.16, mix(0.93, 1.16, s1) * (0.95 + n3.x * 0.1));
+        f.colour = hue(turf.colour, (n1.x - 0.5) * 0.16, mix(0.88, 1.14, s1) * (0.95 + n3.x * 0.1));
         o = blend(o, f, mown);
     }
 

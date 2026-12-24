@@ -468,7 +468,10 @@ fn strike(g: &mut Game, round: &Round, profile: &Profile, moments: &mut MessageW
     moments.write(Moment::Strike { club: g.club, contact, lie: sit.lie, speed: launch.speed as f32, at });
     g.motion = Motion::Through(0.0, strike.power as f32);
     g.launch(launch, contact, strike.power, measured, turn);
-    if contact == Contact::Perfect && !profile.settings.calm && g.club != Club::Putter && measured.is_none()
+    if contact == Contact::Perfect
+        && !profile.settings.calm
+        && g.club != Club::Putter
+        && measured.is_none()
         && let Some(l) = &mut g.live
     {
         l.freeze = 0.075;

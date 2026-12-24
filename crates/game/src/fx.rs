@@ -114,18 +114,8 @@ fn setup(
         ..default()
     };
     let common = || (NotShadowCaster, NotShadowReceiver, NoFrustumCulling, RenderLayers::layer(MAIN_ONLY), Visibility::Hidden);
-    commands.spawn((
-        Tracer,
-        Mesh3d(meshes.add(empty())),
-        MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 0.0))),
-        common(),
-    ));
-    commands.spawn((
-        Marks,
-        Mesh3d(meshes.add(empty())),
-        MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 60.0))),
-        common(),
-    ));
+    commands.spawn((Tracer, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 0.0))), common()));
+    commands.spawn((Marks, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 60.0))), common()));
     commands.spawn((
         Cloud,
         Mesh3d(meshes.add(empty())),
@@ -153,11 +143,18 @@ fn furnish(
     let wind = l.order.wind;
     // The flag flies the way the wind blows.
     let turn = (-wind.y).atan2(wind.x);
-    if let Some(e) = yard.put(&mut commands, l.root, "flagstick", Transform::from_translation(pin).with_rotation(Quat::from_rotation_y(turn))) {
+    if let Some(e) =
+        yard.put(&mut commands, l.root, "flagstick", Transform::from_translation(pin).with_rotation(Quat::from_rotation_y(turn)))
+    {
         commands.entity(e).insert(Flag);
     }
     // The cup: a dark sleeve with a white rim.
-    let dark = mats.add(StandardMaterial { base_color: Color::srgb(0.03, 0.05, 0.03), cull_mode: None, perceptual_roughness: 1.0, ..default() });
+    let dark = mats.add(StandardMaterial {
+        base_color: Color::srgb(0.03, 0.05, 0.03),
+        cull_mode: None,
+        perceptual_roughness: 1.0,
+        ..default()
+    });
     let white = mats.add(StandardMaterial { base_color: Color::srgb(0.9, 0.9, 0.88), cull_mode: None, ..default() });
     commands.spawn((
         Mesh3d(meshes.add(Cylinder::new(0.0545, 0.16).mesh().without_caps())),
@@ -251,7 +248,8 @@ fn trace(
     let show = game.as_ref().and_then(|g| {
         let replay = g.stage == Stage::Replay;
         let l = if replay { g.tape.as_ref().map(|t| &t.live) } else { g.live.as_ref() }?;
-        (l.club != Club::Putter && matches!(g.stage, Stage::Flight | Stage::Rest | Stage::Replay)).then_some((l, replay, g.clock, g.stage))
+        (l.club != Club::Putter && matches!(g.stage, Stage::Flight | Stage::Rest | Stage::Replay))
+            .then_some((l, replay, g.clock, g.stage))
     });
     let (Some((l, replay, clock, stage)), Ok(eye)) = (show, eye.single()) else {
         *vis = Visibility::Hidden;
@@ -364,7 +362,13 @@ fn marks(
     }
 }
 
-fn flag(mut q: Query<(&mut Transform, &Children), With<Flag>>, mut parts: Query<&mut Transform, (Without<Flag>, Without<Eye>)>, time: Res<Time>, eye: Query<&Transform, (With<Eye>, Without<Flag>)>, loaded: Option<Res<Loaded>>) {
+fn flag(
+    mut q: Query<(&mut Transform, &Children), With<Flag>>,
+    mut parts: Query<&mut Transform, (Without<Flag>, Without<Eye>)>,
+    time: Res<Time>,
+    eye: Query<&Transform, (With<Eye>, Without<Flag>)>,
+    loaded: Option<Res<Loaded>>,
+) {
     let (Ok(eye), Some(l)) = (eye.single(), loaded) else { return };
     let t = time.elapsed_secs();
     let speed = l.order.wind.length();
@@ -476,7 +480,9 @@ fn burst(mut moments: MessageReader<Moment>, mut bits: ResMut<Bits>, game: Optio
                 BallEvent::Bounce { surface, speed } if *speed > 1.5 => {
                     let k = (*speed as f32 / 12.0).min(1.4);
                     match surface {
-                        Surface::Sand | Surface::Beach => bits.spray((50.0 * k) as usize, *at, Vec3::Y, 3.6 * k, [0.88, 0.78, 0.58, 1.0], 0.05, 9.8),
+                        Surface::Sand | Surface::Beach => {
+                            bits.spray((50.0 * k) as usize, *at, Vec3::Y, 3.6 * k, [0.88, 0.78, 0.58, 1.0], 0.05, 9.8)
+                        }
                         Surface::Rock | Surface::Path => bits.puff(5, *at, 0.8, [0.7, 0.66, 0.6, 0.4], 0.12),
                         _ => bits.spray((22.0 * k) as usize, *at, Vec3::Y, 2.6 * k, [0.18, 0.40, 0.07, 1.0], 0.026, 9.8),
                     }
@@ -491,7 +497,17 @@ fn burst(mut moments: MessageReader<Moment>, mut bits: ResMut<Bits>, game: Optio
                         let c = [[1.0, 0.36, 0.30], [1.0, 0.78, 0.22], [0.16, 0.74, 0.72], [0.98, 0.97, 0.92]][i % 4];
                         let v = Vec3::new(bits.r(-1.3, 1.3), bits.r(2.6, 5.4), bits.r(-1.3, 1.3));
                         let life = bits.r(1.2, 2.4);
-                        bits.push(Bit { p: *at + Vec3::Y * 0.1, v, size: 0.026, grow: 0.0, colour: [c[0], c[1], c[2], 1.0], age: 0.0, life, fall: 4.2, drag: 1.3 });
+                        bits.push(Bit {
+                            p: *at + Vec3::Y * 0.1,
+                            v,
+                            size: 0.026,
+                            grow: 0.0,
+                            colour: [c[0], c[1], c[2], 1.0],
+                            age: 0.0,
+                            life,
+                            fall: 4.2,
+                            drag: 1.3,
+                        });
                     }
                 }
                 _ => {}

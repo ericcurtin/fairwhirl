@@ -82,29 +82,32 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let flat_far = 1.0 / (1.0 + away * 0.004);
     var tilt = ((a - 0.5) * 0.55 + (b - 0.5) * 0.45 + (c - 0.5) * 0.7) * calm;
     tilt *= mix(0.35, 1.0, smoothstep(0.0, 1.2, depth));
-    let n = normalize(vec3(tilt.x * 0.55 * flat_far, 1.0, tilt.y * 0.55 * flat_far));
+    let n = normalize(vec3(tilt.x * 0.8 * flat_far, 1.0, tilt.y * 0.8 * flat_far));
 
     // Clear and turquoise in the shallows, deep blue further out.
     let clear = exp(-depth * vec3(0.95, 0.30, 0.22) * mix(1.0, 1.6, pond));
-    let shallow = mix(vec3(0.05, 0.62, 0.60), vec3(0.10, 0.36, 0.26), pond);
-    let deep = mix(vec3(0.006, 0.10, 0.26), vec3(0.02, 0.11, 0.09), pond);
+    let shallow = mix(vec3(0.03, 0.60, 0.62), vec3(0.10, 0.36, 0.26), pond);
+    let deep = mix(vec3(0.004, 0.13, 0.36), vec3(0.02, 0.11, 0.09), pond);
     let patches = textureSample(waves, wave_s, p.xz / 260.0).x - 0.5;
     var body = mix(deep, shallow, exp(-depth * mix(0.20, 0.7, pond))) * (1.0 + patches * 0.5);
 
     let view_z = dot(vec4(view.view_from_world[0].z, view.view_from_world[1].z, view.view_from_world[2].z, view.view_from_world[3].z), vec4(p, 1.0));
     let lit = fetch_directional_shadow(0u, vec4(p, 1.0), vec3(0.0, 1.0, 0.0), view_z, in.position.xy);
-    body *= mix(0.55, 1.0, lit) * (0.45 + 0.65 * max(w.sun.y, 0.0)) * mix(vec3(1.0), w.sun_colour.rgb, 0.5);
+    body *= mix(0.55, 1.0, lit) * (0.62 + 0.75 * max(w.sun.y, 0.0)) * mix(vec3(1.0), w.sun_colour.rgb, 0.5);
 
     let r = reflect(-v, n);
     var glass = sky(normalize(vec3(r.x, max(r.y, 0.015), r.z)));
     if w.look.w > 0.0 {
         let screen = in.position.xy / view.viewport.zw + n.xz * vec2(0.10, 0.16) * flat_far;
         let m = textureSampleLevel(mirror, pano_s, clamp(screen, vec2(0.001), vec2(0.999)), 0.0);
-        glass = mix(glass, m.rgb, m.a);
+        // Nothing to show past the edge of the picture.
+        let rim = min(min(screen.x, 1.0 - screen.x), min(screen.y, 1.0 - screen.y));
+        glass = mix(glass, m.rgb, m.a * 0.85 * smoothstep(0.0, 0.05, rim));
     }
     let f0 = 0.022;
     let facing = clamp(dot(n, v), 0.0, 1.0);
-    let fresnel = f0 + (1.0 - f0) * pow(1.0 - facing, 5.0) * 0.82;
+    // Waves keep a rough sea from turning into a flat mirror near the horizon.
+    let fresnel = f0 + (1.0 - f0) * pow(1.0 - facing, 5.0) * mix(0.42, 0.75, pond);
 
     let h = normalize(v + w.sun.xyz);
     let sharp = mix(420.0, 160.0, smoothstep(20.0, 600.0, away));
