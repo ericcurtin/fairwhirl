@@ -1,0 +1,450 @@
+# SPDX-License-Identifier: Apache-2.0
+# Everything without a source is synthesised by our scripts; all music is our own composition.
+
+[[file]]
+path = "sound/achievement.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/amb_birds.ogg"
+author = "Fairwhirl project (model or synthesis); Thimras; isaiah658"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/park-ambiences", "https://opengameart.org/content/ambient-bird-sounds"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/amb_breeze.ogg"
+author = "Fairwhirl project (model or synthesis); Thimras; syncopika; Shyamal; isaiah658"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/park-ambiences", "https://opengameart.org/content/cicada-sounds", "https://commons.wikimedia.org/wiki/File:Cicada_20200619.wav", "https://opengameart.org/content/ambient-bird-sounds"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/amb_sea.ogg"
+author = "Fairwhirl project (model or synthesis); jasinski, cut by qubodup; Rango Mango"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/beach-ocean-waves", "https://opengameart.org/content/solo-seagull-sound-effects"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/amb_wind.ogg"
+author = "Fairwhirl project (model or synthesis); Thimras"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/park-ambiences"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/applause_big.ogg"
+author = "Fairwhirl project (model or synthesis); Amada44; eXpl0it3r"
+licence = "CC0-1.0"
+source = ["https://commons.wikimedia.org/wiki/File:Sound_Effects_-_Applause_after_a_concert.ogg", "https://opengameart.org/content/applause-in-a-large-hall-or-church"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/applause_small.ogg"
+author = "Fairwhirl project (model or synthesis); Sandermotions"
+licence = "CC0-1.0"
+source = ["https://commons.wikimedia.org/wiki/File:277021_sandermotions_applause-2.wav"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/aww.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/bounce_turf.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/cheer.ogg"
+author = "Fairwhirl project (model or synthesis); eXpl0it3r"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/applause-in-a-large-hall-or-church"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/club_clatter.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/crowd_murmur.ogg"
+author = "Fairwhirl project (model or synthesis); StarNinjas"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/crowd-shoutingspeaking-ambience"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/cup_drop.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/gasp_ooh.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/groan.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_bad.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_driver.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_driver_pure.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_iron.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_iron_pure.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_iron_rough.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_iron_sand.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_putt.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_stone.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wedge.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wedge_rough.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wedge_sand.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wood.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wood_pure.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wood_rough.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/land_green.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/land_sand.ogg"
+author = "Fairwhirl project (model or synthesis); Fantozzi, cut by qubodup"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/land_stone.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/land_turf.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/leaves_rustle.ogg"
+author = "Fairwhirl project (model or synthesis); qubodup"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/20-rustles-dry-leaves"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/level_up.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_menu.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_play.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_result.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_tense.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_title.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/perfect_strike.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/pin_clank.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/power_tick.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/record.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ring_closed.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/roll_green.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_birdie.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_bogey.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_eagle.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_par.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_win.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/swing_whoosh.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/swing_whoosh_soft.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/trunk_knock.ogg"
+author = "Fairwhirl project (model or synthesis); rubberduck"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/100-cc0-metal-and-wood-sfx"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_back.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_go.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_move.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_select.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_tick.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_toggle.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/water_splash.ogg"
+author = "Fairwhirl project (model or synthesis); Peludo; rubberduck"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/water-splash-and-sand-footsteps", "https://opengameart.org/content/40-cc0-water-splash-slime-sfx"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/xp_tick.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sound.json"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"

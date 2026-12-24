@@ -16,6 +16,10 @@ pub struct Yard {
 fn file_name(site: &str) -> &str {
     match site {
         "wall" => "drywall_4m",
+        "cart" => "golf_cart",
+        "sailboat_a" => "sailboat_sloop",
+        "sailboat_b" => "sailboat_dinghy",
+        "yacht" => "motor_yacht",
         s => s,
     }
 }

@@ -463,10 +463,10 @@ fn burst(mut moments: MessageReader<Moment>, mut bits: ResMut<Bits>, game: Optio
                 if contact.is_good() && !calm {
                     let bright = if *contact == fairwhirl_core::swing::Contact::Perfect { 1.0 } else { 0.5 };
                     bits.push(Bit {
-                        p: *at + Vec3::Y * 0.05,
+                        p: *at + Vec3::Y * 0.16,
                         v: Vec3::ZERO,
-                        size: 0.10,
-                        grow: 2.6 * bright,
+                        size: 0.05,
+                        grow: 1.0 * bright,
                         colour: [2.2, 1.9, 1.1, 0.8 * bright],
                         age: 0.0,
                         life: 0.16,

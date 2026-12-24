@@ -1,0 +1,558 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Golfers, the caddie and the crowd: who is on screen and what they do.
+
+pub mod moves;
+pub mod rig;
+
+use crate::{
+    app::{Book, Profile, Round, Screen, Stage},
+    camera::Eye,
+    play::{Feeling, Game, Moment, Motion, club_model},
+    quality::Quality,
+    world::{Loaded, kit::Kit, sites::Yard},
+};
+use bevy::{
+    camera::visibility::NoFrustumCulling, gltf::Gltf, mesh::morph::MorphWeights, platform::collections::HashMap, prelude::*,
+};
+use fairwhirl_content::golfers::SwingStyle;
+use fairwhirl_core::{BallEvent, Club, Ground, Surface, round::Outcome};
+use moves::{PHONE, Stance, THROW, Watch};
+use rig::{FACE, Pose, Skeleton, Solved};
+
+pub struct PeoplePlugin;
+
+impl Plugin for PeoplePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Mood>()
+            .add_systems(Startup, fetch)
+            .add_systems(Update, (cast, wake, react).chain())
+            .add_systems(PostUpdate, act.after(crate::director::direct).before(TransformSystems::Propagate));
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Who {
+    /// Index into the round's players.
+    Golfer(usize),
+    /// On show in the menus.
+    Model,
+    Caddie,
+    Fan {
+        seed: u32,
+    },
+}
+
+#[derive(Component)]
+pub struct Actor {
+    pub who: Who,
+    pub id: String,
+    pub style: SwingStyle,
+    skel: Option<Skeleton>,
+    bones: Vec<Entity>,
+    faces: Vec<Entity>,
+    pose: Option<Pose>,
+    club: Option<(String, Entity)>,
+    phone: Option<Entity>,
+    stance: Option<Stance>,
+    hair: (Vec2, Vec2),
+    last: Vec3,
+    blink: f32,
+    skip: u8,
+}
+
+impl Actor {
+    pub fn new(who: Who, id: &str, style: SwingStyle) -> Self {
+        Self {
+            who,
+            id: id.into(),
+            style,
+            skel: None,
+            bones: vec![],
+            faces: vec![],
+            pose: None,
+            club: None,
+            phone: None,
+            stance: None,
+            hair: default(),
+            last: Vec3::ZERO,
+            blink: 1.0,
+            skip: 0,
+        }
+    }
+}
+
+/// What the crowd is feeling, and for how long.
+#[derive(Resource, Default)]
+struct Mood {
+    watch: Watch,
+    left: f32,
+}
+
+fn fetch(server: Res<AssetServer>, mut kit: ResMut<Kit>) {
+    kit.load(&server, "people");
+}
+
+/// Puts people on the hole when it changes.
+fn cast(
+    mut commands: Commands,
+    round: Option<Res<Round>>,
+    loaded: Option<Res<Loaded>>,
+    screen: Res<State<Screen>>,
+    book: Res<Book>,
+    kit: Res<Kit>,
+    gltfs: Res<Assets<Gltf>>,
+    yard: Option<Res<Yard>>,
+    q: Res<Quality>,
+    old: Query<(Entity, &Actor)>,
+    mut done: Local<Option<(Entity, u64)>>,
+) {
+    let playing = *screen.get() == Screen::Play;
+    let (Some(l), Some(yard)) = (loaded, yard) else { return };
+    let key = (l.root, if playing { round.as_ref().map_or(0, |r| r.id) } else { 0 });
+    if *done == Some(key) {
+        return;
+    }
+    *done = Some(key);
+    for (e, a) in &old {
+        if a.who != Who::Model {
+            commands.entity(e).try_despawn();
+        }
+    }
+    let scene = |id: &str| kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone());
+    let mut put = |who: Who, id: &str, style: SwingStyle, at: Transform| {
+        let s = scene(id)?;
+        Some(commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root))).id())
+    };
+    if playing && let Some(round) = &round {
+        for (i, p) in round.players.iter().enumerate() {
+            put(Who::Golfer(i), &p.golfer, book.golfer(&p.golfer).style, Transform::default());
+        }
+        put(Who::Caddie, "bruno", SwingStyle::Smooth, Transform::default());
+    }
+    let crowd: Vec<String> = {
+        let mut v: Vec<_> =
+            kit.models.keys().filter_map(|k| k.strip_prefix("people/crowd_")).map(|s| format!("crowd_{s}")).collect();
+        v.sort();
+        v
+    };
+    if !crowd.is_empty() {
+        for (i, p) in l.map.people.iter().enumerate() {
+            if (i as f32 * 0.618).fract() > q.crowd {
+                continue;
+            }
+            let at = Transform::from_translation(p.pos.as_vec3())
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::PI - p.turn as f32 + (p.seed % 97) as f32 * 0.008 - 0.4))
+                .with_scale(Vec3::splat(0.96 + (p.seed % 13) as f32 * 0.007));
+            // Neighbours never look the same.
+            put(Who::Fan { seed: p.seed }, &crowd[(i * 5 + i / 12) % crowd.len()], SwingStyle::Smooth, at);
+        }
+    }
+    let _ = yard;
+}
+
+/// Finds the bones once a model has been built.
+fn wake(
+    mut commands: Commands,
+    mut actors: Query<(Entity, &mut Actor)>,
+    kids: Query<&Children>,
+    names: Query<(&Name, &Transform)>,
+    morphs: Query<&MorphWeights>,
+    skins: Query<&Mesh3d>,
+) {
+    for (root, mut a) in &mut actors {
+        if a.skel.is_some() {
+            continue;
+        }
+        let Some(start) = kids.iter_descendants(root).find(|e| names.get(*e).is_ok_and(|n| n.0.as_str() == "pelvis")) else {
+            continue;
+        };
+        let mut list = Vec::new();
+        let mut bones = Vec::new();
+        let mut todo = vec![(start, None)];
+        while let Some((e, parent)) = todo.pop() {
+            let Ok((name, t)) = names.get(e) else { continue };
+            list.push((name.to_string(), parent, *t));
+            bones.push(e);
+            let me = list.len() - 1;
+            if let Ok(c) = kids.get(e) {
+                todo.extend(c.iter().map(|c| (c, Some(me))));
+            }
+        }
+        let Some(skel) = Skeleton::new(&list) else {
+            error!("{} has an unknown skeleton", a.id);
+            commands.entity(root).try_despawn();
+            continue;
+        };
+        a.skel = Some(skel);
+        a.bones = bones;
+        a.faces = kids.iter_descendants(root).filter(|e| morphs.get(*e).is_ok_and(|m| m.weights().len() == FACE.len())).collect();
+        if !matches!(a.who, Who::Fan { .. }) {
+            for e in kids.iter_descendants(root).filter(|e| skins.contains(*e)) {
+                commands.entity(e).insert(NoFrustumCulling);
+            }
+        }
+    }
+}
+
+/// The crowd follows the play.
+fn react(mut moments: MessageReader<Moment>, mut mood: ResMut<Mood>, time: Res<Time>) {
+    mood.left -= time.delta_secs();
+    if mood.left <= 0.0 {
+        mood.watch = Watch::Idle;
+    }
+    for m in moments.read() {
+        let (w, t) = match m {
+            Moment::Strike { club, .. } if *club != Club::Putter => (Watch::Track, 8.0),
+            Moment::Ball { event: BallEvent::Splash, .. } => (Watch::Gasp, 2.2),
+            Moment::Ball { event: BallEvent::Holed, .. } => (Watch::Cheer, 4.5),
+            Moment::Rest { outcome: Outcome::Water | Outcome::OutOfBounds, .. } => (Watch::Groan, 2.6),
+            Moment::Rest { feeling: Feeling::Thrilled, .. } => (Watch::Cheer, 4.0),
+            Moment::Rest { feeling: Feeling::Pleased, .. } => (Watch::Clap, 3.4),
+            Moment::Rest { feeling: Feeling::Calm, outcome, .. } if *outcome != Outcome::InPlay => (Watch::Clap, 2.4),
+            Moment::Setup => (Watch::Idle, 0.1),
+            _ => continue,
+        };
+        (mood.watch, mood.left) = (w, t);
+    }
+}
+
+/// How a club is drawn: at an end of the grip, turned, with the target side.
+fn club_place(s: &Solved, left: bool) -> Transform {
+    Transform { translation: s.grip, rotation: s.club, scale: Vec3::new(1.0, 1.0, if left { -1.0 } else { 1.0 }) }
+}
+
+fn act(
+    mut commands: Commands,
+    game: Option<Res<Game>>,
+    round: Option<Res<Round>>,
+    book: Res<Book>,
+    profile: Res<Profile>,
+    loaded: Option<Res<Loaded>>,
+    yard: Option<Res<Yard>>,
+    mood: Res<Mood>,
+    time: Res<Time>,
+    eye: Query<&Transform, (With<Eye>, Without<Actor>)>,
+    mut actors: Query<(Entity, &mut Actor, &mut Transform, &mut Visibility)>,
+    mut parts: Query<&mut Transform, (Without<Actor>, Without<Eye>)>,
+    mut morphs: Query<&mut MorphWeights>,
+    mut shown: Local<HashMap<Entity, bool>>,
+) {
+    let (Some(l), Some(yard), Ok(eye)) = (loaded, yard, eye.single()) else { return };
+    let dt = time.delta_secs().min(0.1);
+    let t = time.elapsed_secs();
+    let left = profile.settings.left_handed;
+    let ground = |p: Vec3| l.map.height(p.x as f64, p.z as f64) as f32;
+    for (root, mut a, mut place, mut vis) in &mut actors {
+        let Some(skel) = a.skel.take() else { continue };
+        let k = skel.size;
+        let far = place.translation.distance(eye.translation);
+        let mut want;
+        let mut rate = 8.0;
+        let mut club: Option<Club> = None;
+        let mut feet = [0.0f32; 2];
+        let mut show_phone = false;
+        let mut thrown: Option<f32> = None;
+        match a.who {
+            Who::Golfer(i) => {
+                let (Some(g), Some(round)) = (&game, &round) else {
+                    a.skel = Some(skel);
+                    continue;
+                };
+                let on = i == round.turn;
+                if *vis != if on { Visibility::Inherited } else { Visibility::Hidden } {
+                    *vis = if on { Visibility::Inherited } else { Visibility::Hidden };
+                }
+                if !on {
+                    a.skel = Some(skel);
+                    continue;
+                }
+                let replay = g.stage == Stage::Replay;
+                let shot = if replay { g.tape.as_ref().map(|t| &t.live) } else { g.live.as_ref() };
+                let (ball, heading, c) = match shot {
+                    Some(s) => (s.before.as_vec3(), s.heading, s.club),
+                    None => (g.play(round.turn).ball.as_vec3(), g.heading, g.club),
+                };
+                club = Some(c);
+                let mut st = match a.stance {
+                    Some(s) if s.club == c => s,
+                    _ => {
+                        let mut s = Stance::new(c, club_length(c, &book.golfer(&a.id).putter), k, a.style);
+                        s.lean = skel.fit(s.address());
+                        a.stance = Some(s);
+                        s
+                    }
+                };
+                let f = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
+                let r = Vec3::new(-f.z, 0.0, f.x);
+                let turn = if left { Mat3::from_cols(-f, Vec3::Y, -r) } else { Mat3::from_cols(f, Vec3::Y, r) };
+                let turn = Quat::from_mat3(&turn);
+                let mirror = |v: Vec3| if left { Vec3::new(-v.x, v.y, v.z) } else { v };
+                let mut at = ball - turn * mirror(st.ball) * k;
+                at.y = ground(at);
+                st.ball.y = (ball.y - at.y) / k
+                    + if shot.is_none_or(|s| s.from == Surface::Tee) && c != Club::Putter { 0.012 } else { 0.0 };
+                let motion = if replay {
+                    let t = g.clock - 0.8;
+                    let p = shot.map_or(1.0, |s| s.power as f32);
+                    if t < -0.45 {
+                        Motion::Back((p + 0.02) * ((g.clock / 0.35).min(1.0)))
+                    } else if t < 0.0 {
+                        Motion::Flick(1.0 + t / 0.45, p)
+                    } else {
+                        Motion::Through(t, p)
+                    }
+                } else {
+                    g.motion
+                };
+                (want, rate) = swing_pose(&st, a.style, motion, t);
+                if let Motion::Feel(f, s) = motion {
+                    want = moves::feel(a.style, f, s);
+                    want.root_yaw += 38.0;
+                    if a.style == SwingStyle::Elegant && f == Feeling::Calm {
+                        show_phone = (PHONE.0..PHONE.1).contains(&s);
+                    }
+                    if a.style == SwingStyle::SlapShot && f == Feeling::Furious && s > THROW.0 {
+                        thrown = Some(s - THROW.0);
+                    }
+                }
+                // Eyes on the ball once it is away.
+                if let (Motion::Through(s, _), Some(l)) = (motion, shot)
+                    && s > 0.25
+                {
+                    let p = if replay { crate::director::at_time(l, g.clock - 0.8) } else { l.pos() };
+                    let to = turn.inverse() * (p - at - Vec3::Y * 1.5 * k);
+                    let to = mirror(Quat::from_rotation_y(-want.root_yaw.to_radians()) * to.normalize_or(Vec3::X));
+                    want.look = want.look.lerp(to, ((s - 0.25) * 3.0).min(1.0));
+                }
+                if left {
+                    want = want.mirror();
+                }
+                place.translation = at;
+                place.rotation = turn;
+                let spread = |s: usize| {
+                    let p = at + turn * (want.root + Quat::from_rotation_y(want.root_yaw.to_radians()) * want.feet[s].at) * k;
+                    (ground(p) - at.y).clamp(-0.4, 0.4)
+                };
+                feet = [spread(0), spread(1)];
+            }
+            Who::Caddie => {
+                let (Some(g), Some(round)) = (&game, &round) else {
+                    a.skel = Some(skel);
+                    continue;
+                };
+                let (ball, heading) = match &g.live {
+                    Some(s) => (s.before.as_vec3(), s.heading),
+                    None => (g.play(round.turn).ball.as_vec3(), g.heading),
+                };
+                let f = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
+                let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
+                let mut at = ball + r * 2.15 + f * 1.55;
+                at.y = ground(at);
+                let ok = matches!(l.map.surface(at.x as f64, at.z as f64), s if s != Surface::Water && s != Surface::Sand)
+                    && (at.y - ball.y).abs() < 1.2
+                    && l.map.leaves(at.as_dvec3() + glam::DVec3::Y) <= 0.0;
+                *vis = if ok { Visibility::Inherited } else { Visibility::Hidden };
+                // Half towards the golfer, half towards the camera.
+                let to = (-r * 0.8 - f * 0.62).normalize();
+                place.translation = at;
+                place.rotation = Quat::from_rotation_y(to.x.atan2(to.z));
+                let away = g.live.as_ref().map(|s| s.pos());
+                let watch = match (g.motion, g.stage) {
+                    (Motion::Feel(Feeling::Thrilled, _), _) => Watch::Cheer,
+                    (Motion::Feel(Feeling::Pleased, _), _) => Watch::Clap,
+                    (Motion::Feel(Feeling::Furious, _), _) => Watch::Groan,
+                    (_, Stage::Flight) => Watch::Track,
+                    (_, Stage::Aim) if g.clock < 2.6 && g.play(round.turn).strokes == 0 => Watch::Point,
+                    _ => Watch::Idle,
+                };
+                let face = away.unwrap_or(ball - r * 0.8 + Vec3::Y * 1.3);
+                let look = place.rotation.inverse() * (face - at - Vec3::Y * 1.45).normalize_or(Vec3::Z);
+                want = moves::bystander(watch, t, 0.31, look);
+                if watch == Watch::Point {
+                    let down = place.rotation.inverse() * f;
+                    want.hands[1].at = Vec3::new(-0.2, 1.38, 0.05) + down * 0.52;
+                    want.hands[1].fingers = down;
+                    want.look = down.lerp(look, 0.3);
+                }
+                if watch == Watch::Idle {
+                    // One hand rests on the bag.
+                    want.hands[0].at = Vec3::new(0.40, 1.04, 0.10);
+                    want.hands[0].palm = Vec3::new(0.1, -1.0, 0.0);
+                    want.hands[0].fingers = Vec3::new(0.6, -0.1, 0.7);
+                }
+            }
+            Who::Fan { seed } => {
+                if far > 260.0 {
+                    a.skel = Some(skel);
+                    continue;
+                }
+                let every = if far > 90.0 {
+                    5
+                } else if far > 45.0 {
+                    3
+                } else {
+                    1
+                };
+                a.skip = (a.skip + 1) % every;
+                if a.skip != 0 {
+                    a.skel = Some(skel);
+                    continue;
+                }
+                rate = 7.0 * every as f32;
+                let r = (seed % 1000) as f32 / 1000.0;
+                let near = game.as_ref().zip(round.as_ref()).map(|(g, r)| g.ball(r.turn));
+                let look = near.map_or(Vec3::Z, |b| {
+                    (place.rotation.inverse() * (b - place.translation - Vec3::Y * 1.5)).normalize_or(Vec3::Z)
+                });
+                // Not everyone reacts, and not at once.
+                let watch = if (r * 7.3).fract() < 0.12 { Watch::Track } else { mood.watch };
+                want = moves::bystander(watch, t, r, look);
+            }
+            Who::Model => {
+                want = match (t * 0.11 + a.id.len() as f32 * 0.3).fract() {
+                    c if c < 0.55 => moves::wait(a.style, t),
+                    c if c < 0.80 => moves::feel(a.style, Feeling::Pleased, (c - 0.55) / 0.11),
+                    c => moves::feel(a.style, Feeling::Calm, (c - 0.80) / 0.11),
+                };
+                want.face[2] = want.face[2].max(0.45);
+                want.look =
+                    (place.rotation.inverse() * (eye.translation - place.translation - Vec3::Y * 1.5)).normalize_or(Vec3::Z);
+                club = Some(book.golfer(&a.id).favourite);
+            }
+        }
+
+        // Blinks.
+        a.blink -= dt;
+        if a.blink < 0.0 {
+            a.blink = 2.2 + (t * 7.7).sin().abs() * 2.6;
+        }
+        let shut = (1.0 - ((a.blink - 0.07).abs() / 0.07)).clamp(0.0, 1.0);
+        let pose = match &a.pose {
+            Some(old) if rate < 90.0 => old.mix(&want, 1.0 - (-dt * rate).exp()),
+            _ => want,
+        };
+        a.pose = Some(pose);
+        let mut whole = pose;
+        whole.face[0] = whole.face[0].max(shut);
+        whole.face[1] = whole.face[1].max(shut);
+
+        // Hair lags behind the head.
+        let head =
+            place.translation + Vec3::Y * 1.5 + pose.hips + Quat::from_rotation_y(pose.chest.x.to_radians()) * Vec3::Z * 0.2;
+        let speed = (head - a.last) / dt.max(1e-3);
+        a.last = head;
+        let speed = if speed.length() > 12.0 { Vec3::ZERO } else { place.rotation.inverse() * speed };
+        let wind = place.rotation.inverse() * Vec3::new(l.order.wind.x, 0.0, l.order.wind.y);
+        let gust = 0.6 + 0.4 * (t * 1.9).sin();
+        let aim = Vec2::new(-(wind.z * 0.035 * gust - speed.z * 0.22), wind.x * 0.05 * gust - speed.x * 0.22);
+        let (mut h, mut hv) = a.hair;
+        hv += (aim.clamp(Vec2::splat(-0.9), Vec2::splat(0.9)) - h) * 60.0 * dt - hv * 7.0 * dt;
+        h += hv * dt;
+        a.hair = (h.clamp(Vec2::splat(-1.0), Vec2::splat(1.0)), hv);
+
+        let base =
+            Transform { translation: pose.root * k, rotation: Quat::from_rotation_y(pose.root_yaw.to_radians()), ..default() };
+        let s = skel.solve(&whole, feet, a.hair.0);
+        for (i, e) in a.bones.iter().enumerate() {
+            if let Ok(mut b) = parts.get_mut(*e) {
+                *b = if i == 0 { base * s.bones[0] } else { s.bones[i] };
+            }
+        }
+        for e in &a.faces {
+            if let Ok(mut m) = morphs.get_mut(*e) {
+                m.weights_mut().iter_mut().zip(&whole.face).for_each(|(w, v)| *w = v.clamp(0.0, 1.0));
+            }
+        }
+
+        // The club in hand.
+        if let Some(c) = club {
+            let name = club_model(c, &book.golfer(&a.id).putter);
+            if a.club.as_ref().is_none_or(|x| x.0 != name) {
+                if let Some((_, e)) = a.club.take() {
+                    commands.entity(e).try_despawn();
+                }
+                if let Some(e) = yard.put(&mut commands, root, &name, Transform::default()) {
+                    a.club = Some((name, e));
+                }
+            }
+            if let Some((_, e)) = &a.club
+                && let Ok(mut b) = parts.get_mut(*e)
+            {
+                *b = base * club_place(&s, left);
+                if let Some(u) = thrown {
+                    let u = u.min(THROW.1);
+                    let from = base * Transform::from_translation(Vec3::new(0.1, 1.35, 0.7) * k);
+                    let dir = base.rotation * Vec3::new(0.25, 0.0, 1.0).normalize();
+                    let y = (from.translation.y + 4.6 * u - 4.9 * u * u).max(0.03);
+                    b.translation = from.translation.with_y(y) + dir * 6.5 * u;
+                    let spin = if y > 0.05 { u * 11.0 } else { 0.0 };
+                    let side = dir.cross(Vec3::Y);
+                    b.rotation = Quat::from_axis_angle(side, -spin) * Quat::from_rotation_arc(Vec3::NEG_Y, dir);
+                }
+            }
+        }
+        let phone = a.style == SwingStyle::Elegant && !matches!(a.who, Who::Fan { .. } | Who::Caddie);
+        if phone {
+            if a.phone.is_none() {
+                a.phone = yard.put(&mut commands, root, "phone", Transform::default());
+            }
+            if let Some(e) = a.phone {
+                if let Ok(mut b) = parts.get_mut(e) {
+                    let (f, n, long) = skel.palm_rest(if left { 0 } else { 1 });
+                    let hand = s.palms[if left { 0 } else { 1 }];
+                    let p = hand.transform_point3(f * long * 0.95 + n * 0.035);
+                    let up = hand.transform_vector3(f);
+                    let out = -hand.transform_vector3(n);
+                    let q = Quat::from_mat3(&Mat3::from_cols(up.cross(out).normalize_or(Vec3::X), up, out));
+                    *b = base * Transform { translation: p - up * 0.07, rotation: q, ..default() };
+                }
+                if shown.get(&e) != Some(&show_phone) {
+                    shown.insert(e, show_phone);
+                    commands.entity(e).insert(if show_phone { Visibility::Inherited } else { Visibility::Hidden });
+                }
+            }
+        }
+        a.skel = Some(skel);
+    }
+}
+
+/// Shaft length from the end of the grip to the face, metres.
+fn club_length(c: Club, putter: &str) -> f32 {
+    match c {
+        Club::Driver => 1.131,
+        Club::Wood3 | Club::Wood5 => 1.06,
+        Club::Hybrid4 => 1.01,
+        Club::Putter if putter == "putter_stick" => 1.02,
+        Club::Putter => 0.86,
+        c if c.is_wedge() => 0.90,
+        _ => 0.94,
+    }
+}
+
+/// Pose and how fast to reach it.
+fn swing_pose(st: &Stance, style: SwingStyle, m: Motion, t: f32) -> (Pose, f32) {
+    match m {
+        Motion::Wait => (moves::wait(style, t), 7.0),
+        Motion::Address => {
+            let waggle = ((t * 1.7).sin() * 0.5 + (t * 0.6).sin() * 0.5) * 0.012;
+            let p = st.address().with(|p| {
+                p.hips.x += waggle * 0.8;
+                p.chest.x += waggle * 60.0;
+                if st.club != Club::Putter {
+                    p.grip.x -= waggle.abs() * 0.8;
+                }
+            });
+            (p, 7.0)
+        }
+        Motion::Back(p) => (st.back(p), 20.0),
+        Motion::Flick(_, p) if st.slaps(p) => (st.back(p), 20.0),
+        Motion::Flick(k, p) => (st.down(k * 0.8, p), 55.0),
+        Motion::Down(left, p) if st.slaps(p) => (st.slap_down(1.0 - left / 0.78), 100.0),
+        Motion::Down(left, p) => {
+            let long = if st.club == Club::Putter { 0.14 } else { 0.09 };
+            (st.down(0.8 + 0.2 * (1.0 - left / long).clamp(0.0, 1.0), p), 70.0)
+        }
+        Motion::Through(s, p) => (st.through(s, p), if s < 0.5 { 100.0 } else { 14.0 }),
+        Motion::Feel(..) => (moves::hold_club(), 9.0),
+    }
+}

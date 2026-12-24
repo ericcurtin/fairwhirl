@@ -216,9 +216,13 @@ fn frame(e: On<ReadbackComplete>, mut reel: ResMut<Reel>, args: Res<Args>) {
     if let Some(p) = &reel.pipe
         && let Ok(mut c) = p.lock()
         && let Some(i) = &mut c.stdin
-        && let Err(e) = i.write_all(&e.data)
     {
-        error!("film: {e}");
+        // Rows are padded to a round number of bytes.
+        let (row, rows) = (args.size.0 as usize * 4, args.size.1 as usize);
+        let sent = e.data.chunks(e.data.len() / rows).take(rows).try_for_each(|r| i.write_all(&r[..row]));
+        if let Err(e) = sent {
+            error!("film: {e}");
+        }
     }
 }
 

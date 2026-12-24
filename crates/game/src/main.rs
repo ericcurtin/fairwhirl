@@ -8,6 +8,7 @@ mod bundle;
 mod camera;
 mod director;
 mod fx;
+mod people;
 mod pipes;
 mod play;
 mod quality;
@@ -38,6 +39,7 @@ fn main() -> AppExit {
             play::PlayPlugin,
             director::DirectorPlugin,
             fx::FxPlugin,
+            people::PeoplePlugin,
         ))
         .add_systems(Update, (play::input::rumble, loading.run_if(in_state(app::Screen::Loading))))
         .add_systems(PostUpdate, camera::reflect.after(director::direct).before(TransformSystems::Propagate))

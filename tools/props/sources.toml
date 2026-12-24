@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: Apache-2.0
+# Geometry, marks and most textures are made by our scripts; fabric weave and wood grain come from the listed CC0 photos.
+
+[[file]]
+path = "props/ball.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/ball_washer.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/balloon.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/beach_set.glb"
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030", "https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/bench.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/bin.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/camera_tripod.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_driver.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_hybrid.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_iron.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_putter.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_wedge.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_wood.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/fishing_boat.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/flagstick.glb"
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/golf_bag.glb"
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/golf_cart.glb"
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/hole_sign.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/motor_yacht.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/parasol.glb"
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/phone.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/putter_stick.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter", "https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/rake.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/rope_4m.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/rope_post.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/sailboat_dinghy.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/sailboat_sloop.glb"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/seagull.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tee.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tee_marker.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
