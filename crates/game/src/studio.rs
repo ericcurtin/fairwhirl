@@ -487,6 +487,21 @@ fn run(
             reel.files.push(file);
             reel.settle = 2;
         }
+        // The work of the graphics card on one line.
+        "cost" => {
+            let name = words.get(1).copied().unwrap_or("cost").to_string();
+            commands.queue(move |w: &mut World| {
+                let all = w.resource::<bevy::diagnostic::DiagnosticsStore>();
+                let mut v: Vec<_> = all
+                    .iter()
+                    .filter_map(|d| Some((d.path().to_string().strip_suffix("/elapsed_gpu")?.replace("render/", ""), d.average()?)))
+                    .collect();
+                v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                let sum: f64 = v.iter().map(|x| x.1).sum();
+                let list: Vec<_> = v.iter().take(6).map(|(n, t)| format!("{n} {t:.1}")).collect();
+                info!("cost {name}: {sum:.1} ms, {}", list.join(", "));
+            });
+        }
         // Where the time of a frame goes, in milliseconds.
         "stats" => commands.queue(|w: &mut World| {
             let mut all: Vec<_> = w
