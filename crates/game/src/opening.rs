@@ -4,7 +4,9 @@
 
 use crate::{
     app::{Profile, Screen},
+    camera::Eye,
     display, memory,
+    people::Arriving,
     pipes::Pipes,
     quality::{Quality, Tier},
     studio::Args,
@@ -97,7 +99,11 @@ fn open(
     mut o: ResMut<Opening>,
     (ready, loaded, soon): (Res<Ready>, Option<Res<Loaded>>, Option<Res<Soon>>),
     (kit, server, g, pipes, card): (Res<Kit>, Res<AssetServer>, Res<Gallery>, Res<Pipes>, Option<Res<RenderDevice>>),
-    actors: Query<&crate::people::Actor>,
+    (actors, coming, lit): (
+        Query<&crate::people::Actor>,
+        Query<(), With<Arriving>>,
+        Query<(), (With<Eye>, With<EnvironmentMapLight>)>,
+    ),
     time: Res<Time<Real>>,
     args: Res<Args>,
     mut q: ResMut<Quality>,
@@ -109,7 +115,8 @@ fn open(
     let (dt, card) = (time.delta_secs(), card.as_deref());
     o.time += dt;
     let waiting = pipes.waiting();
-    o.quiet = if waiting == 0 { o.quiet + 1 } else { 0 };
+    // The light of the sky comes late and changes every shader.
+    o.quiet = if waiting == 0 && !lit.is_empty() { o.quiet + 1 } else { 0 };
     o.most = o.most.max(waiting);
     let shaders = if o.most == 0 { 0.0 } else { 1.0 - waiting as f32 / o.most as f32 };
     // A shader that never comes must not keep anybody out.
@@ -131,7 +138,7 @@ fn open(
             0.55
         }
         Act::Golfer => {
-            let here = !actors.is_empty() && actors.iter().all(|a| a.stands());
+            let here = !actors.is_empty() && coming.is_empty() && actors.iter().all(|a| a.stands());
             if (here || o.time > 15.0) && calm {
                 o.turn(Act::View, card);
             }
