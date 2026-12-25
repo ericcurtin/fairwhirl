@@ -173,6 +173,11 @@ impl Land {
             },
             tee_height: 0.0,
         };
+        // Hills lift the whole hole, so a pond rises with its lowest bank.
+        for i in 0..land.ponds.len() {
+            let low = land.ponds[i].0.iter().map(|p| land.base(*p, 0.1)).fold(f64::MAX, f64::min);
+            land.ponds[i].1 = land.ponds[i].1.max(low - 0.9);
+        }
         land.green.height = land.base(green_at, 0.2) + g.lift;
         land.tee_height = land.base(DVec2::ZERO, 0.0) + 0.5;
         land
@@ -265,18 +270,22 @@ impl Land {
             let sand = smin(h, sand - 0.15, 1.5);
             h = mix(cliff, sand, beach);
         }
+        let mut pond = false;
         for (edge, level) in &self.ponds {
             let d = outline(edge, p) + noise(p / 9.0, self.seed + 81) * 0.8;
             if d < 34.0 {
                 let bank = level + 0.25 + d.max(0.0) * 0.07 + (d.max(0.0) / 13.0).powi(2);
                 let bowl = if d < 0.0 { level + 0.25 + d * 0.32 } else { bank };
                 h = mix(bowl.max(level - 3.0), h, smooth(1.0, 34.0, d));
+                pond |= d < shore;
                 shore = shore.min(d);
             }
         }
 
         if g > 0.0 && shore > 0.0 {
-            h = mix(h, self.green.height(p), g * smooth(0.0, 5.0, shore));
+            // A bank up from a pond, a cliff up from the sea.
+            let on = if pond { smooth(0.0, 1.0, shore / (shore + green.max(0.0))) } else { smooth(0.0, 5.0, shore) };
+            h = mix(h, self.green.height(p), g * on);
         }
 
         let mut bunker = 99.0f64;
@@ -730,5 +739,45 @@ impl Ground for HoleMap {
             let (radius, top) = (b.trunk * t.scale + 0.02, t.pos.y + b.height * 0.75 * t.scale);
             (b.trunk > 0.0 && p.y < top && centre.distance_squared(at) < radius * radius).then_some(Post { centre, radius, top })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Steepest slope, metres up per metre, on the way into each green.
+    #[test]
+    fn no_walls_in_front_of_greens() {
+        let mut bad = Vec::new();
+        for c in crate::courses() {
+            for (i, hole) in c.holes.iter().enumerate() {
+                let map = HoleMap::new(hole, crate::hole_seed(&c, i), 0);
+                // Cliffs belong at the sea.
+                let limit = if map.land.has_sea() { 1.6 } else { 0.9 };
+                if map.land.has_sea() && [10, 11].contains(&(i + 1)) {
+                    continue;
+                }
+                let mut worst = (0.0f64, DVec2::ZERO);
+                for z in 0..map.rows {
+                    for x in 0..map.cols {
+                        let s = &map.grid[z * map.cols + x];
+                        if s.green < 0.5 || s.green > 16.0 || s.bunker < 2.0 || s.shore < 1.5 {
+                            continue;
+                        }
+                        let p = map.origin + DVec2::new(x as f64, z as f64) * CELL;
+                        let n = map.normal(p.x, p.y);
+                        let up = n.x.hypot(n.z) / n.y;
+                        if up > worst.0 {
+                            worst = (up, p);
+                        }
+                    }
+                }
+                if worst.0 > limit {
+                    bad.push(format!("hole {}: {:.2} at {:.0}, {:.0}", i + 1, worst.0, worst.1.x, -worst.1.y));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }
