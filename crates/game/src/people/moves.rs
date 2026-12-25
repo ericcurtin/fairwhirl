@@ -3,6 +3,7 @@
 //! from address (1) over the top (4) and impact (7) to the finish (11).
 
 use super::{
+    girth::Girth,
     rig::{Foot, Hand, Pose, Skeleton, Solved, play},
     show,
 };
@@ -1341,59 +1342,150 @@ pub enum Watch {
     Point,
 }
 
-/// A bystander. `r` is a random number that makes everyone different.
-pub fn bystander(w: Watch, t: f32, r: f32, look: Vec3) -> Pose {
-    let t = t + r * 20.0;
+/// How somebody likes to stand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Habit {
+    #[default]
+    Loose,
+    Folded,
+    Hips,
+    Behind,
+    Shade,
+    /// Weight on one leg, a hand on the hip.
+    Lazy,
+    /// Over to a neighbour on the left, for a word.
+    Lean,
+    Clasped,
+    /// Films with one hand, or with both.
+    Phone,
+    Phones,
+}
+
+impl Habit {
+    pub const HANDS_FREE: [Habit; 8] = {
+        use Habit::*;
+        [Folded, Lazy, Behind, Shade, Hips, Clasped, Lean, Loose]
+    };
+
+    /// For number `i` of a crowd, one that is `free` if there is any. Few have a phone.
+    pub fn of(i: usize, seed: u32, free: impl Fn(Habit) -> bool) -> Self {
+        if (i + seed as usize % 3) % 11 == 4 {
+            return if seed.is_multiple_of(2) { Habit::Phone } else { Habit::Phones };
+        }
+        let from = seed as usize % 8;
+        (0..8).map(|n| Self::HANDS_FREE[(from + n) % 8]).find(|h| free(*h)).unwrap_or_default()
+    }
+
+    pub fn films(self) -> bool {
+        matches!(self, Habit::Phone | Habit::Phones)
+    }
+
+    fn pose(self, p: &mut Pose, r: f32, g: &Girth) {
+        let hand = |at, palm, fingers, elbow| Hand { at, palm, fingers, curl: 0.25, elbow, ..default() };
+        // Which leg carries the weight.
+        let k = if (r * 17.0).fract() < 0.5 { 1.0 } else { -1.0 };
+        match self {
+            Habit::Loose => rest(p, k),
+            Habit::Folded => {
+                p.hands[0] = hand(v(-0.075, 1.12, g.front + 0.055), v(0.0, 0.1, -1.0), v(-0.8, 0.6, -0.1), v(0.6, 0.0, 0.2));
+                p.hands[1] = hand(v(0.065, 1.155, g.front + 0.095), v(0.0, 0.1, -1.0), v(0.9, 0.45, -0.2), v(-0.6, 0.0, 0.2));
+                p.chest.y -= 3.0;
+            }
+            Habit::Hips => {
+                p.hands = [hip_hand(0), hip_hand(1)];
+                (p.hands[0].at.x, p.hands[1].at.x) = (g.side + 0.025, -g.side - 0.025);
+            }
+            Habit::Behind => {
+                p.hands[0] = hand(v(0.05, 0.90, -g.back - 0.055), v(0.0, 0.2, 1.0), v(-0.8, -0.6, 0.0), v(0.7, 0.0, -0.5));
+                p.hands[1] = hand(v(-0.04, 0.93, -g.back - 0.095), v(0.0, 0.2, 1.0), v(0.8, -0.6, 0.0), v(-0.7, 0.0, -0.5));
+                p.chest.y -= 4.0;
+            }
+            Habit::Shade => {
+                p.hands[1] =
+                    hand(v(-0.085, g.brow + 0.04, g.brim + 0.055), v(0.1, -1.0, 0.1), v(0.9, 0.25, 0.25), v(-0.7, -0.1, 0.1));
+                rest(p, k);
+            }
+            Habit::Lazy => {
+                let s = if k > 0.0 { 0 } else { 1 };
+                rest(p, k);
+                p.hands[s] = hip_hand(s);
+                p.hands[s].at.x = (g.side + 0.075) * k;
+            }
+            Habit::Lean => {
+                rest(p, 1.0);
+                p.hip.z += 2.0;
+                p.chest.z += 6.0;
+                p.tilt += 9.0;
+                p.hands[1] = hand(v(-0.02, 1.02, g.front + 0.09), v(0.0, 0.0, -1.0), v(0.9, -0.2, 0.0), v(-0.4, 0.0, 0.0));
+                p.hands[0] = hand(v(0.03, 0.98, g.front + 0.06), v(0.0, 0.0, -1.0), v(-0.9, -0.2, 0.0), v(0.4, 0.0, 0.0));
+            }
+            Habit::Clasped => {
+                p.hands[0] =
+                    hand(v(0.03, 0.94, g.lap.max(g.front) + 0.115), v(-0.3, 0.0, -1.0), v(-0.6, -0.8, 0.0), v(1.0, 0.0, 0.1));
+                p.hands[1] =
+                    hand(v(-0.03, 0.97, g.lap.max(g.front) + 0.075), v(0.3, 0.0, -1.0), v(0.6, -0.8, 0.0), v(-1.0, 0.0, 0.1));
+            }
+            Habit::Phone => {
+                p.hands[1] = hand(v(-0.14, 1.39, 0.40), Vec3::X, v(0.0, 0.6, 0.8), v(-0.1, -0.5, 0.0));
+                rest(p, 1.0);
+            }
+            Habit::Phones => {
+                p.hands[0] = hand(v(0.10, 1.40, 0.40), Vec3::NEG_X, v(0.0, 0.5, 0.85), v(0.1, -0.5, 0.0));
+                p.hands[1] = hand(v(-0.10, 1.40, 0.40), Vec3::X, v(0.0, 0.5, 0.85), v(-0.1, -0.5, 0.0));
+            }
+        }
+    }
+}
+
+/// Puts the weight on one leg, 1 for the left, and lets the other rest.
+fn rest(p: &mut Pose, k: f32) {
+    p.hips.x += 0.055 * k;
+    p.hips.y -= 0.012;
+    p.hip.z -= 4.5 * k;
+    p.chest.z += 3.0 * k;
+    let free = &mut p.feet[if k > 0.0 { 1 } else { 0 }];
+    free.at += v(-0.05 * k, 0.0, 0.07);
+    free.yaw -= 12.0 * k;
+    p.hands[if k > 0.0 { 0 } else { 1 }].at.x += 0.05 * k;
+}
+
+/// A bystander. `r` is a random number that makes everyone different, `t` their own clock.
+pub fn bystander(w: Watch, t: f32, r: f32, habit: Habit, g: &Girth, look: Vec3) -> Pose {
     let mut p = stand().with(|p| {
-        p.hips.x = 0.02 * (t * (0.5 + r * 0.4)).sin();
-        p.hip.z = 1.5 * (t * (0.5 + r * 0.4)).sin();
-        p.chest.x = 4.0 * (t * 0.4).sin();
+        p.hips.x = 0.012 * (t * (0.5 + r * 0.4)).sin();
+        p.hip.z = 1.0 * (t * (0.5 + r * 0.4)).sin();
+        p.chest.x = 3.0 * (t * (0.3 + r * 0.2)).sin();
         p.look = look;
         p.feet[0].at.x += (r - 0.5) * 0.06;
+        for (hand, k) in p.hands.iter_mut().zip([1.0, -1.0]) {
+            hand.at.x = (g.skirt + 0.06).max(0.25) * k;
+        }
         p.face = face(&[(SMILE, 0.3 + r * 0.4)]);
     });
     let kind = (r * 5.0) as u32;
+    // Whoever films goes on, and does not wave a phone about.
+    if habit.films() && w != Watch::Point {
+        habit.pose(&mut p, r, g);
+        return p;
+    }
+    // Hands behind the back stay there, or come out to clap.
+    let w = if habit == Habit::Behind && w == Watch::Cheer { Watch::Clap } else { w };
     match w {
-        Watch::Idle | Watch::Track => match kind {
-            0 => {
-                // Arms folded.
-                p.hands[0] = Hand {
-                    at: v(-0.10, 1.12, 0.21),
-                    palm: v(0.0, 0.1, -1.0),
-                    fingers: v(-1.0, 0.1, 0.0),
-                    curl: 0.3,
-                    elbow: v(0.7, 0.0, 0.0),
-                    ..default()
-                };
-                p.hands[1] = Hand {
-                    at: v(0.10, 1.16, 0.24),
-                    palm: v(0.0, 0.1, -1.0),
-                    fingers: v(1.0, 0.1, 0.0),
-                    curl: 0.3,
-                    elbow: v(-0.7, 0.0, 0.0),
-                    ..default()
-                };
-            }
-            1 => p.hands[1] = hip_hand(1),
-            2 if w == Watch::Track => {
-                p.hands[1] = Hand {
-                    at: v(-0.09, 1.60, 0.20),
-                    palm: v(0.0, -1.0, 0.0),
-                    fingers: v(0.9, 0.1, 0.3),
-                    curl: 0.1,
-                    elbow: v(-0.7, 0.4, 0.0),
-                    ..default()
-                };
-            }
-            _ => {}
-        },
+        Watch::Gasp | Watch::Groan if habit == Habit::Behind => {
+            habit.pose(&mut p, r, g);
+            p.face = face(if w == Watch::Gasp { &[(SURPRISE, 0.8), (JAW, 0.3)] } else { &[(SAD, 0.8), (FROWN, 0.6)] });
+            p.look = if w == Watch::Groan { v(0.0, -0.4, 1.0) } else { look };
+        }
+        Watch::Idle => habit.pose(&mut p, r, g),
+        // Some shade their eyes now.
+        Watch::Track => if habit == Habit::Loose { Habit::Shade } else { habit }.pose(&mut p, r, g),
         Watch::Clap => {
-            let c = (t * (15.0 + r * 5.0)).sin() * 0.5 + 0.5;
-            let y = 1.20 + r * 0.12;
+            let c = (t * (14.0 + r * 7.0)).sin() * 0.5 + 0.5;
+            let y = 1.16 + r * 0.16;
             for s in 0..2 {
                 let k = if s == 0 { 1.0 } else { -1.0 };
                 p.hands[s] = Hand {
-                    at: v(k * (0.025 + c * 0.11), y, 0.32),
+                    at: v(k * (0.025 + c * 0.11), y, g.front + 0.13),
                     palm: v(-k, 0.0, 0.0),
                     fingers: v(-0.1 * k, 0.75, 0.6),
                     curl: 0.08,
@@ -1421,7 +1513,7 @@ pub fn bystander(w: Watch, t: f32, r: f32, look: Vec3) -> Pose {
             for s in 0..2 {
                 let k = if s == 0 { 1.0 } else { -1.0 };
                 p.hands[s] = Hand {
-                    at: v(0.10 * k, 1.50, 0.16),
+                    at: v((g.ear + 0.02) * k, g.brow - 0.17, 0.21),
                     palm: v(-0.7 * k, 0.0, -0.7),
                     fingers: v(0.1 * k, 1.0, 0.0),
                     curl: 0.1,
@@ -1437,7 +1529,7 @@ pub fn bystander(w: Watch, t: f32, r: f32, look: Vec3) -> Pose {
                 for s in 0..2 {
                     let k = if s == 0 { 1.0 } else { -1.0 };
                     p.hands[s] = Hand {
-                        at: v(0.11 * k, 1.66, 0.03),
+                        at: v((g.ear + 0.04) * k, g.brow + 0.06, 0.05),
                         palm: v(-0.4 * k, -0.9, 0.0),
                         fingers: v(-0.7 * k, 0.4, -0.2),
                         curl: 0.2,
