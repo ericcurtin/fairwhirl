@@ -86,7 +86,7 @@ impl Yard {
                 continue;
             };
             if let Some(a) = super::life::afloat(name, place, map) {
-                commands.entity(e).insert(a);
+                commands.entity(e).try_insert(a);
             }
         }
         for rope in &map.ropes {

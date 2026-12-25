@@ -212,7 +212,7 @@ fn cast(
             let bag = commands.spawn((WorldAssetRoot(bag), BAG, Visibility::default(), ChildOf(e))).id();
             let mut man = Actor::new(who, id, style);
             man.bag = Some(bag);
-            commands.entity(e).insert(man);
+            commands.entity(e).try_insert(man);
         }
         Some(e)
     };
@@ -302,7 +302,7 @@ fn wake(
         a.faces = kids.iter_descendants(root).filter(|e| morphs.get(*e).is_ok_and(|m| m.weights().len() == FACE.len())).collect();
         if !matches!(a.who, Who::Fan { .. }) {
             for e in kids.iter_descendants(root).filter(|e| skins.contains(*e)) {
-                commands.entity(e).insert(NoFrustumCulling);
+                commands.entity(e).try_insert(NoFrustumCulling);
             }
         }
     }
@@ -777,7 +777,7 @@ fn act(
                 }
                 if shown.get(&e) != Some(&show_phone) {
                     shown.insert(e, show_phone);
-                    commands.entity(e).insert(if show_phone { Visibility::Inherited } else { Visibility::Hidden });
+                    commands.entity(e).try_insert(if show_phone { Visibility::Inherited } else { Visibility::Hidden });
                 }
             }
         }

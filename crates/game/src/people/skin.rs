@@ -53,6 +53,6 @@ pub fn dress(
             }
             skins.add(SkinMaterial { base, extension: SkinExt { look } })
         });
-        commands.entity(e).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(skin.clone()));
+        commands.entity(e).try_remove::<MeshMaterial3d<StandardMaterial>>().try_insert(MeshMaterial3d(skin.clone()));
     }
 }

@@ -156,7 +156,7 @@ fn furnish(
     if let Some(e) =
         yard.put(&mut commands, l.root, "flagstick", Transform::from_translation(pin).with_rotation(Quat::from_rotation_y(turn)))
     {
-        commands.entity(e).insert(Flag);
+        commands.entity(e).try_insert(Flag);
     }
     // The cup: a dark sleeve with a white rim.
     let dark = mats.add(StandardMaterial {
@@ -195,7 +195,7 @@ fn furnish(
         commands.spawn((Mesh3d(meshes.add(Sphere::new(BALL))), MeshMaterial3d(mats.add(Color::WHITE)), ChildOf(ball)));
     }
     if let Some(e) = yard.put(&mut commands, l.root, "tee", Transform::from_translation(at(0.0, 0.0))) {
-        commands.entity(e).insert(Peg);
+        commands.entity(e).try_insert(Peg);
     }
 }
 

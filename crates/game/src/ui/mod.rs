@@ -705,7 +705,7 @@ fn enter(
         let left = (1.0 - k).powi(3);
         tr.translation = Val2::px(from.0.x * left, from.0.y * left);
         if k >= 1.0 {
-            commands.entity(e).remove::<Enter>();
+            commands.entity(e).try_remove::<Enter>();
         }
     }
 }

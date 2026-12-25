@@ -114,7 +114,7 @@ fn arrive(
         if n.0 > 4 || (a.stands() && *frames > 240) {
             t.translation.y += DEEP;
             a.afresh();
-            commands.entity(e).remove::<Arriving>();
+            commands.entity(e).try_remove::<Arriving>();
         }
     }
 }

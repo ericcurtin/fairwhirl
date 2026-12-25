@@ -187,7 +187,7 @@ fn gather(
                         Manner::Rowdy if i % 2 == 1 => Some(foam_hand(&mut commands, e, i, &mut meshes, &mut mats)),
                         _ => None,
                     };
-                    commands.entity(e).insert(Actor::new(who, id, SwingStyle::Smooth).acting(manner, holds));
+                    commands.entity(e).try_insert(Actor::new(who, id, SwingStyle::Smooth).acting(manner, holds));
                 }
                 Thing::Boards => boards(&mut commands.spawn(me), &mut meshes, &mut mats),
                 Thing::Light => {
