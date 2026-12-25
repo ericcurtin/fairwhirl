@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::woods::{Card, Woods, WoodsMaterial, card};
+use super::woods::{Card, Papers, Woods, card};
 use super::{
     kit::{FoliageMaterial, Kit, Parts, engine_material},
     water::MAIN_ONLY,
@@ -54,7 +54,7 @@ struct Model {
 pub struct Nursery {
     models: HashMap<Kind, Vec<Model>>,
     pub materials: Vec<Handle<FoliageMaterial>>,
-    pub woods: Handle<WoodsMaterial>,
+    pub papers: Papers,
 }
 
 impl Nursery {
@@ -105,6 +105,10 @@ impl Nursery {
             }
         }
         out
+    }
+
+    pub fn cards(&self) -> impl Iterator<Item = Card> + '_ {
+        self.models.values().flatten().filter_map(|m| m.card)
     }
 
     pub fn set_wind(&self, wind: Vec2, foliage: &mut Assets<FoliageMaterial>) {

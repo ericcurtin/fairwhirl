@@ -663,5 +663,27 @@ pub fn load(text: &str) -> Result<Course, String> {
 /// All courses in the game. The text is checked by tests, so this cannot fail in a release.
 pub fn courses() -> Vec<Course> {
     static ALL: std::sync::OnceLock<Vec<Course>> = std::sync::OnceLock::new();
-    ALL.get_or_init(|| COURSES.iter().filter_map(|t| load(t).ok()).collect()).clone()
+    ALL.get_or_init(|| {
+        let mut all: Vec<Course> = COURSES.iter().filter_map(|t| load(t).ok()).collect();
+        for c in others() {
+            match all.iter_mut().find(|a| a.id == c.id) {
+                Some(a) => *a = c,
+                None => all.push(c),
+            }
+        }
+        all
+    })
+    .clone()
+}
+
+/// Course files in the folder `FAIRWHIRL_COURSES`: a way to work on a course without building the game.
+fn others() -> Vec<Course> {
+    let Some(dir) = std::env::var_os("FAIRWHIRL_COURSES") else { return vec![] };
+    let mut files: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()).collect();
+    files.sort();
+    files
+        .iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "ron"))
+        .filter_map(|f| load(&std::fs::read_to_string(f).ok()?).inspect_err(|e| eprintln!("{}: {e}", f.display())).ok())
+        .collect()
 }

@@ -50,7 +50,7 @@ pub fn afloat(name: &str, home: Transform, map: &HoleMap) -> Option<Afloat> {
 }
 
 pub fn gulls(commands: &mut Commands, root: Entity, map: &HoleMap, yard: &Yard) {
-    let Some(parts) = yard.parts("seagull") else { return };
+    let Some(parts) = yard.parts("seagull").filter(|_| map.land.has_sea()) else { return };
     let mut rng = Rng::new(map.sites.len() as u64 * 31 + map.length() as u64);
     let mut r = |a: f64, b: f64| (a + (b - a) * rng.unit()) as f32;
     let axis = map.land.axis();

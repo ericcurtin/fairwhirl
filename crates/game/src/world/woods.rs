@@ -2,6 +2,7 @@
 //! Trees far away: one mesh of cards that turn to the camera, with pictures
 //! of every tree from two sides. Close trees are real models.
 
+use super::{cards_n1, cards_n2};
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
@@ -74,21 +75,57 @@ const CARDS: [(&str, f32, f32); 30] = [
     ("bush_b", 5.07, 1.73),
 ];
 
+/// Picture files, each with its list of plants.
+const SHEETS: [(&str, &[(&str, f32, f32)]); 3] =
+    [("impostors", &CARDS), ("impostors_n1", &cards_n1::CARDS), ("impostors_n2", &cards_n2::CARDS)];
+
 /// A picture and the size of what it shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Card {
+    sheet: usize,
     cell: usize,
     wide: f32,
     tall: f32,
 }
 
 pub fn card(name: &str) -> Option<Card> {
-    let i = CARDS.iter().position(|c| c.0 == name)?;
-    Some(Card { cell: i * 2, wide: CARDS[i].1, tall: CARDS[i].2 })
+    SHEETS.iter().enumerate().find_map(|(sheet, (_, list))| {
+        let i = list.iter().position(|c| c.0 == name)?;
+        Some(Card { sheet, cell: i * 2, wide: list[i].1, tall: list[i].2 })
+    })
+}
+
+/// Cards of a whole hole, one mesh for each picture file.
+#[derive(Default)]
+pub struct Woods([Sheet; SHEETS.len()]);
+
+/// Materials of the picture files that the course needs.
+pub type Papers = [Option<Handle<WoodsMaterial>>; SHEETS.len()];
+
+pub fn papers(server: &AssetServer, materials: &mut Assets<WoodsMaterial>, used: impl Iterator<Item = Card>) -> Papers {
+    let mut out = Papers::default();
+    for c in used {
+        out[c.sheet].get_or_insert_with(|| materials.add(material(server, SHEETS[c.sheet].0)));
+    }
+    out
+}
+
+impl Woods {
+    pub fn add(&mut self, c: Card, at: Vec3, size: f32, turn: f32, begins: f32, light: f32) {
+        self.0[c.sheet].add(c, at, size, turn, begins, light);
+    }
+
+    pub fn spawn(self, commands: &mut Commands, parent: Entity, papers: &Papers, meshes: &mut Assets<Mesh>) {
+        for (sheet, paper) in self.0.into_iter().zip(papers) {
+            if let Some(m) = paper {
+                sheet.spawn(commands, parent, m, meshes);
+            }
+        }
+    }
 }
 
 #[derive(Default)]
-pub struct Woods {
+struct Sheet {
     pos: Vec<[f32; 3]>,
     /// Turn of the tree, distance where its card begins, brightness.
     extra: Vec<[f32; 3]>,
@@ -98,8 +135,8 @@ pub struct Woods {
     index: Vec<u32>,
 }
 
-impl Woods {
-    pub fn add(&mut self, c: Card, at: Vec3, size: f32, turn: f32, begins: f32, light: f32) {
+impl Sheet {
+    fn add(&mut self, c: Card, at: Vec3, size: f32, turn: f32, begins: f32, light: f32) {
         let first = self.pos.len() as u32;
         let (u, v) = ((c.cell % 8) as f32 / 8.0, (c.cell / 8) as f32 / 8.0);
         for (x, y) in [(0.0f32, 0.0f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
@@ -112,7 +149,7 @@ impl Woods {
         self.index.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
     }
 
-    pub fn spawn(self, commands: &mut Commands, parent: Entity, material: &Handle<WoodsMaterial>, meshes: &mut Assets<Mesh>) {
+    fn spawn(self, commands: &mut Commands, parent: Entity, material: &Handle<WoodsMaterial>, meshes: &mut Assets<Mesh>) {
         if self.pos.is_empty() {
             return;
         }
@@ -132,17 +169,17 @@ impl Woods {
     }
 }
 
-pub fn material(server: &AssetServer) -> WoodsMaterial {
+fn material(server: &AssetServer, file: &str) -> WoodsMaterial {
     let linear = |s: &mut bevy::image::ImageLoaderSettings| s.is_srgb = false;
     ExtendedMaterial {
         base: StandardMaterial {
-            base_color_texture: Some(server.load("plants/impostors.png")),
+            base_color_texture: Some(server.load(format!("plants/{file}.png"))),
             alpha_mode: AlphaMode::Mask(0.42),
             cull_mode: None,
             perceptual_roughness: 0.75,
             ..default()
         },
-        extension: WoodsExt { normals: server.load_builder().with_settings(linear).load("plants/impostors_n.png") },
+        extension: WoodsExt { normals: server.load_builder().with_settings(linear).load(format!("plants/{file}_n.png")) },
     }
 }
 
@@ -155,7 +192,7 @@ mod tests {
         assert_eq!(card("pine_a").unwrap().cell, 0);
         assert_eq!(card("bush_b").unwrap().cell, 58);
         assert_eq!(card("reeds_a"), None);
-        let mut w = Woods::default();
+        let mut w = Sheet::default();
         w.add(card("oak_a").unwrap(), Vec3::X, 1.0, 0.0, 100.0, 1.0);
         assert_eq!((w.pos.len(), w.index.len()), (4, 6));
         assert!(w.uv.iter().flatten().all(|v| (0.0..=1.0).contains(v)));

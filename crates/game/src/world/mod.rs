@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Everything you see of a hole: land, water, sky, plants and props.
 
+mod cards_n1;
+mod cards_n2;
 pub mod grass;
 pub mod kit;
 pub mod land;
@@ -44,7 +46,6 @@ pub struct Loaded {
     pub map: Arc<HoleMap>,
     pub root: Entity,
     pub weather: sky::Weather,
-    pub palette: look::Palette,
     pub fields: land::Fields,
 }
 
@@ -87,7 +88,7 @@ impl Plugin for WorldPlugin {
     }
 }
 
-fn fetch(mut commands: Commands, server: Res<AssetServer>, mut kit: ResMut<kit::Kit>) {
+fn fetch(mut commands: Commands, server: Res<AssetServer>) {
     commands.init_resource::<land::GroundArt>();
     let all = crate::bundle::list("sky", "_env.rgbe.png");
     let named = all.into_iter().map(|f| {
@@ -123,8 +124,7 @@ fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) 
             woods.chain(h.rows.iter().map(|r| r.kind)).chain(h.scenery.iter().map(|s| s.0))
         })
         .collect();
-    let starts: Vec<&str> =
-        kinds.iter().map(|k| k.file()).chain(kinds.contains(&Kind::Palm).then_some("fanpalm")).collect();
+    let starts: Vec<&str> = kinds.iter().map(|k| k.file()).chain(kinds.contains(&Kind::Palm).then_some("fanpalm")).collect();
     for f in crate::bundle::list("plants", ".glb") {
         let name = f.trim_end_matches(".glb");
         let own = name.trim_start_matches("plants/");
@@ -178,7 +178,7 @@ fn prepare(
     art.pack(&mut images, q.layer_size, q.aniso);
     if art.ready && lights.0.iter().all(|l| images.contains(&l.1)) && kit.loaded(&server) {
         let mut nursery = plants::Nursery::new(&kit, &parts, &mut foliage);
-        nursery.woods = woods.add(woods::material(&server));
+        nursery.papers = woods::papers(&server, &mut woods, nursery.cards());
         commands.insert_resource(nursery);
         commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain));
         ready.0 = true;
@@ -254,7 +254,7 @@ fn finish(
     let mut far = woods::Woods::default();
     nursery.plant(&mut commands, root, &map.plants, &q, true, &mut far);
     nursery.plant(&mut commands, root, &made.far, &q, false, &mut far);
-    far.spawn(&mut commands, root, &nursery.woods, &mut s.meshes);
+    far.spawn(&mut commands, root, &nursery.papers, &mut s.meshes);
     yard.build(&mut commands, root, &map);
     life::gulls(&mut commands, root, &map, &yard);
 
@@ -275,7 +275,7 @@ fn finish(
             e.insert(GeneratedEnvironmentMapLight { environment_map: c.clone(), intensity: weather.mood.fill, ..default() });
         }
     }
-    commands.insert_resource(Loaded { order: made.order, map, root, weather, palette, fields });
+    commands.insert_resource(Loaded { order: made.order, map, root, weather, fields });
 }
 
 /// The sky does not change during a hole, so its light is worked out once

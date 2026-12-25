@@ -97,24 +97,24 @@ pub fn spawn(
     let make = |pond: bool| {
         let (shallow, deep) = if pond { palette.pond } else { palette.sea };
         WaterMaterial {
-        look: WaterLook {
-            origin: f.origin,
-            size: f.size,
-            far_origin: f.far_origin,
-            far_size: f.far_size,
-            haze: Vec4::new(r, g, b, 1.0),
-            sun: w.to_sun().extend(w.mood.sky),
-            sun_colour: Vec4::new(sr, sg, sb, 1.0),
-            look: Vec4::new(w.turn, w.mood.haze_reach, pond as u32 as f32, (mirror.is_some() && !pond) as u32 as f32),
-            shallow: shallow.extend(1.0),
-            deep: deep.extend(1.0),
-        },
-        near: f.height.clone(),
-        far: f.far.clone(),
-        waves: server.load("ground/waves_n.png"),
-        foam: server.load("ground/foam.png"),
-        pano: server.load(format!("sky/{}_low.jpg", w.mood.file)),
-        mirror: mirror.clone().unwrap_or_else(|| server.load("ground/foam.png")),
+            look: WaterLook {
+                origin: f.origin,
+                size: f.size,
+                far_origin: f.far_origin,
+                far_size: f.far_size,
+                haze: Vec4::new(r, g, b, 1.0),
+                sun: w.to_sun().extend(w.mood.sky),
+                sun_colour: Vec4::new(sr, sg, sb, 1.0),
+                look: Vec4::new(w.turn, w.mood.haze_reach, pond as u32 as f32, (mirror.is_some() && !pond) as u32 as f32),
+                shallow: shallow.extend(1.0),
+                deep: deep.extend(1.0),
+            },
+            near: f.height.clone(),
+            far: f.far.clone(),
+            waves: server.load("ground/waves_n.png"),
+            foam: server.load("ground/foam.png"),
+            pano: server.load(format!("sky/{}_low.jpg", w.mood.file)),
+            mirror: mirror.clone().unwrap_or_else(|| server.load("ground/foam.png")),
         }
     };
     let still = (NotShadowCaster, NotShadowReceiver, bevy::camera::visibility::RenderLayers::layer(MAIN_ONLY));
