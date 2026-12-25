@@ -620,8 +620,20 @@ fn run(
             let seed = knum("seed").map_or(1, |s| s as u64);
             reel.monkey = Some((num(1).unwrap_or(20.0) as f32, 0.0, fairwhirl_core::Rng::new(seed)));
         }
-        // A shot from the simulated monitor.
-        "fire" => commands.queue(|w: &mut World| _ = w.write_message(crate::sensor::Fire)),
+        // A shot from the simulated monitor. With numbers: ball mph, angle, direction, spin, axis, club mph.
+        "fire" => {
+            let mph = |i| num(i).map(|v| v * fairwhirl_core::units::MPH);
+            let shot = mph(1).map(|v| fairwhirl_sensors::Measurements {
+                ball_speed: Some(v),
+                angle: num(2),
+                direction: num(3),
+                spin: num(4),
+                axis: num(5),
+                club_speed: mph(6),
+                ..default()
+            });
+            commands.queue(move |w: &mut World| _ = w.write_message(crate::sensor::Fire(shot)));
+        }
         "mulligan" => _ = acts.write(Act::Mulligan),
         "next" => _ = acts.write(Act::Next),
         "view" => _ = acts.write(Act::View),
@@ -929,7 +941,7 @@ fn run(
             let face = crate::people::rig::FACE.map(|n| knum(n).unwrap_or(0.0) as f32);
             director.gaze = (words.get(1) != Some(&"ball")).then(|| (knum("turn").unwrap_or(0.0) as f32, face));
         }
-        // A mood without the shot for it: `feel record`, seen from in front.
+        // A mood without the shot for it: `feel record`, seen from in front. `n=2` picks one of its ways.
         "feel" => {
             let f = match words.get(1).copied().unwrap_or("record") {
                 "thrilled" => Feeling::Thrilled,
@@ -939,7 +951,7 @@ fn run(
                 "furious" => Feeling::Furious,
                 _ => Feeling::Record,
             };
-            let holed = words.get(2) == Some(&"holed");
+            let (holed, way) = (words.get(2) == Some(&"holed"), knum("n"));
             commands.queue(move |w: &mut World| {
                 let turn = w.get_resource::<Round>().map_or(0, |r| r.turn);
                 if let Some(mut g) = w.get_resource_mut::<Game>() {
@@ -947,6 +959,9 @@ fn run(
                     (g.motion, g.feeling) = (Motion::Feel(f, 0.0), f);
                     if holed {
                         g.plays[turn].finished = Some(Outcome::Holed);
+                    }
+                    if let Some(n) = way {
+                        g.plays[turn].strokes = n as u32;
                     }
                 }
                 w.write_message(Moment::Rest { outcome: Outcome::InPlay, left: 1.0, feeling: f });

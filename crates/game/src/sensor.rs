@@ -7,15 +7,15 @@ use crate::{
 };
 use bevy::prelude::*;
 use fairwhirl_core::{Club, Rng, round::Putting, swing::Strike, units::MPH};
-use fairwhirl_sensors::{Driver, Event, Hand, Link, Origin, Sensor, Setup, Shot, Source, State, simulate};
+use fairwhirl_sensors::{Driver, Event, Hand, Link, Measurements, Origin, Sensor, Setup, Shot, Source, State, simulate};
 use std::{
     sync::mpsc::{Receiver, Sender, channel},
     time::Duration,
 };
 
-/// Asks the simulated monitor for a shot.
-#[derive(Message, Clone, Copy, Debug)]
-pub struct Fire;
+/// Asks the simulated monitor for a shot: exactly this one, or any.
+#[derive(Message, Clone, Copy, Debug, Default)]
+pub struct Fire(pub Option<Measurements>);
 
 /// What the running sensor was started with.
 type Key = (SensorKind, u16, bool);
@@ -24,7 +24,7 @@ type Key = (SensorKind, u16, bool);
 struct Running {
     key: Option<Key>,
     sensor: Option<Sensor>,
-    fire: Option<std::sync::Mutex<Sender<()>>>,
+    fire: Option<std::sync::Mutex<Sender<Option<Measurements>>>>,
     seen: Option<u64>,
 }
 
@@ -37,7 +37,7 @@ impl Plugin for SensorPlugin {
 }
 
 /// A monitor that shoots when a button is pressed.
-struct Button(Receiver<()>);
+struct Button(Receiver<Option<Measurements>>);
 
 impl Driver for Button {
     fn run(self, link: &Link) {
@@ -53,9 +53,9 @@ impl Driver for Button {
             } else {
                 link.state(State::Connected, "Connected.");
             }
-            if self.0.try_recv().is_ok() {
+            if let Ok(m) = self.0.try_recv() {
                 n += 1;
-                link.shot("Simulated monitor", n, simulate(&mut rng, s.club, 0.86));
+                link.shot("Simulated monitor", n, m.unwrap_or_else(|| simulate(&mut rng, s.club, 0.86)));
             }
         }
     }
@@ -99,9 +99,9 @@ fn manage(
             run.sensor = Some(Sensor::start(src, setup));
         }
     }
-    for _ in fire.read() {
+    for f in fire.read() {
         if let Some(Ok(tx)) = run.fire.as_ref().map(|f| f.lock()) {
-            _ = tx.send(());
+            _ = tx.send(f.0);
         }
     }
     let Some(sensor) = &run.sensor else { return };
@@ -220,7 +220,6 @@ pub fn convert(shot: &Shot) -> (Strike, Reading) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fairwhirl_sensors::Measurements;
     use std::time::Instant;
 
     #[test]
@@ -238,10 +237,10 @@ mod tests {
             }
             None
         };
-        tx.send(()).unwrap();
+        tx.send(None).unwrap();
         assert!(matches!(wait(&mut s), Some(Event::Rejected(_))));
         s.update(|x| x.armed = true);
-        tx.send(()).unwrap();
+        tx.send(None).unwrap();
         assert!(matches!(wait(&mut s), Some(Event::Shot(_))));
     }
 

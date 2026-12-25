@@ -1135,7 +1135,7 @@ fn serve(
                     me.settings.rule.putting = Putting::OnScreen;
                 }
             }
-            Tap::Fire => _ = fire.write(crate::sensor::Fire),
+            Tap::Fire => _ = fire.write(default()),
             Tap::Port(p) => me.settings.port = p,
             Tap::Spin => {}
         }
