@@ -495,10 +495,22 @@ pub fn spawn(
         },
     });
     for (at, m) in parts.chunks {
-        commands.spawn((Mesh3d(meshes.add(m)), MeshMaterial3d(ground.clone()), Transform::from_translation(at), ChildOf(parent)));
+        commands.spawn((
+            Mesh3d(meshes.add(m)),
+            MeshMaterial3d(ground.clone()),
+            Transform::from_translation(at),
+            super::water::mirrored(),
+            ChildOf(parent),
+        ));
     }
     for m in parts.far {
-        commands.spawn((Mesh3d(meshes.add(m)), MeshMaterial3d(ground.clone()), NotShadowCaster, ChildOf(parent)));
+        commands.spawn((
+            Mesh3d(meshes.add(m)),
+            MeshMaterial3d(ground.clone()),
+            NotShadowCaster,
+            super::water::mirrored(),
+            ChildOf(parent),
+        ));
     }
     Fields {
         a,

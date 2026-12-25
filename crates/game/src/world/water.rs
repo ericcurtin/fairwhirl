@@ -62,6 +62,13 @@ impl Material for WaterMaterial {
 
 /// Water is hidden from the mirror camera with this layer.
 pub const MAIN_ONLY: usize = 1;
+/// All that the mirror camera sees: the land and what stands on it, without people.
+pub const MIRRORED: usize = 2;
+
+/// Layers of a thing that shows in the water too.
+pub fn mirrored() -> bevy::camera::visibility::RenderLayers {
+    bevy::camera::visibility::RenderLayers::from_layers(&[0, MIRRORED])
+}
 
 fn sheet(cells: impl Iterator<Item = (f32, f32, f32)>) -> Mesh {
     let (mut pos, mut index) = (Vec::new(), Vec::new());

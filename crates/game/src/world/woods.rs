@@ -164,6 +164,7 @@ impl Sheet {
             MeshMaterial3d(material.clone()),
             NoFrustumCulling,
             NotShadowCaster,
+            super::water::mirrored(),
             ChildOf(parent),
         ));
     }

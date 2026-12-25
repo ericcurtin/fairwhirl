@@ -4,6 +4,7 @@
 use super::{
     kit::{Kit, Parts},
     moving::{self, FlowMaterial, Flows, Motion},
+    water::mirrored,
 };
 use bevy::{camera::visibility::VisibilityRange, platform::collections::HashMap, prelude::*};
 use fairwhirl_content::HoleMap;
@@ -53,6 +54,11 @@ impl Yard {
     }
 
     pub fn put(&self, commands: &mut Commands, parent: Entity, name: &str, at: Transform) -> Option<Entity> {
+        self.set(commands, parent, name, at, false)
+    }
+
+    /// With `shows` the water mirrors it.
+    fn set(&self, commands: &mut Commands, parent: Entity, name: &str, at: Transform, shows: bool) -> Option<Entity> {
         let made = self.models.get(name)?;
         let plain = format!("{name}_lod1");
         let far = self.models.get(&plain);
@@ -62,6 +68,9 @@ impl Yard {
         for (own, made, range) in sets {
             for (i, (mesh, mat, t)) in made.into_iter().flatten().enumerate() {
                 let mut part = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
+                if shows {
+                    part.insert(mirrored());
+                }
                 if let Some(r) = &range {
                     part.insert(r.clone());
                 }
@@ -81,7 +90,7 @@ impl Yard {
                 rotation: Quat::from_rotation_y(std::f32::consts::PI - *turn as f32),
                 scale: Vec3::splat(*scale as f32),
             };
-            let Some(e) = self.put(commands, root, file_name(name), place) else {
+            let Some(e) = self.set(commands, root, file_name(name), place, true) else {
                 debug!("no model for {name}");
                 continue;
             };

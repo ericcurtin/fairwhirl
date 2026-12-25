@@ -2,7 +2,7 @@
 use super::woods::{Card, Papers, Woods, card};
 use super::{
     kit::{FoliageMaterial, Kit, Parts, engine_material},
-    water::MAIN_ONLY,
+    water::{MAIN_ONLY, mirrored},
 };
 use crate::quality::Quality;
 use bevy::{
@@ -189,7 +189,9 @@ impl Nursery {
                     if !near {
                         e.insert(NotShadowCaster);
                     }
-                    if !p.kind.is_tree() {
+                    if p.kind.is_tree() {
+                        e.insert(mirrored());
+                    } else {
                         e.insert(RenderLayers::layer(MAIN_ONLY));
                         if b.height < 1.0 {
                             e.insert(NotShadowCaster);

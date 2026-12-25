@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use crate::{quality::Quality, world::water::MAIN_ONLY};
+use crate::{
+    quality::Quality,
+    world::water::{MAIN_ONLY, MIRRORED},
+};
 use bevy::{
     anti_alias::fxaa::Fxaa,
     camera::{Exposure, Hdr, ImageRenderTarget, RenderTarget, ShadowLodOrigin, visibility::RenderLayers},
-    core_pipeline::tonemapping::Tonemapping,
+    core_pipeline::{prepass::DepthPrepass, tonemapping::Tonemapping},
     light::ShadowFilteringMethod,
     pbr::ScreenSpaceAmbientOcclusion,
     post_process::bloom::Bloom,
@@ -118,6 +121,7 @@ pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, t
             Hdr,
             Camera { order: -1, invert_culling: true, clear_color: ClearColorConfig::Custom(Color::NONE), ..default() },
             RenderTarget::Image(img.into()),
+            RenderLayers::layer(MIRRORED),
             lens,
             Transform::default(),
             exposure,

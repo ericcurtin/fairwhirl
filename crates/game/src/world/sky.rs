@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::water::MAIN_ONLY;
+use super::water::{MAIN_ONLY, MIRRORED};
 use crate::quality::Quality;
 use bevy::{
     asset::RenderAssetUsages,
@@ -153,15 +153,19 @@ pub fn spawn(
         ChildOf(parent),
     ));
     let [r, g, b] = w.mood.sun_colour;
+    let light = DirectionalLight {
+        color: Color::linear_rgb(r, g, b),
+        illuminance: w.mood.lux,
+        shadow_maps_enabled: false,
+        shadow_depth_bias: 0.03,
+        shadow_normal_bias: 1.4,
+        ..default()
+    };
+    let shines = Transform::default().looking_to(-w.to_sun(), Vec3::Y);
+    // Nobody sees in the waves that the mirror picture has no shadows, and they would cost as much as all others.
+    commands.spawn((light, RenderLayers::layer(MIRRORED), shines, ChildOf(parent)));
     commands.spawn((
-        DirectionalLight {
-            color: Color::linear_rgb(r, g, b),
-            illuminance: w.mood.lux,
-            shadow_maps_enabled: q.shadow_size > 0,
-            shadow_depth_bias: 0.03,
-            shadow_normal_bias: 1.4,
-            ..default()
-        },
+        DirectionalLight { shadow_maps_enabled: q.shadow_size > 0, ..light },
         CascadeShadowConfigBuilder {
             num_cascades: q.cascades,
             minimum_distance: 0.2,
@@ -171,7 +175,7 @@ pub fn spawn(
         }
         .build(),
         RenderLayers::from_layers(&[0, MAIN_ONLY]),
-        Transform::default().looking_to(-w.to_sun(), Vec3::Y),
+        shines,
         ChildOf(parent),
     ));
 }
