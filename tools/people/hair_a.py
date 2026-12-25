@@ -6,11 +6,22 @@ from scipy import ndimage as nd
 from scipy.interpolate import CubicSpline, PchipInterpolator
 from PIL import Image, ImageDraw
 import geo
-from hair import HAIRLINE_F, Hair, angles, chain, direction, line, slerp
+from hair import HAIRLINE_F, HAIRLINE_M, Hair, angles, chain, direction, line, slerp
 from paint import *
 from skin import Part
 
 SLOTS = 8    # card pictures side by side: 0-2 thick, 3-5 loose, 6-7 a few strands
+
+
+def tufts(look, k, r, strand, u0, W, S):
+    """Short hair for one card: a few thin tufts, each of strands that meet in a point."""
+    m = (7, 6, 5, 6, 5, 4, 3, 3)[k]; c = (np.arange(m) + r.uniform(.25, .75, m)) / m; lean = r.normal(0, .07)
+    for j in r.permutation(m):
+        end = r.uniform(.62, .97); half = .5 / m * r.uniform(.8, 1.35); tip = np.clip(c[j] + lean + r.normal(0, .05), .04, .96); tone = r.normal(0, .7); high = r.uniform(0, 2)
+        for i in range(look.get("tuft", 26)):
+            x = r.uniform(-1, 1); a = np.clip(c[j] + x * half * 1.25, .01, .99); b = tip + x * half * .16; e = end * (1 - .22 * abs(x) * r.random())
+            strand(u0 + .001, u0 + W - .001, u0 + W * a, S / 2048 * r.uniform(4, 8), 0, e, (W * (b - a), W * r.normal(0, .008), r.uniform(2, 5), r.random() * 6), tone + r.normal(0, .6), high + r.random())
+    for i in range(5): x = r.uniform(.08, .92); strand(u0 + .001, u0 + W - .001, u0 + W * x, S / 2048 * 3, .1, r.uniform(.7, 1), (W * r.normal(0, .06), W * .01, 4, r.random() * 6), r.normal(0, 1), 3)
 
 
 def strands_picture(look, size=2048):
@@ -32,6 +43,7 @@ def strands_picture(look, size=2048):
         strand(0, cap / S, r.random() * cap / S, r.uniform(2, 7), -.02, 1.02, (r.normal(0, .004), r.normal(0, .003), 5, r.random() * 6), r.normal(0, 1), r.random() * 2)
     for k in range(SLOTS):
         u0 = (cap + k * cw) / S; W = cw / S; g = 0 if k < 3 else 1 if k < 6 else 2
+        if look.get("tuft"): tufts(look, k, r, strand, u0, W, S); continue
         n = (230, 110, 14)[g]; c = r.uniform(-.2, .2)
         # a few locks that draw together at their ends
         L = np.sort(r.uniform(.12, .88, (6, 5, 3)[g]))
@@ -101,7 +113,7 @@ def fringe(h, look):
     """The strip that carries it: starts on the skin and climbs on to the hair."""
     sk = h.skull; ln = line(look["line"]); n, m = 72, 6; az = np.linspace(-104, 104, n); V = []; U = []
     for j, x in enumerate(np.linspace(0, 1, m)):
-        el = ln(np.abs(az)) + (-5.5 + 21 * x); d = direction(az, el); V.append(sk.at(d, .0007 + .0085 * smooth(.25, 1, x))); U.append(np.stack([np.linspace(.002, .998, n), np.full(n, .01 + .98 * x)], 1))
+        el = ln(np.abs(az)) + (-5.5 + 21 * x); d = direction(az, el); V.append(sk.at(d, .0007 + look.get("strip", .0085) * smooth(.25, 1, x))); U.append(np.stack([np.linspace(.002, .998, n), np.full(n, .01 + .98 * x)], 1))
     V, U = np.concatenate(V), np.concatenate(U); F = geo.grid(m, n); f = F[0]
     if np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ (V[f[0]] - sk.C) < 0: F = [q[::-1] for q in F]
     c, a = fringe_picture(look); W = np.zeros((len(V), len(h.names))); W[:, h.names.index("head")] = 1
@@ -215,4 +227,22 @@ def tail(h, look):
             q = np.linspace(0, 1, 18); s0 = sk.at(direction(np.float64(side * az), np.float64(el))[None], .003)[0]; e1 = sk.at(direction(np.float64(side * 76), np.float64(-6))[None], .012)[0]; e2 = e1 + np.array([side * .002, -L * .55, .004]); e3 = e1 + np.array([-side * .004, -L, .010])
             P = CubicSpline([0, .38, .72, 1], np.array([s0, e1, e2, e3]))(q); N = P - sk.C; N[:, 1] *= .2; N /= np.linalg.norm(N, axis=1, keepdims=True); S = np.cross(np.gradient(P, axis=0), N); S /= np.linalg.norm(S, axis=1, keepdims=True)
             g = smooth(.25, .6, q)[:, None]; z = (q * 8 + z0)[:, None]; P = P + g * (S * .006 * np.sin(z) * side + N * .004 * (1 + np.cos(z))); H.card(P, N, w, int(r.integers(1, 6)), on_head(18), 2, C=mid(P))
+    return H
+
+
+def short_crop(h, look):
+    """Short thick hair: cropped close at the sides and the back, a little longer on top and brushed forward to a short uneven fringe."""
+    H = Mane(h, h.skull); sk = H.sk; r = H.rng; ln = line(look.get("line", HAIRLINE_M)); crown = look.get("crown", (165, 64)); cd = direction(*map(np.float64, crown)); head = h.names.index("head")
+    H.cap(ln, crown, cols=96, rows=11, lift=look.get("cap_lift", .0045), ridge=.0008, k=33, wave=.5); on_head = np.eye(len(h.names))[np.full(6, head)]; R = float(np.linalg.norm(sk.at(cd[None], 0)[0] - sk.C)); top_l, side_l = look.get("top", .046), look.get("sides", .015)
+    for x, cnt in ((1.0, 74), (.93, 72), (.84, 68), (.74, 62), (.63, 54), (.51, 46), (.39, 36), (.27, 26), (.15, 16), (.04, 8)):
+        cnt = int(cnt * look.get("dense", 1))
+        for i in range(cnt):
+            az = -180 + 360 * (i + r.uniform(0, 1)) / cnt; e0 = direction(np.float64(az), np.float64(ln(abs(az))) + r.uniform(-.5, 1.5)); d = slerp(cd, e0, np.clip(x + r.uniform(-.04, .04), 0, 1)); el = float(angles(d)[1])
+            t = float(smooth(30, 58, el + 16 * smooth(70, 30, abs(az)))); front = float(smooth(62, 30, abs(az)) * smooth(.72, .95, x)); L = (side_l + (top_l - side_l) * t) * r.uniform(.72, 1.2) * (1 - .25 * front * r.random())
+            away = d * (cd @ d) - cd; away /= max(np.linalg.norm(away), 1e-6); fwd = np.array([r.normal(look.get("sweep", .22), look.get("mess", .30)), .10, 1.0]); f = away * (1 - .55 * t) + fwd * .75 * t + np.cross(d, away) * r.normal(0, .16 + look.get("cross", .40) * t)
+            up = .0010 + (look.get("side_up", .0045) + look.get("top_up", .017) * t + look.get("front_up", .010) * front) * r.uniform(.6, 1.25); q = np.linspace(0, 1, 6); P, N = [], []; e = d
+            for k, u in enumerate(q):
+                P.append(sk.at(e[None], .0012 + .0035 * t + up * (u ** .8 if look.get("top_up", 1) > .01 else np.sin(min(u * 1.25, 1) * 2.2) / .81 * .8))[0]); N.append(e); g = f - e * (f @ e); e = e + g / max(np.linalg.norm(g), 1e-6) * L / 5 / R; e = e / np.linalg.norm(e)
+            P, N = np.array(P), np.array(N)
+            H.card(P, N, (.017 + .012 * t) * look.get("card", 1) * r.uniform(.75, 1.3), int(r.integers(0, 7)), on_head, 2, C=np.broadcast_to(sk.C, P.shape), prof=lambda t: .85 + .15 * smooth(0, .3, t) - look.get("narrow", .72) * smooth(.45, 1, t))
     return H

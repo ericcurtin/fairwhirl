@@ -177,7 +177,7 @@ mod tests {
         for id in ["crappy", "saige"] {
             let g = all.iter().find(|g| g.id == id).unwrap();
             // Saves know them by these names and count the outfits, so none may go.
-            assert!(g.outfits.len() >= if id == "saige" { 3 } else { 2 }, "{id} has lost an outfit");
+            assert!(g.outfits.len() >= 3, "{id} has lost an outfit");
             assert!(g.outfits.iter().all(|o| o.model.starts_with(id)));
             assert_eq!(g.model, format!("people/{}.glb", g.worn(0)));
         }
