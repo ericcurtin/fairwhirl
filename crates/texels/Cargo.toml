@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "fairwhirl-texels"
+description = "Pictures packed for the graphics chips of phones"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+texture2ddecoder = "0.1"

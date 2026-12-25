@@ -31,8 +31,10 @@ use bevy::{
     log::{DEFAULT_FILTER, LogPlugin},
     prelude::*,
     render::{
+        RenderPlugin,
         gpu_readback::{Readback, ReadbackComplete},
         render_resource::{TextureFormat, TextureUsages},
+        settings::{MemoryHints, WgpuFeatures, WgpuSettings},
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
@@ -67,10 +69,12 @@ pub struct Args {
     pub tier: Option<Tier>,
     /// Log late frames.
     pub pace: bool,
+    /// Log the memory in use.
+    pub memory: bool,
     pub help: bool,
 }
 
-const HELP: &str = "fairwhirl [--demo FILE] [--quality low|medium|high|ultra]
+const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ultra]
   --demo FILE   play a scripted round (or --script 'commands')
   --headless    no window; save pictures and film
   --out DIR     where pictures go
@@ -78,7 +82,22 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality low|medium|high|ultra]
   --size WxH    picture size, --fps N film speed
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --pace        log every late frame and why
+  --memory      log the memory in use every ten seconds
 Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
+
+/// What stands behind the program's name. A phone has a file for it instead, which
+/// `adb push` can write: `args.txt` in the folder of the app on the shared storage.
+fn words() -> impl Iterator<Item = String> {
+    #[cfg(target_os = "android")]
+    let all = {
+        let dir = bevy::android::ANDROID_APP.get().and_then(|a| a.external_data_path());
+        let text = dir.and_then(|d| std::fs::read_to_string(d.join("args.txt")).ok()).unwrap_or_default();
+        text.lines().map(str::to_string).filter(|l| !l.is_empty()).collect::<Vec<_>>().into_iter()
+    };
+    #[cfg(not(target_os = "android"))]
+    let all = std::env::args().skip(1);
+    all
+}
 
 impl Args {
     pub fn read() -> Self {
@@ -92,12 +111,13 @@ impl Args {
             fps: 60,
             tier: None,
             pace: false,
+            memory: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
             t.split(['\n', ';']).map(|l| l.split('#').next().unwrap_or("").trim().to_string()).filter(|l| !l.is_empty()).collect()
         };
-        let mut it = std::env::args().skip(1);
+        let mut it = words();
         while let Some(k) = it.next() {
             let mut v = || it.next().unwrap_or_default();
             match k.as_str() {
@@ -121,6 +141,7 @@ impl Args {
                 "--scale" => a.scale = v().parse().unwrap_or(1.0f32).clamp(0.5, 4.0),
                 "--quality" => a.tier = Tier::named(&v()),
                 "--pace" => a.pace = true,
+                "--memory" => a.memory = true,
                 "--help" | "-h" => a.help = true,
                 _ => eprintln!("unknown option {k}, see --help"),
             }
@@ -154,8 +175,23 @@ fn threads() -> TaskPoolPlugin {
 pub fn engine(app: &mut App, args: &Args) {
     let assets = AssetPlugin { file_path: crate::bundle::folder(), ..default() };
     // The loader of `mips.rs` stands in for the one of the engine on purpose.
-    let log = LogPlugin { filter: format!("{DEFAULT_FILTER},bevy_asset::server::loaders=error"), ..default() };
-    let plugins = DefaultPlugins.set(assets).set(log).set(threads());
+    let log = LogPlugin {
+        filter: format!("{DEFAULT_FILTER},bevy_asset::server::loaders=error"),
+        custom_layer: crate::crash::layer,
+        ..default()
+    };
+    let mut plugins = DefaultPlugins.set(assets).set(log).set(threads());
+    if crate::bundle::phone() {
+        // Blocks of graphics memory are 256 MB otherwise, and mostly empty.
+        // Phones rarely have the feature, and shadows are drawn in another way without it. A
+        // computer that shows the bundle for phones should do the same.
+        let small = WgpuSettings {
+            memory_hints: MemoryHints::MemoryUsage,
+            disabled_features: Some(WgpuFeatures::DEPTH_CLIP_CONTROL),
+            ..default()
+        };
+        plugins = plugins.set(RenderPlugin { render_creation: small.into(), ..default() });
+    }
     if args.headless {
         app.add_plugins(
             plugins

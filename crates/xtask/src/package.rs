@@ -4,7 +4,7 @@
 use crate::{
     ID, Result, android, assets, icon,
     icon::{Picture, Style},
-    notices,
+    notices, phone,
     util::{self, cargo, files, option, read, root, run, write},
 };
 use flate2::{Compression, GzBuilder};
@@ -298,7 +298,7 @@ pub fn package(args: &[String]) -> Result {
                 }
                 write_texts(&app.join("about"))?;
                 if let Some(a) = &assets {
-                    copy_assets(a, &app.join("assets"))?;
+                    phone::make(a, &app.join("assets"), &assets::shipped(a)?)?;
                 }
                 if os == Os::Simulator {
                     sign(&app)?;

@@ -19,7 +19,9 @@ pub struct Kit {
 }
 
 /// Two outfits for each of four players, and their caddies.
-const GUESTS: usize = 12;
+fn guests() -> usize {
+    if crate::bundle::phone() { 8 } else { 12 }
+}
 
 /// Whether a person can be shown.
 pub enum Person {
@@ -53,7 +55,7 @@ impl Kit {
             let guest = known.unwrap_or_else(|| (name.clone(), server.load(format!("{name}.glb"))));
             let h = guest.1.clone();
             g.insert(0, guest);
-            g.truncate(GUESTS);
+            g.truncate(guests());
             h
         });
         match server.recursive_dependency_load_state(&model) {

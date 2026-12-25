@@ -15,15 +15,22 @@ use bevy::{
     render::{render_resource::Extent3d, renderer::RenderAdapterInfo},
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
-use std::sync::atomic::Ordering;
+use std::{
+    sync::atomic::Ordering,
+    time::{Duration, Instant},
+};
 
 pub struct DisplayPlugin;
 
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Gauge>()
+            .insert_resource(Pace { most: FAST, next: None })
             .add_systems(PreStartup, begin)
             .add_systems(Update, (window, choose, measure, apply, resize).chain());
+        if cfg!(any(target_os = "android", target_os = "ios")) {
+            app.add_systems(Last, rest);
+        }
     }
 }
 
@@ -36,8 +43,31 @@ struct Gauge {
     rest: f32,
 }
 
-/// Slower than this and the picture gets simpler.
-pub const SLOW: f32 = 1.0 / 52.0;
+/// Seconds for a frame. Slower than this and the picture gets simpler. Phones are held at 30
+/// frames a second when they cannot keep up 60, because an uneven picture looks worse.
+pub fn slow() -> f32 {
+    if crate::bundle::phone() { 1.0 / 27.0 } else { 1.0 / 52.0 }
+}
+
+/// Frames a second that a phone may draw.
+#[derive(Resource)]
+struct Pace {
+    most: f32,
+    next: Option<Instant>,
+}
+
+const FAST: f32 = 60.0;
+const EVEN: f32 = 30.0;
+
+/// Waits until the next frame is due.
+fn rest(mut p: ResMut<Pace>) {
+    let step = Duration::from_secs_f32(1.0 / p.most);
+    let now = Instant::now();
+    let due = p.next.filter(|t| *t + step > now).unwrap_or(now);
+    // A little early, the screen waits for its own beat.
+    std::thread::sleep(due.saturating_duration_since(now).saturating_sub(Duration::from_millis(1)));
+    p.next = Some(due + step);
+}
 
 fn window(me: Res<Profile>, mut w: Query<&mut Window, With<PrimaryWindow>>) {
     let (true, Ok(mut w)) = (me.is_changed(), w.single_mut()) else { return };
@@ -57,7 +87,8 @@ fn window(me: Res<Profile>, mut w: Query<&mut Window, With<PrimaryWindow>>) {
 /// A first guess from the kind of graphics card.
 fn guess(kind: &str) -> Tier {
     match kind {
-        _ if cfg!(any(target_os = "android", target_os = "ios")) => Tier::Low,
+        _ if cfg!(target_os = "android") => Tier::Lowest,
+        _ if cfg!(target_os = "ios") => Tier::Low,
         "DiscreteGpu" => Tier::High,
         "Cpu" => Tier::Low,
         _ => Tier::Medium,
@@ -70,7 +101,7 @@ fn begin(me: Res<Profile>, args: Res<Args>, card: Option<Res<RenderAdapterInfo>>
     let first = || card.map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)));
     let t = args.tier.or(me.settings.quality).or(own).unwrap_or_else(first);
     *q = Quality::new(t);
-    SMALL.store(t == Tier::Low, Ordering::Relaxed);
+    SMALL.store(t <= Tier::Low, Ordering::Relaxed);
 }
 
 /// Follows the settings at once, and what was measured when the next hole hides the change.
@@ -108,6 +139,7 @@ fn measure(
     time: Res<Time<Real>>,
     q: Res<Quality>,
     mut g: ResMut<Gauge>,
+    mut pace: ResMut<Pace>,
 ) {
     let calm = match screen.get() {
         Screen::Loading => false,
@@ -115,14 +147,9 @@ fn measure(
         _ => true,
     };
     let seen = windows.single().is_ok_and(|w| w.focused);
-    if args.headless
-        || args.tier.is_some()
-        || me.settings.quality.is_some()
-        || g.pick.is_some()
-        || !calm
-        || !seen
-        || pipes.waiting() > 0
-    {
+    let phone = crate::bundle::phone();
+    let fixed = args.tier.is_some() || me.settings.quality.is_some();
+    if args.headless || (fixed && !phone) || g.pick.is_some() || !calm || !seen || pipes.waiting() > 0 {
         g.times.clear();
         return;
     }
@@ -135,8 +162,17 @@ fn measure(
     if g.times.iter().sum::<f32>() < 4.0 {
         return;
     }
-    let slow = median(&mut g.times) > SLOW;
+    let typical = median(&mut g.times);
     g.times.clear();
+    if phone && pace.most > EVEN {
+        if typical > 1.0 / 55.0 {
+            info!("{:.0} ms a frame, so 30 frames a second from here on", typical * 1000.0);
+            pace.most = EVEN;
+        }
+        g.rest = 3.0;
+        return;
+    }
+    let slow = typical > slow() && !fixed;
     let lower = Tier::ALL.iter().rev().find(|t| **t < q.tier).copied();
     if let (true, Some(t)) = (slow, lower) {
         info!("this computer is slow at {}, trying {}", q.tier.label(), t.label());
@@ -201,7 +237,7 @@ mod tests {
     fn a_few_hitches_do_not_count_as_slow() {
         let mut v = vec![0.016; 90];
         v.extend([0.2; 20]);
-        assert!(median(&mut v) < SLOW);
-        assert!(median(&mut [0.03; 50]) > SLOW);
+        assert!(median(&mut v) < slow());
+        assert!(median(&mut [0.03; 50]) > slow());
     }
 }

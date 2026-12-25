@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Icons, medals, rings and hole plans, drawn at run time from shapes.
 
-use crate::world::mips::{halve, smooth_sampler};
+use crate::world::mips::smooth_sampler;
 use bevy::{
     asset::RenderAssetUsages,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use fairwhirl_content::terrain::Land;
+use fairwhirl_texels::halve;
 
 /// sRGB colour with alpha, 0 to 1.
 pub type Ink = [f32; 4];

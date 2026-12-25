@@ -516,6 +516,19 @@ fn slope_words(s: &See) -> String {
     v.join("  \u{b7}  ")
 }
 
+/// The bar for the pull. Tags keep clear of it.
+#[derive(Component)]
+struct Meter;
+
+/// The shortest way for `tag` to the left, right or up until it is clear of `block`.
+fn aside(tag: Rect, block: Rect) -> Vec2 {
+    if tag.intersect(block).is_empty() {
+        return Vec2::ZERO;
+    }
+    let ways = [Vec2::X * (block.min.x - tag.max.x), Vec2::X * (block.max.x - tag.min.x), Vec2::Y * (block.min.y - tag.max.y)];
+    ways.into_iter().min_by(|a, b| a.length().total_cmp(&b.length())).unwrap_or_default()
+}
+
 /// Pull and target.
 fn gauge(p: &mut Kids, t: &Theme) {
     let h = if t.small { 188.0 } else { 250.0 };
@@ -530,6 +543,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
             ..col(8.0)
         }),
         When(|s| s.aiming() && !(s.real() && !s.h.putting)),
+        Meter,
     ))
     .with_children(|p| {
         live(p, t, LEAD, Face::Slant, Color::WHITE, |s| {
@@ -1055,6 +1069,7 @@ fn follow(
         Query<(&Spot, &mut Node, &mut Visibility, &ComputedNode)>,
         Live<Lift, Node>,
     )>,
+    meter: Query<(&ComputedNode, &UiGlobalTransform), With<Meter>>,
     mut words: Query<(&Words, &mut Text)>,
     mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>)>,
     mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BackgroundColor>)>,
@@ -1080,9 +1095,14 @@ fn follow(
             n.bottom = v;
         }
     }
+    let rim = Vec2::new(t.rim.left, t.rim.top);
+    let block = meter.single().ok().filter(|m| !m.0.is_empty()).map(|(n, g)| {
+        let k = n.inverse_scale_factor;
+        Rect::from_center_size(g.translation * k - rim, n.size * k).inflate(8.0)
+    });
     for (f, mut n, mut vis, own) in &mut nodes.p2() {
         let at = (f.0)(&s)
-            .map(|p| p / t.unit - Vec2::new(t.rim.left, t.rim.top))
+            .map(|p| p / t.unit - rim)
             .filter(|p| p.x > -60.0 && p.x < t.size.x + 60.0 && p.y > -20.0 && p.y < t.size.y + 40.0);
         let show = if at.is_some() { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != show {
@@ -1090,7 +1110,13 @@ fn follow(
         }
         if let Some(p) = at {
             let side = (own.size.x * own.inverse_scale_factor * 0.5 + 8.0).clamp(70.0, t.size.x * 0.5);
-            let p = p.clamp(Vec2::new(side, 150.0), t.size - Vec2::new(side, 40.0));
+            let mut p = p.clamp(Vec2::new(side, 150.0), t.size - Vec2::new(side, 40.0));
+            if let Some(b) = block {
+                // The tag stands on its point.
+                let size = own.size * own.inverse_scale_factor;
+                let tag = Rect::from_corners(p - Vec2::new(size.x * 0.5, size.y), p + Vec2::X * size.x * 0.5);
+                p += aside(tag, b);
+            }
             (n.left, n.top) = (px(p.x.round()), px(p.y.round()));
         }
     }
@@ -1219,4 +1245,19 @@ fn over(
         g: &g,
     };
     commands.spawn((OverRoot, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tags_keep_clear_of_the_bar() {
+        let bar = Rect::new(400.0, 100.0, 440.0, 340.0);
+        let moved = |x: f32, y: f32| aside(Rect::new(x, y, x + 180.0, y + 32.0), bar);
+        assert_eq!(moved(100.0, 150.0), Vec2::ZERO);
+        assert_eq!(moved(230.0, 150.0), Vec2::new(-10.0, 0.0));
+        assert_eq!(moved(430.0, 200.0), Vec2::new(10.0, 0.0));
+        assert_eq!(moved(330.0, 80.0), Vec2::new(0.0, -12.0));
+    }
 }

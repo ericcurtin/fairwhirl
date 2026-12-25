@@ -2894,6 +2894,7 @@ dependencies = [
  "fairwhirl-content",
  "fairwhirl-core",
  "fairwhirl-sensors",
+ "fairwhirl-texels",
  "fontique",
  "glam",
  "gltf",
@@ -2943,6 +2944,13 @@ dependencies = [
  "threeputt",
  "windows 0.62.2",
  "zbus",
+]
+
+[[package]]
+name = "fairwhirl-texels"
+version = "0.1.0"
+dependencies = [
+ "texture2ddecoder",
 ]
 
 [[package]]
@@ -4929,6 +4937,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5874,6 +5888,15 @@ dependencies = [
  "tokio-stream",
  "uuid",
  "zbus",
+]
+
+[[package]]
+name = "texture2ddecoder"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "427ae8ec7f2f0fdd3146b77cfa44bea880caf066f7e55398a8467afe2645c832"
+dependencies = [
+ "paste",
 ]
 
 [[package]]
@@ -7367,7 +7390,9 @@ version = "0.1.0"
 dependencies = [
  "fairwhirl-content",
  "fairwhirl-core",
+ "fairwhirl-texels",
  "flate2",
+ "image",
  "serde",
  "serde_json",
  "sha2",

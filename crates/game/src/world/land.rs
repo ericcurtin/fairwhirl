@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The course surface: meshes, field textures and the ground material.
 
-use super::{
-    look::Palette,
-    mips::{halve, smooth_sampler},
-};
+use super::{look::Palette, mips::smooth_sampler};
 use bevy::{
     asset::RenderAssetUsages,
-    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    image::{ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
     pbr::{ExtendedMaterial, MaterialExtension},
@@ -19,6 +16,7 @@ use bevy::{
 };
 use fairwhirl_content::{HoleMap, terrain::Spot};
 use fairwhirl_core::{Ground, flight::CUP};
+use fairwhirl_texels::halve;
 use glam::DVec2;
 
 /// Layer order must match `ground.wesl`.
@@ -79,7 +77,8 @@ impl MaterialExtension for GroundExt {
 pub struct GroundArt {
     /// Files the layers are made of.
     names: Vec<String>,
-    parts: Vec<[Handle<Image>; 3]>,
+    /// Colour, slope and roughness of each. In the bundle for phones the last two are one picture.
+    parts: Vec<Vec<Handle<Image>>>,
     pub colours: Handle<Image>,
     pub reliefs: Handle<Image>,
     pub noise: Handle<Image>,
@@ -93,7 +92,15 @@ impl GroundArt {
         if self.names == names {
             return;
         }
-        let part = |n: &String| ["c", "n", "r"].map(|k| server.load(format!("ground/{n}_{k}.jpg")));
+        let kinds: &[&str] = if crate::bundle::phone() { &["c", "n"] } else { &["c", "n", "r"] };
+        let part = |n: &String| {
+            let load = |k: &&str| {
+                let plain = |s: &mut ImageLoaderSettings| s.is_srgb = false;
+                let file = format!("ground/{n}_{k}.jpg");
+                if *k == "c" { server.load(file) } else { server.load_builder().with_settings(plain).load(file) }
+            };
+            kinds.iter().map(load).collect()
+        };
         (self.names, self.parts, self.ready) = (names.to_vec(), names.iter().map(part).collect(), false);
         self.work = None;
         self.noise = server.load("ground/noise.png");
@@ -113,9 +120,14 @@ impl GroundArt {
             return;
         }
         // Two layers may share a picture.
-        let ids: Vec<_> = self.parts.iter().map(|p| [0, 1, 2].map(|i| p[i].id())).collect();
-        let art = ids.iter().flatten().filter_map(|id| Some((*id, images.remove(*id)?))).collect();
+        let ids: Vec<Vec<_>> = self.parts.iter().map(|p| p.iter().map(Handle::id).collect()).collect();
+        let art: Art = ids.iter().flatten().filter_map(|id| Some((*id, images.remove(*id)?))).collect();
         self.parts.clear();
+        if crate::bundle::phone() {
+            [self.colours, self.reliefs] = [0, 1].map(|k| images.add(stack(ids.iter().map(|p| art.get(&p[k])), aniso)));
+            self.ready = true;
+            return;
+        }
         self.work = Some(AsyncComputeTaskPool::get().spawn(async move { layers(&ids, &art, size, aniso) }));
     }
 }
@@ -123,7 +135,7 @@ impl GroundArt {
 type Art = HashMap<AssetId<Image>, Image>;
 
 /// The colours of all layers with their smaller levels, and the same for their relief.
-fn layers(parts: &[[AssetId<Image>; 3]], art: &Art, size: usize, aniso: u16) -> [Image; 2] {
+fn layers(parts: &[Vec<AssetId<Image>>], art: &Art, size: usize, aniso: u16) -> [Image; 2] {
     let get = |id: &AssetId<Image>| {
         let img = art.get(id)?;
         Some(fit(img.data.as_deref()?, img.width() as usize, img.height() as usize, size))
@@ -162,6 +174,28 @@ fn layers(parts: &[[AssetId<Image>; 3]], art: &Art, size: usize, aniso: u16) -> 
         img
     };
     [array(|p| &p.0, TextureFormat::Rgba8UnormSrgb), array(|p| &p.1, TextureFormat::Rgba8Unorm)]
+}
+
+/// Pictures of the bundle for phones as they are, one behind the other.
+fn stack<'a>(layers: impl Iterator<Item = Option<&'a Image>>, aniso: u16) -> Image {
+    let mut out: Option<Image> = None;
+    for l in layers {
+        let Some(data) = l.and_then(|l| l.data.as_ref()) else {
+            error!("some ground pictures could not be read");
+            return Image::default();
+        };
+        match (&mut out, l) {
+            (None, Some(l)) => out = Some(l.clone()),
+            (Some(Image { data: Some(all), .. }), _) if all.len().is_multiple_of(data.len()) => all.extend_from_slice(data),
+            _ => return Image::default(),
+        }
+    }
+    let mut img = out.unwrap_or_default();
+    img.texture_descriptor.size.depth_or_array_layers = LAYERS.len() as u32;
+    img.asset_usage = RenderAssetUsages::RENDER_WORLD;
+    img.sampler = smooth_sampler(false, aniso);
+    img.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..default() });
+    img
 }
 
 /// The first level of a picture, halved until it is `size` wide. Small ones are repeated up.
