@@ -3,8 +3,8 @@
 
 [bundle]
 url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v1/fairwhirl-assets-v1.tar.gz"
-sha256 = ""
-bytes = 0
+sha256 = "4734d047a06169a09dd948488402835b7327dba189f18ce2d2f843f31e0960bb"
+bytes = 119436332
 
 [[file]]
 path = "fonts/Aileron-Black.otf"

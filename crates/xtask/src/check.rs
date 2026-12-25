@@ -42,6 +42,9 @@ pub fn run() -> Result {
             bad.push(format!("{name}: no SPDX line"));
         }
     }
+    if !crate::assets::downloads()? {
+        bad.push("assets.toml: no archive to download, run `cargo xtask bundle`, upload it, then commit".into());
+    }
     if bad.is_empty() {
         println!("repository check: ok");
         return Ok(());

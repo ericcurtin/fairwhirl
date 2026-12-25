@@ -50,6 +50,11 @@ fn manifest() -> Result<Manifest> {
     Ok(toml::from_str(&fs::read_to_string(root().join("assets.toml"))?)?)
 }
 
+/// Whether a fresh copy of the repository can fetch the bundle.
+pub fn downloads() -> Result<bool> {
+    Ok(manifest()?.bundle.is_some_and(|b| b.sha256.len() == 64 && b.bytes > 0))
+}
+
 fn save(b: &Bundle, list: &[File]) -> Result {
     let q = |s: &str| toml::Value::from(s).to_string();
     let mut t = String::from(
