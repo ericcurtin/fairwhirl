@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where spectators stand while somebody plays: out of the line, out of the swing,
-//! and closing in behind once the ball is away.
+//! never right behind the golfer in the picture, and never on top of each other.
 
-use super::rig::Pose;
-use crate::{app::Stage, play::Game};
+use super::{Actor, Who, rig::Pose};
+use crate::{
+    app::{Profile, Round, Stage},
+    director::{ADDRESS, REPLAY, turned},
+    play::Game,
+    world::Loaded,
+};
 use bevy::prelude::*;
+use fairwhirl_core::Club;
+use glam::DVec2;
 use std::f32::consts::{PI, TAU};
 
 /// A spectator's own place and where they are now.
@@ -17,6 +24,8 @@ pub struct Spot {
     yaw: f32,
     step: f32,
     fresh: bool,
+    /// Has a place for this shot.
+    set: bool,
 }
 
 /// Room a player gets, metres: to each side of the line, around the ball, and behind for the swing.
@@ -24,9 +33,103 @@ const SIDE: f32 = 5.0;
 const ROUND: f32 = 5.5;
 const BEHIND: f32 = 12.0;
 const WALK: f32 = 1.7;
+/// Shoulder to shoulder.
+const APART: f32 = 0.72;
+
+/// A shot, for those who watch it.
+#[derive(Clone, Copy, Debug)]
+pub struct Shot {
+    pub ball: Vec3,
+    pub ahead: Vec3,
+    pub left: bool,
+    pub putt: bool,
+}
+
+impl Shot {
+    /// Metres to the side the golfer looks to, and ahead.
+    fn side_and_ahead(&self, p: Vec3) -> Vec2 {
+        let (q, f) = (p - self.ball, self.ahead);
+        let side = q.dot(Vec3::new(-f.z, 0.0, f.x));
+        Vec2::new(if self.left { -side } else { side }, q.dot(f))
+    }
+
+    /// Whether somebody at `p` stands right behind the golfer for one of the usual cameras.
+    pub fn hides(&self, p: Vec3) -> bool {
+        let q = self.side_and_ahead(p);
+        let golfer = Vec2::new(if self.putt { -0.5 } else { -0.7 }, 0.0);
+        let (back, side, ..) = ADDRESS[self.putt as usize];
+        let after = (0..7).map(|i| Vec2::from_angle(turned(self.putt, i as f32 - 1.0)).yx() * 3.4 + Vec2::NEG_X * 0.75);
+        let replay = Vec2::new(if self.left { -REPLAY.0 } else { REPLAY.0 }, REPLAY.1);
+        after.chain([Vec2::new(side, -back), replay]).any(|eye| {
+            let (g, d) = (golfer - eye, q - eye);
+            let (near, far) = (g.length(), d.length());
+            far > near + 0.8 && far < 60.0 && g.angle_to(d).abs() < 0.40 / near + 0.28 / far
+        })
+    }
+}
+
+/// A place for everybody. Who is in the way or behind the golfer moves to the nearest free one.
+pub fn places(shot: &Shot, homes: &[(Vec3, u32)], free: impl Fn(usize, Vec3) -> bool) -> Vec<Vec3> {
+    let clear = |p: Vec3, seed| aside(p, shot.ball, shot.ahead, seed) == p && !shot.hides(p);
+    let mut out: Vec<Option<Vec3>> = homes.iter().map(|(p, seed)| clear(*p, *seed).then_some(*p)).collect();
+    let mut rest: Vec<usize> = (0..homes.len()).filter(|i| out[*i].is_none()).collect();
+    rest.sort_by(|a, b| homes[*a].0.distance_squared(shot.ball).total_cmp(&homes[*b].0.distance_squared(shot.ball)));
+    for i in rest {
+        let (home, seed) = homes[i];
+        let from = aside(home, shot.ball, shot.ahead, seed);
+        let round = (0..1300).map(|n| {
+            let a = n as f32 * 2.399_963 + (seed % 628) as f32 * 0.01;
+            from + Vec3::new(a.sin(), 0.0, a.cos()) * (n as f32).sqrt() * 0.5
+        });
+        let lonely = |p: Vec3| out.iter().flatten().all(|q| q.xz().distance_squared(p.xz()) > APART * APART);
+        let to = round.filter(|p| clear(*p, seed) && lonely(*p)).find(|p| free(i, *p));
+        out[i] = Some(to.unwrap_or(from));
+    }
+    out.into_iter().flatten().collect()
+}
+
+/// Sends everybody to their places when a shot begins, or when the player turns round.
+pub fn stand(
+    (game, round, loaded): (Option<Res<Game>>, Option<Res<Round>>, Option<Res<Loaded>>),
+    profile: Res<Profile>,
+    mut fans: Query<&mut Actor>,
+    mut at: Local<Option<(Vec3, f64, bool)>>,
+) {
+    let (Some(g), Some(round), Some(l)) = (game, round, loaded) else { return };
+    if !matches!(g.stage, Stage::Loading | Stage::Flyover | Stage::Aim) {
+        return;
+    }
+    let ball = g.play(round.turn).ball.as_vec3();
+    let putt = g.club == Club::Putter;
+    let same = at.is_some_and(|(b, h, p)| b.distance(ball) < 0.05 && (h - g.heading).abs() < 0.12 && p == putt);
+    if same && fans.iter().all(|a| a.spot.is_none_or(|s| s.set || s.home.y <= -40.0)) {
+        return;
+    }
+    *at = Some((ball, g.heading, putt));
+    let mut fans: Vec<_> =
+        fans.iter_mut().filter(|a| matches!(a.who, Who::Fan { .. }) && a.spot.is_some_and(|s| s.home.y > -40.0)).collect();
+    let homes: Vec<(Vec3, u32)> = fans
+        .iter()
+        .filter_map(|a| {
+            let Who::Fan { seed } = a.who else { return None };
+            Some((a.spot?.home, seed))
+        })
+        .collect();
+    let shot = Shot { ball, ahead: g.aim_dir(), left: profile.settings.left_handed, putt };
+    let own: Vec<bool> = fans.iter().map(|a| a.own).collect();
+    let to = places(&shot, &homes, |i, p| {
+        let q = DVec2::new(p.x as f64, p.z as f64);
+        if own[i] { (p - ball).dot(shot.ahead) <= 0.0 && super::act::room(&l.map, ball, q, 2.5) } else { l.map.stands(q) }
+    });
+    for (a, to) in fans.iter_mut().zip(to) {
+        if let Some(s) = &mut a.spot {
+            (s.to, s.set) = (to, true);
+        }
+    }
+}
 
 /// Where somebody at `p` goes when a ball at `ball` is played along `f`.
-pub fn aside(p: Vec3, ball: Vec3, f: Vec3, seed: u32) -> Vec3 {
+fn aside(p: Vec3, ball: Vec3, f: Vec3, seed: u32) -> Vec3 {
     let r = Vec3::new(-f.z, 0.0, f.x);
     let q = p - ball;
     let (along, side) = (q.dot(f), q.dot(r));
@@ -43,19 +146,25 @@ impl Spot {
     pub fn new(at: &Transform) -> Self {
         let f = at.rotation * Vec3::Z;
         let turn = f.x.atan2(f.z);
-        Self { home: at.translation, turn, now: at.translation, to: at.translation, yaw: turn, step: 0.0, fresh: true }
+        Self {
+            home: at.translation,
+            turn,
+            now: at.translation,
+            to: at.translation,
+            yaw: turn,
+            step: 0.0,
+            fresh: true,
+            set: false,
+        }
     }
 
     /// Moves on, and says how far the walk has come if there is one.
-    pub fn follow(&mut self, game: Option<&Game>, turn: usize, seed: u32, dt: f32) -> Option<f32> {
+    pub fn follow(&mut self, game: Option<&Game>, turn: usize, dt: f32) -> Option<f32> {
         let mut face = self.turn;
         if let Some(g) = game {
             let ball = g.ball(turn);
-            if matches!(g.stage, Stage::Aim | Stage::Swing) {
-                self.to = aside(self.home, g.play(turn).ball.as_vec3(), g.aim_dir(), seed);
-                // The picture cuts to the next shot, and they have walked meanwhile.
-                self.fresh |= g.stage == Stage::Aim && g.clock < 0.12;
-            }
+            // The picture cuts to the next shot, and they have walked meanwhile.
+            self.fresh |= g.stage == Stage::Flyover || g.stage == Stage::Aim && g.clock < 0.12;
             let d = (ball - self.now).with_y(0.0);
             if d.length() < 140.0 && d.length() > 1.0 {
                 face = d.x.atan2(d.z);
@@ -122,5 +231,44 @@ mod tests {
                 assert!(a > -BEHIND - 0.01 && s < 28.0 || aside(p, ball, f, i) == p);
             }
         }
+    }
+
+    /// For every tee and shots along every hole, left- and right-handed, for a full swing and a putt.
+    #[test]
+    fn nobody_stands_right_behind_the_golfer() {
+        let (mut all, mut lost) = (0, 0);
+        for course in fairwhirl_content::courses() {
+            for (i, hole) in course.holes.iter().enumerate() {
+                let map = fairwhirl_content::HoleMap::new(hole, fairwhirl_content::hole_seed(&course, i), 0);
+                let homes: Vec<_> = map.people.iter().map(|p| (p.pos.as_vec3(), p.seed)).collect();
+                let mut shots: Vec<_> =
+                    map.land.tees().iter().flat_map(|t| map.tee_targets().into_iter().map(|to| (t.at, to, false))).collect();
+                for left in [150.0, 60.0, 25.0] {
+                    let from = map.land.axis().at((map.length() - left).max(30.0));
+                    shots.push((from + DVec2::new(6.0, 0.0), map.pin, false));
+                }
+                shots.push((map.pin + DVec2::new(1.5, 4.0), map.pin, true));
+                for (from, to, putt) in shots {
+                    for left in [false, true] {
+                        let d = (to - from).normalize().as_vec2();
+                        let ball = Vec3::new(from.x as f32, 0.0, from.y as f32);
+                        let shot = Shot { ball, ahead: Vec3::new(d.x, 0.0, d.y), left, putt };
+                        let now = places(&shot, &homes, |_, p| map.stands(DVec2::new(p.x as f64, p.z as f64)));
+                        all += now.len();
+                        for (n, p) in now.iter().enumerate() {
+                            let what = format!("hole {} from {from}, left {left}: {p}", i + 1);
+                            assert_eq!(aside(*p, ball, shot.ahead, homes[n].1), *p, "in the way: {what}");
+                            lost += shot.hides(*p) as usize;
+                            let near = now[..n]
+                                .iter()
+                                .enumerate()
+                                .find(|(m, q)| q.xz().distance(p.xz()) < 0.5 && homes[*m].0.xz().distance(homes[n].0.xz()) > 0.5);
+                            assert!(near.is_none(), "in somebody else: {what}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(lost * 1000 < all, "{lost} of {all} stand behind the golfer");
     }
 }

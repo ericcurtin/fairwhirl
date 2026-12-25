@@ -22,7 +22,7 @@ use fairwhirl_content::{
     terrain::in_way,
 };
 use fairwhirl_core::{Club, Ground, Surface, bests::Size, round::Outcome, swing::Contact};
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 
 pub struct ActPlugin;
 
@@ -64,15 +64,15 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
     let mut v = vec![];
     match g.style {
         SwingStyle::SlapShot => {
-            v.push((Boards, -6.7, -1.9));
+            v.push((Boards, -6.7, -1.3));
             for (i, id) in ["extra_fan1", "extra_fan2", "extra_fan3", "extra_fan2", "extra_fan1"].into_iter().enumerate() {
-                v.push((Fan(id, Rowdy), -7.6 - (i % 2) as f32 * 0.75, 0.0 - i as f32 * 0.95));
+                v.push((Fan(id, Rowdy), -7.3 - (i % 2) as f32 * 0.8, -0.1 - i as f32 * 0.62));
             }
             let guest = ["extra_gran", "extra_lapp", "extra_duffy", "extra_vane"][hole % 4];
             v.push((
                 Fan(guest, if guest == "extra_gran" { Rowdy } else { Shocked }),
-                if hole.is_multiple_of(4) { -7.1 } else { 6.4 },
-                -4.9,
+                if hole.is_multiple_of(4) { -5.9 } else { 6.4 },
+                if hole.is_multiple_of(4) { -0.5 } else { -4.9 },
             ));
             v.push((Fan("crowd_10", Shocked), 6.9, -3.2));
             v.push((Fan("crowd_04", Shocked), 7.6, -4.1));
@@ -80,7 +80,7 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
         }
         SwingStyle::Elegant => {
             for (i, id) in ["crowd_05", "crowd_11", "crowd_12", "crowd_08", "crowd_06"].into_iter().enumerate() {
-                v.push((Fan(id, Filming), -6.4 - (i % 2) as f32 * 0.8, -0.4 - i as f32 * 0.95));
+                v.push((Fan(id, Filming), -6.2 - (i % 2) as f32 * 0.9, -0.1 - i as f32 * 0.52));
             }
             if hole % 3 == 1 {
                 v.push((Fan("extra_pomfret", Shocked), 6.3, -3.0));
@@ -100,27 +100,31 @@ fn before_tee(map: &HoleMap, ball: Vec3, q: DVec2) -> bool {
     ahead > 0.5 && right.abs() < 5.0 + ahead || map.tee_targets().iter().any(|t| in_way(from, *t, q, 5.0, 0.13))
 }
 
+/// Whether there is room at `q`, on ground at most `step` higher or lower than the ball.
+pub(super) fn room(map: &HoleMap, ball: Vec3, q: DVec2, step: f32) -> bool {
+    let y = map.height(q.x, q.y) as f32;
+    matches!(
+        map.surface(q.x, q.y),
+        Surface::Tee
+            | Surface::Fairway
+            | Surface::FirstCut
+            | Surface::Rough
+            | Surface::DeepRough
+            | Surface::Fringe
+            | Surface::Path
+    ) && (y - ball.y).abs() < step
+        && !before_tee(map, ball, q)
+        && map.leaves(DVec3::new(q.x, y as f64 + 1.0, q.y)) <= 0.0
+}
+
 /// A free place near `p`: further back and out until nobody is in the way.
 fn settle(map: &HoleMap, ball: Vec3, f: Vec3, r: Vec3, side: f32, back: f32, person: bool) -> Option<Vec3> {
     for i in 0..9 {
         let out = if person { side + side.signum() * i as f32 * 1.3 } else { side };
         let p = ball + r * out + f * (back - i as f32 * if person { 0.5 } else { 0.35 });
         let q = DVec2::new(p.x as f64, p.z as f64);
-        let y = map.height(q.x, q.y) as f32;
-        let ok = matches!(
-            map.surface(q.x, q.y),
-            Surface::Tee
-                | Surface::Fairway
-                | Surface::FirstCut
-                | Surface::Rough
-                | Surface::DeepRough
-                | Surface::Fringe
-                | Surface::Path
-        ) && (y - ball.y).abs() < if person { 2.5 } else { 0.5 }
-            && !before_tee(map, ball, q)
-            && map.leaves(p.with_y(y + 1.0).as_dvec3()) <= 0.0;
-        if ok {
-            return Some(p.with_y(y));
+        if room(map, ball, q, if person { 2.5 } else { 0.5 }) {
+            return Some(p.with_y(map.height(q.x, q.y) as f32));
         }
     }
     None
