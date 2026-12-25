@@ -153,7 +153,25 @@ fn address(g: &Game, turn: usize, left: bool) -> View {
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.
     let tilt = if putt { 0.0 } else { ((g.map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
-    over_the_edge(&g.map, ball, View { eye: clear(&g.map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov })
+    let v = over_the_edge(&g.map, ball, View { eye: clear(&g.map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov });
+    ball_in_picture(ball, v)
+}
+
+/// How far below the horizon `p` is seen, in radians.
+fn below(eye: Vec3, p: Vec3) -> f32 {
+    (eye.y - p.y).atan2((eye - p).with_y(0.0).length())
+}
+
+/// The same view, looking as far down as `pitch`.
+fn pitched(v: View, pitch: f32) -> View {
+    let far = (v.look - v.eye).with_y(0.0).length();
+    View { look: v.look.with_y(v.eye.y - far * pitch.min(1.3).tan()), ..v }
+}
+
+/// On steep ground the ball would lie at the lower edge of the picture or under it: looks down a little more.
+fn ball_in_picture(ball: Vec3, v: View) -> View {
+    let pitch = below(v.eye, ball) - ((v.fov * 0.5).tan() * 0.8).atan();
+    if pitch > below(v.eye, v.look) { pitched(v, pitch) } else { v }
 }
 
 /// Goes up, and a little closer, until no edge of a bunker hides the ball, and keeps it at the same height of the picture.
@@ -161,14 +179,12 @@ fn over_the_edge(map: &HoleMap, ball: Vec3, v: View) -> View {
     if sees(map, v.eye, ball) {
         return v;
     }
-    let down = |eye: Vec3, p: Vec3| (eye.y - p.y).atan2((eye - p).with_y(0.0).length());
     let tries = [1.0, 0.85, 0.7].into_iter().flat_map(|near| (0..14).map(move |i| (near, i as f32 * 0.25)));
     for (near, up) in tries {
         let eye = above(map, ball + (v.eye - ball) * near + Vec3::Y * up, 1.05);
         if sees(map, eye, ball) {
-            let far = (v.look - eye).with_y(0.0).length();
-            let pitch = down(v.eye, v.look) + (down(eye, ball) - down(v.eye, ball)).max(0.0);
-            return View { eye, look: v.look.with_y(eye.y - far * pitch.min(1.3).tan()), ..v };
+            let pitch = below(v.eye, v.look) + (below(eye, ball) - below(v.eye, ball)).max(0.0);
+            return pitched(View { eye, ..v }, pitch);
         }
     }
     v
@@ -592,7 +608,14 @@ mod tests {
                         let (back, _, up, fov) = ADDRESS[0];
                         let eye = above(&map, ball - f * back + Vec3::Y * up, 1.05);
                         let v = View { eye, look: ball + f * 30.0, fov };
-                        let new = over_the_edge(&map, ball, v);
+                        let new = ball_in_picture(ball, over_the_edge(&map, ball, v));
+                        let low = below(new.eye, ball) - below(new.eye, new.look);
+                        assert!(
+                            low.tan() < (fov * 0.5).tan() * 0.82,
+                            "{}, hole {}: the ball is below the picture",
+                            c.name,
+                            i + 1
+                        );
                         all += 1;
                         before += !sees(&map, eye, ball) as usize;
                         hidden += !sees(&map, new.eye, ball) as usize;
