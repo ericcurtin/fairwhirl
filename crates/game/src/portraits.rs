@@ -49,7 +49,8 @@ impl Sitting {
     fn list(&self, book: &Book) -> Vec<(String, SwingStyle)> {
         let mut all: BTreeSet<String> = self.named.iter().cloned().collect();
         if all.is_empty() {
-            let own = book.golfers.iter().flat_map(|g| g.outfits.iter().map(|o| &o.model).chain(g.friends.iter().map(|f| &f.model)));
+            let own =
+                book.golfers.iter().flat_map(|g| g.outfits.iter().map(|o| &o.model).chain(g.friends.iter().map(|f| &f.model)));
             all.extend(own.cloned().chain(book.golfers.iter().map(|g| g.id.clone())));
             let models = crate::bundle::list("people", ".glb");
             let models = models.iter().map(|f| f.trim_start_matches("people/").trim_end_matches(".glb"));
