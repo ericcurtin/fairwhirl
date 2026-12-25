@@ -149,8 +149,16 @@ impl Golfer {
     }
 }
 
+pub const GOLFERS: [&str; 4] = [
+    include_str!("../data/golfers.ron"),
+    include_str!("../data/golfers_b.ron"),
+    include_str!("../data/golfers_c.ron"),
+    include_str!("../data/golfers_d.ron"),
+];
+
+/// Everybody. The text is checked by tests, so this cannot fail in a release.
 pub fn golfers() -> Vec<Golfer> {
-    ron::from_str(include_str!("../data/golfers.ron")).unwrap_or_default()
+    GOLFERS.iter().flat_map(|t| ron::from_str::<Vec<Golfer>>(t).unwrap_or_default()).collect()
 }
 
 #[cfg(test)]
@@ -159,7 +167,7 @@ mod tests {
 
     #[test]
     fn everybody_has_something_to_say() {
-        let all: Vec<Golfer> = ron::from_str(include_str!("../data/golfers.ron")).unwrap();
+        let all: Vec<Golfer> = GOLFERS.iter().flat_map(|t| ron::from_str::<Vec<Golfer>>(t).unwrap()).collect();
         for g in &all {
             let own = g.lines.count() + g.chat.rude.len();
             assert!(own >= if g.id == "juno" { 13 } else { 25 }, "{} has {own} lines", g.id);

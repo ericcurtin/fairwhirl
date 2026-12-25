@@ -76,7 +76,7 @@ fn land_is_the_same_every_time() {
 #[test]
 fn golfers_and_achievements_load() {
     let g = golfers();
-    assert_eq!(g.len(), 3);
+    assert!(g.len() >= 3);
     for who in &g {
         assert!(who.skill(20).control > who.skill(1).control && who.lines.hello.len() > 1);
     }
