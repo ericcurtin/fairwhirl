@@ -220,6 +220,16 @@ pub fn play(keys: &[(f32, Pose)], t: f32) -> Pose {
         p.add(&d.1, k);
         p.add(&a.1, -k);
     }
+    // The curve swings past its keys, but nobody sinks into the ground, and a foot that stands does not slide.
+    p.root.y = p.root.y.max(a.1.root.y.min(b.1.root.y));
+    for (f, (a, b)) in p.feet.iter_mut().zip(a.1.feet.iter().zip(&b.1.feet)) {
+        f.at.y = f.at.y.max(a.at.y.min(b.at.y));
+        f.heel = f.heel.max(a.heel.min(b.heel));
+        if a.at.y.max(b.at.y) < 0.01 {
+            f.at = f.at.clamp(a.at.min(b.at), a.at.max(b.at));
+            f.yaw = f.yaw.clamp(a.yaw.min(b.yaw), a.yaw.max(b.yaw));
+        }
+    }
     p
 }
 
@@ -243,6 +253,8 @@ pub struct Skeleton {
     ids: Ids,
     hands: Option<Hands>,
     body: Vec<Tube>,
+    /// The underside of each shoe from the ball of the foot, and what goes with the toes.
+    soles: [Vec<(Vec3, bool)>; 2],
 }
 
 /// Both hands at rest, and on the club: lead and trail hand for right and left
@@ -384,7 +396,7 @@ impl Skeleton {
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
         let fit = (1.0 - (0.885 - (bones[ids.upper[0]].pos.y - arm)) / 0.8).clamp(0.86, 1.0);
-        let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![] };
+        let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![], soles: default() };
         me.hands = me.ids.fingers.map(|all| {
             Hands::new([0, 1].map(|s| {
                 let (f, a, n, long) = me.palm(s);
@@ -424,6 +436,18 @@ impl Skeleton {
         }
         for h in id.hair.iter().flatten() {
             parts.push(((Part::Bone(*h), *h), "hair", b[*h].rot * Vec3::Y, vec![*h]));
+        }
+        for s in 0..2 {
+            // The lowest points of the shoe, one for each two centimetres.
+            let mut low = std::collections::HashMap::new();
+            for (p, bone) in skin.iter().filter(|p| p.1 == id.foot[s] || p.1 == id.ball[s]) {
+                let q = *p - b[id.ball[s]].pos;
+                let old = low.entry(((q.x / 0.02) as i32, (q.z / 0.02) as i32, *bone)).or_insert(q);
+                if q.y < old.y {
+                    *old = q;
+                }
+            }
+            self.soles[s] = low.into_iter().map(|((_, _, bone), q)| (q, bone == id.ball[s])).collect();
         }
         self.body = parts
             .iter()
@@ -538,6 +562,11 @@ impl Skeleton {
     /// Bone transforms for a pose. `ground` is the height under each foot, and
     /// `reach` pulls the club closer when the arms are too short.
     pub fn solve(&self, pose: &Pose, ground: [f32; 2], hair: [Vec2; 2]) -> Solved {
+        self.solve_on(pose, ground, [Vec2::ZERO; 2], hair)
+    }
+
+    /// On uneven ground: its height under each foot, and how much it rises there per metre along x and z.
+    pub fn solve_on(&self, pose: &Pose, ground: [f32; 2], slope: [Vec2; 2], hair: [Vec2; 2]) -> Solved {
         let b = &self.bones;
         let id = &self.ids;
         let k = self.size;
@@ -550,6 +579,30 @@ impl Skeleton {
         let chest = euler(pose.chest);
         let drop = ground[0].min(ground[1]).max(-0.35) * 0.5 + ground[0].max(ground[1]).min(0.35) * 0.5;
         at[id.pelvis] = b[id.pelvis].pos + pose.hips * k + Vec3::Y * drop;
+        // The sole lies on the ground, and no part of the shoe goes into it.
+        let shoes = [0, 1].map(|s| {
+            let f = &pose.feet[s];
+            let (ifo, ib) = (id.foot[s], id.ball[s]);
+            let up = Vec3::new(-slope[s].x, 1.0, -slope[s].y).normalize();
+            let yaw = Quat::from_rotation_y(f.yaw.to_radians());
+            let turned = Quat::from_rotation_arc(Vec3::Y, up) * yaw;
+            let foot = turned * Quat::from_rotation_x(f.heel.to_radians());
+            let front = turned * Quat::from_rotation_x((f.heel * 0.12).to_radians());
+            let low =
+                self.soles[s].iter().map(|(p, toes)| (if *toes { front } else { foot } * *p).dot(up)).fold(f32::MAX, f32::min);
+            let high = if low < f32::MAX { b[ib].pos.y.max(-low) } else { b[ib].pos.y };
+            let toe = f.at * k + Vec3::Y * ground[s] + up * high;
+            (yaw, foot, front, toe + foot * (b[ifo].pos - b[ib].pos))
+        });
+        // The hips come down until both feet reach the ground they stand on.
+        let deeper = [0, 1].map(|s| {
+            let (it, ic, ifo) = (id.thigh[s], id.calf[s], id.foot[s]);
+            let long = (b[it].pos.distance(b[ic].pos) + b[ic].pos.distance(b[ifo].pos)) * 0.995;
+            let v = at[id.pelvis] + hip * (b[it].pos - b[id.pelvis].pos) - shoes[s].3;
+            let most = (long * long - v.xz().length_squared()).max(0.0).sqrt();
+            (v.y - most).max(0.0) * (1.0 - pose.feet[s].at.y / 0.06).clamp(0.0, 1.0)
+        });
+        at[id.pelvis].y -= deeper[0].max(deeper[1]).min(0.25);
         d[id.pelvis] = Some(hip);
         for (i, s) in id.spine.iter().enumerate() {
             d[*s] = Some(hip.slerp(chest, [0.30, 0.66, 1.0][i]));
@@ -592,13 +645,9 @@ impl Skeleton {
 
         // Legs.
         for s in 0..2 {
-            let f = &pose.feet[s];
             let (it, ic, ifo, ib) = (id.thigh[s], id.calf[s], id.foot[s], id.ball[s]);
             place(&mut at, &d, it);
-            let yaw = Quat::from_rotation_y(f.yaw.to_radians());
-            let foot = yaw * Quat::from_rotation_x(f.heel.to_radians());
-            let toe = Vec3::new(f.at.x * k, b[ib].pos.y + f.at.y * k + ground[s], f.at.z * k);
-            let ankle = toe + foot * (b[ifo].pos - b[ib].pos);
+            let (yaw, foot, front, ankle) = shoes[s];
             let len = (b[it].pos.distance(b[ic].pos), b[ic].pos.distance(b[ifo].pos));
             let pole = (yaw * Vec3::Z + hip * Vec3::Z * 0.4).normalize_or(Vec3::Z);
             let (knee, ankle) = two_bone(at[it], ankle, len, pole);
@@ -614,7 +663,7 @@ impl Skeleton {
             at[ic] = knee;
             at[ifo] = ankle;
             d[ifo] = Some(foot);
-            d[ib] = Some(yaw * Quat::from_rotation_x((f.heel * 0.12).to_radians()));
+            d[ib] = Some(front);
         }
 
         // Shoulders first, so the club can be brought within reach of both arms.

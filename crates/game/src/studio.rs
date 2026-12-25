@@ -924,6 +924,11 @@ fn run(
             director.posed =
                 (words.get(1) != Some(&"off")).then(|| (knum("turn").unwrap_or(0.0) as f32, face, knum("lamp") == Some(0.0)));
         }
+        // At address the head comes up and looks along the line: `look line smile=0.5`, turned towards the ball `turn=20`, `look ball`.
+        "look" => {
+            let face = crate::people::rig::FACE.map(|n| knum(n).unwrap_or(0.0) as f32);
+            director.gaze = (words.get(1) != Some(&"ball")).then(|| (knum("turn").unwrap_or(0.0) as f32, face));
+        }
         // A mood without the shot for it: `feel record`, seen from in front.
         "feel" => {
             let f = match words.get(1).copied().unwrap_or("record") {

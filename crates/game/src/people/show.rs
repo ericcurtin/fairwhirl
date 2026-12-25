@@ -834,7 +834,7 @@ pub fn wrestle(t: f32) -> Pose {
             p.hip = v(-10.0 * side, 4.0, 5.0 * side);
             // The top goes past the face, not into it.
             p.grip = v(0.16 + 0.08 * side, 1.20 - 0.10 * down, 0.48);
-            p.shaft = v(if side > 0.0 { 0.62 } else { -0.10 }, -0.80, -0.30).normalize();
+            p.shaft = if side > 0.0 { v(0.62, -0.80, -0.22) } else { v(-0.10, -0.80, -0.06) }.normalize();
             p.tilt = 18.0 * side;
             p.root_yaw = 26.0 * side;
             p.feet[if side > 0.0 { 1 } else { 0 }].heel = 32.0;
@@ -855,6 +855,10 @@ pub fn wrestle(t: f32) -> Pose {
         p.look = v(0.25, 0.1, 1.0);
         p.face = face(&[(SMILE, 0.7), (BROWS, 0.7)]);
     });
+    let round = lean(1.0, 0.6).mix(&pats, 0.5).with(|p| {
+        p.grip = v(0.42, 1.24, 0.42);
+        p.shaft = v(0.30, -0.93, 0.12).normalize();
+    });
     play(
         &[
             (0.0, base),
@@ -865,6 +869,8 @@ pub fn wrestle(t: f32) -> Pose {
             (1.80, loses),
             (2.30, loses),
             (2.70, lean(1.0, 0.6)),
+            // The pole comes round in front of the jersey.
+            (2.95, round),
             (3.20, pats),
             (3.45, pats.with(|p| p.hands[1].at.y -= 0.07)),
             (3.70, pats),
@@ -872,6 +878,11 @@ pub fn wrestle(t: f32) -> Pose {
         ],
         t,
     )
+    .with(|p| {
+        // Turned in the hands until both wrists are at ease.
+        let shaft = p.shaft.normalize();
+        p.club_face = Quat::from_axis_angle(shaft, 1.75) * Vec3::X.reject_from(shaft).normalize();
+    })
 }
 
 /// Seconds the juggling takes.
