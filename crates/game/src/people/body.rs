@@ -163,7 +163,7 @@ pub fn touch(tubes: &[Tube], at: &[Option<Placed>], c: &Line) -> Option<Touch> {
         for (i, (t, at)) in tubes.iter().zip(at).enumerate() {
             // An arm may touch the club where its own hand holds it, but its middle stays out of the wrist.
             let near = matches!(t.part, Part::Arm(s, _) if c.held[s].is_some_and(|h| (down - h).abs() < 0.10));
-            let thick = if near { -0.006 } else { thick };
+            let thick = if near { 0.005 } else { thick };
             let Some((pos, turn)) = at else { continue };
             let Some((deep, out)) = t.depth(turn.inverse() * (p - *pos), thick) else { continue };
             if worst.is_none_or(|w| deep > w.deep) {

@@ -222,6 +222,11 @@ pub fn snap(t: f32) -> Pose {
     };
     let up = across(1.34, 0.0).with(|p| p.chest.y = -4.0);
     let bang = across(0.92, 0.44);
+    let ahead = base.with(|p| {
+        p.grip = v(0.34, 1.16, 0.42);
+        p.shaft = v(-0.20, 0.10, 0.97);
+        p.club_face = up.club_face;
+    });
     let hop = |s: f32| {
         base.with(|p| {
             // Holds the knee and hops.
@@ -241,7 +246,9 @@ pub fn snap(t: f32) -> Pose {
     play(
         &[
             (0.0, base),
-            (0.45, up),
+            // Up in front of him, away from the arms, then across.
+            (0.24, ahead),
+            (0.50, up),
             (0.65, up),
             (0.78, bang),
             (0.95, bang),
@@ -815,7 +822,7 @@ pub fn wrestle(t: f32) -> Pose {
         p.feet =
             [Foot { at: v(0.26, 0.0, 0.10), yaw: 22.0, heel: 0.0 }, Foot { at: v(-0.26, 0.0, -0.10), yaw: -22.0, heel: 0.0 }];
         p.hips.y = -0.07;
-        p.grip = v(0.05, 1.22, 0.42);
+        p.grip = v(0.14, 1.22, 0.42);
         p.shaft = v(0.10, -0.99, -0.06);
         p.hands[1].lock = 1.0;
         p.face = face(&[(ANGRY, 1.0), (JAW, 0.5)]);
@@ -826,8 +833,8 @@ pub fn wrestle(t: f32) -> Pose {
             p.chest = v(-24.0 * side, 12.0 + 18.0 * down, 16.0 * side);
             p.hip = v(-10.0 * side, 4.0, 5.0 * side);
             // The top goes past the face, not into it.
-            p.grip = v(0.10 * side, 1.18 - 0.12 * down, 0.44);
-            p.shaft = v(if side > 0.0 { 0.62 } else { -0.45 }, -0.80, -0.20).normalize();
+            p.grip = v(0.16 + 0.08 * side, 1.20 - 0.10 * down, 0.48);
+            p.shaft = v(if side > 0.0 { 0.62 } else { -0.10 }, -0.80, -0.30).normalize();
             p.tilt = 18.0 * side;
             p.root_yaw = 26.0 * side;
             p.feet[if side > 0.0 { 1 } else { 0 }].heel = 32.0;
@@ -841,6 +848,7 @@ pub fn wrestle(t: f32) -> Pose {
         p.face = face(&[(SURPRISE, 0.9), (JAW, 0.7)]);
     });
     let pats = base.with(|p| {
+        p.grip = v(0.44, 1.27, 0.20);
         p.shaft = v(0.03, -1.0, -0.03);
         p.hands[1].lock = 0.0;
         p.hands[1] = open(v(-0.10, 1.38, 0.38), v(0.6, 0.0, 0.6), v(0.3, 0.9, 0.2));
