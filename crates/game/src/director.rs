@@ -89,7 +89,11 @@ fn lamp(
     let against = (t.forward().dot(d.sun) + 0.35).clamp(0.0, 1.0);
     // A party is seen from further away.
     let far = if d.friend.is_some() { 3.0 } else { 1.0 };
-    let want = if close { 1.6e6 * against * far } else { 0.0 };
+    let want = match d.menu {
+        Some(_) => 2.6e6 * against.max(0.35),
+        None if close => 1.6e6 * against * far,
+        None => 0.0,
+    };
     if l.intensity != want {
         l.intensity = want;
     }
