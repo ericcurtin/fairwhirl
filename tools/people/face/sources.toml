@@ -37,6 +37,27 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
+path = "people/face/crappy_v2.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crappy_v2_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crappy_v2_c.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
 path = "people/face/crowd_01.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
@@ -283,6 +304,27 @@ made_by = "tools/people/portraits.sh"
 
 [[file]]
 path = "people/face/saige_v2_c.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/saige_v3.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/saige_v3_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/saige_v3_c.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []

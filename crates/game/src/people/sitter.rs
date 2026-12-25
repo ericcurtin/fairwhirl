@@ -15,11 +15,14 @@ pub struct Sitter {
 
 /// By the name of the model, whatever is worn.
 fn sitter(id: &str) -> Option<Sitter> {
-    let who = ["_b", "_c", "_v2"].iter().find_map(|s| id.strip_suffix(s)).unwrap_or(id);
+    let mut who = id;
+    while let Some(less) = ["_b", "_c", "_v2", "_v3"].iter().find_map(|s| who.strip_suffix(s)) {
+        who = less;
+    }
     let (turn, tilt, chin, list): (f32, f32, f32, &[(usize, f32)]) = match who {
         "juno" => (24.0, 5.0, 1.0, &[(SMILE, 0.75), (BROWS, 0.35)]),
-        "crappy" => (-20.0, -5.0, 2.0, &[(SMIRK, 0.9), (SMILE, 0.6), (BROWS, 0.3)]),
-        "saige" => (28.0, 6.0, 2.0, &[(SMILE, 0.95), (SMIRK, 0.2), (BROWS, 0.2)]),
+        "crappy" => (-20.0, -4.0, 5.0, &[(SMIRK, 0.9), (SMILE, 0.6), (BROWS, 0.3)]),
+        "saige" => (22.0, 1.5, 1.0, &[(SMILE, 0.95), (SMIRK, 0.2), (BROWS, 0.2)]),
         "odalys" => (-24.0, 2.0, 3.0, &[(SMIRK, 0.5), (SMILE, 0.35)]),
         "pim" => (22.0, -6.0, -4.0, &[(SMILE, 0.55), (BROWS, 0.6), (SAD, 0.15)]),
         "xiulan" => (-22.0, 3.0, 0.0, &[(SMILE, 0.75)]),
