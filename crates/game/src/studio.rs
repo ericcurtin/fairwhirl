@@ -274,6 +274,8 @@ struct Reel {
     tries: u32,
     /// Seconds each frame took since the last picture.
     spent: Vec<f32>,
+    /// Processor time of all threads at the last picture.
+    work: f32,
     /// Plays the holes by itself. Seconds in this stage, and what was done.
     auto: Option<(f32, u8, Stage)>,
     result: bool,
@@ -346,6 +348,13 @@ fn frame(e: On<ReadbackComplete>, mut reel: ResMut<Reel>, args: Res<Args>) {
             error!("film: {e}");
         }
     }
+}
+
+/// Seconds of processor time so far, where the system tells. Hardly changes when others are busy.
+fn worked() -> f32 {
+    let line = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    let after = line.rsplit(')').next().unwrap_or_default();
+    after.split_whitespace().skip(11).take(2).filter_map(|v| v.parse::<f32>().ok()).sum::<f32>() / 100.0
 }
 
 /// Pictures without the interface: `hide hud`.
@@ -609,7 +618,10 @@ fn run(
             let mut v = std::mem::take(&mut reel.spent);
             v.sort_by(f32::total_cmp);
             let at = |k: f32| v.get((v.len() as f32 * k) as usize).map_or(0.0, |t| t * 1000.0);
-            info!("{name}: {:.1} ms a frame, one in twenty over {:.1}, {} frames", at(0.5), at(0.95), v.len());
+            let work = worked();
+            let each = (work - std::mem::replace(&mut reel.work, work)) * 1000.0 / v.len().max(1) as f32;
+            let n = v.len();
+            info!("{name}: {:.1} ms a frame, one in twenty over {:.1}, processor {each:.1}, {n} frames", at(0.5), at(0.95));
             let file = format!("{}/{name}.png", args.out);
             std::fs::remove_file(&file).ok();
             let shot = target.map_or_else(Screenshot::primary_window, |t| Screenshot(RenderTarget::Image(t.0.clone())));
