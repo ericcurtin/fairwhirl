@@ -12,6 +12,8 @@ use std::collections::HashMap;
 
 /// Cell size of the baked grid, metres.
 pub const CELL: f64 = 1.0;
+/// Cells along one side of a tile of drawn land.
+pub const TILE: usize = 32;
 /// Past this far from the line of play the ball is out of bounds.
 pub const BOUNDS: f64 = 85.0;
 pub const FIRST_CUT: f64 = 2.2;
@@ -259,7 +261,7 @@ impl Land {
             shore = c;
             let width = 8.0 + 0.16 * h.max(0.0);
             let cliff = mix(-7.0 + (c * 0.12).clamp(-20.0, 0.0), h, smooth(-0.5, width, c));
-            let sand = if c < 0.0 { c * 0.11 } else { c * 0.075 + ((c - 11.0).max(0.0) / 8.0).powi(2) };
+            let sand = if c < 0.0 { c * 0.11 } else { c * 0.075 + ((c - 9.0).max(0.0) / 9.0).powi(2) };
             let sand = smin(h, sand - 0.15, 1.5);
             h = mix(cliff, sand, beach);
         }
@@ -371,7 +373,9 @@ impl HoleMap {
         }
         hi.y = hi.y.min(70.0);
         let origin = (lo / 8.0).floor() * 8.0;
-        let (cols, rows) = (((hi.x - origin.x) / CELL) as usize + 1, ((hi.y - origin.y) / CELL) as usize + 1);
+        // Whole tiles, so that the drawn land covers all of it.
+        let tiles = |v: f64| (v / CELL / TILE as f64).ceil() as usize * TILE + 1;
+        let (cols, rows) = (tiles(hi.x - origin.x), tiles(hi.y - origin.y));
         let mut grid = vec![Spot::default(); cols * rows];
         let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).min(12);
         std::thread::scope(|s| {

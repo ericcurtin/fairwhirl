@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: Apache-2.0
+# Clothes, hair, hats, shoes, eyes and all patterns are made by our scripts.
+# The body shape, skeleton weights, skin detail, teeth, tongue and face movements start from the CC0 works listed here.
+
+[[file]]
+path = "people/saige.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crappy.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/juno.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/bruno.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_01.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_02.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_03.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_04.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_05.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_06.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_07.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_08.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_09.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_10.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_11.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_12.glb"
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = [
+  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
+  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "https://files.makehumancommunity.org/functional/faceunits01.zip",
+  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
+  "http://www.makehumancommunity.org/node/1129",
+  "http://www.makehumancommunity.org/node/1133",
+]
+made_by = "tools/people/build.sh"

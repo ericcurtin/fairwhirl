@@ -1,0 +1,895 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The interface: theme, pointer, keyboard and controller navigation, screens.
+
+mod course;
+pub mod draw;
+mod gallery;
+mod hud;
+mod kit;
+mod menus;
+mod progress;
+pub mod stage;
+
+use crate::{
+    app::{Act, Book, Colours, Hud, Mode, Monitor, Plan, Play, Profile, Round, Screen, SensorKind, Stage, Toast, ToastKind},
+    camera::Eye,
+    play::input::Busy,
+    quality::Tier,
+};
+use bevy::{
+    input::{
+        mouse::MouseWheel,
+        touch::{TouchInput, TouchPhase},
+    },
+    prelude::{State, *},
+    ui::*,
+    window::PrimaryWindow,
+};
+use draw::Icon;
+use fairwhirl_core::{round::Putting, swing::Assist, units::Units};
+use gallery::Gallery;
+use kit::*;
+
+/// What a press does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tap {
+    Go(Screen),
+    Back,
+    Quit,
+    Act(Act),
+    /// Look at a golfer, then take them.
+    Golfer(usize),
+    Take,
+    /// Player slot: next golfer, or remove.
+    Slot(usize),
+    AddPlayer,
+    DropPlayer(usize),
+    Tab(u8),
+    Award(usize),
+    Hole(usize),
+    Length(i32),
+    Mode(i32),
+    Rule(i32),
+    Fringe,
+    Start,
+    Lesson,
+    Again,
+    Card,
+    Set(Opt, i32),
+    Sensor(SensorKind),
+    Fire,
+    Port(u16),
+    Spin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opt {
+    Units,
+    Hand,
+    Assist,
+    Quality,
+    Window,
+    Vsync,
+    Music,
+    Effects,
+    Ambience,
+    Text,
+    Calm,
+    Colours,
+    Rumble,
+    Reach,
+    Distance,
+    Altitude,
+    Lan,
+    Goal(u8),
+}
+
+#[derive(Message, Clone, Copy, Debug)]
+pub struct Tapped(pub Tap);
+
+/// Choices on the menus that are not saved.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct Desk {
+    pub golfer: usize,
+    pub tab: u8,
+    pub award: usize,
+    pub hole: usize,
+    /// Index into [`LENGTHS`].
+    pub length: usize,
+    pub mode: Mode,
+    /// Players after the first.
+    pub others: Vec<usize>,
+    pub card: bool,
+    pub from: Screen,
+}
+
+pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
+
+impl Default for Desk {
+    fn default() -> Self {
+        Self {
+            golfer: 0,
+            tab: 0,
+            award: 0,
+            hole: 0,
+            length: 0,
+            mode: Mode::Stroke,
+            others: vec![],
+            card: false,
+            from: Screen::Home,
+        }
+    }
+}
+
+/// What screens are drawn from.
+pub struct Ctx<'a> {
+    pub t: &'a Theme,
+    pub book: &'a Book,
+    pub me: &'a Profile,
+    pub desk: &'a Desk,
+    pub hud: &'a Hud,
+    pub round: Option<&'a Round>,
+    pub monitor: &'a Monitor,
+    pub g: &'a Gallery,
+}
+
+#[derive(Component)]
+struct Page;
+
+/// Selection by keyboard or controller.
+#[derive(Resource, Default)]
+pub struct Focus {
+    pub on: bool,
+    pub tap: Option<Tap>,
+    repeat: f32,
+}
+
+#[derive(Resource, Default)]
+struct Finger {
+    id: Option<u64>,
+    at: Option<Vec2>,
+    from: Vec2,
+    held: Option<Entity>,
+    dragged: bool,
+    list: Option<Entity>,
+}
+
+/// How far each list was scrolled.
+#[derive(Resource, Default)]
+struct Places(std::collections::HashMap<&'static str, f32>);
+
+pub struct UiPlugin;
+
+impl Plugin for UiPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<Tapped>()
+            .add_message::<Play>()
+            .init_resource::<Desk>()
+            .init_resource::<Focus>()
+            .init_resource::<Finger>()
+            .init_resource::<Places>()
+            .init_resource::<Busy>()
+            .init_resource::<Gallery>()
+            .insert_resource(ClearColor(hue(INK)))
+            .add_plugins((stage::StagePlugin, hud::HudPlugin))
+            .add_systems(Startup, theme)
+            .add_systems(PreUpdate, (fit, point, nav).chain().after(bevy::input::InputSystems))
+            .add_systems(Update, (serve, gallery::stock, pages, enter, feel, toasts).chain());
+    }
+}
+
+fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
+    use Icon::*;
+    let all = [
+        Flag, Play, Left, Right, Up, Down, Menu, Close, Check, Gear, Person, Trophy, Chart, Radar, Eye, Grid, Bulb, Star, Flame,
+        Snow, Lock, Arrow, Replay, Wood, Iron, Wedge, Putter, Hybrid, Lesson, Bolt, Target, Drop, Swap, Minus, Plus, Home, Ruler,
+        Swing, Clock, Bell, Heart,
+    ];
+    let font = |n: &str| server.load(format!("fonts/Aileron-{n}.otf"));
+    commands.insert_resource(Theme {
+        fonts: ["Regular", "SemiBold", "Bold", "Heavy", "Black", "BlackItalic"].map(font),
+        icons: all.into_iter().map(|i| (i, images.add(draw::icon(i)))).collect(),
+        emblem: images.add(draw::emblem(512)),
+        dial: images.add(draw::dial()),
+        needle: images.add(draw::needle()),
+        ball: images.add(draw::spin_ball()),
+        size: Vec2::new(1280.0, 800.0),
+        unit: 1.0,
+        small: false,
+        edge: 24.0,
+        text: 1.0,
+        calm: false,
+        safe: false,
+    });
+}
+
+/// Keeps the interface the same size to the eye on every screen.
+fn fit(mut t: ResMut<Theme>, mut scale: ResMut<UiScale>, eye: Query<&Camera, With<Eye>>, profile: Res<Profile>) {
+    let Some(size) = eye.single().ok().and_then(|c| c.logical_target_size()) else { return };
+    let small = size.y < 560.0;
+    let unit =
+        if small { (size.x / 1000.0).min(size.y / 470.0).max(0.55) } else { (size.x / 1280.0).min(size.y / 780.0).max(0.62) };
+    let s = &profile.settings;
+    let new = (size / unit, unit, small, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
+    if (t.size, t.unit, t.small, t.text, t.calm, t.safe) != new {
+        (t.size, t.unit, t.small, t.text, t.calm, t.safe) = new;
+        t.edge = if size.x / size.y > 1.9 { 46.0 } else { 24.0 };
+        scale.0 = unit;
+    }
+}
+
+type Spots<'w, 's, C> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static C,
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+        &'static ComputedStackIndex,
+        &'static InheritedVisibility,
+        Option<&'static CalculatedClip>,
+    ),
+>;
+
+fn hit(at: Vec2, n: &ComputedNode, g: &UiGlobalTransform, seen: &InheritedVisibility, clip: Option<&CalculatedClip>) -> bool {
+    seen.get() && n.contains_point(*g, at) && clip.is_none_or(|c| c.contains_point(at))
+}
+
+/// Mouse and touch.
+fn point(
+    window: Query<&Window, With<PrimaryWindow>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut touched: MessageReader<TouchInput>,
+    mut wheel: MessageReader<MouseWheel>,
+    presses: Spots<Press>,
+    solids: Spots<Solid>,
+    mut lists: Query<(Entity, &Scroll, &ComputedNode, &UiGlobalTransform, &InheritedVisibility, &mut ScrollPosition)>,
+    mut f: ResMut<Finger>,
+    mut focus: ResMut<Focus>,
+    mut busy: ResMut<Busy>,
+    mut out: MessageWriter<Tapped>,
+    mut acts: MessageWriter<Act>,
+    mut places: ResMut<Places>,
+    t: Res<Theme>,
+) {
+    let Ok(w) = window.single() else { return };
+    let (mut pressed, mut released) = (false, false);
+    let mut at = f.at;
+    for e in touched.read() {
+        let p = e.position * w.scale_factor();
+        match e.phase {
+            TouchPhase::Started if f.id.is_none() => {
+                f.id = Some(e.id);
+                (at, pressed) = (Some(p), true);
+            }
+            TouchPhase::Moved if f.id == Some(e.id) => at = Some(p),
+            TouchPhase::Ended | TouchPhase::Canceled if f.id == Some(e.id) => {
+                (at, released) = (Some(p), true);
+                f.id = None;
+            }
+            _ => {}
+        }
+    }
+    let touching = f.id.is_some() || released;
+    if !touching {
+        at = w.physical_cursor_position();
+        pressed = mouse.just_pressed(MouseButton::Left);
+        released = mouse.just_released(MouseButton::Left);
+    }
+    if at != f.at && at.is_some() && !touching {
+        focus.on = false;
+    }
+    let moved = at.zip(f.at).map_or(Vec2::ZERO, |(a, b)| a - b);
+    f.at = at;
+    let Some(p) = at else {
+        busy.0 = false;
+        return;
+    };
+    let best = presses
+        .iter()
+        .filter(|(_, _, n, g, _, seen, clip)| hit(p, n, g, seen, *clip))
+        .max_by_key(|x| x.4.0)
+        .map(|x| (x.0, x.1.tap, x.2, x.3));
+    let top = solids.iter().filter(|(_, _, n, g, _, seen, clip)| hit(p, n, g, seen, *clip)).map(|x| x.4.0).max();
+    let list = lists.iter().find(|(_, _, n, g, seen, _)| hit(p, n, g, seen, None)).map(|l| l.0);
+    busy.0 = best.is_some() || top.is_some() || f.held.is_some();
+    if pressed {
+        focus.on = false;
+        f.from = p;
+        f.dragged = false;
+        f.held = best.as_ref().map(|b| b.0);
+        f.list = list;
+    }
+    if f.from.distance(p) > 12.0 * w.scale_factor() && (touching || mouse.pressed(MouseButton::Left)) {
+        f.dragged = true;
+    }
+    // The ball pad follows the finger.
+    if let Some(h) = f.held
+        && let Ok((_, press, n, g, ..)) = presses.get(h)
+        && press.tap == Tap::Spin
+        && (touching || mouse.pressed(MouseButton::Left))
+        && let Some(q) = n.normalize_point(*g, p)
+    {
+        let q = (q * 2.35).clamp_length_max(1.0);
+        let snap = |v: f32| if v.abs() < 0.12 { 0.0 } else { (v * 20.0).round() as f64 / 20.0 };
+        acts.write(Act::Shape(snap(q.x), snap(-q.y)));
+        f.dragged = false;
+    }
+    let mut roll = 0.0;
+    for e in wheel.read() {
+        roll -= e.y * if e.unit == bevy::input::mouse::MouseScrollUnit::Line { 60.0 } else { 1.0 };
+    }
+    let target = if f.dragged && f.list.is_some() {
+        roll = -moved.y / (w.scale_factor() * t.unit);
+        f.list
+    } else {
+        list
+    };
+    if roll != 0.0
+        && let Some((_, name, n, _, _, mut s)) = target.and_then(|l| lists.get_mut(l).ok())
+    {
+        let most = ((n.content_size.y - n.size.y) * n.inverse_scale_factor).max(0.0);
+        s.y = (s.y + roll).clamp(0.0, most);
+        places.0.insert(name.0, s.y);
+    }
+    if released {
+        if let (Some(h), Some(b)) = (f.held, &best)
+            && h == b.0
+            && !(f.dragged && f.list.is_some())
+            && b.1 != Tap::Spin
+        {
+            out.write(Tapped(b.1));
+        }
+        (f.held, f.list, f.dragged) = (None, None, false);
+    }
+}
+
+/// Keyboard and controller. During play the arrows belong to the aim.
+fn nav(
+    screen: Res<State<Screen>>,
+    hud: Res<Hud>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pads: Query<&Gamepad>,
+    time: Res<Time<Real>>,
+    spots: Spots<Press>,
+    first: Query<&Press, With<Begin>>,
+    mut lists: Query<(&Scroll, &ComputedNode, &UiGlobalTransform, &mut ScrollPosition)>,
+    mut places: ResMut<Places>,
+    mut focus: ResMut<Focus>,
+    mut busy: ResMut<Busy>,
+    mut out: MessageWriter<Tapped>,
+) {
+    let menu = *screen.get() != Screen::Play || hud.paused || hud.stage == Stage::HoleOver;
+    busy.1 = menu && *screen.get() == Screen::Play;
+    if !menu {
+        focus.on = false;
+        return;
+    }
+    let pad = |b| pads.iter().any(|p| p.just_pressed(b));
+    if keys.just_pressed(KeyCode::Escape) || pad(GamepadButton::East) {
+        if *screen.get() != Screen::Play {
+            out.write(Tapped(Tap::Back));
+        } else if hud.paused {
+            out.write(Tapped(Tap::Act(Act::Resume)));
+        }
+        return;
+    }
+    let stick = pads.iter().map(|p| p.left_stick()).fold(Vec2::ZERO, |a, b| if b.length() > a.length() { b } else { a });
+    let down = |k: &[KeyCode], b| keys.any_pressed(k.iter().copied()) || pads.iter().any(|p| p.pressed(b));
+    let mut d = Vec2::ZERO;
+    if down(&[KeyCode::ArrowLeft, KeyCode::KeyA], GamepadButton::DPadLeft) || stick.x < -0.6 {
+        d.x = -1.0;
+    } else if down(&[KeyCode::ArrowRight, KeyCode::KeyD], GamepadButton::DPadRight) || stick.x > 0.6 {
+        d.x = 1.0;
+    } else if down(&[KeyCode::ArrowUp, KeyCode::KeyW], GamepadButton::DPadUp) || stick.y > 0.6 {
+        d.y = -1.0;
+    } else if down(&[KeyCode::ArrowDown, KeyCode::KeyS], GamepadButton::DPadDown) || stick.y < -0.6 {
+        d.y = 1.0;
+    }
+    let seen: Vec<_> = spots.iter().filter(|x| x.5.get() && x.2.size.x > 1.0 && x.1.tap != Tap::Spin).collect();
+    let start = || {
+        first
+            .iter()
+            .next()
+            .map(|p| p.tap)
+            .or_else(|| seen.iter().min_by(|a, b| (a.3.translation.y).total_cmp(&b.3.translation.y)).map(|x| x.1.tap))
+    };
+    if keys.any_just_pressed([KeyCode::Enter, KeyCode::Space, KeyCode::NumpadEnter]) || pad(GamepadButton::South) {
+        let found = focus.tap.filter(|t| focus.on && seen.iter().any(|x| x.1.tap == *t)).or_else(start);
+        if let Some(t) = found {
+            focus.tap = Some(t);
+            out.write(Tapped(t));
+        }
+        return;
+    }
+    if d == Vec2::ZERO {
+        focus.repeat = 0.0;
+        return;
+    }
+    let fresh = focus.repeat == 0.0;
+    focus.repeat += time.delta_secs();
+    if !fresh && focus.repeat < 0.42 {
+        return;
+    }
+    if !fresh {
+        focus.repeat = 0.30;
+    } else {
+        focus.repeat = 1e-3;
+    }
+    let now = seen.iter().find(|x| Some(x.1.tap) == focus.tap);
+    let Some(now) = now.filter(|_| focus.on) else {
+        focus.on = true;
+        focus.tap = now.map(|x| x.1.tap).or_else(start);
+        return;
+    };
+    let (c, half) = (now.3.translation, now.2.size * 0.5);
+    let next = seen
+        .iter()
+        .filter(|x| x.0 != now.0)
+        .filter_map(|x| {
+            let (v, h) = (x.3.translation - c, x.2.size * 0.5);
+            let ahead = v.dot(d);
+            // Distance between edges, so wide buttons are neighbours too.
+            let side = d.perp().abs();
+            let off = (v.dot(side).abs() - (half + h).dot(side)).max(0.0) + v.dot(side).abs() * 0.12;
+            (ahead > 4.0 && v.dot(d) > (half.dot(d.abs()) - 6.0) * 0.6).then_some((x, ahead + off * 2.6))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((x, _)) = next {
+        focus.tap = Some(x.1.tap);
+        // Bring it into view.
+        for (name, n, g, mut s) in &mut lists {
+            let (mid, half) = (g.translation.y, n.size.y * 0.5);
+            let (lo, hi) = (x.3.translation.y - x.2.size.y * 0.5, x.3.translation.y + x.2.size.y * 0.5);
+            let inside = (x.3.translation.x - g.translation.x).abs() < n.size.x * 0.5;
+            if !inside {
+                continue;
+            }
+            let by = if lo < mid - half + 14.0 {
+                lo - (mid - half) - 24.0
+            } else if hi > mid + half - 14.0 {
+                hi - (mid + half) + 24.0
+            } else {
+                0.0
+            };
+            let most = ((n.content_size.y - n.size.y) * n.inverse_scale_factor).max(0.0);
+            s.y = (s.y + by * n.inverse_scale_factor).clamp(0.0, most);
+            places.0.insert(name.0, s.y);
+        }
+    }
+}
+
+/// Buttons answer to the pointer and show the selection.
+fn feel(
+    mut presses: Query<(
+        Entity,
+        &Press,
+        &mut UiTransform,
+        &mut Outline,
+        &ComputedNode,
+        &UiGlobalTransform,
+        &InheritedVisibility,
+        Option<&CalculatedClip>,
+    )>,
+    f: Res<Finger>,
+    focus: Res<Focus>,
+    t: Res<Theme>,
+    time: Res<Time<Real>>,
+) {
+    let k = 1.0 - (-time.delta_secs() * 22.0).exp();
+    for (e, press, mut tr, mut line, n, g, seen, clip) in &mut presses {
+        let over = f.at.is_some_and(|p| hit(p, n, g, seen, clip));
+        let chosen = focus.on && focus.tap == Some(press.tap);
+        let want = match (f.held == Some(e) && over, over || chosen) {
+            _ if t.calm || press.tap == Tap::Spin => 1.0,
+            (true, _) => 0.96,
+            (_, true) => press.grow,
+            _ => 1.0,
+        };
+        let s = tr.scale.x + (want - tr.scale.x) * k;
+        if (s - tr.scale.x).abs() > 1e-4 {
+            tr.scale = Vec2::splat(s);
+        }
+        let w = if chosen { px(4) } else { px(0) };
+        if line.width != w {
+            line.width = w;
+        }
+    }
+}
+
+fn enter(
+    mut commands: Commands,
+    mut list: Query<(Entity, &Enter, &mut UiTransform)>,
+    t: Res<Theme>,
+    time: Res<Time<Real>>,
+    mut clock: Local<std::collections::HashMap<Entity, f32>>,
+) {
+    clock.retain(|e, _| list.contains(*e));
+    for (e, from, mut tr) in &mut list {
+        let c = clock.entry(e).or_insert(-from.1);
+        *c += time.delta_secs().min(0.05);
+        let k = if t.calm { 1.0 } else { (*c / 0.34).clamp(0.0, 1.0) };
+        let left = (1.0 - k).powi(3);
+        tr.translation = Val2::px(from.0.x * left, from.0.y * left);
+        if k >= 1.0 {
+            commands.entity(e).remove::<Enter>();
+        }
+    }
+}
+
+/// Builds the current screen again whenever something it shows has changed.
+fn pages(
+    mut commands: Commands,
+    screen: Res<State<Screen>>,
+    (t, book, me, desk, hud, monitor, g): (Res<Theme>, Res<Book>, Res<Profile>, Res<Desk>, Res<Hud>, Res<Monitor>, Res<Gallery>),
+    round: Option<Res<Round>>,
+    old: Query<Entity, With<Page>>,
+    places: Res<Places>,
+    mut last: Local<(Option<Screen>, bool)>,
+) {
+    let s = *screen.get();
+    let paused = s == Screen::Play && hud.paused;
+    let news = last.0 != Some(s) || last.1 != paused;
+    let live = matches!(s, Screen::Sensor) && monitor.is_changed();
+    let round_new = paused && round.as_ref().is_some_and(|r| r.is_changed());
+    if !(news || t.is_changed() || me.is_changed() || desk.is_changed() || g.is_changed() || live || round_new) {
+        return;
+    }
+    if s == Screen::Play && !paused && !news {
+        return;
+    }
+    *last = (Some(s), paused);
+    for e in &old {
+        commands.entity(e).despawn();
+    }
+    let c = Ctx { t: &t, book: &book, me: &me, desk: &desk, hud: &hud, round: round.as_deref(), monitor: &monitor, g: &g };
+    let build: fn(&mut Kids, &Ctx) = match s {
+        Screen::Loading => menus::loading,
+        Screen::Title => menus::title,
+        Screen::Home => menus::home,
+        Screen::Golfers => menus::golfers,
+        Screen::Courses => course::courses,
+        Screen::Results => course::results,
+        Screen::Progress => progress::progress,
+        Screen::Settings => menus::settings,
+        Screen::Sensor => menus::sensor,
+        Screen::Play if paused => course::pause,
+        Screen::Play => return,
+    };
+    let page = commands
+        .spawn((Page, GlobalZIndex(10), pinned(Node { width: percent(100), height: percent(100), ..default() })))
+        .with_children(|p| build(p, &c))
+        .id();
+    let kept: std::collections::HashMap<&'static str, f32> = if news { default() } else { places.0.clone() };
+    commands.queue(move |w: &mut World| {
+        // Lists stay where they were; panels only slide in on a new screen.
+        let mut todo = vec![page];
+        while let Some(e) = todo.pop() {
+            if let Some(c) = w.get::<Children>(e) {
+                todo.extend(c.iter());
+            }
+            if let Some(y) = w.get::<Scroll>(e).and_then(|s| kept.get(s.0)).copied() {
+                w.entity_mut(e).insert(ScrollPosition(Vec2::new(0.0, y)));
+            }
+            if !news {
+                w.entity_mut(e).remove::<Enter>();
+            }
+        }
+    });
+}
+
+fn step<T: Copy + PartialEq>(all: &[T], now: T, by: i32) -> T {
+    let i = all.iter().position(|x| *x == now).unwrap_or(0) as i32;
+    all[(i + by).rem_euclid(all.len() as i32) as usize]
+}
+
+/// Does what was pressed.
+fn serve(
+    mut commands: Commands,
+    mut taps: MessageReader<Tapped>,
+    screen: Res<State<Screen>>,
+    mut next: ResMut<NextState<Screen>>,
+    mut desk: ResMut<Desk>,
+    mut me: ResMut<Profile>,
+    book: Res<Book>,
+    round: Option<Res<Round>>,
+    monitor: Res<Monitor>,
+    mut acts: MessageWriter<Act>,
+    mut sounds: MessageWriter<Play>,
+    mut exit: MessageWriter<AppExit>,
+    mut fire: MessageWriter<crate::sensor::Fire>,
+    mut focus: ResMut<Focus>,
+) {
+    for Tapped(tap) in taps.read().copied() {
+        let mut go = |s: Screen, focus: &mut Focus| {
+            next.set(s);
+            focus.tap = None;
+        };
+        let home = |id: &str| book.golfers.iter().position(|g| g.id == id).unwrap_or(0);
+        let mut sound = "ui_select";
+        match tap {
+            Tap::Go(s) => {
+                if s == Screen::Golfers {
+                    desk.golfer = home(&me.golfer);
+                }
+                if matches!(s, Screen::Progress | Screen::Settings) {
+                    desk.tab = 0;
+                }
+                desk.from = *screen.get();
+                go(s, &mut focus);
+            }
+            Tap::Back => {
+                sound = "ui_back";
+                match *screen.get() {
+                    Screen::Home => go(Screen::Title, &mut focus),
+                    Screen::Title | Screen::Loading | Screen::Play => {}
+                    _ => go(Screen::Home, &mut focus),
+                }
+            }
+            Tap::Quit => _ = exit.write(AppExit::Success),
+            Tap::Act(a) => _ = acts.write(a),
+            Tap::Golfer(i) => {
+                sound = "ui_move";
+                desk.golfer = i.min(book.golfers.len() - 1);
+            }
+            Tap::Take => {
+                me.golfer = book.golfers[desk.golfer].id.clone();
+                sound = "ui_go";
+                go(desk.from.min_home(), &mut focus);
+            }
+            Tap::Slot(0) => {
+                desk.golfer = home(&me.golfer);
+                desk.from = Screen::Courses;
+                go(Screen::Golfers, &mut focus);
+            }
+            Tap::Slot(i) => {
+                let n = book.golfers.len();
+                if let Some(g) = desk.others.get_mut(i - 1) {
+                    *g = (*g + 1) % n;
+                }
+            }
+            Tap::AddPlayer => {
+                let taken = desk.others.len() + 1;
+                if taken < 4 {
+                    let g = (home(&me.golfer) + taken) % book.golfers.len();
+                    desk.others.push(g);
+                }
+            }
+            Tap::DropPlayer(i) => {
+                if i >= 1 && i <= desk.others.len() {
+                    desk.others.remove(i - 1);
+                }
+            }
+            Tap::Tab(i) => {
+                sound = "ui_move";
+                desk.tab = i;
+            }
+            Tap::Award(i) => {
+                sound = "ui_move";
+                desk.award = i;
+            }
+            Tap::Hole(i) => {
+                sound = "ui_move";
+                desk.hole = i;
+            }
+            Tap::Length(by) => {
+                desk.length = (desk.length as i32 + by).rem_euclid(LENGTHS.len() as i32) as usize;
+                desk.hole = if desk.length == 0 { 0 } else { desk.hole };
+            }
+            Tap::Mode(by) => desk.mode = step(&[Mode::Stroke, Mode::Practice], desk.mode, by),
+            Tap::Rule(by) => {
+                let real = monitor.kind != SensorKind::Off || me.settings.sensor != SensorKind::Off;
+                let all: Vec<Putting> = Putting::CHOICES.into_iter().filter(|p| real || *p != Putting::Real).collect();
+                let mut rule = round.as_ref().filter(|_| *screen.get() == Screen::Play).map_or(me.settings.rule, |r| r.rule);
+                rule.putting = step(&all, rule.putting, by);
+                me.settings.rule = rule;
+                if *screen.get() == Screen::Play {
+                    acts.write(Act::Rule(rule));
+                }
+            }
+            Tap::Fringe => {
+                let mut rule = round.as_ref().filter(|_| *screen.get() == Screen::Play).map_or(me.settings.rule, |r| r.rule);
+                rule.fringe = !rule.fringe;
+                me.settings.rule = rule;
+                if *screen.get() == Screen::Play {
+                    acts.write(Act::Rule(rule));
+                }
+            }
+            Tap::Start => {
+                sound = "ui_go";
+                let (n, _) = LENGTHS[desk.length];
+                let practice = desk.mode == Mode::Practice;
+                let mut players = vec![me.golfer.clone()];
+                if !practice {
+                    players.extend(desk.others.iter().map(|i| book.golfers[*i].id.clone()));
+                }
+                commands.insert_resource(Plan {
+                    course: 0,
+                    first: desk.hole,
+                    holes: if practice { 1 } else { n },
+                    mode: desk.mode,
+                    players,
+                    seed: me.rounds.wrapping_mul(7919) ^ crate::app::today() as u64,
+                });
+                go(Screen::Play, &mut focus);
+            }
+            Tap::Lesson => {
+                sound = "ui_go";
+                commands.insert_resource(Plan {
+                    course: 0,
+                    first: 0,
+                    holes: 1,
+                    mode: Mode::Lesson,
+                    players: vec![me.golfer.clone()],
+                    seed: 3,
+                });
+                go(Screen::Play, &mut focus);
+            }
+            Tap::Again => {
+                sound = "ui_go";
+                if let Some(r) = &round {
+                    commands.insert_resource(Plan { seed: me.rounds.wrapping_mul(7919) ^ 0x51, ..r.plan.clone() });
+                    go(Screen::Play, &mut focus);
+                }
+            }
+            Tap::Card => desk.card = !desk.card,
+            Tap::Set(o, by) => {
+                sound = "ui_toggle";
+                set(&mut me, o, by);
+            }
+            Tap::Sensor(k) => {
+                let was = me.settings.sensor;
+                me.settings.sensor = k;
+                // With a real club the default is no putting; back on screen it is putting.
+                if k != SensorKind::Off && was == SensorKind::Off {
+                    me.settings.rule.putting = Putting::None;
+                } else if k == SensorKind::Off && me.settings.rule.putting == Putting::Real {
+                    me.settings.rule.putting = Putting::OnScreen;
+                }
+            }
+            Tap::Fire => _ = fire.write(crate::sensor::Fire),
+            Tap::Port(p) => me.settings.port = p,
+            Tap::Spin => {}
+        }
+        sounds.write(Play(sound));
+    }
+}
+
+trait MinHome {
+    fn min_home(self) -> Screen;
+}
+impl MinHome for Screen {
+    /// Where the golfer screen returns to.
+    fn min_home(self) -> Screen {
+        if self == Screen::Courses { Screen::Courses } else { Screen::Home }
+    }
+}
+
+fn set(me: &mut Profile, o: Opt, by: i32) {
+    let s = &mut me.settings;
+    let share = |v: f32| ((v * 10.0).round() + by as f32).clamp(0.0, 10.0) / 10.0;
+    match o {
+        Opt::Units => s.units = step(&[Units::Yards, Units::Metres], s.units, by),
+        Opt::Hand => s.left_handed = !s.left_handed,
+        Opt::Assist => s.assist = step(&[Assist::Relaxed, Assist::Standard, Assist::Expert], s.assist, by),
+        Opt::Quality => {
+            let all = [None, Some(Tier::Low), Some(Tier::Medium), Some(Tier::High), Some(Tier::Ultra)];
+            s.quality = step(&all, s.quality, by);
+        }
+        Opt::Window => s.fullscreen = !s.fullscreen,
+        Opt::Vsync => s.vsync = !s.vsync,
+        Opt::Music => s.music = share(s.music),
+        Opt::Effects => s.effects = share(s.effects),
+        Opt::Ambience => s.ambience = share(s.ambience),
+        Opt::Text => s.text = ((s.text * 10.0).round() + by as f32).clamp(8.0, 16.0) / 10.0,
+        Opt::Calm => s.calm = !s.calm,
+        Opt::Colours => s.colours = step(&[Colours::Usual, Colours::Safe], s.colours, by),
+        Opt::Rumble => s.rumble = !s.rumble,
+        Opt::Reach => s.reach = ((s.reach * 50.0).round() + by as f32).clamp(8.0, 30.0) / 50.0,
+        Opt::Distance => {
+            let v = s.tee_distance.map_or(if by > 0 { 1.7 } else { 0.0 }, |d| d + by as f64 * 0.1);
+            s.tee_distance = (v > 1.55).then(|| (v.min(2.6) * 10.0).round() / 10.0);
+        }
+        Opt::Altitude => s.altitude = (s.altitude + by as f64 * 100.0).clamp(0.0, 3000.0),
+        Opt::Lan => s.lan = !s.lan,
+        Opt::Goal(i) => {
+            let g = &mut me.progress.goals;
+            let v = |now: u32, unit: u32, lo: u32, hi: u32| (now as i32 + by * unit as i32).clamp(lo as i32, hi as i32) as u32;
+            match i {
+                0 => g.swings = v(g.swings, 5, 10, 200),
+                1 => g.good = v(g.good, 2, 4, 100),
+                _ => g.minutes = v(g.minutes, 5, 5, 120),
+            }
+        }
+    }
+}
+
+#[derive(Component)]
+struct Note(f32);
+#[derive(Component)]
+struct Notes;
+
+/// Short notices that slide in at the side.
+fn toasts(
+    mut commands: Commands,
+    mut news: MessageReader<Toast>,
+    t: Res<Theme>,
+    screen: Res<State<Screen>>,
+    mut stack: Query<(Entity, &mut Node), With<Notes>>,
+    mut notes: Query<(Entity, &mut Note, &mut UiTransform)>,
+    time: Res<Time<Real>>,
+    mut sounds: MessageWriter<Play>,
+    mut queue: Local<Vec<Toast>>,
+) {
+    queue.extend(news.read().cloned());
+    let Ok((root, mut place)) = stack.single_mut() else {
+        commands.spawn((Notes, GlobalZIndex(30), pinned(col(10.0))));
+        return;
+    };
+    // Under the score in play, between title and level in the menus.
+    let play = *screen.get() == Screen::Play;
+    let (left, right, top) = if play { (px(t.edge), auto(), px(156)) } else { (px(0), px(0), px(18)) };
+    if place.top != top {
+        (place.left, place.right, place.top) = (left, right, top);
+        place.align_items = if play { AlignItems::Start } else { AlignItems::Center };
+    }
+    for (e, mut n, mut tr) in &mut notes {
+        n.0 += time.delta_secs().min(0.05);
+        let k = if t.calm { 1.0 } else { (n.0 / 0.30).min(1.0) };
+        let out = ((n.0 - 4.2) / 0.30).clamp(0.0, 1.0);
+        tr.translation = {
+            let gone = (1.0 - k).powi(3) + out * out;
+            if play { Val2::px(-420.0 * gone, 0.0) } else { Val2::px(0.0, -130.0 * gone) }
+        };
+        if out >= 1.0 {
+            commands.entity(e).despawn();
+        }
+    }
+    if notes.iter().count() >= if play { 3 } else { 1 } || queue.is_empty() {
+        return;
+    }
+    let n = queue.remove(0);
+    let (i, ink, sound) = match n.kind {
+        ToastKind::Award => (Icon::Trophy, SUN, "achievement"),
+        ToastKind::Level => (Icon::Bolt, CORAL, "level_up"),
+        ToastKind::Ring => (Icon::Target, TEAL, "ring_closed"),
+        ToastKind::Record => (Icon::Star, SUN, "record"),
+        ToastKind::Challenge => (Icon::Check, TEAL, "achievement"),
+        ToastKind::Note => (Icon::Bell, SKY, "ui_toggle"),
+    };
+    sounds.write(Play(sound));
+    commands.entity(root).with_children(|p| {
+        p.spawn((
+            Note(0.0),
+            Node {
+                padding: UiRect { left: px(12), right: px(20), top: px(10), bottom: px(10) },
+                border_radius: round(18.0),
+                max_width: px(380),
+                ..row(12.0)
+            },
+            paper(),
+            UiTransform::default(),
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(46),
+                    height: px(46),
+                    justify_content: JustifyContent::Center,
+                    border_radius: round(23.0),
+                    flex_shrink: 0.0,
+                    ..row(0.0)
+                },
+                BackgroundColor(hue(ink)),
+            ))
+            .with_children(|p| {
+                icon(p, &t, i, 26.0, if ink == SUN { hue(INK) } else { Color::WHITE });
+            });
+            p.spawn(Node { flex_shrink: 1.0, ..col(2.0) }).with_children(|p| {
+                text(p, &t, n.title, BODY, Face::Heavy, hue(INK));
+                text(p, &t, n.text, SMALL, Face::Semi, hue(MUTED));
+            });
+        });
+    });
+}

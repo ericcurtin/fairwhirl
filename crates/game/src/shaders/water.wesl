@@ -98,16 +98,23 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let r = reflect(-v, n);
     var glass = sky(normalize(vec3(r.x, max(r.y, 0.015), r.z)));
     if w.look.w > 0.0 {
-        let screen = in.position.xy / view.viewport.zw + n.xz * vec2(0.10, 0.16) * flat_far;
-        let m = textureSampleLevel(mirror, pano_s, clamp(screen, vec2(0.001), vec2(0.999)), 0.0);
+        // Small ripples smear the picture up and down; long swell only nudges it.
+        let small = textureSample(waves, wave_s, p.xz / vec2(4.1, 2.3) + vec2(0.04, 0.05) * t).xy - 0.5;
+        let near = 1.0 / (1.0 + away * 0.012);
+        let screen = in.position.xy / view.viewport.zw + vec2(small.x * 0.030, small.y * 0.055 + tilt.y * 0.02) * (0.25 + near);
+        var m = vec4(0.0);
+        for (var i = -2; i <= 2; i++) {
+            let at = screen + vec2(small.y * 0.004, 0.011) * f32(i);
+            m += textureSampleLevel(mirror, pano_s, clamp(at, vec2(0.001), vec2(0.999)), 0.0) * 0.2;
+        }
         // Nothing to show past the edge of the picture.
         let rim = min(min(screen.x, 1.0 - screen.x), min(screen.y, 1.0 - screen.y));
-        glass = mix(glass, m.rgb, m.a * 0.85 * smoothstep(0.0, 0.05, rim));
+        glass = mix(glass, m.rgb / max(m.a, 0.01), m.a * 0.62 * smoothstep(0.0, 0.08, rim));
     }
     let f0 = 0.022;
     let facing = clamp(dot(n, v), 0.0, 1.0);
     // Waves keep a rough sea from turning into a flat mirror near the horizon.
-    let fresnel = f0 + (1.0 - f0) * pow(1.0 - facing, 5.0) * mix(0.42, 0.75, pond);
+    let fresnel = f0 + (1.0 - f0) * pow(1.0 - facing, 5.0) * mix(0.34, 0.75, pond);
 
     let h = normalize(v + w.sun.xyz);
     let sharp = mix(420.0, 160.0, smoothstep(20.0, 600.0, away));

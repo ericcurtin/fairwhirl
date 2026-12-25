@@ -224,7 +224,7 @@ impl Sheet {
     }
 }
 
-const CHUNK: usize = 32;
+const CHUNK: usize = fairwhirl_content::terrain::TILE;
 
 /// One square of land. `step` is the vertex spacing in metres.
 fn chunk(map: &HoleMap, x0: f64, z0: f64, size: f64, step: f64) -> Mesh {
@@ -274,7 +274,7 @@ fn distant(map: &HoleMap, mid: DVec2, reach: f64, step: f64, hole: Option<(DVec2
             });
         }
     });
-    let far = DVec2::new(map.cols as f64, map.rows as f64);
+    let far = DVec2::new((map.cols - 1) as f64, (map.rows - 1) as f64);
     let mut s = Sheet::new();
     let h = |i: usize, j: usize| spots[j.min(n - 1) * n + i.min(n - 1)].height;
     for j in 0..n {

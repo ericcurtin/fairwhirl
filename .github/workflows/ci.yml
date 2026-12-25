@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: Apache-2.0
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST: 1.97.1
+
+jobs:
+  # Needs neither the assets nor a GPU.
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/setup.sh linux
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo fmt --all --check
+      - run: cargo xtask check
+      - run: cargo xtask notices --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+
+  licences:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check licenses
+
+  # The packages here hold no assets, so they only show that each target builds.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04, setup: linux, target: x86_64-unknown-linux-gnu }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, setup: linux, target: aarch64-unknown-linux-gnu }
+          - { name: windows-x86_64, os: windows-2025, setup: windows, target: x86_64-pc-windows-msvc }
+          - { name: windows-arm64, os: windows-2025, setup: windows, target: aarch64-pc-windows-msvc }
+          - { name: macos, os: macos-15, setup: mac, target: aarch64-apple-darwin }
+          - { name: android, os: ubuntu-24.04, setup: android, target: aarch64-linux-android }
+          - { name: ios, os: macos-15, setup: mac, target: aarch64-apple-ios }
+          - { name: ios-sim, os: macos-15, setup: mac, target: aarch64-apple-ios-sim }
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/setup.sh ${{ matrix.setup }} ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo xtask package ${{ matrix.name }} --no-assets --profile release
+      - name: Starts
+        if: matrix.name == 'linux-x86_64' || matrix.name == 'linux-arm64' || matrix.name == 'windows-x86_64' || matrix.name == 'macos'
+        run: .github/starts.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}-no-assets
+          path: |
+            out/*.zip
+            out/*.tar.gz
+            out/*.apk
+            out/*.ipa
+          retention-days: 7
+          compression-level: 0

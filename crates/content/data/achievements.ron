@@ -36,7 +36,7 @@
     (id: "challenger", name: "Challenger", text: "Complete {} weekly challenges", metric: ChallengesDone, tiers: [1, 10, 50]),
     (id: "level", name: "Climbing", text: "Reach level {}", metric: Level, tiers: [5, 10, 25, 50]),
     (id: "everyone_plays", name: "Good Company", text: "Play a round with {} golfers", metric: GolfersUsed, tiers: [2, 3]),
-    (id: "traveller", name: "Traveller", text: "Play on {} courses", metric: CoursesPlayed, tiers: [1]),
+    (id: "traveller", name: "Traveller", text: "Play a course you have never played before", metric: CoursesPlayed, tiers: [1]),
     (id: "real_swing", name: "The Real Thing", text: "Hit {} real balls into a sensor", metric: SensorSwings, tiers: [1, 100, 500, 2500]),
     (id: "real_round", name: "Living Room Legend", text: "Finish {} rounds with a sensor", metric: SensorRounds, tiers: [1, 10, 50]),
     (id: "range_rat", name: "Range Regular", text: "Hit {} balls on the range", metric: RangeBalls, tiers: [20, 200, 1000]),

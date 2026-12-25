@@ -33,6 +33,7 @@ pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, t
     let exposure = Exposure { ev100: 11.35 };
     let mut eye = commands.spawn((
         Eye,
+        IsDefaultUiCamera,
         Camera3d::default(),
         Hdr,
         lens.clone(),

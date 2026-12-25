@@ -1,0 +1,1135 @@
+# SPDX-License-Identifier: Apache-2.0
+# Written by tools/nature/sources.py. Everything here is CC0-1.0: public domain sources or made by our own scripts.
+
+[[file]]
+path = "fonts/Aileron-Black.otf"
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-BlackItalic.otf"
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-Bold.otf"
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-BoldItalic.otf"
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-Heavy.otf"
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-HeavyItalic.otf"
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-Regular.otf"
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-SemiBold.otf"
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "ground/beach_c.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground055S"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_n.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground055S"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_r.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground055S"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_wet_c.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground061"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_wet_n.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground061"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_wet_r.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground061"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/caustics.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/dirt_c.jpg"
+author = "eye-candy.xyz"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/dirt_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/dirt_n.jpg"
+author = "eye-candy.xyz"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/dirt_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/dirt_r.jpg"
+author = "eye-candy.xyz"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/dirt_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/fairway_c.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass005"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/fairway_n.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass005"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/fairway_r.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass005"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/foam.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/green_c.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass008"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/green_n.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass008"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/green_r.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass008"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/ground.json"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/noise.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/path_c.jpg"
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stadium_limestone_gravel_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/path_n.jpg"
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stadium_limestone_gravel_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/path_r.jpg"
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stadium_limestone_gravel_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/pebbles_c.jpg"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/ganges_river_pebbles"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/pebbles_n.jpg"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/ganges_river_pebbles"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/pebbles_r.jpg"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/ganges_river_pebbles"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_c.jpg"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_n.jpg"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_pale_c.jpg"
+author = "Dimitrios Savva, Rico Cilliers"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rock_boulder_dry"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_pale_n.jpg"
+author = "Dimitrios Savva, Rico Cilliers"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rock_boulder_dry"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_pale_r.jpg"
+author = "Dimitrios Savva, Rico Cilliers"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rock_boulder_dry"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_r.jpg"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rough_c.jpg"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rough_n.jpg"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rough_r.jpg"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_c.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_n.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_r.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_smooth_c.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_smooth_n.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_smooth_r.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/scrub_c.jpg"
+author = "Charlotte Baglioni, Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/withered_grass", "https://ambientcg.com/a/Grass004"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/scrub_n.jpg"
+author = "Charlotte Baglioni, Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/withered_grass", "https://ambientcg.com/a/Grass004"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/scrub_r.jpg"
+author = "Charlotte Baglioni, Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/withered_grass", "https://ambientcg.com/a/Grass004"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/seabed_c.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground096A"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/seabed_n.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground096A"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/seabed_r.jpg"
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground096A"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/waves_n.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "plants/agave_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/agave_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/blossom_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/blossom_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/blossom_c.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/bougainvillea_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/bougainvillea_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/bush_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/bush_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/citrus_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/citrus_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/cypress_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/cypress_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/cypress_c.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/datepalm_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/datepalm_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/datepalm_c.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/drygrass_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/drygrass_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/fanpalm_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/fanpalm_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/flowerbed_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/flowerbed_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/grass_tuft_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/grass_tuft_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/hedge_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/hedge_ball.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/impostors.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/impostors.py"
+
+[[file]]
+path = "plants/impostors_n.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/impostors.py"
+
+[[file]]
+path = "plants/jacaranda_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/jacaranda_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/jacaranda_c.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/lavender_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/lavender_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oak_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oak_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oak_c.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oleander_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oleander_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/olive_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/olive_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/olive_c.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pine_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pine_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pine_c.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/plants.json"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pricklypear_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pricklypear_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/reeds_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/reeds_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/rosemary_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/blossom_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/bougainvillea_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/boxwood_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/bush_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/cherry_bark_c.jpg"
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sakura_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/cherry_bark_n.jpg"
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sakura_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/citrus_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/cypress_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/fanpalm_bark_c.jpg"
+author = "Dimitrios Savva, Rico Cilliers"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/palm_tree_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/fanpalm_bark_n.jpg"
+author = "Dimitrios Savva, Rico Cilliers"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/palm_tree_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/fanpalm_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/flowers_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/grasses_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/jacaranda_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/lavender_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/oak_bark_c.jpg"
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/jolcham_oak_bark_01"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/oak_bark_n.jpg"
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/jolcham_oak_bark_01"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/oak_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/oleander_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/olive_bark_c.jpg"
+author = "Dario Barresi, Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/bark_willow"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/olive_bark_n.jpg"
+author = "Dario Barresi, Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/bark_willow"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/olive_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/palm_bark_c.jpg"
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/palm_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/palm_bark_n.jpg"
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/palm_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/palm_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/pine_bark_c.jpg"
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/pine_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/pine_bark_n.jpg"
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/pine_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/pine_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/rosemary_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/smooth_bark_c.jpg"
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/japanese_camphor_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/smooth_bark_n.jpg"
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/japanese_camphor_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/solid.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "rocks/boulder_a.glb"
+author = "Jenelle van Heerden, Dario Barresi"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_03"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/boulder_b.glb"
+author = "Jenelle van Heerden"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_04"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/boulder_c.glb"
+author = "Jenelle van Heerden, Dario Barresi"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_05"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/boulder_d.glb"
+author = "Greg Zaal, Jenelle van Heerden"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_06"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/cliff_a.glb"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/cliff_b.glb"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/outcrop_a.glb"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/outcrop_b.glb"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/outcrop_c.glb"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/rocks.json"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/stack_a.glb"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/stack_b.glb"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/stack_c.glb"
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/talus_a.glb"
+author = "Jenelle van Heerden, Dario Barresi"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_03"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/talus_b.glb"
+author = "Jenelle van Heerden, Dario Barresi"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_05"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "sky/bright.jpg"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rustig_koppie_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/bright_env.rgbe.png"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rustig_koppie_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/bright_low.jpg"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rustig_koppie_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/day.jpg"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/day_env.rgbe.png"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/day_low.jpg"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/gold.jpg"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloppenheim_06_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/gold_env.rgbe.png"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloppenheim_06_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/gold_low.jpg"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloppenheim_06_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/sky.json"
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky", "https://polyhaven.com/a/kloppenheim_06_puresky", "https://polyhaven.com/a/rustig_koppie_puresky"]
+made_by = "tools/nature/sky.py"

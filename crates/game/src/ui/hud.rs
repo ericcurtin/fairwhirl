@@ -1,0 +1,1039 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What you see during a round. Built once, then every part follows [`Hud`].
+
+use super::{Ctx, Desk, Style, Tap, Tapped, Theme, draw::Icon, gallery::Gallery, kit::*};
+use crate::{
+    app::{Act, Book, Hud, Mode, Monitor, Profile, Round, Screen, SensorKind, Stage},
+    play::{Feeling, Moment},
+};
+use bevy::prelude::{State, *};
+use fairwhirl_core::{
+    Club, Surface,
+    round::{Outcome, par_text},
+    swing::Contact,
+    units::Units,
+};
+use fairwhirl_sensors::State as Link;
+
+pub struct HudPlugin;
+
+impl Plugin for HudPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Pop>().add_systems(Update, (build, over, follow, pop).chain().after(super::pages));
+    }
+}
+
+/// What the parts look at.
+struct See<'a> {
+    h: &'a Hud,
+    t: &'a Theme,
+    me: &'a Profile,
+    r: &'a Round,
+    m: &'a Monitor,
+}
+
+impl See<'_> {
+    fn u(&self) -> Units {
+        self.me.settings.units
+    }
+    fn far(&self, m: f64) -> String {
+        format!("{:.0} {}", self.u().distance(m), self.u().short())
+    }
+    fn aiming(&self) -> bool {
+        matches!(self.h.stage, Stage::Aim | Stage::Swing) && !self.h.paused
+    }
+    fn real(&self) -> bool {
+        self.m.kind != SensorKind::Off
+    }
+}
+
+#[derive(Component)]
+struct Words(fn(&See) -> String);
+#[derive(Component)]
+struct When(fn(&See) -> bool);
+/// Height as a share of the parent.
+#[derive(Component)]
+struct Tall(fn(&See) -> f32);
+#[derive(Component)]
+struct Turn(fn(&See) -> f32);
+/// Place on screen in logical pixels.
+#[derive(Component)]
+struct Spot(fn(&See) -> Option<Vec2>);
+#[derive(Component)]
+struct Tint(fn(&See) -> Color);
+#[derive(Component)]
+struct Glyph(fn(&See) -> Icon);
+#[derive(Component)]
+struct HudRoot;
+#[derive(Component)]
+struct OverRoot;
+
+/// The word that jumps out after a strike.
+#[derive(Resource, Default)]
+struct Pop {
+    text: String,
+    ink: u32,
+    age: f32,
+}
+#[derive(Component)]
+struct PopText;
+
+fn live(p: &mut Kids, t: &Theme, size: f32, f: Face, c: Color, w: fn(&See) -> String) -> Entity {
+    let e = over_text(p, t, size, f, c);
+    p.commands_mut().entity(e).insert(Words(w));
+    e
+}
+fn over_text(p: &mut Kids, t: &Theme, size: f32, f: Face, c: Color) -> Entity {
+    super::kit::over(p, t, "", size, f, c)
+}
+
+const DIM: f32 = 0.78;
+
+fn build(
+    mut commands: Commands,
+    screen: Res<State<Screen>>,
+    t: Res<Theme>,
+    old: Query<Entity, With<HudRoot>>,
+    round: Option<Res<Round>>,
+    mut made: Local<Option<(u64, u32, u32)>>,
+) {
+    let playing = *screen.get() == Screen::Play;
+    let key = round
+        .as_ref()
+        .filter(|_| playing)
+        .map(|r| (r.id, (t.unit * 1000.0) as u32 ^ (t.size.x as u32) << 12, (t.text * 100.0) as u32 + t.safe as u32));
+    if *made == key {
+        return;
+    }
+    *made = key;
+    old.iter().for_each(|e| commands.entity(e).despawn());
+    let (Some(_), Some(round)) = (key, round) else { return };
+    let t = &*t;
+    let (edge, low) = (t.edge, if t.small { 12.0 } else { 22.0 });
+    commands
+        .spawn((HudRoot, GlobalZIndex(2), pinned(Node { width: percent(100), height: percent(100), ..default() })))
+        .with_children(|p| {
+            loading(p, t);
+            markers(p, t);
+            // Hole and score.
+            p.spawn((
+                pinned(Node { left: px(edge), top: px(low), align_items: AlignItems::Start, ..col(8.0) }),
+                When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver | Stage::Replay)),
+            ))
+            .with_children(|p| corner(p, t, &round));
+            wind(p, t, edge, low);
+            side(p, t, edge, low);
+            club(p, t, edge, low);
+            gauge(p, t);
+            spin(p, t, edge, low);
+            flight(p, t, low);
+            intro(p, t, edge, low);
+            speech(p, t, low);
+            lesson(p, t, low);
+            sensor(p, t, low);
+            skip(p, t, edge, low);
+            p.spawn((
+                pinned(Node { width: percent(100), top: percent(17), justify_content: JustifyContent::Center, ..row(0.0) }),
+                UiTransform::default(),
+                PopText,
+            ))
+            .with_children(|p| {
+                over_text(p, t, HUGE, Face::Slant, hue(SUN));
+            });
+        });
+}
+
+/// Covers the course while it is made.
+fn loading(p: &mut Kids, t: &Theme) {
+    p.spawn((
+        pinned(Node {
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..col(18.0)
+        }),
+        slope(0x1B3A6B, INK),
+        GlobalZIndex(5),
+        When(|s| s.h.stage == Stage::Loading),
+    ))
+    .with_children(|p| {
+        let e = image(p, t.emblem.clone(), 120.0, 120.0);
+        p.commands_mut().entity(e).insert((UiTransform::default(), Turn(|s| if s.t.calm { 0.0 } else { spin_clock() })));
+        live(p, t, TITLE, Face::Slant, Color::WHITE, |s| s.h.hole_name.clone());
+        live(p, t, LEAD, Face::Semi, fade(WHITE, 0.8), |s| format!("Hole {}  \u{b7}  Par {}", s.h.hole, s.h.par));
+    });
+}
+
+fn spin_clock() -> f32 {
+    use std::time::Instant;
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f32() * 1.7
+}
+
+/// Tags that hang over the flag and the landing spot.
+fn markers(p: &mut Kids, t: &Theme) {
+    let tag = |p: &mut Kids, spot: fn(&See) -> Option<Vec2>, i: Icon, ink: u32, w: fn(&See) -> String| {
+        p.spawn((
+            pinned(Node { ..row(0.0) }),
+            Spot(spot),
+            UiTransform { translation: Val2::percent(-50.0, -100.0), ..default() },
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    padding: UiRect { left: px(6), right: px(12), top: px(4), bottom: px(4) },
+                    border_radius: round(20.0),
+                    margin: UiRect::bottom(px(8)),
+                    ..row(7.0)
+                },
+                glass(),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Node {
+                        width: px(24),
+                        height: px(24),
+                        justify_content: JustifyContent::Center,
+                        border_radius: round(12.0),
+                        ..row(0.0)
+                    },
+                    BackgroundColor(hue(ink)),
+                ))
+                .with_children(|p| {
+                    icon(p, t, i, 15.0, if ink == SUN { hue(INK) } else { Color::WHITE });
+                });
+                live(p, t, BODY, Face::Heavy, Color::WHITE, w);
+            });
+        });
+    };
+    tag(
+        p,
+        |s| s.h.flag.filter(|_| s.aiming()),
+        Icon::Flag,
+        CORAL,
+        |s| {
+            if s.h.putting {
+                return s.u().putt(s.h.to_pin);
+            }
+            let rise = s.h.rise;
+            let up = if rise.abs() < 0.6 {
+                String::new()
+            } else {
+                format!("  {} {}", s.u().putt(rise.abs()), if rise > 0.0 { "up" } else { "down" })
+            };
+            format!("{}{up}", s.far(s.h.to_pin))
+        },
+    );
+    tag(
+        p,
+        |s| {
+            let m = s.h.mark.filter(|_| s.h.stage == Stage::Aim)?.0;
+            // Out of the way of the flag tag.
+            Some(if s.h.flag.is_some_and(|f| f.distance(m) < 90.0 * s.t.unit) { m + Vec2::new(0.0, 84.0 * s.t.unit) } else { m })
+        },
+        Icon::Target,
+        SUN,
+        |s| s.far(s.h.mark.map_or(0.0, |m| m.1)),
+    );
+}
+
+fn corner(p: &mut Kids, t: &Theme, round: &Round) {
+    p.spawn((
+        Node {
+            padding: UiRect { left: px(7), right: px(20), top: px(7), bottom: px(7) },
+            border_radius: super::kit::round(22.0),
+            ..row(13.0)
+        },
+        glass(),
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                min_width: px(58),
+                height: px(58),
+                justify_content: JustifyContent::Center,
+                border_radius: super::kit::round(16.0),
+                padding: UiRect::horizontal(px(6)),
+                ..row(0.0)
+            },
+            slope(0xFF7467, 0xF2463A),
+        ))
+        .with_children(|p| {
+            live(p, t, 34.0, Face::Slant, Color::WHITE, |s| s.h.hole.to_string());
+        });
+        p.spawn(col(2.0)).with_children(|p| {
+            live(p, t, LEAD, Face::Heavy, Color::WHITE, |s| format!("Par {}  \u{b7}  {}", s.h.par, s.far(s.h.length)));
+            live(p, t, SMALL, Face::Semi, fade(WHITE, DIM), |s| s.h.hole_name.clone());
+        });
+    });
+    let solo = round.players.len() == 1;
+    p.spawn((
+        Node { padding: UiRect::axes(px(14), px(7)), border_radius: super::kit::round(18.0), ..row(10.0) },
+        glass(),
+        When(|s| s.r.plan.mode == Mode::Stroke),
+    ))
+    .with_children(|p| {
+        if !solo {
+            live(p, t, BODY, Face::Heavy, hue(SUN), |s| s.r.players[s.r.turn].golfer.clone().to_uppercase());
+        }
+        live(p, t, BODY, Face::Bold, Color::WHITE, |s| format!("Shot {}", s.h.strokes + 1));
+        p.spawn((Node { width: px(2), height: px(16), ..default() }, BackgroundColor(fade(WHITE, 0.25))));
+        let e = live(p, t, BODY, Face::Heavy, Color::WHITE, |s| par_text(s.h.to_par));
+        p.commands_mut().entity(e).insert(Tint(|s| if s.h.to_par < 0 { hue(0xFF8A7F) } else { Color::WHITE }));
+    });
+}
+
+fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    p.spawn((
+        pinned(Node { right: px(edge), top: px(low), align_items: AlignItems::Start, ..row(10.0) }),
+        When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)),
+    ))
+    .with_children(|p| {
+        p.spawn((Node { align_items: AlignItems::Center, ..col(4.0) }, When(|s| !s.h.putting || s.h.stage == Stage::Flight)))
+            .with_children(|p| {
+                p.spawn((ImageNode { image: t.dial.clone(), ..default() }, Node { width: px(78), height: px(78), ..default() }))
+                    .with_children(|p| {
+                        p.spawn((
+                            ImageNode { image: t.needle.clone(), color: hue(SUN), ..default() },
+                            Node { width: px(78), height: px(78), ..default() },
+                            UiTransform::default(),
+                            Turn(|s| s.h.wind_turn as f32),
+                            When(|s| s.h.wind > 0.25),
+                        ));
+                    });
+                live(
+                    p,
+                    t,
+                    BODY,
+                    Face::Heavy,
+                    Color::WHITE,
+                    |s| if s.h.wind < 0.25 { "Calm".into() } else { s.u().speed(s.h.wind) },
+                );
+            });
+        knob(p, t, Icon::Menu, 54.0, Tap::Act(Act::Pause));
+    });
+}
+
+fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    let top = low + if t.small { 112.0 } else { 150.0 };
+    p.spawn((
+        pinned(Node { right: px(edge), top: px(top), align_items: AlignItems::End, ..col(10.0) }),
+        When(|s| s.h.stage == Stage::Aim),
+    ))
+    .with_children(|p| {
+        let one = |p: &mut Kids, i, s: &str, tap, w: fn(&See) -> bool| {
+            p.spawn((Node { ..row(9.0) }, When(w))).with_children(|p| {
+                if !t.small {
+                    super::kit::over(p, t, s, SMALL, Face::Bold, Color::WHITE);
+                }
+                knob(p, t, i, 50.0, tap);
+            });
+        };
+        one(p, Icon::Bulb, "Caddie", Tap::Act(Act::Suggest), |s| !s.h.putting);
+        one(p, Icon::Eye, "View", Tap::Act(Act::View), |_| true);
+        one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green);
+    });
+}
+
+fn lie_ink(s: Surface) -> u32 {
+    match s {
+        Surface::Tee | Surface::Fairway => 0x8ED04B,
+        Surface::Green => 0xC4F07A,
+        Surface::Sand | Surface::Beach => 0xF3DDA6,
+        Surface::Water => 0x2E8BFF,
+        Surface::Path => 0xD8D0BE,
+        _ => 0x3F8A3A,
+    }
+}
+
+fn club_icon(c: Club) -> Icon {
+    match c {
+        Club::Putter => Icon::Putter,
+        Club::Hybrid4 => Icon::Hybrid,
+        c if c.is_wood() => Icon::Wood,
+        c if c.is_wedge() => Icon::Wedge,
+        _ => Icon::Iron,
+    }
+}
+
+fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    p.spawn((pinned(Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..col(9.0) }), When(|s| s.aiming())))
+        .with_children(|p| {
+            // Lie and slope.
+            p.spawn(Node { ..row(8.0) }).with_children(|p| {
+                p.spawn((Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(18.0), ..row(8.0) }, glass()))
+                    .with_children(|p| {
+                        p.spawn((
+                            Node {
+                                width: px(16),
+                                height: px(16),
+                                border_radius: round(8.0),
+                                border: UiRect::all(px(2)),
+                                ..default()
+                            },
+                            BorderColor::all(Color::WHITE),
+                            BackgroundColor(Color::WHITE),
+                            Tint(|s| hue(lie_ink(s.h.lie))),
+                        ));
+                        live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
+                            let lost = (1.0 - s.h.lie.feel().speed) * 100.0;
+                            let name = format!("{:?}", s.h.lie);
+                            let name = match s.h.lie {
+                                Surface::Sand => "Bunker".into(),
+                                Surface::DeepRough => "Deep rough".into(),
+                                _ => name,
+                            };
+                            if lost > 1.0 { format!("{name}  \u{2212}{lost:.0}%") } else { name }
+                        });
+                    });
+                p.spawn((
+                    Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(18.0), ..row(8.0) },
+                    glass(),
+                    When(|s| !slope_words(s).is_empty()),
+                ))
+                .with_children(|p| {
+                    live(p, t, SMALL, Face::Bold, Color::WHITE, slope_words);
+                });
+            });
+            // Club.
+            p.spawn(Node { ..row(8.0) }).with_children(|p| {
+                knob(p, t, Icon::Left, 48.0, Tap::Act(Act::Club(-1)));
+                p.spawn((
+                    Node {
+                        padding: UiRect { left: px(8), right: px(20), top: px(8), bottom: px(8) },
+                        min_width: px(if t.small { 176.0 } else { 206.0 }),
+                        border_radius: round(24.0),
+                        ..row(13.0)
+                    },
+                    glass(),
+                    Solid,
+                ))
+                .with_children(|p| {
+                    p.spawn((
+                        Node {
+                            width: px(62),
+                            height: px(62),
+                            justify_content: JustifyContent::Center,
+                            border_radius: round(18.0),
+                            ..row(0.0)
+                        },
+                        slope(0xFFD75E, 0xFFB51F),
+                    ))
+                    .with_children(|p| {
+                        let e = icon(p, t, Icon::Wood, 40.0, hue(INK));
+                        p.commands_mut().entity(e).insert(Glyph(|s| club_icon(s.h.club.unwrap_or(Club::Driver))));
+                    });
+                    p.spawn(col(1.0)).with_children(|p| {
+                        live(p, t, 25.0, Face::Slant, Color::WHITE, |s| s.h.club.map_or(String::new(), |c| c.name().into()));
+                        live(p, t, BODY, Face::Semi, fade(WHITE, 0.85), |s| {
+                            if s.h.putting { s.u().putt(s.h.to_pin) } else { format!("{} carry", s.far(s.h.carry)) }
+                        });
+                    });
+                });
+                knob(p, t, Icon::Right, 48.0, Tap::Act(Act::Club(1)));
+            });
+        });
+}
+
+fn slope_words(s: &See) -> String {
+    if s.h.putting {
+        let b = s.h.putt_break;
+        let rise = s.h.putt_rise;
+        let mut v = Vec::new();
+        if b.abs() >= 0.5 {
+            // The ball drifts to the low side, so aim to the high side.
+            v.push(format!(
+                "Breaks {:.0} cup{} {}",
+                b.abs(),
+                if b.abs() < 1.5 { "" } else { "s" },
+                if b > 0.0 { "right" } else { "left" }
+            ));
+        }
+        if rise.abs() >= 2.0 {
+            v.push(format!("{} {:.0} cm", if rise > 0.0 { "uphill" } else { "downhill" }, rise.abs()));
+        }
+        let mut out = v.join(", ");
+        if out.is_empty() {
+            return "Straight and flat".into();
+        }
+        out[..1].make_ascii_uppercase();
+        return out;
+    }
+    let (up, side) = s.h.slope;
+    let mut v = Vec::new();
+    if up.abs() >= 1.5 {
+        v.push(format!("{} {:.0}\u{b0}", if up > 0.0 { "Uphill" } else { "Downhill" }, up.abs()));
+    }
+    if side.abs() >= 1.5 {
+        v.push(if side > 0.0 { "Ball above feet".into() } else { "Ball below feet".into() });
+    }
+    v.join("  \u{b7}  ")
+}
+
+/// Pull and target.
+fn gauge(p: &mut Kids, t: &Theme) {
+    let h = if t.small { 188.0 } else { 250.0 };
+    let top = 1.10;
+    p.spawn((
+        pinned(Node {
+            left: percent(50),
+            margin: UiRect::left(px(if t.small { 96.0 } else { 132.0 })),
+            bottom: px(if t.small { 60.0 } else { 104.0 }),
+            align_items: AlignItems::Center,
+            ..col(8.0)
+        }),
+        When(|s| s.aiming() && !(s.real() && !s.h.putting)),
+    ))
+    .with_children(|p| {
+        live(p, t, LEAD, Face::Slant, Color::WHITE, |s| {
+            if s.h.power > 0.02 { format!("{:.0}%", s.h.power * 100.0) } else { format!("{:.0}%", s.h.guide * 100.0) }
+        });
+        p.spawn((
+            Node {
+                width: px(30),
+                height: px(h),
+                border_radius: round(15.0),
+                border: UiRect::all(px(3)),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            glass(),
+        ))
+        .with_children(|p| {
+            // Past full power the ball flies further and straighter lines get rare.
+            p.spawn((
+                pinned(Node {
+                    left: px(0),
+                    right: px(0),
+                    top: px(0),
+                    height: percent((top - 1.0) / top * 100.0),
+                    border_radius: BorderRadius::top(px(12)),
+                    ..default()
+                }),
+                BackgroundColor(fade(CORAL, 0.55)),
+            ));
+            p.spawn((
+                pinned(Node { left: px(0), right: px(0), top: px(0), border_radius: round(12.0), ..default() }),
+                slope(0xFFD75E, CORAL),
+                Tall(|s| (s.h.pull / 1.10) as f32),
+            ));
+            for q in [0.25, 0.5, 0.75, 1.0] {
+                p.spawn((
+                    pinned(Node { left: px(4), right: px(4), height: px(2), top: percent(q / top * 100.0), ..default() }),
+                    BackgroundColor(fade(WHITE, 0.35)),
+                ));
+            }
+            // Deepest pull.
+            p.spawn((
+                pinned(Node { left: px(-4), right: px(-4), top: px(0), border: UiRect::bottom(px(4)), ..default() }),
+                BorderColor::all(Color::WHITE),
+                Tall(|s| (s.h.power / 1.10) as f32),
+                When(|s| s.h.power > 0.02),
+            ));
+            // Target.
+            p.spawn((
+                pinned(Node { left: px(-30), right: px(-9), top: px(0), border: UiRect::bottom(px(5)), ..default() }),
+                BorderColor::all(hue(SUN)),
+                Tall(|s| (s.h.guide / 1.10) as f32),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    pinned(Node { left: px(-18), bottom: px(-15), width: px(24), height: px(24), ..default() }),
+                    ImageNode { image: t.icons.get(&Icon::Play).cloned().unwrap_or_default(), color: hue(SUN), ..default() },
+                ));
+            });
+        });
+        p.spawn((
+            Node { padding: UiRect::axes(px(12), px(5)), border_radius: round(16.0), ..row(6.0) },
+            glass(),
+            When(|s| s.h.stage == Stage::Aim),
+        ))
+        .with_children(|p| {
+            icon(p, t, Icon::Down, 15.0, Color::WHITE);
+            text(p, t, "Pull", SMALL, Face::Bold, Color::WHITE);
+        });
+    });
+}
+
+/// Where to strike the ball: side to side for curve, up and down for spin.
+fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    let d = if t.small { 88.0 } else { 104.0 };
+    p.spawn((
+        pinned(Node { right: px(edge), bottom: px(low), align_items: AlignItems::Center, ..col(7.0) }),
+        When(|s| s.aiming() && !s.h.putting && !s.real()),
+    ))
+    .with_children(|p| {
+        live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
+            let mut v = Vec::new();
+            if s.h.shape.abs() > 0.04 {
+                v.push(if (s.h.shape > 0.0) != s.me.settings.left_handed { "Fade" } else { "Draw" });
+            }
+            if s.h.spin.abs() > 0.04 {
+                v.push(if s.h.spin > 0.0 { "Topspin" } else { "Backspin" });
+            }
+            if v.is_empty() { "Shape and spin".into() } else { v.join(", ") }
+        });
+        p.spawn((
+            ImageNode { image: t.ball.clone(), ..default() },
+            Node { width: px(d), height: px(d), border_radius: round(d), ..default() },
+            BoxShadow::new(fade(0x05101F, 0.45), px(0), px(4), px(0), px(14)),
+            Press { tap: Tap::Spin, grow: 1.0 },
+            UiTransform::default(),
+            Outline { width: px(0), offset: px(3), color: hue(SUN) },
+        ))
+        .with_children(|p| {
+            p.spawn((
+                pinned(Node {
+                    width: px(22),
+                    height: px(22),
+                    left: px(d * 0.5 - 11.0),
+                    top: px(d * 0.5 - 11.0),
+                    border_radius: round(11.0),
+                    border: UiRect::all(px(3)),
+                    ..default()
+                }),
+                BackgroundColor(hue(CORAL)),
+                BorderColor::all(Color::WHITE),
+                BoxShadow::new(fade(INK, 0.4), px(0), px(2), px(0), px(5)),
+                UiTransform::default(),
+                Dot(d * 0.42),
+            ));
+        });
+    });
+}
+#[derive(Component)]
+struct Dot(f32);
+
+fn flight(p: &mut Kids, t: &Theme, low: f32) {
+    p.spawn((
+        pinned(Node { width: percent(100), bottom: px(low), align_items: AlignItems::Center, ..col(2.0) }),
+        When(|s| s.h.stage == Stage::Flight && s.h.club != Some(Club::Putter)),
+    ))
+    .with_children(|p| {
+        live(p, t, 60.0, Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
+        p.spawn((Node { padding: UiRect::axes(px(14), px(6)), border_radius: round(18.0), ..row(14.0) }, glass())).with_children(
+            |p| {
+                live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("Height {}", s.far(s.h.apex)));
+                live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("Ball {}", s.u().speed(s.h.ball_speed)));
+                live(p, t, SMALL, Face::Bold, hue(0xFFB4AD), |s| {
+                    format!("To pin {}", if s.h.to_pin < 20.0 { s.u().putt(s.h.to_pin) } else { s.far(s.h.to_pin) })
+                });
+            },
+        );
+    });
+    // The numbers of the finished shot.
+    p.spawn((
+        pinned(Node { width: percent(100), bottom: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        When(|s| s.h.stage == Stage::Rest && s.h.last.is_some_and(|l| l.club != Club::Putter)),
+    ))
+    .with_children(|p| {
+        p.spawn((Node { padding: UiRect::axes(px(8), px(12)), border_radius: round(24.0), ..row(0.0) }, glass())).with_children(
+            |p| {
+                let cell = |p: &mut Kids, name: &str, w: fn(&See) -> String, on: fn(&See) -> bool| {
+                    p.spawn((
+                        Node {
+                            padding: UiRect::horizontal(px(if t.small { 13.0 } else { 18.0 })),
+                            align_items: AlignItems::Center,
+                            ..col(1.0)
+                        },
+                        When(on),
+                    ))
+                    .with_children(|p| {
+                        live(p, t, 25.0, Face::Slant, Color::WHITE, w);
+                        text(p, t, name, SMALL, Face::Semi, fade(WHITE, DIM));
+                    });
+                };
+                cell(p, "Carry", |s| s.far(s.h.last.map_or(0.0, |l| l.carry)), |_| true);
+                cell(p, "Total", |s| s.far(s.h.last.map_or(0.0, |l| l.total)), |_| true);
+                cell(
+                    p,
+                    "Off line",
+                    |s| {
+                        let d = s.h.last.map_or(0.0, |l| l.offline);
+                        let v = s.u().distance(d.abs()).round();
+                        if v < 1.0 { "Straight".into() } else { format!("{v:.0} {}", if d > 0.0 { "right" } else { "left" }) }
+                    },
+                    |_| true,
+                );
+                cell(p, "Ball speed", |s| s.u().speed(s.h.last.map_or(0.0, |l| l.ball_speed)), |_| true);
+                cell(
+                    p,
+                    "Launch",
+                    |s| format!("{}{:.1}\u{b0}", tilde(s, 0), s.h.last.map_or(0.0, |l| l.launch)),
+                    |s| s.h.last.is_some_and(|l| l.measured.is_some()) || !s.t.small,
+                );
+                cell(
+                    p,
+                    "Spin",
+                    |s| format!("{}{:.0}", tilde(s, 1), s.h.last.map_or(0.0, |l| l.spin)),
+                    |s| s.h.last.is_some_and(|l| l.measured.is_some()) || !s.t.small,
+                );
+                cell(
+                    p,
+                    "Club speed",
+                    |s| format!("{}{}", tilde(s, 3), s.u().speed(s.h.last.and_then(|l| l.club_speed).unwrap_or(0.0))),
+                    |s| s.h.last.is_some_and(|l| l.club_speed.is_some()),
+                );
+            },
+        );
+    });
+    p.spawn((
+        pinned(Node { width: percent(100), bottom: px(low + 100.0), justify_content: JustifyContent::Center, ..row(0.0) }),
+        When(|s| s.h.stage == Stage::Rest && s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
+    ))
+    .with_children(|p| {
+        super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+    });
+}
+
+/// Marks numbers the monitor did not measure.
+fn tilde(s: &See, i: usize) -> &'static str {
+    if s.h.last.and_then(|l| l.measured).is_some_and(|m| m[i]) { "\u{2248}" } else { "" }
+}
+
+/// Title of the hole during the flyover.
+fn intro(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    p.spawn((
+        pinned(Node {
+            left: px(edge + 12.0),
+            bottom: px(low + 10.0),
+            max_width: percent(62),
+            align_items: AlignItems::Start,
+            ..col(6.0)
+        }),
+        When(|s| s.h.stage == Stage::Flyover),
+    ))
+    .with_children(|p| {
+        p.spawn(Node { align_items: AlignItems::Center, ..row(18.0) }).with_children(|p| {
+            p.spawn((
+                Node {
+                    min_width: px(92),
+                    height: px(92),
+                    padding: UiRect::horizontal(px(8)),
+                    justify_content: JustifyContent::Center,
+                    border_radius: round(24.0),
+                    ..row(0.0)
+                },
+                slope(0xFF7467, 0xF2463A),
+                BoxShadow::new(fade(0x05101F, 0.4), px(0), px(6), px(0), px(18)),
+            ))
+            .with_children(|p| {
+                live(p, t, 56.0, Face::Slant, Color::WHITE, |s| s.h.hole.to_string());
+            });
+            p.spawn(col(2.0)).with_children(|p| {
+                live(p, t, 50.0, Face::Slant, Color::WHITE, |s| s.h.hole_name.clone());
+                live(p, t, LEAD + 1.0, Face::Bold, Color::WHITE, |s| format!("Par {}   {}", s.h.par, s.far(s.h.length)));
+            });
+        });
+    });
+}
+
+fn speech(p: &mut Kids, t: &Theme, low: f32) {
+    p.spawn((
+        pinned(Node { width: percent(100), top: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        When(|s| {
+            s.h.speech.is_some() && !s.real() && s.h.lesson.is_none() && s.h.stage != Stage::Swing && s.h.stage != Stage::Flyover
+        }),
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                max_width: px(470),
+                padding: UiRect { left: px(12), right: px(22), top: px(10), bottom: px(11) },
+                border_radius: round(22.0),
+                ..row(13.0)
+            },
+            paper(),
+            Talk,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(54),
+                    height: px(54),
+                    border_radius: round(27.0),
+                    overflow: Overflow::clip(),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                slope(0x9ADBFF, 0x4AA8E8),
+            ))
+            .with_children(|p| {
+                p.spawn((ImageNode::default(), Node { width: px(54), height: px(54), ..default() }, Portrait));
+            });
+            p.spawn(Node { flex_shrink: 1.0, ..col(1.0) }).with_children(|p| {
+                let e = text(p, t, "", SMALL, Face::Heavy, hue(CORAL));
+                p.commands_mut().entity(e).insert(Words(|s| s.h.speech.as_ref().map_or(String::new(), |x| x.0.clone())));
+                let e = text(p, t, "", BODY, Face::Semi, hue(INK));
+                p.commands_mut().entity(e).insert(Words(|s| s.h.speech.as_ref().map_or(String::new(), |x| x.1.clone())));
+            });
+        });
+    });
+}
+#[derive(Component)]
+struct Talk;
+/// Face of whoever is speaking.
+#[derive(Component)]
+struct Portrait;
+
+fn lesson(p: &mut Kids, t: &Theme, low: f32) {
+    p.spawn((
+        pinned(Node { width: percent(100), top: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        When(|s| s.h.lesson.is_some() && matches!(s.h.stage, Stage::Aim | Stage::Swing)),
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node { max_width: px(560), padding: UiRect::axes(px(18), px(13)), border_radius: round(22.0), ..row(15.0) },
+            paper(),
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(50),
+                    height: px(50),
+                    justify_content: JustifyContent::Center,
+                    border_radius: round(16.0),
+                    flex_shrink: 0.0,
+                    ..row(0.0)
+                },
+                slope(0x2FCDBF, 0x0F9C8F),
+            ))
+            .with_children(|p| {
+                icon(p, t, Icon::Lesson, 31.0, Color::WHITE);
+            });
+            p.spawn(Node { flex_shrink: 1.0, ..col(2.0) }).with_children(|p| {
+                let e = text(p, t, "", SMALL, Face::Heavy, hue(0x0B7C72));
+                p.commands_mut()
+                    .entity(e)
+                    .insert(Words(|s| s.h.lesson.as_ref().map_or(String::new(), |l| format!("Lesson {} of {}", l.1, l.2))));
+                let e = text(p, t, "", BODY + 1.0, Face::Semi, hue(INK));
+                p.commands_mut().entity(e).insert(Words(|s| s.h.lesson.as_ref().map_or(String::new(), |l| l.0.clone())));
+            });
+        });
+    });
+}
+
+pub fn state_ink(t: &Theme, s: Link) -> u32 {
+    match s {
+        Link::Ready => t.good(),
+        Link::Error => t.bad(),
+        Link::Off => MUTED,
+        _ => SUN,
+    }
+}
+
+/// The launch monitor is always in view when it is used.
+fn sensor(p: &mut Kids, t: &Theme, low: f32) {
+    p.spawn((
+        pinned(Node { width: percent(100), top: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        When(|s| s.real() && s.h.lesson.is_none() && !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)),
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                padding: UiRect::axes(px(18), px(9)),
+                border_radius: round(22.0),
+                align_items: AlignItems::Center,
+                ..col(2.0)
+            },
+            glass(),
+        ))
+        .with_children(|p| {
+            p.spawn(Node { ..row(9.0) }).with_children(|p| {
+                p.spawn((
+                    Node { width: px(14), height: px(14), border_radius: round(7.0), ..default() },
+                    BackgroundColor(Color::WHITE),
+                    Tint(|s| hue(state_ink(s.t, s.m.status.state))),
+                ));
+                live(p, t, BODY, Face::Heavy, Color::WHITE, |s| {
+                    let word = match s.m.status.state {
+                        Link::Ready if s.h.stage == Stage::Aim => "Ready, hit when you like",
+                        Link::Ready => "Ready",
+                        _ => return s.m.status.message.clone(),
+                    };
+                    let b = s.m.status.battery.map_or(String::new(), |b| format!("   Battery {b}%"));
+                    format!("{word}{b}")
+                });
+            });
+            let e = live(p, t, SMALL, Face::Semi, hue(0xFFD98A), |s| s.m.refused.as_ref().map_or(String::new(), |r| r.0.clone()));
+            p.commands_mut().entity(e).insert(When(|s| s.m.refused.as_ref().is_some_and(|r| r.1 < 6.0)));
+        });
+    });
+}
+
+/// Says how to go on when there is nothing else to press.
+fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    p.spawn((
+        pinned(Node { right: px(edge), bottom: px(low), ..row(10.0) }),
+        When(|s| matches!(s.h.stage, Stage::Flyover | Stage::Flight | Stage::Rest | Stage::Replay)),
+    ))
+    .with_children(|p| {
+        p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.last.is_some()))).with_children(|p| {
+            knob(p, t, Icon::Replay, 56.0, Tap::Act(Act::Replay));
+        });
+        button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
+    });
+    p.spawn((pinned(Node { left: px(edge), top: px(low), ..row(0.0) }), When(|s| s.h.stage == Stage::Replay))).with_children(
+        |p| {
+            chip(p, t, Some(Icon::Replay), "Replay", hue(CORAL), Color::WHITE);
+        },
+    );
+}
+
+type Live<'w, 's, C, X> = Query<'w, 's, (&'static C, &'static mut X)>;
+
+fn follow(
+    hud: Res<Hud>,
+    t: Res<Theme>,
+    me: Res<Profile>,
+    round: Option<Res<Round>>,
+    m: Res<Monitor>,
+    book: Res<Book>,
+    g: Res<Gallery>,
+    mut nodes: ParamSet<(Live<When, Node>, Live<Tall, Node>, Query<(&Spot, &mut Node, &mut Visibility)>)>,
+    mut words: Query<(&Words, &mut Text)>,
+    mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>)>,
+    mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BackgroundColor>)>,
+    mut icons: ParamSet<(Live<Glyph, ImageNode>, Query<&mut ImageNode, With<Portrait>>)>,
+) {
+    let Some(r) = round else { return };
+    let s = See { h: &hud, t: &t, me: &me, r: &r, m: &m };
+    for (f, mut n) in &mut nodes.p0() {
+        let d = if (f.0)(&s) { Display::Flex } else { Display::None };
+        if n.display != d {
+            n.display = d;
+        }
+    }
+    for (f, mut n) in &mut nodes.p1() {
+        let v = percent((f.0)(&s).clamp(0.0, 1.0) * 100.0);
+        if n.height != v {
+            n.height = v;
+        }
+    }
+    for (f, mut n, mut vis) in &mut nodes.p2() {
+        let at = (f.0)(&s)
+            .map(|p| p / t.unit)
+            .filter(|p| p.x > -60.0 && p.x < t.size.x + 60.0 && p.y > -20.0 && p.y < t.size.y + 40.0);
+        let show = if at.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        if *vis != show {
+            *vis = show;
+        }
+        if let Some(p) = at {
+            let p = p.clamp(Vec2::new(70.0, 150.0), t.size - Vec2::new(70.0, 40.0));
+            (n.left, n.top) = (px(p.x.round()), px(p.y.round()));
+        }
+    }
+    for (f, mut w) in &mut words {
+        let v = (f.0)(&s);
+        if w.0 != v {
+            w.0 = v;
+        }
+    }
+    for (f, mut tr) in &mut turns.p0() {
+        let v = Rot2::radians((f.0)(&s));
+        if tr.rotation != v {
+            tr.rotation = v;
+        }
+    }
+    for (f, mut tr) in &mut turns.p1() {
+        tr.translation = Val2::px(hud.shape as f32 * f.0, -hud.spin as f32 * f.0);
+    }
+    for (f, text, back) in &mut tints {
+        let c = (f.0)(&s);
+        // Text has a background too, which must stay clear.
+        if let Some(mut x) = text {
+            x.set_if_neq(TextColor(c));
+        } else if let Some(mut x) = back {
+            x.set_if_neq(BackgroundColor(c));
+        }
+    }
+    for (f, mut i) in &mut icons.p0() {
+        let want = t.icons.get(&(f.0)(&s)).cloned().unwrap_or_default();
+        if i.image != want {
+            i.image = want;
+        }
+    }
+    if let Some((who, _)) = &hud.speech {
+        let id = book.golfers.iter().find(|g| g.name == *who).map_or("bruno", |g| g.id.as_str());
+        if let Some(face) = g.faces.get(id) {
+            for mut i in &mut icons.p1() {
+                if i.image != *face {
+                    i.image = face.clone();
+                }
+            }
+        }
+    }
+}
+
+fn pop(
+    mut p: ResMut<Pop>,
+    mut moments: MessageReader<Moment>,
+    mut root: Query<(&Children, &mut UiTransform), With<PopText>>,
+    mut words: Query<(&mut Text, &mut TextColor)>,
+    time: Res<Time>,
+    t: Res<Theme>,
+    monitor: Res<Monitor>,
+) {
+    for m in moments.read() {
+        let (s, ink) = match m {
+            Moment::Strike { contact, club, .. } if *club != Club::Putter => match contact {
+                Contact::Perfect => ("Perfect!".into(), SUN),
+                Contact::Great => ("Great strike".into(), WHITE),
+                Contact::Good => ("Good strike".into(), WHITE),
+                _ if monitor.kind != SensorKind::Off => continue,
+                c => (c.label().to_string(), 0xFFB4AD),
+            },
+            Moment::Rest { outcome: Outcome::Water, .. } => ("In the water".into(), 0x9ADBFF),
+            Moment::Rest { outcome: Outcome::OutOfBounds, .. } => ("Out of bounds".into(), 0xFFB4AD),
+            Moment::Rest { outcome: Outcome::Holed, .. } => ("In the hole!".into(), SUN),
+            Moment::Rest { feeling: Feeling::Thrilled, outcome: Outcome::InPlay, .. } => ("What a shot!".into(), SUN),
+            _ => continue,
+        };
+        *p = Pop { text: s, ink, age: 0.0 };
+    }
+    p.age += time.delta_secs();
+    let Ok((kids, mut tr)) = root.single_mut() else { return };
+    let on = p.age < 1.5 && !p.text.is_empty();
+    for k in kids {
+        if let Ok((mut w, mut c)) = words.get_mut(*k) {
+            let want = if on { p.text.as_str() } else { "" };
+            if w.0 != want {
+                w.0 = want.into();
+            }
+            let a = ((1.5 - p.age) / 0.25).clamp(0.0, 1.0);
+            c.0 = fade(p.ink, a);
+        }
+    }
+    if on {
+        let k = if t.calm { 1.0 } else { (p.age / 0.22).min(1.0) };
+        // Overshoots a little, then settles.
+        let s = 1.0 + 1.9 * (k - 1.0).powi(3) + 0.9 * (k - 1.0).powi(2);
+        tr.scale = Vec2::splat(s.max(0.05));
+    }
+}
+
+/// The card at the end of a hole.
+fn over(
+    mut commands: Commands,
+    hud: Res<Hud>,
+    (t, book, me, desk, monitor, g): (Res<Theme>, Res<Book>, Res<Profile>, Res<Desk>, Res<Monitor>, Res<Gallery>),
+    round: Option<Res<Round>>,
+    old: Query<Entity, With<OverRoot>>,
+    mut taps: MessageReader<Tapped>,
+) {
+    taps.clear();
+    let show = hud.stage == Stage::HoleOver && !hud.paused && hud.over.is_some();
+    if !show || t.is_changed() || g.is_changed() {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        if !show {
+            return;
+        }
+    } else if !old.is_empty() {
+        return;
+    }
+    let c = Ctx { t: &t, book: &book, me: &me, desk: &desk, hud: &hud, round: round.as_deref(), monitor: &monitor, g: &g };
+    commands
+        .spawn((OverRoot, GlobalZIndex(4), pinned(Node { width: percent(100), height: percent(100), ..default() })))
+        .with_children(|p| super::course::hole_over(p, &c));
+}

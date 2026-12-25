@@ -77,6 +77,8 @@ pub struct Settings {
     pub assist: Assist,
     /// `None` chooses by measuring.
     pub quality: Option<Tier>,
+    /// What measuring found.
+    pub measured: Option<Tier>,
     pub fullscreen: bool,
     pub vsync: bool,
     /// 0 to 1.
@@ -107,6 +109,7 @@ impl Default for Settings {
             left_handed: false,
             assist: Assist::Relaxed,
             quality: None,
+            measured: None,
             fullscreen: false,
             vsync: true,
             music: 0.5,

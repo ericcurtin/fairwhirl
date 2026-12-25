@@ -1,10 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Development tasks. Run `cargo xtask` for the list.
 
+mod android;
+mod assets;
+mod capture;
 mod check;
+mod icon;
 mod map;
+mod notices;
+mod package;
+mod util;
 
-use std::process::ExitCode;
+use std::{path::Path, process::ExitCode};
+
+/// The app's name for the systems that want one.
+const ID: &str = "io.github.ericcurtin.fairwhirl";
 
 const HELP: &str = "cargo xtask <task>
 
@@ -12,6 +22,20 @@ const HELP: &str = "cargo xtask <task>
            or a crate has no licence line
   map [dir] [hole]
            Draw a plan of each hole as a PPM picture
+  assets [--from FOLDER|ARCHIVE] [--check]
+           Fetch the asset bundle into ./assets and check every file
+  assets --write FOLDER
+           Describe a bundle folder in assets.toml
+  bundle FOLDER OUT
+           Make the asset archive and note its sha256 in assets.toml
+  package TARGET [--no-assets] [--profile dist] [--out DIR] [--assets DIR]
+           Build the game and pack it for players
+  capture DEMO OUT.mp4 [--size 1920x1200] [--fps 60] [--quality high] [--profile release]
+           Film a demo script
+  notices [--check]
+           List linked crates in THIRD_PARTY.md
+  icons [dir]
+           Draw the app icon as PNG files, to look at
 ";
 
 pub type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -21,8 +45,17 @@ fn main() -> ExitCode {
     let run = match args.first().map(String::as_str) {
         Some("check") => check::run(),
         Some("map") => map::run(args.get(1).map_or("out/maps", String::as_str), args.get(2).and_then(|n| n.parse().ok())),
+        Some("assets") => assets::run(&args[1..]),
+        Some("bundle") => match &args[1..] {
+            [dir, out] => assets::bundle(Path::new(dir), Path::new(out)),
+            _ => Err("usage: cargo xtask bundle FOLDER OUT".into()),
+        },
+        Some("package") => package::package(&args[1..]),
+        Some("capture") => capture::run_demo(&args[1..]),
+        Some("notices") => notices::run(args.iter().any(|a| a == "--check")),
+        Some("icons") => icon::run(Path::new(args.get(1).map_or("out/icons", String::as_str))),
         None | Some("help" | "--help") => {
-            print!("{HELP}");
+            print!("{HELP}\nPackage targets: {}\n", package::names());
             Ok(())
         }
         Some(t) => Err(format!("no task called {t}\n\n{HELP}").into()),

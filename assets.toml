@@ -1,2 +1,2564 @@
 # SPDX-License-Identifier: Apache-2.0
-# Files of the asset bundle. `cargo xtask assets` fetches and checks them.
+# Files of the asset bundle. Written by `cargo xtask assets --write` and `cargo xtask bundle`.
+
+[bundle]
+url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v1/fairwhirl-assets-v1.tar.gz"
+sha256 = "71c8a9cbb3c90bff80a6610ba575f36e17dde3ec99bbe292c6aa6a99bb5a2a2a"
+bytes = 138137667
+
+[[file]]
+path = "fonts/Aileron-Black.otf"
+sha256 = "d1ca93a2798f3beffbc99c08c75f63dbbce52effebb37ae352b6dc27047870a6"
+bytes = 29904
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-BlackItalic.otf"
+sha256 = "969e26731e1a0a29c83f543f275ba0a703460ed144a876079868bc576de31c12"
+bytes = 30812
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-Bold.otf"
+sha256 = "750ed54a5aa461dc7fd25ae86f6d555778801e2c2bbc83bb524d7e4f4d1e5017"
+bytes = 29196
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-BoldItalic.otf"
+sha256 = "620f43b12bdecdc9e0f8512014bd5fea8d9741374eff43ab8a891d96be2f68ea"
+bytes = 30968
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-Heavy.otf"
+sha256 = "a6ae98e4a64cc123b52ca7e3111f2c53d4090f353ee332e4f1f666a7440ed63e"
+bytes = 30060
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-HeavyItalic.otf"
+sha256 = "9729b88566911a8f95ef2829d9716f7b4fd1341c9c41c9ce0acb4dc6582d5b39"
+bytes = 31444
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-Regular.otf"
+sha256 = "2762f4fc2ebad8323264aea52ffa2260b86c9677493d3ce2dc4f34e5851d2aa2"
+bytes = 27644
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "fonts/Aileron-SemiBold.otf"
+sha256 = "6abbac55e111221de952c32037445131184baab8707dd264ebd67a271f1ab6c4"
+bytes = 28860
+author = "Sora Sagano"
+licence = "CC0-1.0"
+source = ["https://dotcolon.net/fonts/aileron", "https://dotcolon.net/files/fonts/aileron_0102.zip"]
+
+[[file]]
+path = "ground/beach_c.jpg"
+sha256 = "5c97f38d37b56a6e094296df707851324c3de2f9b9afdbd0790af439f66b7535"
+bytes = 138458
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground055S"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_n.jpg"
+sha256 = "aea3e5b7a3d64b47e60f0697d13ed59d170c2a0a97ef06d3f7289db4650fe6fa"
+bytes = 215604
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground055S"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_r.jpg"
+sha256 = "6f09314b33b2f4bb1f37e09b3722430b58155a5761747b06cf3862b993fb5fb3"
+bytes = 128911
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground055S"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_wet_c.jpg"
+sha256 = "2f44bab60af419287ba3e70fd36c2ff303b4c27db2621cb39f0638442b5523df"
+bytes = 77239
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground061"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_wet_n.jpg"
+sha256 = "1418399a28e9acc1714429945f8e41b11afea4ff135d4e95ecb74b6e4478dc8f"
+bytes = 97179
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground061"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/beach_wet_r.jpg"
+sha256 = "b8757dc428501f7873246183f923959a238e1b70d5c2b450bd05a2796988d7a9"
+bytes = 111830
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground061"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/fairway_c.jpg"
+sha256 = "27d78a7ee64f317db9fb2b2d602722d2934e74f11dc5be9922ebe373371eb216"
+bytes = 388071
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass005"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/fairway_n.jpg"
+sha256 = "eddd3a04f4f2903f830128494bce16e9bf17e20e33797260c7192fed88c6f094"
+bytes = 655353
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass005"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/fairway_r.jpg"
+sha256 = "bf60e845764aabe32a5dfdce70e190adef90cd851e28ccf2b7e432e11d7ace18"
+bytes = 507425
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass005"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/foam.png"
+sha256 = "50c900b26fc30fd3354d89e2efa6b58c5a8347cbe945ed12601fcd998d0b5314"
+bytes = 178356
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/green_c.jpg"
+sha256 = "7167570095a7580ae7497b3eaffad0a6100cfa346517d5ae9c6908312c2cc3a0"
+bytes = 315455
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass008"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/green_n.jpg"
+sha256 = "a1f0f790c2f2b6666ed2b40160aecb2392818a2656c18bcced585bad812ca86b"
+bytes = 468405
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass008"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/green_r.jpg"
+sha256 = "c2da2bdd39ff4d344d979b0851c3c59f589f0d7340772a4eb0b14135d347f8ad"
+bytes = 485563
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Grass008"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/ground.json"
+sha256 = "5eb721872f2bd1cd5b7b44244471302d844b59132d79afd032e0594fa191011b"
+bytes = 1416
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/noise.png"
+sha256 = "cb456c8b67f9b6f9a01cb13cb2dd9b198fcd3d205279d5385b9a6c352297b8ff"
+bytes = 783406
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/path_c.jpg"
+sha256 = "a85a228d75925779990b629ca7947fae24c13f2793303495bf93fb4f8ace90f3"
+bytes = 317509
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stadium_limestone_gravel_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/path_n.jpg"
+sha256 = "678b2c0c130c4b074938704a955290c4bbb22118827283d701c9d2bd97ee6e57"
+bytes = 619278
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stadium_limestone_gravel_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/path_r.jpg"
+sha256 = "a533f6c09cdb02ef58ab0e1d89f13343b5c126bd3cf82be0284c56e5492752b7"
+bytes = 276116
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stadium_limestone_gravel_floor"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_c.jpg"
+sha256 = "78e95ecede1be29601ce6b799603fb3a63a974cfa9486b05b03ecddf8bc5ea6b"
+bytes = 1174606
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_n.jpg"
+sha256 = "ddce176b6fd3527e4b4e0a6f63003a2eb233c86b1d0cadd4a02ecba98619a7b1"
+bytes = 2294965
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rock_r.jpg"
+sha256 = "a73914c3295078b5c9408a9b70a6e60ecc669d603bb6abc6c04ba251936352f8"
+bytes = 805408
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rough_c.jpg"
+sha256 = "0c92df40044596cc3cd51fb9d5350c691c2eea7d90cf67a10b147129bc444fca"
+bytes = 1788014
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rough_n.jpg"
+sha256 = "152b48a6419794fb3804c3c4364d113aa4bc74ae6da37d81abab24770c3c6bd4"
+bytes = 1531070
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/rough_r.jpg"
+sha256 = "54c721d08358033b2d259e116d947dd73548169b36fca9f5f2c67224af1a9973"
+bytes = 824984
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_c.jpg"
+sha256 = "66d39fae8091dc819f2a84c86492f115c4958d6bfd24dd130032afb5d6f17667"
+bytes = 704212
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_n.jpg"
+sha256 = "55bfd3a2f1386a62c84e6b83501d0aeae7b9fd9bdc136b46872e9aa15689ad33"
+bytes = 963604
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_r.jpg"
+sha256 = "7ac5a4e0be2eab168809dabb2ff5c52927c76213e7614a1b5be5ca72c5f8aa60"
+bytes = 271396
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_smooth_c.jpg"
+sha256 = "a28380703993c63d913ef4d9e5804fd32de058776274562480ee19f4de313c53"
+bytes = 659027
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_smooth_n.jpg"
+sha256 = "655ac65fbc7fdf021bd56441bbe27f276f3fc998c8736c571954f4481bcff710"
+bytes = 368743
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/sand_smooth_r.jpg"
+sha256 = "6fafbb1ae5a0b76b23e4e3640418875bda0d2946dc7e408bdfe4d66abfd80535"
+bytes = 113963
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground093C"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/scrub_c.jpg"
+sha256 = "6123daabdc40ebe946810fcb86039d8420afd89a2ef10d056e413a9a29b4e02c"
+bytes = 450334
+author = "Charlotte Baglioni, Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/withered_grass", "https://ambientcg.com/a/Grass004"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/scrub_n.jpg"
+sha256 = "ecfa354f2813ad4e5d3cdb95124a68f9a7645bf195484d5f3a8c20a6682c6016"
+bytes = 903074
+author = "Charlotte Baglioni, Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/withered_grass", "https://ambientcg.com/a/Grass004"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/scrub_r.jpg"
+sha256 = "a927f776acaa8ae6aeff8cb39e057103e103821259a7b4a1e48bfdce8b64ba4f"
+bytes = 300219
+author = "Charlotte Baglioni, Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/withered_grass", "https://ambientcg.com/a/Grass004"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/seabed_c.jpg"
+sha256 = "3afc32aed53c520ca7e94c77ef92982c6d5431d767a6ade43503775c40207869"
+bytes = 49690
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground096A"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/seabed_n.jpg"
+sha256 = "c3e0bc93c6c0f60d11e3817017d363bd2f9623e39d612bba519a73f49eceae25"
+bytes = 205748
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground096A"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/seabed_r.jpg"
+sha256 = "40bcee54cf1c5a776853fafc0dba205f5da71ef1add9af8d3f5d3f1c2c591a41"
+bytes = 66843
+author = "Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Ground096A"]
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "ground/waves_n.png"
+sha256 = "892212039cbda890f3ad73a6bf55ee57e63a0ee4014609bc4649012391fade79"
+bytes = 356115
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/ground.py"
+
+[[file]]
+path = "people/bruno.glb"
+sha256 = "43c7d7260a257e9a49635d6f64a80f4c332a0ea769b472d821304571983dd827"
+bytes = 6527904
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crappy.glb"
+sha256 = "8de779c8c76ce27d9d5911a5412d514d1e4d319704f4551d6fadafcd487b3b68"
+bytes = 6763300
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_01.glb"
+sha256 = "5ead9776225744ab6673e16152ae78789f338692e49119515d623a41afac4d58"
+bytes = 357024
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_02.glb"
+sha256 = "20343bd8414e48c16ae0ee2a48d5c285d84dc43df293fe04943aefbe8072cc4d"
+bytes = 352300
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_03.glb"
+sha256 = "e0745cb45807098bbd01ffaab0250ab9b5da4f877d463cd1173066c60215bd03"
+bytes = 332316
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_04.glb"
+sha256 = "9c988b2efb26e438b58383b94db64c2624e2d7c90c57dd20f08cac3dffb8900b"
+bytes = 266112
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_05.glb"
+sha256 = "71b0b5a62ece819f0f1a29257bed85602bef6e130bde0d38b0d3cf532169c56d"
+bytes = 264220
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_06.glb"
+sha256 = "1ea026fb59b6b6c1e11a3ed9ecb66a5608acf6a3e2e6f705bb0e654855c0ba86"
+bytes = 258932
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_07.glb"
+sha256 = "96a2d8348f4bec17fa026b356810e2a0938f67f7a7d5a4d5356e09e24012424d"
+bytes = 331880
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_08.glb"
+sha256 = "985046e84a42fe4654f9655b940d333f38cffded69d4e2e6a08c1fcfc90e15ae"
+bytes = 328788
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_09.glb"
+sha256 = "f337a45143036928700e87fde27bc7d00fe3e5eb4e4e779f189f2019d4291c6e"
+bytes = 331772
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_10.glb"
+sha256 = "c0fac3b136d7beeb721a681f6cfdd9204b3929e15ee20035270dc149fc1153df"
+bytes = 322776
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_11.glb"
+sha256 = "009a140573b951ceedcdcbb14766de6f40ab3a84bf775a99f9cc3d665b67f601"
+bytes = 287132
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/crowd_12.glb"
+sha256 = "3e602dc94a35ccaef4bc25f2b091bdd77535a3c9be833870b72f52c23206e05f"
+bytes = 293852
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/juno.glb"
+sha256 = "6b66d4df23363de741d6a231a06cdc349adab2ee504f128d60f4cb9d48cf1ab7"
+bytes = 7664228
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "people/saige.glb"
+sha256 = "c7212bd9268a586f60a06d4778c198c4caf122d2c04e3eab045ba1ca712aeff9"
+bytes = 6199456
+author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
+licence = "CC0-1.0"
+source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
+made_by = "tools/people/build.sh"
+
+[[file]]
+path = "plants/agave_a.glb"
+sha256 = "a66fb94001900fecb4f16c10c3554dbc9444045fc62b6c75cd422e4b41e78efe"
+bytes = 38220
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/agave_b.glb"
+sha256 = "e48cc30265abccf44f787b41f5be1dfc970953f34999691dc2812a94ae5e40f1"
+bytes = 32752
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/blossom_a.glb"
+sha256 = "f1d276bab8ccf4e666deaf1e08d9ef1ed45c92130dfb4ba83b8b1e31707e40a5"
+bytes = 272852
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/blossom_b.glb"
+sha256 = "7f03ce3d56dbe798eeab48685fa01b1eda6268176e756f90f5766e129d9f2287"
+bytes = 239488
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/blossom_c.glb"
+sha256 = "6b420f668855da677d6268c3c852253c3d47a4a673658502cc83137c7558ecbc"
+bytes = 305740
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/bougainvillea_a.glb"
+sha256 = "f7fb7117d5eb1845e25a429755e988e359b852fb5db1d85b2006b23e2bf816de"
+bytes = 57456
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/bougainvillea_b.glb"
+sha256 = "e6534bd04dc10e923f55a91d75b55658023791440551f60a8ee5246141c59571"
+bytes = 100208
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/bush_a.glb"
+sha256 = "41bef2042c696aea9249863d06b609f2d26ba20df2588cf34096350fd53b69df"
+bytes = 45032
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/bush_b.glb"
+sha256 = "357e0a23fb62a9cbe89d8986fa92ed3f68409857294d003f4c7eebf29fbf44a6"
+bytes = 62832
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/citrus_a.glb"
+sha256 = "23a97fe1302322e2fb31a49ac32924f74c39734e9e35f682f8a4bf377b5b2c21"
+bytes = 211600
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/citrus_b.glb"
+sha256 = "cfc61d33eed1d46de137411c7dce6c2c2cb72dba38f94b7777d797aec98c52c3"
+bytes = 196684
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/cypress_a.glb"
+sha256 = "f44b70e6215e1204a140f368f78a623d56b7226a985870ed520b7a783af77aa4"
+bytes = 177616
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/cypress_b.glb"
+sha256 = "e8904d39f30f57b969a264492f5ddf1135188765e9b9377105e9692119e4b40f"
+bytes = 199684
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/cypress_c.glb"
+sha256 = "2999d37822a5e15c926d033806cb9b31a0995c1d66096537e68d25d3279274d4"
+bytes = 156624
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/datepalm_a.glb"
+sha256 = "ed5f464a0cb9bb4bf09b1168494b2b92828c98acfdf35d29d7d402c4eab354fb"
+bytes = 81776
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/datepalm_b.glb"
+sha256 = "45c405d6d3928a8ce6991b51e102c1a74f44b28e5a05c31233ec8a9a160d6d38"
+bytes = 81772
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/datepalm_c.glb"
+sha256 = "064cdba0761f519da24dabdd48999a59286268aeb305c85f8818b62ede08a662"
+bytes = 81768
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/drygrass_a.glb"
+sha256 = "84ac696aa161d451ff1c1aef09f19d07656dc5cb60080fe47d23b8a745b8aa26"
+bytes = 9112
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/drygrass_b.glb"
+sha256 = "83055437f426b421e083db087c6d26da6def63936127e5f8ddf9958a0354ed0b"
+bytes = 7576
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/fanpalm_a.glb"
+sha256 = "356157085e8eaee7d67de39e1939e41580291c82e7124911331aa579d8336c1e"
+bytes = 36708
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/fanpalm_b.glb"
+sha256 = "6911012543b4d7fcb226516dd8a4b05d619ada87775ea55d21e684a6b4a70709"
+bytes = 88536
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/flowerbed_a.glb"
+sha256 = "84441d34744652161feefe77cc6f25a6c5a96238f6df3bf825169f7899355fbf"
+bytes = 53000
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/flowerbed_b.glb"
+sha256 = "7de16851ae22345f55ae9c0b9c6be90b1d17e8eb8bb201e06bb553933ca2b77d"
+bytes = 52792
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/grass_tuft_a.glb"
+sha256 = "76da59845e3c14f7d9155a7262fc5dea0e9259190ec0215761d9e5da98e7bf1d"
+bytes = 8192
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/grass_tuft_b.glb"
+sha256 = "77c7d92bf7044fcc082fcbaca90af06d47aea4f46a69ba0df64d37ec956a63e2"
+bytes = 6896
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/hedge_a.glb"
+sha256 = "d7fee3ad8becc390b9a05fb266393dbcd978327cd4046a2b285baeedccd95181"
+bytes = 83792
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/hedge_ball.glb"
+sha256 = "1d0a9512ff8a4a8a9d3b5f8f653277cb8e3548df1482522f2128fa38eb4a17d3"
+bytes = 54628
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/jacaranda_a.glb"
+sha256 = "f844a73ff551687d380fe3295476a32ae3742650385f03895d5e42dee14b891f"
+bytes = 305744
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/jacaranda_b.glb"
+sha256 = "8fea917644bed3d344e3559903e18cdc62f6575a10e03adb37c61e82a837df11"
+bytes = 322444
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/jacaranda_c.glb"
+sha256 = "bb61cb215dcaf05b66543eefa005473bbe67253378c5b5df0fef9f711289faa0"
+bytes = 266372
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/lavender_a.glb"
+sha256 = "9811484014687b53af6b539739c2e85a14994eaedddc56331b580f7a571574b9"
+bytes = 16140
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/lavender_b.glb"
+sha256 = "40f9e60a6dd2cd89cf5730ea0abb735637a1f50641e7a03393fd84fb1069842c"
+bytes = 20440
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oak_a.glb"
+sha256 = "733d0601a1f0f52df798d9b04117b54f7185f29d7f44783aeee29837fbd2abd5"
+bytes = 305576
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oak_b.glb"
+sha256 = "c3d52c15a4250b91196b2163ca92c68865a12c46781332b58e3ee81cba57d42e"
+bytes = 302264
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oak_c.glb"
+sha256 = "bd9c0be12d40db610398d16e7b0c49996a796fda49e81edb21df752284ea38bc"
+bytes = 285380
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oleander_a.glb"
+sha256 = "3c615fd1aa703d1be3cbc96bd88463d3dc2d0890f5fe0783e4997d44892444f8"
+bytes = 215304
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/oleander_b.glb"
+sha256 = "d93ab2ebb4a31429d13441428a946819c52dd15586719db90d379c7ed6fcb8ad"
+bytes = 207592
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/olive_a.glb"
+sha256 = "bb49d97b857bd8fd306a703aa5d159558dcaaf6594de89bf69601cd71376c8a7"
+bytes = 244824
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/olive_b.glb"
+sha256 = "6721f9528f9758fb94d11ed86f31c5d3001d1dc8791f2db0ad7610653b8a2798"
+bytes = 260392
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/olive_c.glb"
+sha256 = "5fa6eb68c94e0742d432be1d039ea450a32e5229e963d9b4c5d3372ed298a79c"
+bytes = 212832
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pine_a.glb"
+sha256 = "d90e2650bc0f0f08f18a1cb4745cc3937f95f3918f0be952a57c114485e13fe6"
+bytes = 239780
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pine_b.glb"
+sha256 = "19c751bf708dec7d6b7a258d8faacfde3ea0358a898592e4b81cefbc045b64e8"
+bytes = 240568
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pine_c.glb"
+sha256 = "fd39048c868dc1c6d5d0d2248da3d2220c70d38941ddc124eec098c15fb2453b"
+bytes = 207892
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/plants.json"
+sha256 = "de476c2daa960111e46214b8d81e07aa1067f42e86b601f0ced35d3a85bcf4f6"
+bytes = 20529
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pricklypear_a.glb"
+sha256 = "cd169ed412e91a8019b9f8fd6329f55dd0b7bbfe3f4fd8ae7578291f32896c63"
+bytes = 149972
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/pricklypear_b.glb"
+sha256 = "0cdcfa5b244f833acb5b9ad3e4395d5514554608c2809f2fbd91a56d9f7d1edd"
+bytes = 145220
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/reeds_a.glb"
+sha256 = "124e00ae2b08ea50be98d238ecfe2bcae72e449831b5d157f3a92297866297bc"
+bytes = 11056
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/reeds_b.glb"
+sha256 = "d018eb1d06bf35b2490342f30ae64dac4d2d53a6b2fc4d66a82de3eb99a09b05"
+bytes = 8544
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/rosemary_a.glb"
+sha256 = "7686cfb26c1f508bb7dbcf8beec6cb7b18ecdc4fdf9104a5bc16bccb09a5dea6"
+bytes = 44628
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/blossom_leaves.png"
+sha256 = "921181b77429be36687614dcbc6e6518746987bc0b2a7ffdd3a0955ea6a152ad"
+bytes = 1817630
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/bougainvillea_leaves.png"
+sha256 = "2d721d60e3c74839d47c9c53789369afcd40b8da7640518d15d60b45c269e377"
+bytes = 1676379
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/boxwood_leaves.png"
+sha256 = "75e592e00306f55cf15f46c2e41adf48de9b8970436d4abc62288cdb9d6a3bf9"
+bytes = 1488348
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/bush_leaves.png"
+sha256 = "0fb899df89f500f6a919acf81b0f8c99316bd2fe9ad56d3a94972d522a53a2a0"
+bytes = 1412415
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/cherry_bark_c.jpg"
+sha256 = "484ba7a37a3aac00f09aac8bef9142dba627d133549709d3f0b708960deb27d2"
+bytes = 55205
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sakura_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/cherry_bark_n.jpg"
+sha256 = "2f5e873ceb2f5083772b58abfe7c6ed5da33910968e18a04967d6c2d197b0dcf"
+bytes = 133186
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sakura_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/citrus_leaves.png"
+sha256 = "0f2c8e946e8e0e19120cb5a81a3617f908b58c390a0f682cd2b168ba2d1a892b"
+bytes = 1382623
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/cypress_leaves.png"
+sha256 = "72dd0d77537ea952bdf6bf0c7e8984054d6e8c9c2baf0f3746179fb9de462586"
+bytes = 1513850
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/fanpalm_bark_c.jpg"
+sha256 = "dec7b22a8bf15417dce20e5ea258ab84230d5fe4c874256fef8af3ea0f45bad7"
+bytes = 85386
+author = "Dimitrios Savva, Rico Cilliers"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/palm_tree_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/fanpalm_bark_n.jpg"
+sha256 = "c9591bbf23bdf0a1c645a96d8309de9fd0fe10b408fae2502c1ee838fcbf0b1a"
+bytes = 40230
+author = "Dimitrios Savva, Rico Cilliers"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/palm_tree_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/fanpalm_leaves.png"
+sha256 = "8f28ef7fa36d53cc8c6f2a0254c56f0d09e22fd5d5317c4affe65ca085296e25"
+bytes = 1160407
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/flowers_leaves.png"
+sha256 = "0207d1ad170931739d1406bd1891f98b0d179893236bbc0de54296f536dd0798"
+bytes = 1693951
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/grasses_leaves.png"
+sha256 = "9cb54750bf993f9c46840fb8d01d897c7fbf6ec8f7a915a7c3d98d2e1d1b1c06"
+bytes = 1051706
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/jacaranda_leaves.png"
+sha256 = "d713f9863d2cca52a35a8d1874628ab892fc017960096a57aaba778d0e2bab02"
+bytes = 1730874
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/lavender_leaves.png"
+sha256 = "dd3962f323cff2b5d05db94ae02f2e81d5f32bb9e84eb2ffca4bac0b6bed3d93"
+bytes = 1241034
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/oak_bark_c.jpg"
+sha256 = "45bd23160b36b7fe82fccd3f648963bd7161974a97b6d9c55b073ff3c3046979"
+bytes = 82864
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/jolcham_oak_bark_01"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/oak_bark_n.jpg"
+sha256 = "47a5605c48c8ddcc1043bcf9d8cbcdc7eaa362d597738be91eac7c60e4182419"
+bytes = 190933
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/jolcham_oak_bark_01"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/oak_leaves.png"
+sha256 = "e4cc7c77831ebc7b926c1e87c36b4b01b9037384f7d8e35f3fabc67d012cd69f"
+bytes = 1349407
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/oleander_leaves.png"
+sha256 = "fc613fff63d912c05cf7b91767cbd28bc95adcb7726009370ffb1a8bd1b8d8f7"
+bytes = 1691625
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/olive_bark_c.jpg"
+sha256 = "623c21e6eaca4ca09f0fdcd6ca2108085bdd7b0479326283f3337fdf74eb80f8"
+bytes = 69793
+author = "Dario Barresi, Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/bark_willow"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/olive_bark_n.jpg"
+sha256 = "d4a00b98cac863e274122dba2bc7f5204330e856fb52a2893cf34ecf0e2e5b5d"
+bytes = 235186
+author = "Dario Barresi, Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/bark_willow"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/olive_leaves.png"
+sha256 = "49994ac1d9f0768b0f077ce50ad9ded3706ceba29a5fa1148735d4f19949ffba"
+bytes = 1412659
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/palm_bark_c.jpg"
+sha256 = "900bc12aa8567be21b7bbc9ba081bc94d77ce49e28681f27001fb3cebae5db88"
+bytes = 53449
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/palm_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/palm_bark_n.jpg"
+sha256 = "aab0bde9fcdecdafd5c167fec8ed54db9b9627334312fb29213d52a0271862b5"
+bytes = 164754
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/palm_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/palm_leaves.png"
+sha256 = "6ec245d4ddd1c7b7d6137eaa25fe7f98dd885c5a1ad03ab04a8767cacb9e4dba"
+bytes = 1478121
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/pine_bark_c.jpg"
+sha256 = "004d9d37880d6f443be035004b09d731b954e1cedbc59519e20a363ee5d71ccc"
+bytes = 68161
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/pine_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/pine_bark_n.jpg"
+sha256 = "96de9ad604f8c9dc862da8a2ae9fdd79260c4e3cb4cf8a443cd0ce9d27c8145d"
+bytes = 155197
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/pine_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/pine_leaves.png"
+sha256 = "358f82d8f612a86a3e11ba64afd72ea55376544d7902000997d073ae0ec0eed4"
+bytes = 1970264
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/rosemary_leaves.png"
+sha256 = "0b78ecdbb0c58cbe2a5669d7498ea834b3be30900c3389454cb678dae8117019"
+bytes = 1646904
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/cards.py"
+
+[[file]]
+path = "plants/tex/smooth_bark_c.jpg"
+sha256 = "5255689a14d9e715b172f0d08d3ba0ad297901d0c6dd7a187ea0cbd56d6c318d"
+bytes = 76062
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/japanese_camphor_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/smooth_bark_n.jpg"
+sha256 = "8f043764893104bbd475515477c41a4392cf31b1dd27793d6965aebf8dd47d3f"
+bytes = 180399
+author = "Charlotte Baglioni"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/japanese_camphor_bark"]
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "plants/tex/solid.png"
+sha256 = "faa9bc9f08ec82906db4df5437b1ff2f07e7a972346e769496899cb6ac1aee75"
+bytes = 197377
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/plants.py"
+
+[[file]]
+path = "props/ball.glb"
+sha256 = "9155698b165329280585318f603b96bfdcac0dedd08249edeba027f72d0302ba"
+bytes = 202960
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/ball_washer.glb"
+sha256 = "48403f7122ccf3c97cba0da76c0c3ef9bdd544388bdb01e911ec4fd01bdb7d03"
+bytes = 125920
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/balloon.glb"
+sha256 = "5bbf97b53d3e0613b77314655365f668c0f4a067c662411cd09a96843221518b"
+bytes = 276172
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/beach_set.glb"
+sha256 = "9984a275be9f7ee8c0f7334b6e0730a47735d9f9f1084c687d6ece7dff16f883"
+bytes = 316700
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030", "https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/bench.glb"
+sha256 = "eb10a8282ad82d7af47ed8048491c5aff668e2c2896a00fb8b1b36c8b29a2a56"
+bytes = 107928
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/bin.glb"
+sha256 = "6ae3a48e51d37be8e937dcb1196360edfa1685b5670e01842c9351593aaa0154"
+bytes = 166564
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/camera_tripod.glb"
+sha256 = "9fa3ed103acaf2e9b1f185bc4675453a917dfdd4a26c81682dc4f9e28a4e45a6"
+bytes = 220560
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_driver.glb"
+sha256 = "e3c40e424168f1d71902c0b5677c1edee9e50a2f959f798015f59c31f3fc59f8"
+bytes = 246964
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_hybrid.glb"
+sha256 = "ddb11efa4a1bbc81ded5f7baacf1f28f6c5d0b6ed99290e0c907f9af592f6596"
+bytes = 246972
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_iron.glb"
+sha256 = "273be8eede5e3ac6ee745ff45aa8dce5bd5a5e57c909e01cfcf7622045ce7be9"
+bytes = 254464
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_putter.glb"
+sha256 = "e491185bb94f34349973b4ddf4b5addb475af6fdf07fddab74eea6a430104c93"
+bytes = 272804
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_wedge.glb"
+sha256 = "7b21b8f67346133ad23a340164dbe435af2f98f50842669254d41588220e3e1d"
+bytes = 253036
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_wood.glb"
+sha256 = "19a27a657329b7102661a8aac340771e2673e71f8cde3b89e236b19060c29eda"
+bytes = 246792
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/fishing_boat.glb"
+sha256 = "a3bac0bd48dec141341a7590042edd7e519097f9739af52909837bb257be1aa0"
+bytes = 369872
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/flagstick.glb"
+sha256 = "adba260822fd63326985b93f13f0f8b2c76bfb6d2714dadaff3c321f0bc1ad71"
+bytes = 89296
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/golf_bag.glb"
+sha256 = "09002d4b7c9a279d224aebb1bec8dd4cc1328495876bfd99863db6c280c5f606"
+bytes = 999544
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/golf_cart.glb"
+sha256 = "b672fe87e403f234da9a519322ca817ac8cbf21debf616cb2cf745453f6ad9f2"
+bytes = 1402056
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/hole_sign.glb"
+sha256 = "28892da53148da20d80fdc718b19f6c3d7f98f5ce1275068be3664ec00f31745"
+bytes = 73124
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/motor_yacht.glb"
+sha256 = "1ea3fefe4330c0c148db1262e40583263fc3b452aba1418f18f44b75083aff6c"
+bytes = 360372
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/parasol.glb"
+sha256 = "070c5a6c3f278221a360ea02ec75948b902cfd6e99d55d4906f83945fea12950"
+bytes = 195636
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/phone.glb"
+sha256 = "9b28e7b862b735a2869fa8de63b93bdd0a75d347450e35e3ca129e2140af0e36"
+bytes = 82012
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/putter_stick.glb"
+sha256 = "fa0d8663832e17c9b36e1d22e9777ae83252fcf791d8585a2669da539e5dc2c1"
+bytes = 256256
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter", "https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/rake.glb"
+sha256 = "855a232759027b57c549b0a01f8f57f7795024701af07301ce1989dfe92a482e"
+bytes = 63756
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/rope_4m.glb"
+sha256 = "6bf72b7975bdcbf8453843717d1d025a0c7d3d1e0e8beb355e1166a32b8f123f"
+bytes = 16756
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/rope_post.glb"
+sha256 = "c855fb8b2317e109dd2cfbb454dbc5da7e3e9f866ff2712ce8a30bd3f4dac101"
+bytes = 32156
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/sailboat_dinghy.glb"
+sha256 = "7d0f7316d488e9d9b8c9839a2c1b4e3a158b0ae026b22e7becace914064f1781"
+bytes = 210288
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/sailboat_sloop.glb"
+sha256 = "36a3d2678c51d1e6e178c93d90a68375cdb34a602c7e7a2eb4ae14d5d57758e1"
+bytes = 404908
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/seagull.glb"
+sha256 = "34a528ddc2b351379c8daea286bcead375fdfe5a7d6c8dbef41dbb5597edd9d6"
+bytes = 74152
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tee.glb"
+sha256 = "82bdd89e44e82a50bb10c9832ad414ff3cceee61da83456e357029e0de66a40f"
+bytes = 19956
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tee_marker.glb"
+sha256 = "2d5d10003c695470088d33cf2acc5621ada7d328aad8ac244c526994116ad260"
+bytes = 90524
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "rocks/boulder_a.glb"
+sha256 = "df9a76932226a1962dfa01872ce6f414944bcee811c897703f8c793ed77e51e9"
+bytes = 958756
+author = "Jenelle van Heerden, Dario Barresi"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_03"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/boulder_b.glb"
+sha256 = "67f0feb83f2cbdfd24ccbe8b36d078a12d7797079b5ac0c6d697b03ec869a325"
+bytes = 1027636
+author = "Jenelle van Heerden"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_04"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/boulder_c.glb"
+sha256 = "f961763802825880cfc016abf5710412786a562a59481d28fc541d194b13e707"
+bytes = 1131968
+author = "Jenelle van Heerden, Dario Barresi"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_05"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/boulder_d.glb"
+sha256 = "a59ec004320ee870433af714db65a9162ee3534ef6bf5ef6d6d2b3dcf43dde78"
+bytes = 1175388
+author = "Greg Zaal, Jenelle van Heerden"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_06"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/cliff_a.glb"
+sha256 = "82c5361489d72922ff110e3cb02be6ae3d07c66a32a40b7eec04f4e227fdcc11"
+bytes = 724236
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/cliff_b.glb"
+sha256 = "64543e810df34d8e72e21e46e6c9ad5370611dcf0ea828ee4c9d94c819033ff8"
+bytes = 731976
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/outcrop_a.glb"
+sha256 = "6254fcc3f7c5423d6a8b155aad0cca92918538cbedfca493373b1166b9004caa"
+bytes = 728288
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/outcrop_b.glb"
+sha256 = "56b979eb547d851e1f098d26cf193045050b36cef28203f0c892ffec3ba569c1"
+bytes = 682720
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/outcrop_c.glb"
+sha256 = "8e2710e3c0e9312cd07f83d812c1ddc395b1c11c4b51fc8515339fa1e41bd566"
+bytes = 668012
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/rocks.json"
+sha256 = "f6c5c6705a7a7b16a55fa79408785b48eccf9e171e0c25fa2b91aaad3a227595"
+bytes = 2359
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/stack_a.glb"
+sha256 = "a16e96e821ce2f0b47817f8b4bfe0668b1c8bb693d2640dab2bd8e7a25b6788a"
+bytes = 894172
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/stack_b.glb"
+sha256 = "203a181ab017c49047a509f835a6285b9826b8b53f089dad561eb5347389844b"
+bytes = 874012
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/stack_c.glb"
+sha256 = "d0d9626b8bf5e821b782c0e1d759d3b97d5a5c4b1d5e00d7f999947234fe0e19"
+bytes = 800876
+author = "Amal Kumar"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/marble_cliff_04", "https://polyhaven.com/a/marble_cliff_05"]
+made_by = "tools/nature/rocks.py"
+
+[[file]]
+path = "rocks/talus_a.glb"
+sha256 = "b1fb0fd59212a4ec4b8a1d98f6c2f5d3535eb6ac00f05466ccb4a118488394ed"
+bytes = 1029380
+author = "Jenelle van Heerden, Dario Barresi"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_03"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "rocks/talus_b.glb"
+sha256 = "cd5412b144e73b8bafdcbd9780cf18b97118f7390bbc0a1a776dc939eb095cf9"
+bytes = 1216852
+author = "Jenelle van Heerden, Dario Barresi"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/namaqualand_boulder_05"]
+made_by = "tools/nature/boulders.py"
+
+[[file]]
+path = "sky/bright.jpg"
+sha256 = "95780133adcba8fc8b19f41b656030e464fa231cd07b40b19fad049e8b76fb46"
+bytes = 450963
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rustig_koppie_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/bright_env.rgbe.png"
+sha256 = "9e5ef85652c4f97b10c808eb167858e227138eabeda734923f339a2c63d60063"
+bytes = 18491
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rustig_koppie_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/bright_low.jpg"
+sha256 = "22585b15ae4ae0a628a7b1407b5fd79ed80e0dc5766377edf647916cf77b4a96"
+bytes = 106104
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rustig_koppie_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/day.jpg"
+sha256 = "67c83ef300b140fca58e4d89cefcb1453059fffcd74bc3096147196fbfb47a3f"
+bytes = 1178789
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/day_env.rgbe.png"
+sha256 = "e080973e11a3f76e8db67ffab407161cf5bed2dbf3e264c9d80227f7ae672f31"
+bytes = 35357
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/day_low.jpg"
+sha256 = "7c1f150b9ada7e5db749b9f328afaa91daf19c81190676727c675c00a4b6a3d9"
+bytes = 326490
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/gold.jpg"
+sha256 = "4579246d9a6c812de10787d57b4884a312e9bfba4cc2f8eeab309a1457f77c05"
+bytes = 863672
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloppenheim_06_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/gold_env.rgbe.png"
+sha256 = "cba8305464771168b1e2516a7875455de3502955f6a3a9d405cd4e99cb9cb69c"
+bytes = 29417
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloppenheim_06_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/gold_low.jpg"
+sha256 = "4d14592ad69f67d482a3277376595ac8b0d423240fe33c264099c25c27cde0ba"
+bytes = 260006
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloppenheim_06_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sky/sky.json"
+sha256 = "96cad27b999a9f4fedc18faa578b0c8623f1b18f2c6e0eed139c6ce5cade08fd"
+bytes = 1051
+author = "Greg Zaal, Jarod Guest"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky", "https://polyhaven.com/a/kloppenheim_06_puresky", "https://polyhaven.com/a/rustig_koppie_puresky"]
+made_by = "tools/nature/sky.py"
+
+[[file]]
+path = "sound/achievement.ogg"
+sha256 = "aead0374fc58331f8326baaa8d3bd35b6aa0d6d6dea858cc6393ea818a47ace6"
+bytes = 23391
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/amb_birds.ogg"
+sha256 = "26311e66b592c0efc973ee841758f4e5ce5e37f18fc97cdbca49a3f82abb676b"
+bytes = 744830
+author = "Fairwhirl project (model or synthesis); Thimras; isaiah658"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/park-ambiences", "https://opengameart.org/content/ambient-bird-sounds"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/amb_breeze.ogg"
+sha256 = "9aeca11dd9231916cca9d6b5f75878d86b45a2dc9f5a707f39be77b9375c8644"
+bytes = 912060
+author = "Fairwhirl project (model or synthesis); Thimras; syncopika; Shyamal; isaiah658"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/park-ambiences", "https://opengameart.org/content/cicada-sounds", "https://commons.wikimedia.org/wiki/File:Cicada_20200619.wav", "https://opengameart.org/content/ambient-bird-sounds"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/amb_sea.ogg"
+sha256 = "4a71efa6496d6a8bdc32a1843cd69f754eb1f7022d9d1cae46c8eda1ced903b6"
+bytes = 911632
+author = "Fairwhirl project (model or synthesis); jasinski, cut by qubodup; Rango Mango"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/beach-ocean-waves", "https://opengameart.org/content/solo-seagull-sound-effects"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/amb_wind.ogg"
+sha256 = "f6bd17283e99d924ee1d001fb33f21bf27aa46123ba34191e43a17aa14ec823b"
+bytes = 615291
+author = "Fairwhirl project (model or synthesis); Thimras"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/park-ambiences"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/applause_big.ogg"
+sha256 = "d7bbbdd3075f2b603757682a365df47f773a53fca483d038f15c896b78b5534d"
+bytes = 184569
+author = "Fairwhirl project (model or synthesis); Amada44; eXpl0it3r"
+licence = "CC0-1.0"
+source = ["https://commons.wikimedia.org/wiki/File:Sound_Effects_-_Applause_after_a_concert.ogg", "https://opengameart.org/content/applause-in-a-large-hall-or-church"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/applause_small.ogg"
+sha256 = "9937f4caf722a8a1618171385bbb6c5db4c23276db05af36c8f42dfa1fb2acf7"
+bytes = 91759
+author = "Fairwhirl project (model or synthesis); Sandermotions"
+licence = "CC0-1.0"
+source = ["https://commons.wikimedia.org/wiki/File:277021_sandermotions_applause-2.wav"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/aww.ogg"
+sha256 = "c7d5fe12a3f183bdff7e9116f6d76e0035e21f0d77f3fc2c2fc85dfa8fd249bf"
+bytes = 32868
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/bounce_turf.ogg"
+sha256 = "d07f5e98a7c568bbcdee7119ab1cc860b0f8d0e12d74015b2fa5a4abb862c2d1"
+bytes = 6351
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/cheer.ogg"
+sha256 = "1be4a8e53c07425afd013b0517e071ce078eacb839e5c281e8c5b3ec1f24aec7"
+bytes = 138486
+author = "Fairwhirl project (model or synthesis); eXpl0it3r"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/applause-in-a-large-hall-or-church"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/club_clatter.ogg"
+sha256 = "bb048582de11b3e5209d5b8d5c829661d8ec6b0f5bc815c5ddafe39846cc9ef8"
+bytes = 15634
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/crowd_murmur.ogg"
+sha256 = "a23ac329f0c845c8a5b6069c23b1df785cfedbe5ba739c3042a6248a54500436"
+bytes = 353690
+author = "Fairwhirl project (model or synthesis); StarNinjas"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/crowd-shoutingspeaking-ambience"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/cup_drop.ogg"
+sha256 = "66b94698b0410d5a96a98a69f788de9348483794cf61e0e954f88ee2434f78e1"
+bytes = 15603
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/gasp_ooh.ogg"
+sha256 = "a8753bedc8a5e04280f0e5903fbae88935a12b5c12a17d6a781b28cdd16221d9"
+bytes = 28551
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/groan.ogg"
+sha256 = "657a8f26bbdf5679d7a11350281b1f1ad8df8f4931599e705c89915491f14713"
+bytes = 27870
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_bad.ogg"
+sha256 = "5d9729f4006063689e5858638920ed3b8a05a0cdf814a8e80ea2147c5962f48b"
+bytes = 10816
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_driver.ogg"
+sha256 = "a56f572c778a38168f520ca110ed42064c33432caa629eb09d906c5214cf4297"
+bytes = 8828
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_driver_pure.ogg"
+sha256 = "e91111caadb5e2ef5d9ff884358dbef09dbd8f58b5b4fe71aef906eac337686b"
+bytes = 9530
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_iron.ogg"
+sha256 = "0cfbb0d0e016613b403624e2b598edfadb289c580eb65292933d288274330f48"
+bytes = 11281
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_iron_pure.ogg"
+sha256 = "290f519c333ba495569a3431d306637b47fa246d6db82185285a647e81edebf4"
+bytes = 11241
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_iron_rough.ogg"
+sha256 = "857fddf9b2dc38f6c7a77953d2be98f19d6713d82260482fd9a6b5c3fa1cf6aa"
+bytes = 11868
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_iron_sand.ogg"
+sha256 = "e2aeb73be920040630a09d2dce922b491ac1a10c6c7b9d5236e8dcf5257908ef"
+bytes = 10796
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_putt.ogg"
+sha256 = "e2c7422c70a1621ef7c86c23c9aa179f4768979b8eac41a7c4d56bf677a4d627"
+bytes = 8105
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_stone.ogg"
+sha256 = "3b696cd6b52a13ff0f7e64f2608e8808c3f1b55da3888622feda7bf83b1b6e05"
+bytes = 9328
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wedge.ogg"
+sha256 = "1b970cc0a90155fd0adf7c876318e1cebe4e7804678d6e1d248370c13b8a2b8c"
+bytes = 10819
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wedge_rough.ogg"
+sha256 = "7a8eb49c9e5b0bd177a4ac2cc8ca95405f431ac54feb41bc90426eb2bcf0f734"
+bytes = 11904
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wedge_sand.ogg"
+sha256 = "f8644783b8d1d433e509030f8b04f79b9e0fbaea00376953cad49a322967e639"
+bytes = 11700
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wood.ogg"
+sha256 = "a3c80745fe2b37d11c2802814c3d3fe4584f25e0b49f266ab0e84541d3cbe620"
+bytes = 9969
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wood_pure.ogg"
+sha256 = "5fdee6c944ac07898ff77506a67b896f6fc96e7632615cacb487a83c8426e8ec"
+bytes = 9643
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/hit_wood_rough.ogg"
+sha256 = "e879dd511f8750f803580fc63267b664a8091414c223093e27875e64dc9849e8"
+bytes = 10683
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/land_green.ogg"
+sha256 = "01e79736f0154b5fc06fd2bb335bf757f4c330b033b3ef16516c3b42ddf00ead"
+bytes = 9823
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/land_sand.ogg"
+sha256 = "657edf08e3ec4b97b60d150813edd23114dfd160e67a308941fb1ec8e37bcd5f"
+bytes = 12116
+author = "Fairwhirl project (model or synthesis); Fantozzi, cut by qubodup"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/land_stone.ogg"
+sha256 = "17aae8931ed8f0a82aa662a6a0206b661e3c05ea51a335b4eee8ed8419e149ad"
+bytes = 8165
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/land_turf.ogg"
+sha256 = "acdc7e17f00290a054a7b29eb8817cedeed8ad769914d8c8ff79a3ab7a48e8c5"
+bytes = 11450
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/leaves_rustle.ogg"
+sha256 = "32e5be849ada4c8e1dfea44381763af120fb4e7c980da67cc8890f37497055cf"
+bytes = 27623
+author = "Fairwhirl project (model or synthesis); qubodup"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/20-rustles-dry-leaves"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/level_up.ogg"
+sha256 = "a03bcd082886a630ba7ed98b07962c6a75c604fdcd4627627ac7508212c8bbd6"
+bytes = 21246
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_menu.ogg"
+sha256 = "6e93c922f10c8ca9889b350361c6ce9286de65a962c89ac84ca95c0545922b9c"
+bytes = 1333262
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_play.ogg"
+sha256 = "fc5d4f0be437cca3680c2069d85a05d543a91630756408223769463957f05387"
+bytes = 1638121
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_result.ogg"
+sha256 = "b063944ef9512cc061e1d99894910634cfc2c52a5fb744367610b17b43a2997a"
+bytes = 1460772
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_tense.ogg"
+sha256 = "75f3d36fa2c778aed0a2c8bf37ceb5ab27421bbdec773e1c4be6c33bac7e7418"
+bytes = 1147634
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/music_title.ogg"
+sha256 = "b12a22e132bcc10b80bbe076b63ff756273b2a810ccbc8b24f44bac2688969e4"
+bytes = 1879652
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/perfect_strike.ogg"
+sha256 = "7c8554f6dc181d65963997a41a42087dd9538aeeaccb086b74d53b3922f306fd"
+bytes = 35376
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/pin_clank.ogg"
+sha256 = "cc7beda1297997f782573cde08c0b3025fbc747ca40f84dc8eab5859b42b29d5"
+bytes = 8366
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/power_tick.ogg"
+sha256 = "829876c48c2dd9a2ec6fde33fa1962200f74d4b348635e548959e6e8abccd9f7"
+bytes = 5309
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/record.ogg"
+sha256 = "02ea477661638db1441d7526181c2ceb9c38272a17dc5429c6f834b66e8fad9a"
+bytes = 23028
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ring_closed.ogg"
+sha256 = "ad11d907f040f0dbeffd165d81d8dda1f858a4f902eca1cf0df6f72634c7f30d"
+bytes = 17358
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/roll_green.ogg"
+sha256 = "f58fd690202c092eaee057542c4dc1fc1c213d286909aa2b8ce322293f2f8df4"
+bytes = 42504
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sound.json"
+sha256 = "d36121476f588fc518b629cb29b2144b964ac55d2b8438210b999e9366ff2f4c"
+bytes = 9771
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_birdie.ogg"
+sha256 = "80bec54c0b24ac9937eb3eac6e3404a5d248d4053a794ad88bfe2a5d5704b436"
+bytes = 64956
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_bogey.ogg"
+sha256 = "b8c768011e81b11024524610093c9a218844f7d20944b338d86b46b50150ddae"
+bytes = 68454
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_eagle.ogg"
+sha256 = "f218c961b34bebc73bd2549ca6a4a4cbef035aee2cebe037a55cf7fd11fe608f"
+bytes = 91948
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_par.ogg"
+sha256 = "9abcf22f6dcf44105826bd68057da773cb6db3ee1a833c12bdc2b296944614b2"
+bytes = 49903
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/sting_win.ogg"
+sha256 = "1d7b74864df2e66465aad571e0d761cca7dfbc3c8751359dc7e2cccc19ebad66"
+bytes = 197936
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/swing_whoosh.ogg"
+sha256 = "be71d6647fcfe9d4155cd1543a8d0d2e25198b6ef02fa44ddba5ee1d603b6184"
+bytes = 9810
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/swing_whoosh_soft.ogg"
+sha256 = "363e3e977142d52bee1114f6abdcd13b242a49460d2878e07939c4b61fd1f412"
+bytes = 10466
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/trunk_knock.ogg"
+sha256 = "bef21988ccd8a9b55ffa502c4ce0324b49a7d0dbce9e3229ed809825d6a22662"
+bytes = 8973
+author = "Fairwhirl project (model or synthesis); rubberduck"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/100-cc0-metal-and-wood-sfx"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_back.ogg"
+sha256 = "14117e4d9034f2c997327120dfcb04063000516943d5358403716682a2456c2d"
+bytes = 11438
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_go.ogg"
+sha256 = "39f55c11bbe694c700f68e95e6aa5b09bf6afdbea3d429ff173a1469bbe3ebbe"
+bytes = 14062
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_move.ogg"
+sha256 = "2e92b921f6147386d2b3aba0a171cda381d2d835d7aeb1488c32833eb5378d88"
+bytes = 10105
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_select.ogg"
+sha256 = "eed763b19470f032dfbe4ee0ef94cc8c6303fd00a29171451a4517bce1a3085d"
+bytes = 10525
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_tick.ogg"
+sha256 = "ed273f170aa2ed86fd75acda847351a2f7b1c59e91b1a8cd53815a0639650317"
+bytes = 7522
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/ui_toggle.ogg"
+sha256 = "3e8f329d36ba7d9e335989e2b5eb5fdc6be1a4e6fdbac6b0dc7deb8a0e7e0c82"
+bytes = 9889
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/water_splash.ogg"
+sha256 = "5cbcab53b07af71bbc0d55349df02093c727267c9ba01dbc9dec9d1a075c037a"
+bytes = 20347
+author = "Fairwhirl project (model or synthesis); Peludo; rubberduck"
+licence = "CC0-1.0"
+source = ["https://opengameart.org/content/water-splash-and-sand-footsteps", "https://opengameart.org/content/40-cc0-water-splash-slime-sfx"]
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/xp_tick.ogg"
+sha256 = "00d2d7ccd908749e9455dfa7c28eba0723e28475571edf4e7389925cdeb656c2"
+bytes = 6514
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "village/aqueduct.glb"
+sha256 = "931c481466df0ebc74b14c4d68240659c866601abcd441c61a82d5dad0198ff3"
+bytes = 400960
+author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/sandstone_blocks_05"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/bridge.glb"
+sha256 = "6f79f15975666429a00653c7219cbd91f5a0fb4210d0de43c7706c1b2825e878"
+bytes = 1276968
+author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/cobblestone_floor_08", "https://polyhaven.com/a/sandstone_blocks_05"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/church.glb"
+sha256 = "5b2475d717f604293e919eacb2cc4e0de05b79ff9e693a384bdc2c365a684a03"
+bytes = 2622684
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/terracotta_floor_tiles"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/clubhouse.glb"
+sha256 = "45c40fc0026bc1f50f690ce140adf51ed02b8aafe5d2feba38d79b8825ca0327"
+bytes = 4963032
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven); Dimitrios Savva (Poly Haven); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/terracotta_floor_tiles", "https://polyhaven.com/a/sandstone_blocks_05"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/drywall_4m.glb"
+sha256 = "db85862e1c8cab24581fe4bb6c9fd2c4b2abca5367c9114fb81f69dd9818b9f9"
+bytes = 256140
+author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/drywall_4m_b.glb"
+sha256 = "380366acd74040db5fd539baeef33c7973d69a66b9a9f11d5236caccad09cc5d"
+bytes = 255940
+author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_01.glb"
+sha256 = "552e504373c654f4ccd74da499f0c94ea8db6c1ca3fdcf12a37c1a0eea432342"
+bytes = 1962764
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_02.glb"
+sha256 = "3a2124402e8f4b53a2033a063258cc0d3dec6d09249b7b38d812e5e00fd95665"
+bytes = 2105376
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_03.glb"
+sha256 = "14dc1a5209a408c0cdf1a197a43652b1667f0a256c148792f4b467a394111b2c"
+bytes = 2233120
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_04.glb"
+sha256 = "4e2ace74977c6a32547e9ff1f4cab4be99ca857b758d59c88a5c5a0289a69ba2"
+bytes = 2026496
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/terracotta_floor_tiles"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_05.glb"
+sha256 = "17737e99acb8773bdabead03d21d27487f4ffb01b982a79aef992fc1e1665545"
+bytes = 2068548
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_06.glb"
+sha256 = "754f013d2252a5c8157ca9e7f39a73ea99cb768fe82da489d92a2f04fd51c34e"
+bytes = 2125268
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_07.glb"
+sha256 = "85a0a05985f669158eddbe0bf9dd4a38ade562edce6e27ed410e2d16f1da294d"
+bytes = 2314580
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_08.glb"
+sha256 = "9c1e140aa8982c1b44dad40ae350a99c6a732349ecff7d2883e1c11189e23a12"
+bytes = 1852348
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_09.glb"
+sha256 = "5cf346e6a5e95bba534029715b31f94ee961c333338669e6a2f0bdbd70a660fa"
+bytes = 2272192
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/sandstone_blocks_05"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_10.glb"
+sha256 = "eed05af4d45931fb6dfa337d57971259f641dcc51baeb00d8eed697c1030f7fa"
+bytes = 2446800
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_11.glb"
+sha256 = "9d198ee3b109a78df2edd2098371b473565ebce621173e31b79e2b25425e8239"
+bytes = 2110092
+author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven); Lennart Demes (ambientCG); Rob Tuytel (Poly Haven); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stone_wall", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/sandstone_blocks_05", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/house_12.glb"
+sha256 = "f91f8dc787e3b205646a8f199570ca358c48b878198afdd7ec6cf73c3a72e9a2"
+bytes = 1843744
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/terracotta_floor_tiles"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/jetty.glb"
+sha256 = "0648cd2e7c7977782dc670d28beb6638685e5b3f55bd61b6fb1d1afe94dfe22e"
+bytes = 836436
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/lighthouse.glb"
+sha256 = "0805023dc343a034156193b51a5ae39cf8e13c53e9cd41ed7bb398bf41de56c8"
+bytes = 2393560
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/pergola.glb"
+sha256 = "7df674dfecff02dbd44db8f445eb6a8f4522fb69d6539cbddbdc65d34cbb82c3"
+bytes = 1908208
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/cobblestone_floor_08"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/village_a.glb"
+sha256 = "62e5f40ff9bcd68441f680b0944af0296fd6ccf61aacce89cd891c71b0688c19"
+bytes = 4762448
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Sơn Nguyễn (Poly Haven); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/yellow_stone_wall", "https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/village_b.glb"
+sha256 = "6cb5ae8d5991e8f62b3b9e63cffac5bca11f51861e5899a006594fdc8c4f808b"
+bytes = 3662256
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Sơn Nguyễn (Poly Haven); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/yellow_stone_wall", "https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/watchtower.glb"
+sha256 = "08d6a30e5563beb14b9bf2185c16b69ef483c4ceb65b6b19be4b0e3f7c54f954"
+bytes = 1953332
+author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/sandstone_blocks_05", "https://polyhaven.com/a/cobblestone_floor_08"]
+made_by = "tools/village/build.sh"

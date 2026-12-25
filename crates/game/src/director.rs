@@ -6,6 +6,7 @@ use crate::{
     app::{Hud, Profile, Round, Screen, Stage},
     camera::{Eye, FOV},
     play::{Game, Live, Moment, Motion},
+    world::Loaded,
 };
 use bevy::prelude::*;
 use fairwhirl_content::HoleMap;
@@ -34,8 +35,15 @@ pub struct Director {
     clock: f32,
     /// A fixed view for pictures.
     pub hold: Option<View>,
+    /// The view behind the menus.
+    pub menu: Option<View>,
     land: Option<View>,
+    sun: Vec3,
 }
+
+/// A soft lamp beside the camera for close views against the sun.
+#[derive(Component)]
+struct Lamp;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Kind {
@@ -56,7 +64,27 @@ pub struct DirectorPlugin;
 
 impl Plugin for DirectorPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Director>().add_systems(PostUpdate, direct.before(TransformSystems::Propagate));
+        app.init_resource::<Director>().add_systems(PostUpdate, (direct, lamp).chain().before(TransformSystems::Propagate));
+    }
+}
+
+fn lamp(
+    mut commands: Commands,
+    d: Res<Director>,
+    eye: Query<(Entity, &Transform), With<Eye>>,
+    mut lamps: Query<&mut PointLight, With<Lamp>>,
+) {
+    let Ok((e, t)) = eye.single() else { return };
+    let Ok(mut l) = lamps.single_mut() else {
+        let light = PointLight { intensity: 0.0, range: 9.0, radius: 0.4, color: Color::srgb(1.0, 0.95, 0.88), ..default() };
+        commands.spawn((Lamp, light, Transform::from_xyz(-0.7, 0.7, 0.0), ChildOf(e)));
+        return;
+    };
+    let close = matches!(d.kind, Kind::Rest | Kind::Card);
+    let against = (t.forward().dot(d.sun) + 0.35).clamp(0.0, 1.0);
+    let want = if close { 1.6e6 * against } else { 0.0 };
+    if l.intensity != want {
+        l.intensity = want;
     }
 }
 
@@ -165,6 +193,7 @@ pub fn direct(
     screen: Option<Res<State<Screen>>>,
     time: Res<Time>,
     mut moments: MessageReader<Moment>,
+    loaded: Option<Res<Loaded>>,
     mut eye: Query<(&mut Transform, &mut Projection), With<Eye>>,
 ) {
     let Ok((mut t, mut lens)) = eye.single_mut() else { return };
@@ -180,15 +209,18 @@ pub fn direct(
         }
     }
     d.shake = (d.shake - dt * 2.4).max(0.0);
+    if let Some(l) = loaded {
+        d.sun = l.weather.to_sun();
+    }
     let playing = screen.is_some_and(|s| *s.get() == Screen::Play);
     let view = if let Some(v) = d.hold {
         d.kind = Kind::None;
         Some(v)
     } else if let (Some(g), Some(round), true) = (game, round, playing) {
-        if hud.is_some_and(|h| h.paused) { None } else { Some(pick(&mut d, &g, &round, profile.as_deref(), dt)) }
+        if hud.is_some_and(|h| h.paused) { Some(d.now) } else { Some(pick(&mut d, &g, &round, profile.as_deref(), dt)) }
     } else {
         d.kind = Kind::None;
-        None
+        d.menu
     };
     let Some(v) = view else { return };
     d.now = v;
@@ -266,11 +298,11 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         },
         Stage::Rest if d.kind == Kind::Landing || d.kind == Kind::Follow => {
             let v = d.now;
-            if g.clock < 1.0 { (d.kind, v, 0.0) } else { (Kind::Rest, reaction(g, turn, left, g.clock - 1.0), 0.0) }
+            if g.clock < 1.0 { (d.kind, v, 0.0) } else { (Kind::Rest, reaction(g, turn, left, d.sun, g.clock - 1.0), 0.0) }
         }
-        Stage::Rest if d.kind == Kind::Rest => (Kind::Rest, reaction(g, turn, left, g.clock - 1.0), 0.0),
+        Stage::Rest if d.kind == Kind::Rest => (Kind::Rest, reaction(g, turn, left, d.sun, g.clock - 1.0), 0.0),
         Stage::Rest => (d.kind, d.now, 0.0),
-        Stage::HoleOver => (Kind::Card, reaction(g, turn, left, g.clock + 1.0), 0.0),
+        Stage::HoleOver => (Kind::Card, reaction(g, turn, left, d.sun, g.clock + 1.0), 0.0),
         Stage::Replay => replay(g, d.now),
     };
     if !matches!(kind, Kind::Landing | Kind::Rest) {
@@ -285,14 +317,16 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
 }
 
 /// Close on the golfer's face and hands after the shot.
-fn reaction(g: &Game, turn: usize, left: bool, t: f32) -> View {
+fn reaction(g: &Game, turn: usize, left: bool, sun: Vec3, t: f32) -> View {
     let from = g.live.as_ref().map_or(g.play(turn).ball, |l| l.before).as_vec3();
     let h = g.live.as_ref().map_or(g.heading, |l| l.heading);
     let f = Vec3::new(h.sin() as f32, 0.0, -h.cos() as f32);
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
     let body = from - r * 0.75;
-    let a = 0.9 - t * 0.06;
-    let eye = body + (f * a.cos() + r * a.sin()) * 3.0 + Vec3::Y * 1.35;
+    // From the front, on whichever side the sun is.
+    let dir = |a: f32| f * a.cos() + r * a.sin();
+    let a = if dir(-0.5).dot(sun) > dir(0.9).dot(sun) + 0.15 { -0.5 + t * 0.05 } else { 0.9 - t * 0.06 };
+    let eye = body + dir(a) * 3.0 + Vec3::Y * 1.35;
     let eye = above(&g.map, eye, 1.0);
     View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look: body + Vec3::Y * 1.12, fov: 0.62 }
 }

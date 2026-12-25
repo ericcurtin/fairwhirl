@@ -31,7 +31,7 @@ use bevy::{
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
-    window::ExitCondition,
+    window::{ExitCondition, ScreenEdge, WindowMode},
     winit::WinitPlugin,
 };
 use fairwhirl_core::{
@@ -129,11 +129,17 @@ pub fn engine(app: &mut App, args: &Args) {
         .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / args.fps as f64)));
     } else {
+        let phone = cfg!(any(target_os = "android", target_os = "ios"));
         app.add_plugins(plugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Fairwhirl".into(),
                 name: Some("io.github.ericcurtin.fairwhirl".into()),
                 resolution: (1600, 1000).into(),
+                mode: if phone { WindowMode::BorderlessFullscreen(MonitorSelection::Primary) } else { WindowMode::Windowed },
+                prefers_home_indicator_hidden: true,
+                prefers_status_bar_hidden: true,
+                // A swing may start at the edge of the screen.
+                preferred_screen_edges_deferring_system_gestures: ScreenEdge::All,
                 ..default()
             }),
             ..default()
@@ -167,6 +173,9 @@ struct Reel {
     files: Vec<String>,
     tries: u32,
     spent: (f32, u32),
+    /// Plays the holes by itself. Seconds in this stage, and what was done.
+    auto: Option<(f32, u8, Stage)>,
+    result: bool,
 }
 
 fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, args: Res<Args>, q: Res<Quality>) {
@@ -246,6 +255,44 @@ fn run(
     }
     reel.spent.0 += took;
     reel.spent.1 += 1;
+    if let Some((t, did, was)) = reel.auto
+        && let Some((g, r)) = game.as_ref().zip(round.as_ref())
+        && *screen.get() == Screen::Play
+    {
+        let (mut t, mut did) = if was == g.stage { (t + time.delta_secs(), did) } else { (0.0, 0) };
+        match g.stage {
+            Stage::Aim if did == 0 && t > 0.7 => {
+                acts.write(Act::Suggest);
+                (t, did) = (0.0, 1);
+            }
+            Stage::Aim if did == 1 && t > 0.9 => {
+                let p = g.play(r.turn);
+                info!(
+                    "shot {} {:?} from {:?}, {:.0} m left",
+                    p.strokes + 1,
+                    g.club,
+                    p.lie,
+                    g.map.facts().pin.distance(p.ball.xz())
+                );
+                *fake = Fake::swing(g.guide(r.turn), 0.0, 0.0);
+                did = 2;
+            }
+            Stage::Aim if did == 2 && t > 8.0 => (t, did) = (0.0, 0),
+            Stage::HoleOver if did == 0 && t > 3.0 => {
+                acts.write(Act::Next);
+                did = 1;
+            }
+            _ => {}
+        }
+        reel.auto = Some((t, did, g.stage));
+    }
+    if reel.result {
+        if *screen.get() != Screen::Results {
+            return;
+        }
+        reel.result = false;
+        reel.settle = 6;
+    }
     if reel.wait > 0.0 {
         reel.wait -= time.delta_secs();
         return;
@@ -273,6 +320,8 @@ fn run(
     let knum = |k: &str| key(k).and_then(|v| v.parse::<f64>().ok());
     match words[0] {
         "wait" => reel.wait = num(1).unwrap_or(1.0) as f32,
+        "auto" => reel.auto = (words.get(1) != Some(&"off")).then_some((0.0, 0, Stage::Loading)),
+        "until" if words.get(1) == Some(&"results") => reel.result = true,
         "until" => {
             reel.until = match words.get(1).copied() {
                 Some("fly") => Some(Stage::Flyover),

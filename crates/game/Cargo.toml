@@ -20,3 +20,15 @@ half = "2"
 fairwhirl-content.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+bevy = { workspace = true, features = ["android-native-activity"] }
+
+# Android loads a library, not a program: the same code, built only on request.
+[features]
+android = []
+[[example]]
+name = "fairwhirl"
+path = "../game/src/main.rs"
+crate-type = ["cdylib"]
+required-features = ["android"]

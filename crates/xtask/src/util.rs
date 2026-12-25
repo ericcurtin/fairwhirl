@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+use crate::Result;
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+/// The top of the repository.
+pub fn root() -> PathBuf {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    here.ancestors().nth(2).unwrap_or(here).to_path_buf()
+}
+
+pub fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Every file below a folder, as sorted paths with `/`.
+pub fn files(dir: &Path) -> Result<Vec<String>> {
+    fn walk(dir: &Path, base: &str, out: &mut Vec<String>) -> Result {
+        for e in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+            let e = e?;
+            let name = format!("{base}{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() { walk(&e.path(), &format!("{name}/"), out)? } else { out.push(name) }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    walk(dir, "", &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+pub fn read(path: &Path) -> Result<Vec<u8>> {
+    fs::read(path).map_err(|e| format!("{}: {e}", path.display()).into())
+}
+
+/// Writes a file and the folders above it.
+pub fn write(path: &Path, bytes: impl AsRef<[u8]>) -> Result {
+    if let Some(d) = path.parent() {
+        fs::create_dir_all(d)?;
+    }
+    fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()).into())
+}
+
+/// Runs a program and fails if it fails.
+pub fn run(cmd: &mut Command) -> Result {
+    let name = cmd.get_program().to_string_lossy().into_owned();
+    let args: Vec<_> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+    // Never print passwords.
+    println!("> {name} {}", args.iter().map(|a| if a.starts_with("pass:") { "***" } else { a }).collect::<Vec<_>>().join(" "));
+    match cmd.status() {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("{name}: {s}").into()),
+        Err(e) => Err(format!("cannot run {name}: {e}").into()),
+    }
+}
+
+pub fn cargo() -> Command {
+    let mut c = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    c.current_dir(root());
+    c
+}
+
+pub fn metadata(extra: &[&str]) -> Result<serde_json::Value> {
+    let out = cargo().args(["metadata", "--format-version", "1", "--locked"]).args(extra).output()?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned().into());
+    }
+    Ok(serde_json::from_slice(&out.stdout)?)
+}
+
+/// Where cargo puts what it builds.
+pub fn target_dir() -> Result<PathBuf> {
+    let m = metadata(&["--no-deps"])?;
+    Ok(m["target_directory"].as_str().ok_or("cargo metadata has no target_directory")?.into())
+}
+
+/// The value after an option such as `--out`.
+pub fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
+}

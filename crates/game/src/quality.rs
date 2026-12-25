@@ -47,8 +47,6 @@ pub struct Quality {
     /// Distance scale for detailed trees.
     pub trees: f32,
     pub crowd: f32,
-    /// Share of full resolution.
-    pub scale: f32,
 }
 
 impl Quality {
@@ -69,7 +67,6 @@ impl Quality {
                 msaa: 2,
                 trees: 0.45,
                 crowd: 0.4,
-                scale: 0.8,
             },
             Tier::Medium => Self {
                 tier,
@@ -86,7 +83,6 @@ impl Quality {
                 msaa: 4,
                 trees: 0.8,
                 crowd: 0.8,
-                scale: 1.0,
             },
             Tier::High => Self {
                 tier,
@@ -103,7 +99,6 @@ impl Quality {
                 msaa: 4,
                 trees: 1.0,
                 crowd: 1.0,
-                scale: 1.0,
             },
             Tier::Ultra => Self {
                 tier,
@@ -120,7 +115,6 @@ impl Quality {
                 msaa: 1,
                 trees: 1.6,
                 crowd: 1.0,
-                scale: 1.0,
             },
         }
     }

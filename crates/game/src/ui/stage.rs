@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The scene behind the menus, and portraits of the golfers.
+
+use super::{Desk, gallery::Gallery};
+use crate::{
+    app::{Book, Profile, Round, Screen},
+    camera::{Eye, FOV},
+    director::{Director, View},
+    people::{Actor, Who},
+    world::{Loaded, Order, Ready, kit::Kit},
+};
+use bevy::{
+    camera::{Exposure, Hdr, RenderTarget},
+    core_pipeline::tonemapping::Tonemapping,
+    gltf::Gltf,
+    prelude::*,
+    render::render_resource::TextureFormat,
+};
+use fairwhirl_content::golfers::SwingStyle;
+use fairwhirl_core::Ground;
+
+pub struct StagePlugin;
+
+impl Plugin for StagePlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, (scene, portraits)).add_systems(PostUpdate, look.before(crate::director::direct));
+    }
+}
+
+/// The hole shown first: cliffs, sea and village.
+const VIEW_HOLE: usize = 6;
+
+/// Where the golfer stands on each menu, metres to the right of the tee, and how far the camera is.
+fn place(s: Screen) -> Option<(f32, f32)> {
+    match s {
+        Screen::Home => Some((0.02, 4.0)),
+        Screen::Golfers => Some((-0.62, 3.3)),
+        Screen::Results => Some((-1.25, 3.9)),
+        _ => None,
+    }
+}
+
+fn scene(
+    mut commands: Commands,
+    screen: Res<State<Screen>>,
+    loaded: Option<Res<Loaded>>,
+    order: Option<Res<Order>>,
+    ready: Res<Ready>,
+    (book, me, desk, kit): (Res<Book>, Res<Profile>, Res<Desk>, Res<Kit>),
+    round: Option<Res<Round>>,
+    gltfs: Res<Assets<Gltf>>,
+    mut shown: Local<Option<(Entity, String, Screen, Entity)>>,
+) {
+    let s = *screen.get();
+    if order.is_none() && ready.0 && s != Screen::Play {
+        commands.insert_resource(Order { course: 0, hole: VIEW_HOLE, pin: 1, wind: Vec2::new(1.5, -2.0) });
+    }
+    let Some(l) = loaded else { return };
+    let want = place(s).map(|(x, _)| {
+        let id = match s {
+            Screen::Golfers => book.golfers[desk.golfer].id.clone(),
+            Screen::Results => round.as_ref().map_or(me.golfer.clone(), |r| r.players[0].golfer.clone()),
+            _ => me.golfer.clone(),
+        };
+        (id, x)
+    });
+    let same = match (&*shown, &want) {
+        (Some((root, id, at, _)), Some((w, _))) => *root == l.root && id == w && *at == s,
+        (None, None) => true,
+        _ => false,
+    };
+    if same {
+        return;
+    }
+    if let Some((_, _, _, e)) = shown.take() {
+        commands.entity(e).try_despawn();
+    }
+    let Some((id, x)) = want else { return };
+    let Some(model) = kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone()) else { return };
+    let y = l.map.height(x as f64, 0.0) as f32;
+    let at = Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_y(-x * 0.16 + 0.12));
+    let actor = Actor::new(Who::Model, &id, book.golfer(&id).style);
+    let e = commands.spawn((actor, WorldAssetRoot(model), at, Visibility::default(), ChildOf(l.root))).id();
+    *shown = Some((l.root, id, s, e));
+}
+
+fn look(screen: Res<State<Screen>>, loaded: Option<Res<Loaded>>, me: Res<Profile>, time: Res<Time>, mut d: ResMut<Director>) {
+    let s = *screen.get();
+    let (Some(l), false) = (loaded, s == Screen::Play) else {
+        d.menu = None;
+        return;
+    };
+    let t = if me.settings.calm { 0.0 } else { time.elapsed_secs() };
+    let y = |x: f32, z: f32| (l.map.height(x as f64, z as f64) as f32).max(0.0);
+    let ground = y(0.0, 0.0);
+    d.menu = Some(match place(s) {
+        Some((_, far)) => {
+            let a = (t * 0.21).sin() * 0.05;
+            let eye = Vec3::new(a * far + 0.05, ground + 1.26 + (t * 0.17).sin() * 0.03, far);
+            View { eye, look: Vec3::new(0.0, ground + 1.10, 0.0), fov: 0.66 }
+        }
+        None => {
+            // Drifts above the tee with the whole hole ahead.
+            let axis = l.map.land.axis();
+            let p = axis.at(l.map.length() * 0.75);
+            let x = (t * 0.045).sin() * 9.0;
+            let eye = Vec3::new(x, ground.max(y(x, 14.0)) + 6.5 + (t * 0.06).sin() * 0.8, 15.0);
+            View { eye, look: Vec3::new(p.x as f32, y(p.x as f32, p.y as f32) + 14.0, p.y as f32), fov: FOV }
+        }
+    });
+}
+
+#[derive(Component)]
+struct Booth;
+
+/// Photographs everybody once, high above the course where nothing else is.
+fn portraits(
+    mut commands: Commands,
+    loaded: Option<Res<Loaded>>,
+    book: Res<Book>,
+    kit: Res<Kit>,
+    gltfs: Res<Assets<Gltf>>,
+    mut images: ResMut<Assets<Image>>,
+    mut g: ResMut<Gallery>,
+    old: Query<Entity, With<Booth>>,
+    bones: Query<(&Name, &GlobalTransform)>,
+    mut camera: Query<&mut Transform, (With<Booth>, With<Camera3d>)>,
+    eye: Query<&Exposure, With<Eye>>,
+    mut done: Local<(usize, u32)>,
+    mut picture: Local<Option<(String, Handle<Image>)>>,
+) {
+    let (Some(l), Ok(exposure)) = (loaded, eye.single()) else { return };
+    let mut all: Vec<(&str, SwingStyle)> = book.golfers.iter().map(|g| (g.id.as_str(), g.style)).collect();
+    all.push(("bruno", SwingStyle::Smooth));
+    let Some((id, style)) = all.get(done.0) else { return };
+    let up = 5000.0 + done.0 as f32 * 40.0;
+    if done.1 == 0 {
+        let Some(model) = kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone()) else {
+            return;
+        };
+        let size = 256;
+        let img = images.add(Image::new_target_texture(size, size, TextureFormat::Rgba8UnormSrgb, None));
+        commands.spawn((
+            Booth,
+            Actor::new(Who::Model, id, *style),
+            WorldAssetRoot(model),
+            Transform::from_xyz(0.0, up, 0.0),
+            Visibility::default(),
+        ));
+        commands.spawn((
+            Booth,
+            Camera3d::default(),
+            Hdr,
+            Camera { order: -2, clear_color: ClearColorConfig::Custom(Color::NONE), ..default() },
+            RenderTarget::Image(img.clone().into()),
+            Projection::Perspective(PerspectiveProjection { fov: 0.30, near: 0.1, far: 8.0, ..default() }),
+            Transform::from_xyz(0.0, up + 1.6, 1.8),
+            *exposure,
+            Tonemapping::KhronosPbrNeutral,
+            AmbientLight { color: Color::srgb(0.86, 0.93, 1.0), brightness: 2600.0, ..default() },
+            Msaa::Sample4,
+        ));
+        *picture = Some((id.to_string(), img));
+    }
+    // Frame the head wherever it is, from the sunny side.
+    let head = bones.iter().find(|(n, t)| n.as_str() == "head" && (up..up + 5.0).contains(&t.translation().y));
+    if let (Some((_, head)), Ok(mut c)) = (head, camera.single_mut()) {
+        let at = head.translation() + Vec3::Y * 0.085;
+        let side = l.weather.to_sun().x.signum() * 0.28;
+        *c = Transform::from_translation(at + Vec3::new(side, 0.02, 1.0).normalize() * 1.85).looking_at(at, Vec3::Y);
+    }
+    done.1 += 1;
+    if done.1 > 45 {
+        old.iter().for_each(|e| commands.entity(e).try_despawn());
+        if let Some((id, img)) = picture.take() {
+            g.faces.insert(id, img);
+        }
+        *done = (done.0 + 1, 0);
+    }
+}

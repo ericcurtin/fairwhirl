@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Files of the asset folder that are not shipped. One path a line; a * at the end matches the rest.
+
+# The same buildings again, in one file.
+village/village_kit.glb
+
+# Not drawn by the game yet. Take a line out when it is.
+ground/caustics.png
+ground/dirt_*
+ground/pebbles_*
+ground/rock_pale_*
+plants/impostors*
+village/drywall_corner.glb
+village/drywall_gate.glb
+village/harbour_wall.glb
+village/house_13.glb
+village/laundry_line.glb
+village/plant_pots.glb
+village/stairs_stone.glb

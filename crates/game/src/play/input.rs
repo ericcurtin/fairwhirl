@@ -41,9 +41,9 @@ pub struct Keys {
 /// Seconds from release to the ball in the keyboard swing.
 const FALL: f32 = 0.55;
 
-/// A drag may only begin where no button is. Set by the screens.
+/// Set by the screens: the pointer is on a button, and the keys belong to a menu.
 #[derive(Resource, Default)]
-pub struct Busy(pub bool);
+pub struct Busy(pub bool, pub bool);
 
 pub fn read(
     game: Option<ResMut<Game>>,
@@ -85,8 +85,9 @@ pub fn read(
     let tapped = mouse.just_released(MouseButton::Left) || touches.iter().any(|t| t.phase == TouchPhase::Ended);
     let onward = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || pad(GamepadButton::South);
     if matches!(g.stage, Stage::Flyover | Stage::Flight | Stage::Rest | Stage::HoleOver | Stage::Replay) {
-        let free = busy.is_none_or(|b| !b.0);
-        if onward || (tapped && free && g.stage != Stage::HoleOver && g.clock > 0.6) {
+        let free = busy.as_ref().is_none_or(|b| !b.0);
+        let menu = busy.as_ref().is_some_and(|b| b.1);
+        if (onward && !menu) || (tapped && free && g.stage != Stage::HoleOver && g.clock > 0.6) {
             acts.write(Act::Next);
         }
         g.gesture.cancel();

@@ -415,9 +415,16 @@ fn act(
                     c => moves::feel(a.style, Feeling::Calm, (c - 0.80) / 0.11),
                 };
                 want.face[2] = want.face[2].max(0.45);
-                want.look =
-                    (place.rotation.inverse() * (eye.translation - place.translation - Vec3::Y * 1.5)).normalize_or(Vec3::Z);
-                club = Some(book.golfer(&a.id).favourite);
+                // In the portrait booth, far above the course, eyes stay level.
+                if place.translation.y > 4000.0 {
+                    want = moves::wait(SwingStyle::Smooth, 0.0);
+                    want.face[2] = 0.7;
+                    want.look = Vec3::new(0.06, -0.01, 1.0);
+                } else {
+                    want.look =
+                        (place.rotation.inverse() * (eye.translation - place.translation - Vec3::Y * 1.5)).normalize_or(Vec3::Z);
+                }
+                club = book.golfers.iter().find(|g| g.id == a.id).map(|g| g.favourite);
             }
         }
 

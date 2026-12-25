@@ -179,15 +179,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         o = blend(o, layer(SCRUB, xz, 4.0, d), dry * smoothstep(0.42, 0.62, n1.x + n2.x * 0.25));
     }
 
-    // First cut and fairway.
-    let cut = edge(fairway - 2.2 + frayed, soft + 0.08);
+    // First cut and fairway. No mower climbs a steep bank.
+    let level = smoothstep(0.76, 0.86, normal.y);
+    let cut = edge(fairway - 2.2 + frayed, soft + 0.08) * level;
     let turf = layer(FAIRWAY, xz, 3.0, d);
     if cut > 0.0 {
         var first = turf;
         first.colour = hue(turf.colour, 0.0, 0.80);
         o = blend(o, first, cut);
     }
-    let mown = edge(fairway + frayed * 0.3, soft);
+    let mown = edge(fairway + frayed * 0.3, soft) * level;
     let stripe_soft = max(0.035, px / 7.0);
     let s1 = smoothstep(-stripe_soft, stripe_soft, sin(side * 0.4488) * 0.5);
     if mown > 0.0 {
@@ -222,7 +223,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             o = blend(o, s, sandy);
             o.rough = mix(o.rough, 0.38, wet * sandy);
         }
-        let stone = steep * (1.0 - mown) * edge(-green + 2.0, 0.6) * edge(-bunker + 1.0, 0.4) * (1.0 - sandy * 0.6);
+        // No mower climbs a cliff.
+        let sheer = (1.0 - smoothstep(0.50, 0.62, normal.y)) * edge(-bunker + 1.0, 0.4);
+        let stone = max(sheer, steep * (1.0 - mown) * edge(-green + 2.0, 0.6) * edge(-bunker + 1.0, 0.4) * (1.0 - sandy * 0.6));
         if stone > 0.0 {
             o = blend(o, rock_layer(p, normal, n1.x), stone);
         }

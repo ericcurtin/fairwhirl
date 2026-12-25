@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-#![allow(clippy::too_many_arguments, clippy::type_complexity)]
+#![allow(clippy::too_many_arguments, clippy::needless_range_loop, clippy::type_complexity)]
 #![allow(dead_code)]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod audio;
 mod bundle;
 mod camera;
 mod director;
+mod display;
 mod fx;
 mod people;
 mod pipes;
 mod play;
 mod quality;
+mod sensor;
 mod store;
 mod studio;
+mod ui;
 mod world;
 
 use bevy::{asset::embedded_asset, prelude::*};
+
+/// Android starts here, with this program built as a library.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(android: bevy::android::android_activity::AndroidApp) {
+    bevy::android::ANDROID_APP.set(android).ok();
+    main();
+}
 
 fn main() -> AppExit {
     let args = studio::Args::read();
@@ -40,6 +52,10 @@ fn main() -> AppExit {
             director::DirectorPlugin,
             fx::FxPlugin,
             people::PeoplePlugin,
+            sensor::SensorPlugin,
+            ui::UiPlugin,
+            audio::SoundPlugin,
+            display::DisplayPlugin,
         ))
         .add_systems(Update, (play::input::rumble, loading.run_if(in_state(app::Screen::Loading))))
         .add_systems(PostUpdate, camera::reflect.after(director::direct).before(TransformSystems::Propagate))
