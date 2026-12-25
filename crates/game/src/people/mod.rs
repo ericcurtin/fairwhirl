@@ -532,9 +532,6 @@ fn act(
                 let points = g.stage == Stage::Aim && g.club != Club::Putter;
                 let near = if points { 1.0 - ((g.clock - 2.6) / 0.7).clamp(0.0, 1.0) } else { 0.0 };
                 let near = near * near * (3.0 - 2.0 * near);
-                // The ring light has his usual place.
-                let near =
-                    near * if book.golfer(&round.players[round.turn].golfer).style == SwingStyle::Elegant { 0.35 } else { 1.0 };
                 let post = |near: f32| ball + r * (3.3 - 1.6 * near) - f * (0.8 - 0.5 * near);
                 let mut at = director.friend.unwrap_or(post(near));
                 at.y = ground(at);

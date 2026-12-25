@@ -85,7 +85,8 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
             if hole % 3 == 1 {
                 v.push((Fan("extra_pomfret", Shocked), 6.3, -3.0));
             }
-            v.push((Light, 2.0, -0.05));
+            // Behind the camera at the ball, however wide the picture.
+            v.push((Light, 3.2, -3.0));
         }
         SwingStyle::Smooth => {}
     }
@@ -286,7 +287,7 @@ fn boards(e: &mut EntityCommands, meshes: &mut Assets<Mesh>, mats: &mut Assets<S
     });
 }
 
-/// Height of the ring light, below the buttons at the edge of the screen.
+/// Height of the ring light.
 const RING: f32 = 1.07;
 
 /// A ring light on three legs with a phone in the middle.
@@ -892,6 +893,7 @@ fn clear(mut commands: Commands, all: Query<Entity, Or<(With<Floats>, With<Dream
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::director::ADDRESS;
 
     const ROOM: f32 = 5.0;
 
@@ -930,6 +932,12 @@ mod tests {
                 assert!(q.dot(r).abs() > if person { ROOM } else { 1.95 }, "too close: {what}");
                 assert!(!in_way(from, to, at, ROOM as f64, 0.1), "in the way: {what}");
                 assert!(!before_tee(map, ball, at), "before the tee: {what}");
+                if what.contains("Light") {
+                    let (back, side, _, fov) = ADDRESS[0];
+                    let (deep, across) = (q.dot(f) + back, q.dot(r * hand) - side);
+                    let wide = (fov * 0.5).tan() * 20.0 / 9.0;
+                    assert!(across - 0.35 > wide * (deep + 0.35), "in the picture: {what}");
+                }
             }
         }
         (wanted, placed)
