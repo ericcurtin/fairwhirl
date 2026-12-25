@@ -23,7 +23,6 @@ pub enum Part {
 #[derive(Clone, Debug)]
 pub struct Tube {
     pub part: Part,
-    #[cfg_attr(not(test), allow(dead_code))]
     pub name: String,
     /// Start of the line, from the bone, and its axes: along, and two across.
     from: Vec3,
@@ -92,6 +91,35 @@ impl Tube {
         let r = r + (ring(&self.rings[(j + 1).min(self.rings.len() - 1)]) - r) * up.fract();
         (r > 0.0 && r + thick > far).then(|| (r + thick - far, out.normalize_or(self.axes[1])))
     }
+}
+
+impl Tube {
+    /// Free space between the skin and a point, both from the resting bone.
+    fn air(&self, p: Vec3) -> f32 {
+        let q = p - self.from;
+        let long = self.rings.len() as f32 * RING;
+        let h = q.dot(self.axes[0]) - self.low;
+        let out = q.reject_from(self.axes[0]);
+        let turn = out.dot(self.axes[2]).atan2(out.dot(self.axes[1])).rem_euclid(TAU) / TAU * ROUND as f32 - 0.5;
+        let i = turn.rem_euclid(ROUND as f32);
+        let r = &self.rings[((h / RING) as usize).min(self.rings.len() - 1)];
+        let (a, b) = (r[i as usize % ROUND], r[(i as usize + 1) % ROUND]);
+        let side = out.length() - (a + (b - a) * i.fract());
+        let past = (-h).max(h - long);
+        if past > 0.0 { side.max(0.0).hypot(past) } else { side }
+    }
+}
+
+/// The least free space between some points, each with a thickness, and parts of the body.
+pub fn air(tubes: &[Tube], at: &[Option<Placed>], parts: &[&str], points: impl Iterator<Item = (Vec3, f32)>) -> f32 {
+    let near: Vec<_> = tubes.iter().zip(at).filter(|(t, _)| parts.contains(&t.name.as_str())).collect();
+    points
+        .flat_map(|(p, thick)| {
+            near.iter()
+                .filter_map(move |(t, at)| at.map(|(pos, turn)| t.air(turn.inverse() * (p - pos)) - thick))
+                .collect::<Vec<_>>()
+        })
+        .fold(f32::MAX, f32::min)
 }
 
 /// A club as a line with a head at the end.

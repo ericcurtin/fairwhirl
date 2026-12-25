@@ -37,6 +37,24 @@ pub struct Hold {
     pub joints: [[Vec3; 4]; 5],
 }
 
+impl Hold {
+    pub fn mix(&self, o: &Hold, t: f32) -> Hold {
+        let mut h = *self;
+        h.down += (o.down - h.down) * t;
+        h.wrist = h.wrist.lerp(o.wrist, t);
+        h.turn = h.turn.slerp(o.turn, t);
+        for i in 0..5 {
+            for j in 0..3 {
+                h.fingers[i][j] = h.fingers[i][j].slerp(o.fingers[i][j], t);
+            }
+            for j in 0..4 {
+                h.joints[i][j] = h.joints[i][j].lerp(o.joints[i][j], t);
+            }
+        }
+        h
+    }
+}
+
 /// How a palm lies on the grip.
 #[derive(Clone, Copy)]
 struct Lie {
@@ -167,50 +185,46 @@ impl Shape {
                 let long = part.length();
                 let over = if i == 4 { over } else { 0.0 };
                 let mut lean = skew * [1.0, 0.6, 0.2][j];
-                let mut found = bend;
-                {
-                    // It leans towards its neighbour.
-                    if i != 2 {
-                        let (next, way) = if i == 1 { (2, 1.0) } else { (i - 1, -1.0) };
-                        let part = (j + 1).min(2);
-                        let wide = (FLESH[i][part].0 + FLESH[next][part].0) * SNUG;
-                        let room = if i == 1 { lie.trigger } else { 0.0 };
-                        let want = rows[next][j] + way * (wide + room) * self.long / skew.cos();
-                        lean = ((want + p.y) / long).clamp(-0.62, 0.62).asin();
-                    }
-                    let rest_way = part.normalize();
-                    let rest_hinge = rest_way.cross(n0).normalize();
-                    let back = Mat3::from_cols(rest_way, rest_hinge, rest_way.cross(rest_hinge)).transpose();
-                    let pose = |b: f32| {
-                        let to = (e * b.cos() + palm * b.sin()) * lean.cos() + down * lean.sin();
-                        let hinge = to.cross(palm * b.cos() - e * b.sin()).normalize();
-                        Quat::from_mat3(&(Mat3::from_cols(to, hinge, to.cross(hinge)) * back)).normalize()
-                    };
-                    let free = |b: f32| {
-                        let (a, b, thick) = self.line(i, j, p, pose(b));
-                        // The root of a finger that goes over another stays low.
-                        let a = if j == 0 && over > 0.0 { a.lerp(b, 0.7) } else { a };
-                        self.air_over((a, b, thick), over)
-                    };
-                    let most = bend + [1.75, 1.95, 1.30][j];
-                    let mut b = bend + if j == 0 { 0.0 } else { 0.06 };
-                    // It opens to get over what is in the way.
-                    while j == 0 && b > -1.1 && free(b) <= 0.0 {
-                        b -= 0.03;
-                    }
-                    let from = b;
-                    while b < most && free(b) > 0.0 {
-                        b += 0.03;
-                    }
-                    let (mut lo, mut hi) = ((b - 0.03).max(from), b);
-                    for _ in 0..8 {
-                        let mid = (lo + hi) * 0.5;
-                        if free(mid) > 0.0 { lo = mid } else { hi = mid }
-                    }
-                    found = lo;
-                    hold.fingers[i][j] = pose(lo);
+                // It leans towards its neighbour.
+                if i != 2 {
+                    let (next, way) = if i == 1 { (2, 1.0) } else { (i - 1, -1.0) };
+                    let part = (j + 1).min(2);
+                    let wide = (FLESH[i][part].0 + FLESH[next][part].0) * SNUG;
+                    let room = if i == 1 { lie.trigger } else { 0.0 };
+                    let want = rows[next][j] + way * (wide + room) * self.long / skew.cos();
+                    lean = ((want + p.y) / long).clamp(-0.62, 0.62).asin();
                 }
-                bend = found;
+                let rest_way = part.normalize();
+                let rest_hinge = rest_way.cross(n0).normalize();
+                let back = Mat3::from_cols(rest_way, rest_hinge, rest_way.cross(rest_hinge)).transpose();
+                let pose = |b: f32| {
+                    let to = (e * b.cos() + palm * b.sin()) * lean.cos() + down * lean.sin();
+                    let hinge = to.cross(palm * b.cos() - e * b.sin()).normalize();
+                    Quat::from_mat3(&(Mat3::from_cols(to, hinge, to.cross(hinge)) * back)).normalize()
+                };
+                let free = |b: f32| {
+                    let (a, b, thick) = self.line(i, j, p, pose(b));
+                    // The root of a finger that goes over another stays low.
+                    let a = if j == 0 && over > 0.0 { a.lerp(b, 0.7) } else { a };
+                    self.air_over((a, b, thick), over)
+                };
+                let most = bend + [1.75, 1.95, 1.30][j];
+                let mut b = bend + if j == 0 { 0.0 } else { 0.06 };
+                // It opens to get over what is in the way.
+                while j == 0 && b > -1.1 && free(b) <= 0.0 {
+                    b -= 0.03;
+                }
+                let from = b;
+                while b < most && free(b) > 0.0 {
+                    b += 0.03;
+                }
+                let (mut lo, mut hi) = ((b - 0.03).max(from), b);
+                for _ in 0..8 {
+                    let mid = (lo + hi) * 0.5;
+                    if free(mid) > 0.0 { lo = mid } else { hi = mid }
+                }
+                hold.fingers[i][j] = pose(lo);
+                bend = lo;
                 p += hold.fingers[i][j] * part;
                 hold.joints[i][j + 1] = p;
                 rows[i][j] = -p.y;
@@ -271,7 +285,7 @@ impl Shape {
         let down = 0.010 + 0.37 * self.long;
         let lie = match kind {
             Kind::Swing => Lie { down, over: 14.0, slant: 48.0, along: 1.00, thumb: (-20.0, -14.0, 0.95), trigger: 0.0 },
-            Kind::Putt => Lie { down, over: 10.0, slant: 46.0, along: 0.98, thumb: (-8.0, 0.0, 0.95), trigger: 0.0 },
+            Kind::Putt => Lie { down, over: 10.0, slant: 58.0, along: 0.98, thumb: (-8.0, 0.0, 0.95), trigger: 0.0 },
         };
         let to = Lie { over: -36.0, thumb: (38.0, 44.0, 0.92), ..lie };
         let mix = |a: f32, b: f32| a + (b - a) * apart;
@@ -283,7 +297,7 @@ impl Shape {
     pub fn trail(&self, side: f32, top: Vec3, kind: Kind, above: (&Shape, &Hold)) -> Hold {
         let lie = |down: f32| match kind {
             Kind::Swing => Lie { down, over: 8.0, slant: 50.0, along: 1.00, thumb: (12.0, 58.0, 0.95), trigger: 0.030 },
-            Kind::Putt => Lie { down, over: 6.0, slant: 46.0, along: 0.98, thumb: (6.0, 12.0, 0.92), trigger: 0.015 },
+            Kind::Putt => Lie { down, over: 6.0, slant: 62.0, along: 0.98, thumb: (6.0, 12.0, 0.92), trigger: 0.015 },
         };
         let lead = above.0.parts(above.1, &[1]);
         let free = |down: f32| {

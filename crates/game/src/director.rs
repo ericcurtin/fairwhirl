@@ -121,7 +121,7 @@ fn address(g: &Game, turn: usize, left: bool) -> View {
     let f = g.aim_dir();
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
     let putt = g.club == Club::Putter;
-    let (back, side, up, fov) = if putt { (3.1, 0.55, 1.42, 0.80) } else { (3.75, 0.16, 1.46, FOV) };
+    let (back, side, up, fov) = if putt { (3.1, 0.60, 1.50, 0.80) } else { (3.75, 0.28, 1.60, FOV) };
     let eye = above(&g.map, ball - f * back + r * side + Vec3::Y * up, 1.05);
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.

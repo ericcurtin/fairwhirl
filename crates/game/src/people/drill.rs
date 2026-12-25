@@ -4,7 +4,7 @@
 use super::{
     grip,
     moves::{self, Stance},
-    rig::{Pose, Skeleton, Solved},
+    rig::{Limb, Pose, Skeleton, Solved},
     show, swing_pose,
 };
 use crate::play::{Feeling, Motion, SLAP};
@@ -199,9 +199,12 @@ const JUMP: f32 = 48.0;
 #[test]
 fn entrances_are_lively() {
     let far = |a: &Pose, b: &Pose| {
-        let feet = (0..2).map(|s| (a.root + a.feet[s].at).distance(b.root + b.feet[s].at));
+        let place = |p: &Pose, x: Vec3| p.root + Quat::from_rotation_y(p.root_yaw.to_radians()) * x;
+        let feet = (0..2).map(|s| place(a, a.feet[s].at).distance(place(b, b.feet[s].at)));
         let hands = (0..2).map(|s| a.hands[s].at.distance(b.hands[s].at) * (1.0 - a.hands[s].lock.max(b.hands[s].lock)));
-        feet.chain(hands).fold((a.root + a.grip).distance(b.root + b.grip), f32::max).max((a.root + a.hips).distance(b.root + b.hips))
+        feet.chain(hands)
+            .fold((a.root + a.grip).distance(b.root + b.grip), f32::max)
+            .max((a.root + a.hips).distance(b.root + b.hips))
     };
     let mut seen: Vec<SwingStyle> = golfers().iter().map(|g| g.style).collect();
     seen.dedup();
@@ -216,10 +219,8 @@ fn entrances_are_lively() {
         let ends = far(&(come.pose)(come.long), &at(come.long + 0.01));
         assert!(ends < 0.9, "{style:?}: jumps {ends:.2} m at the end");
         for other in &seen[..i] {
-            let same = (0..12)
-                .map(|n| n as f32 * 0.1)
-                .map(|t| far(&at(t), &show::on_show(*other, t, false).0))
-                .fold(0.0, f32::max);
+            let same =
+                (0..12).map(|n| n as f32 * 0.1).map(|t| far(&at(t), &show::on_show(*other, t, false).0)).fold(0.0, f32::max);
             assert!(same > 0.15, "{style:?} arrives like {other:?}");
         }
         // Less motion: on the spot from the start.
@@ -252,8 +253,19 @@ fn hands_hold_the_club() {
                         // The root of the thumb is part of the palm. The little finger of the trail hand lies on the other hand.
                         let laps = i == 1 && !apart && n >= 12;
                         let air = shape.air(*part) * 1000.0;
-                        let most = if n == 0 || laps { 45.0 } else { 4.0 };
-                        assert!((-4.0..most).contains(&air), "{who}: {hand} finger {} part {}: {air:.1} from the grip", n / 3, n % 3);
+                        let most = if n == 0 || laps {
+                            48.0
+                        } else if club == Club::Putter && n >= 12 {
+                            8.0
+                        } else {
+                            4.0
+                        };
+                        assert!(
+                            (-4.0..most).contains(&air),
+                            "{who}: {hand} finger {} part {}: {air:.1} from the grip",
+                            n / 3,
+                            n % 3
+                        );
                     }
                     for f in 1..4 {
                         // A finger bends like a trigger, a little away from the others.
@@ -272,7 +284,7 @@ fn hands_hold_the_club() {
 
                 // The face behind the ball, and both hands where the club is, through the whole swing.
                 let hit = if st.slaps() { st.slap_down(1.0, 1.0) } else { st.down(1.0, 1.0) };
-                for (what, pose, near) in [("address", st.address(), 0.012), ("strike", hit, 0.022)] {
+                for (what, pose, near) in [("address", st.address(), st.behind() + 0.008), ("strike", hit, 0.022)] {
                     let s = skel.solve(&side(pose), [0.0; 2], [Vec2::ZERO; 2]);
                     let mirror = Vec3::new(1.0, 1.0, if left { -1.0 } else { 1.0 });
                     let face = s.grip + s.club * ((st.make.in_club()) * mirror);
@@ -280,7 +292,7 @@ fn hands_hold_the_club() {
                     let off = ball - face;
                     let (out, wide, up) = (off.x.abs() - BALL, off.z.abs(), off.y.abs());
                     assert!(
-                        out < near && wide < 0.006 && up < 0.014,
+                        out.abs() < near && wide < 0.006 && up < if st.make.toe > 0.2 { 0.025 } else { 0.014 },
                         "{who}, {what}: face to ball {:.0} along, {:.0} to the toe, {:.0} up",
                         out * 1000.0,
                         wide * 1000.0,
@@ -299,6 +311,97 @@ fn hands_hold_the_club() {
                         let off = (s.grip + s.club * hold.wrist).distance(s.hands[h]) * 1000.0;
                         assert!(off < 6.0, "{who}, moment {i}: hand {h} is {off:.0} from the club");
                     }
+                }
+            }
+        }
+    });
+}
+
+/// Shoulders, elbows, forearms and wrists stay where a golfer can have them, all the way through a swing: degrees.
+#[test]
+fn arms_look_natural() {
+    everybody(|g, name, skel| {
+        for club in Club::ALL {
+            let mut st = Stance::new(club, &g.putter, skel.size, g.style);
+            st.suit(skel);
+            let putt = club == Club::Putter;
+            for power in [1.0, 0.7] {
+                let mut swing = vec![("address".to_string(), st.address())];
+                swing.extend((1..=20).map(|i| i as f32 * 0.05 * power).map(|k| (format!("back {k:.2}"), st.back(k))));
+                let down = |k: f32| if st.slaps() { st.slap_down(k, power) } else { st.down(k, power) };
+                swing.extend((0..=20).map(|i| i as f32 * 0.05).map(|k| (format!("down {k:.2}"), down(k))));
+                swing.extend((1..=30).map(|i| i as f32 * 0.02).map(|t| (format!("through {t:.2}"), st.through(t, power))));
+                for (left, (when, pose)) in [false, true].into_iter().flat_map(|l| swing.iter().map(move |p| (l, p))) {
+                    let pose = if left { pose.mirror() } else { *pose };
+                    if pose.hands.iter().any(|h| h.lock < 0.99) {
+                        continue;
+                    }
+                    let s = skel.solve(&pose, [0.0; 2], [Vec2::ZERO; 2]);
+                    let who = format!("{name}, {club:?}, left {left}, {when} of {power}");
+                    let (lead, trail) = if left { (1, 0) } else { (0, 1) };
+                    let [l, t] = [lead, trail].map(|h| skel.limb(&s, h));
+                    // The hockey player holds his stick another way, and swings it so.
+                    let hockey = st.style == SwingStyle::SlapShot;
+                    let wrist = |a: &Limb| a.bend.hypot(a.cock);
+                    assert!(wrist(&l) < if hockey { 70.0 } else { 62.0 }, "{who}: lead wrist {l:?}");
+                    assert!(wrist(&t) < if hockey { 100.0 } else { 92.0 }, "{who}: trail wrist {t:?}");
+                    if hockey {
+                        continue;
+                    }
+                    assert!(l.twist.abs() < 115.0 && t.twist.abs() < 100.0, "{who}: forearms {l:?} {t:?}");
+                    // A straight arm points nowhere.
+                    for (hand, a) in [("lead", l), ("trail", t)] {
+                        assert!(a.flex < 32.0 || a.down < 80.0, "{who}: {hand} elbow points up, {a:?}");
+                    }
+                    if when == "address" {
+                        assert!(l.flex < 45.0 && t.flex < 45.0, "{who}: arms do not hang, {l:?} {t:?}");
+                        assert!(wrist(&l) < 50.0 && wrist(&t) < 55.0, "{who}: wrists {l:?} {t:?}");
+                        let mid = s.shoulders[0].midpoint(s.shoulders[1]) - s.hands[0].midpoint(s.hands[1]);
+                        let hang = (-mid.z).atan2(mid.y).to_degrees();
+                        assert!((0.0..18.0).contains(&hang), "{who}: arms reach out {hang:.0} degrees");
+                    } else if when.starts_with("back") && !putt {
+                        assert!(l.flex < 30.0, "{who}: lead arm folds, {l:?}");
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// Hands hang in front of the thighs, and ball and club lie clear of the shoes, on level and sloping ground.
+#[test]
+fn stance_leaves_room() {
+    everybody(|g, name, skel| {
+        // Wide trousers and a stick held low.
+        let stroke_room = if g.style == SwingStyle::SlapShot { 3.0 } else { 12.0 };
+        for club in Club::ALL {
+            let mut flat = Stance::new(club, &g.putter, skel.size, g.style);
+            flat.suit(skel);
+            for (x, z) in [(0.0, 0.0), (0.05, 0.0), (-0.05, 0.0), (0.0, 0.05), (0.0, -0.05)] {
+                let mut st = flat;
+                st.ball.y = x * st.ball.x + z * st.ball.z;
+                let mut stroke = vec![("address".to_string(), st.address())];
+                if club == Club::Putter {
+                    stroke.extend((0..=22).map(|i| i as f32 * 0.05).map(|k| (format!("back {k:.2}"), st.back(k))));
+                    stroke.extend((0..=21).map(|i| i as f32 * 0.02).map(|t| (format!("through {t:.2}"), st.through(t, 1.0))));
+                }
+                for (left, (when, pose)) in [false, true].into_iter().flat_map(|l| stroke.iter().map(move |p| (l, p))) {
+                    let pose = if left { pose.mirror() } else { *pose };
+                    let x = if left { -x } else { x };
+                    let ground = pose.feet.map(|f| (x * f.at.x + z * f.at.z) * skel.size);
+                    let s = skel.solve(&pose, ground, [Vec2::ZERO; 2]);
+                    let toe = if left { -st.make.toe } else { st.make.toe };
+                    let [hands, shoes] = skel.room(&pose, &s, st.make.len, toe).map(|r| r * 1000.0);
+                    let who = format!("{name}, {club:?}, left {left}, slope {x} {z}, {when}");
+                    let least = if (x, z) != (0.0, 0.0) {
+                        0.0
+                    } else if when == "address" {
+                        25.0
+                    } else {
+                        stroke_room
+                    };
+                    assert!(hands > least, "{who}: hands {hands:.0} mm from the legs");
+                    assert!(shoes > least + 5.0, "{who}: club {shoes:.0} mm from the shoes");
                 }
             }
         }

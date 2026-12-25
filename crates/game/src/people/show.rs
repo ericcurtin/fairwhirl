@@ -212,7 +212,7 @@ pub fn snap(t: f32) -> Pose {
             p.spread = 0.52;
             p.grip = v(0.40, y, 0.36);
             p.shaft = v(-1.0, 0.02, 0.0);
-            p.club_face = v(0.0, 0.0, 1.0);
+            p.club_face = v(0.0, 0.71, -0.71);
             p.feet[1] = Foot { at: v(-0.10, knee, 0.24), yaw: 0.0, heel: 26.0 };
             p.hips = v(0.05, -0.04, -0.03);
             p.chest = v(0.0, 14.0, 0.0);
@@ -384,7 +384,9 @@ pub fn headline(t: f32) -> Pose {
     });
     let wink = peak.with(|p| p.face = face(&[(SMILE, 1.0), (0, 1.0), (SMIRK, 0.3)]));
     if t < 0.95 {
-        return spin((t / 0.95 * TAU * 1.5).min(TAU * 1.5));
+        // First out to the side, clear of the neck.
+        let out = 1.0 - smooth(t / 0.30);
+        return spin((((t - 0.15) / 0.80).max(0.0) * TAU * 1.5).min(TAU * 1.5)).with(|p| p.grip += v(0.08, 0.26, -0.30) * out);
     }
     let u = t - 0.95;
     let rest = peak.with(|p| p.face = face(&[(SMILE, 1.0)]));
