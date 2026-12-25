@@ -142,7 +142,7 @@ fn activity(p: &mut Kids, c: &Ctx) {
                 line(p, "Active days", r.active_days.to_string());
                 line(p, "Swings", r.swings.to_string());
                 line(p, "Good strikes", r.good.to_string());
-                line(p, "Holes, under par", format!("{}, {}", r.holes, r.under_par));
+                line(p, "Holes under par", format!("{} of {}", r.under_par, r.holes));
                 line(
                     p,
                     "XP",

@@ -123,7 +123,7 @@ fn address(g: &Game, turn: usize, left: bool) -> View {
     View { eye: clear(&g.map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov }
 }
 
-fn follow(map: &HoleMap, l: &Live) -> View {
+fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
     let p = l.pos();
     let v = l.sim.ball.vel.as_vec3();
     let flat = Vec3::new(v.x, 0.0, v.z);
@@ -131,7 +131,11 @@ fn follow(map: &HoleMap, l: &Live) -> View {
     let dir = if flat.length() > 2.0 { flat.normalize() } else { h };
     let putt = l.club == Club::Putter;
     if putt {
-        let eye = above(map, p - dir * 2.6 + Vec3::Y * 1.25, 0.8);
+        // Past the golfer on the free side, then in behind the ball.
+        let gone = (p - l.before.as_vec3()).with_y(0.0).length();
+        let side = Vec3::new(-h.z, 0.0, h.x) * if left { -1.0 } else { 1.0 };
+        let aside = side * (1.05 * (1.0 - (gone - 3.5) / 5.0).clamp(0.0, 1.0));
+        let eye = above(map, p - dir * 2.6 + aside + Vec3::Y * 1.25, 0.8);
         return View { eye, look: p + dir * 1.6, fov: 0.80 };
     }
     let t = l.sim.time as f32;
@@ -297,7 +301,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
                 let putt = l.club == Club::Putter;
                 let air = l.land_time as f32;
                 if putt {
-                    if t < 0.35 { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(&g.map, l), 3.2) }
+                    if t < 0.35 { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(&g.map, l, left), 3.2) }
                 } else if t < 1.15 || air < 1.4 {
                     // Stay with the golfer and lift the eyes after the ball.
                     let p = l.pos();
@@ -306,7 +310,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
                     let v = View { eye: base.eye + Vec3::Y * 0.1, look, fov: base.fov - (away * 0.0008).min(0.12) };
                     (Kind::Address, v, 8.0)
                 } else if t < air - 1.5 {
-                    (Kind::Follow, follow(&g.map, l), 5.0)
+                    (Kind::Follow, follow(&g.map, l, left), 5.0)
                 } else {
                     let v = *d.land.get_or_insert_with(|| landing(&g.map, l));
                     (Kind::Landing, View { look: l.pos() + Vec3::Y * 0.15, ..v }, 11.0)

@@ -65,6 +65,19 @@ Fairwhirl tells the connector the club and the hand, and answers every shot.
 - Only the ball speed is required. Missing launch angle, direction, spin, axis or club speed are estimated from the ball speed and the club, and marked as estimated.
 - Every shot has an id made from its number and values. A shot sent again, also after a reconnect, never counts twice.
 
+## How a measured shot flies
+
+Ball speed, launch angle, direction, spin and spin axis go into the flight as they were measured. Golfer, level, outfit, clubs, swing help and the spin control change nothing, and there is no luck: the same numbers on the same day give the same shot.
+
+- **Air:** density comes from altitude, temperature and humidity. Wind is stronger higher up.
+- **Lies:** a bad lie takes a fixed share, shown before the shot. First cut 3% of ball speed and 10% of spin, rough 10% and 35%, sand 20% and 20%, deep rough 24% and 55%. The setting has Realistic, Light (half) and Off.
+- **Ground:** firmness changes bounce and run. Green speed is given in feet on the stimpmeter.
+- **The day:** wind, temperature, altitude, humidity, ground, green speed and lies are on the Launch monitor page. The standard day is 24 °C (75 °F) at sea level with the wind of the course.
+
+Checked against published averages from driver to pitching wedge, for tour players and amateurs (`crates/core/tests/published.rs`, with sources): carry within 4%, height within 3 yards, landing angle within 6 degrees, total distance within 3%. Tops, thin and fat shots, shanks, hooks, slices and shots with too little spin have tests too.
+
+After each shot the screen shows carry, total, offline, ball speed, launch angle, direction, height, spin, spin axis and landing angle, and club speed, smash, path and face when the monitor sends them. Estimated values are marked ≈. **Mulligan** (or the M key) takes a shot back.
+
 ## Phones and tablets
 
 | | Android | iPhone, iPad |

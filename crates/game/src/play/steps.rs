@@ -966,6 +966,9 @@ pub fn report(
     // A line now and then, never the same twice in a row.
     let golfer = book.golfer(&round.players[round.turn].golfer);
     talk.1 -= time.delta_secs();
+    if g.stage == Stage::Swing {
+        talk.1 = 0.0;
+    }
     for m in moments.read() {
         let list = match m {
             Moment::Setup if g.play(round.turn).strokes == 0 && round.hole % 3 == 0 => &golfer.lines.tee,
