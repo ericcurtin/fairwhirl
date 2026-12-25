@@ -12,9 +12,10 @@ use bevy::{
     post_process::bloom::Bloom,
     prelude::*,
     render::{
-        render_resource::TextureFormat,
+        render_resource::{AsBindGroup, RenderPipelineDescriptor, TextureFormat},
         view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
     },
+    shader::ShaderRef,
 };
 
 /// The camera the player looks through.
@@ -29,6 +30,24 @@ pub struct Front;
 /// The smaller 3D picture.
 #[derive(Component)]
 pub struct Small(pub Handle<Image>);
+
+/// The smaller 3D picture on the screen.
+#[derive(AsBindGroup, Asset, TypePath, Clone)]
+pub struct Picture {
+    #[texture(0)]
+    #[sampler(1)]
+    of: Handle<Image>,
+}
+
+impl UiMaterial for Picture {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://fairwhirl/shaders/picture.wesl".into()
+    }
+    fn specialize(d: &mut RenderPipelineDescriptor, _: UiMaterialKey<Self>) {
+        // Nothing lies behind it.
+        d.fragment.iter_mut().flat_map(|f| &mut f.targets).flatten().for_each(|t| t.blend = None);
+    }
+}
 
 /// Sees the world from below the sea for reflections.
 #[derive(Component)]
@@ -52,7 +71,14 @@ pub fn shade(soft: bool) -> ShadowFilteringMethod {
 }
 
 /// Makes the cameras. Without a target the picture goes to the window.
-pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, target: Option<ImageRenderTarget>, size: UVec2) {
+pub fn spawn(
+    commands: &mut Commands,
+    images: &mut Assets<Image>,
+    pictures: &mut Assets<Picture>,
+    q: &Quality,
+    target: Option<ImageRenderTarget>,
+    size: UVec2,
+) {
     let lens = Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.08, far: 20000.0, ..default() });
     let exposure = Exposure { ev100: 11.35 };
     let eye_id = commands
@@ -98,7 +124,7 @@ pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, t
             Front,
             UiTargetCamera(front),
             GlobalZIndex(i32::MIN),
-            ImageNode { image: img, image_mode: NodeImageMode::Stretch, ..default() },
+            MaterialNode(pictures.add(Picture { of: img })),
             Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         ));
     }

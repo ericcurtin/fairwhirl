@@ -140,6 +140,28 @@ impl Model {
             .collect()
     }
 
+    /// Puts the faces of every part in a good order.
+    fn sort(&mut self) {
+        let parts = self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
+        let lists: BTreeSet<u64> = parts.filter(|p| p["mode"].as_u64().unwrap_or(4) == 4).filter_map(|p| p["indices"].as_u64()).collect();
+        for i in lists {
+            let a = &self.json["accessors"][i as usize];
+            let v = &self.json["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
+            let from = (v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0)) as usize;
+            let wide = match a["componentType"].as_u64() {
+                Some(5123) => 2,
+                Some(5125) => 4,
+                _ => continue,
+            };
+            let count = a["count"].as_u64().unwrap_or(0) as usize;
+            let Some(bytes) = self.bin.get_mut(from..from + count / 3 * 3 * wide).filter(|_| a.get("sparse").is_none()) else { continue };
+            let index: Vec<u32> = bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
+            for (b, n) in bytes.chunks_exact_mut(wide).zip(order(&index)) {
+                b.copy_from_slice(&n.to_le_bytes()[..wide]);
+            }
+        }
+    }
+
     /// Joins corners that lie in the same cell and face the same way, and drops what that flattens.
     /// Only for models without bones, once their pictures are out.
     fn thin(&mut self, cell: f32) -> Result<()> {
@@ -275,6 +297,49 @@ impl Model {
     }
 }
 
+/// Puts faces that share corners next to each other, because a graphics chip remembers only the
+/// last few corners. After Sander, Nehab and Barczak, "Fast triangle reordering", 2007.
+fn order(index: &[u32]) -> Vec<u32> {
+    const KEPT: usize = 16;
+    let count = index.iter().max().map_or(0, |m| *m as usize + 1);
+    let mut faces = vec![vec![]; count];
+    index.iter().enumerate().for_each(|(i, v)| faces[*v as usize].push(i / 3));
+    let mut left: Vec<usize> = faces.iter().map(Vec::len).collect();
+    let (mut used, mut time, mut now) = (vec![false; index.len() / 3], vec![0; count], KEPT + 1);
+    let (mut out, mut trail, mut next) = (Vec::with_capacity(index.len()), vec![], 0);
+    let mut at = index.first().map(|v| *v as usize);
+    while let Some(v) = at {
+        let mut near = vec![];
+        for &f in &faces[v] {
+            if std::mem::replace(&mut used[f], true) {
+                continue;
+            }
+            for &c in &index[f * 3..f * 3 + 3] {
+                out.push(c);
+                let c = c as usize;
+                near.push(c);
+                left[c] -= 1;
+                if now - time[c] > KEPT {
+                    time[c] = now;
+                    now += 1;
+                }
+            }
+        }
+        // The oldest corner that is still remembered when its faces are done.
+        let age = |c: usize| if now - time[c] + 2 * left[c] <= KEPT { now - time[c] } else { 0 };
+        at = near.iter().copied().filter(|c| left[*c] > 0).max_by_key(|c| age(*c));
+        trail.extend(near);
+        while at.is_none() && let Some(c) = trail.pop() {
+            at = (left[c] > 0).then_some(c);
+        }
+        while at.is_none() && next < count {
+            at = (left[next] > 0).then_some(next);
+            next += 1;
+        }
+    }
+    out
+}
+
 /// A model without its pictures, and the pictures.
 fn model(keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
     let mut m = Model::read(bytes)?;
@@ -291,6 +356,7 @@ fn model(keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>
     if name.starts_with("village/") && FAR.iter().any(|f| name.contains(f)) {
         m.thin(CELL)?;
     }
+    m.sort();
     out.push((name.to_string(), m.write()?));
     Ok(out)
 }
@@ -360,6 +426,31 @@ pub fn run(from: &Path, to: &Path) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordered_faces_stay_the_same_faces() {
+        // A sheet of 20 by 20 squares with its faces in a scattered order.
+        let faces: Vec<[u32; 3]> = (0..400)
+            .flat_map(|i| {
+                let a = i / 20 * 21 + i % 20;
+                [[a, a + 1, a + 21], [a + 1, a + 22, a + 21]]
+            })
+            .collect();
+        let index: Vec<u32> = (0..800).flat_map(|i| faces[i * 307 % 800]).collect();
+        let shaded = |index: &[u32]| {
+            let mut kept = std::collections::VecDeque::new();
+            for v in index {
+                if !kept.iter().take(16).any(|k| k == v) {
+                    kept.push_front(*v);
+                }
+            }
+            kept.len()
+        };
+        let made = order(&index);
+        let set = |index: &[u32]| index.chunks(3).map(<[u32]>::to_vec).collect::<BTreeSet<_>>();
+        assert_eq!((made.len(), set(&made)), (2400, set(&index)));
+        assert!(shaded(&index) > 1800 && shaded(&made) < 700, "{} {}", shaded(&index), shaded(&made));
+    }
 
     #[test]
     fn close_corners_become_one() {

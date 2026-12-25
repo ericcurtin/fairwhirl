@@ -28,7 +28,8 @@ pub struct DisplayPlugin;
 
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Gauge>()
+        app.add_plugins(UiMaterialPlugin::<camera::Picture>::default())
+            .init_resource::<Gauge>()
             .insert_resource(Pace { most: FAST, next: None })
             // No lamp casts a shadow, and the engine keeps 25 MB for it.
             .insert_resource(PointLightShadowMap { size: 16 })
@@ -217,6 +218,7 @@ fn apply(
     target: Option<Res<Target>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
+    mut pictures: ResMut<Assets<camera::Picture>>,
     loaded: Option<Res<Loaded>>,
     order: Option<ResMut<Order>>,
 ) {
@@ -228,7 +230,7 @@ fn apply(
     commands.remove_resource::<camera::MirrorPicture>();
     let size = target.as_ref().and_then(|t| images.get(&t.0.handle)).map(|i| i.size());
     let size = size.or(windows.single().ok().map(|w| w.physical_size())).unwrap_or(UVec2::new(1600, 1000));
-    camera::spawn(&mut commands, &mut images, &q, target.map(|t| t.0.clone()), size);
+    camera::spawn(&mut commands, &mut images, &mut pictures, &q, target.map(|t| t.0.clone()), size);
     if let Some(mut o) = order {
         o.set_changed();
     }

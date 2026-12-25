@@ -296,19 +296,19 @@ struct Reel {
     monkey: Option<(f32, f32, fairwhirl_core::Rng)>,
 }
 
-fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, args: Res<Args>, q: Res<Quality>) {
+fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut pictures: ResMut<Assets<camera::Picture>>, args: Res<Args>, q: Res<Quality>) {
     let (w, h) = args.size;
     if args.headless {
         let mut img = Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None);
         img.texture_descriptor.usage |= TextureUsages::COPY_SRC;
         let target = ImageRenderTarget { handle: images.add(img), scale_factor: args.scale };
-        camera::spawn(&mut commands, &mut images, &q, Some(target.clone()), UVec2::new(w, h));
+        camera::spawn(&mut commands, &mut images, &mut pictures, &q, Some(target.clone()), UVec2::new(w, h));
         commands.insert_resource(Target(target.clone()));
         if args.film.is_some() {
             commands.spawn(Readback::texture(target.handle)).observe(frame);
         }
     } else {
-        camera::spawn(&mut commands, &mut images, &q, None, UVec2::new(1600, 1000));
+        camera::spawn(&mut commands, &mut images, &mut pictures, &q, None, UVec2::new(1600, 1000));
     }
 }
 
