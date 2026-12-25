@@ -29,6 +29,9 @@ impl Default for View {
 #[derive(Resource, Default)]
 pub struct Director {
     now: View,
+    /// Where the camera wanted to be a frame ago, and the ball it follows.
+    goal: View,
+    ball: Option<Vec3>,
     /// The kind of view, so a change of kind cuts instead of gliding.
     kind: Kind,
     shake: f32,
@@ -168,9 +171,10 @@ fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
         let eye = above(map, p - dir * 2.6 + aside + Vec3::Y * 1.25, 0.8);
         return View { eye, look: p + dir * 1.6, fov: 0.80 };
     }
+    // Near enough for a ball of real size.
     let t = l.sim.time as f32;
-    let back = (4.0 + t * 7.0).min(15.0);
-    let eye = above(map, p - dir * back + Vec3::Y * (1.6 + t * 0.7).min(3.6), 1.6);
+    let back = (3.5 + t * 3.0).min(8.0);
+    let eye = above(map, p - dir * back + Vec3::Y * (1.1 + t * 0.5).min(2.2), 1.6);
     View { eye, look: p + dir * 10.0 - Vec3::Y * (t * 0.6).min(1.5), fov: 0.86 }
 }
 
@@ -255,6 +259,20 @@ fn flyover(map: &HoleMap, k: f32, end: View) -> View {
 
 fn mix(a: View, b: View, t: f32) -> View {
     View { eye: a.eye.lerp(b.eye, t), look: a.look.lerp(b.look, t), fov: a.fov + (b.fov - a.fov) * t }
+}
+
+/// Goes after a goal that moved evenly from `from` to `to` in this frame. The way behind it is the
+/// same for short and long frames, so a moving ball does not tremble on the screen.
+fn chase(now: View, from: View, to: View, dt: f32, speed: f32) -> View {
+    let k = (-dt * speed).exp();
+    // The share of the goal's own way that is made up within the frame.
+    let own = 1.0 - (1.0 - k) / (dt * speed).max(1e-6);
+    let go = |now: Vec3, from: Vec3, to: Vec3| from + (now - from) * k + (to - from) * own;
+    View {
+        eye: go(now.eye, from.eye, to.eye),
+        look: go(now.look, from.look, to.look),
+        fov: from.fov + (now.fov - from.fov) * k + (to.fov - from.fov) * own,
+    }
 }
 
 pub fn direct(
@@ -412,10 +430,18 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
     }
     let cut = kind != d.kind && !(d.kind == Kind::Fly && kind == Kind::Address);
     d.kind = kind;
+    let (from, ball) = (d.goal, g.live.as_ref().map(Live::pos));
+    let gone = ball.zip(d.ball).map_or(Vec3::ZERO, |(b, a)| b - a);
+    (d.goal, d.ball) = (want, ball);
     if cut || speed == 0.0 {
         return want;
     }
-    mix(d.now, want, 1.0 - (-dt * speed).exp())
+    if kind == Kind::Follow {
+        // Goes with the ball, and is slow only to turn round it.
+        let with = |v: View| View { eye: v.eye + gone, look: v.look + gone, ..v };
+        return chase(with(d.now), with(from), want, dt, speed);
+    }
+    chase(d.now, from, want, dt, speed)
 }
 
 /// A record: golfer and caddie side by side, with room for the banner on the left.
@@ -490,6 +516,30 @@ pub fn replay_index(l: &Live, t: f32) -> f32 {
 mod tests {
     use super::*;
     use fairwhirl_core::Rng;
+
+    /// Frames of any length show the ball at the same place on the screen.
+    #[test]
+    fn the_ball_does_not_tremble() {
+        let ball = |t: f32| Vec3::new(t * 3.0, 20.0 * t - 4.9 * t * t, -60.0 * t + 4.0 * t * t);
+        let goal = |t: f32| View { eye: ball(t) + Vec3::new(0.0, 2.0, 8.0), look: ball(t) - Vec3::Z * 10.0, fov: 0.8 };
+        let run = |frame: &mut dyn FnMut() -> f32| {
+            let (mut t, mut v) = (0.0, goal(0.0));
+            let mut seen = vec![];
+            while t < 3.0 {
+                let dt = frame();
+                v = chase(v, goal(t), goal(t + dt), dt, 5.0);
+                t += dt;
+                seen.push((t, v.eye - ball(t)));
+            }
+            seen
+        };
+        let fine = run(&mut || 0.001);
+        let mut rng = Rng::new(3);
+        for (t, at) in run(&mut || rng.range(0.004, 0.05) as f32) {
+            let same = fine[((t * 1000.0).round() as usize).clamp(1, fine.len()) - 1].1;
+            assert!(at.distance(same) < 0.08, "{t:.2} s: {:.2} m off", at.distance(same));
+        }
+    }
 
     /// In sand, under trees and behind slopes too.
     #[test]

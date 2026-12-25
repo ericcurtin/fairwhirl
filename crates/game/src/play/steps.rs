@@ -672,10 +672,7 @@ pub fn fly(game: Option<ResMut<Game>>, hud: Res<Hud>, time: Res<Time>, mut momen
         l.freeze -= used;
         dt -= used;
     }
-    // The last slow metres go by quicker, unless the hole is near.
-    let slow = l.sim.time > l.land_time && l.club != Club::Putter && l.sim.ball.pos.xz().distance(map.pin) > 8.0;
-    let hurry = if slow { 1.0 + 1.8 * (1.0 - l.sim.ball.vel.length() / 6.0).max(0.0) } else { 1.0 };
-    l.spare += dt as f64 * hurry;
+    l.spare += dt as f64;
     while l.spare >= STEP && !l.sim.ball.phase.done() {
         l.spare -= STEP;
         let mut seen = Vec::new();
