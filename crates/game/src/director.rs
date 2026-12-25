@@ -400,16 +400,18 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
                 let t = l.sim.time as f32;
                 let putt = l.club == Club::Putter;
                 let air = l.land_time as f32;
+                let run = l.end.distance(l.before) as f32;
                 if putt {
                     if t < 0.35 { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(&g.map, l, left), 3.2) }
-                } else if t < 1.15 || air < 1.4 || (air < 3.9 && t < air - 1.5) {
+                } else if t < 1.15 || (air < 1.4 && run < 12.0) || (air < 3.9 && t < air - 1.5) {
                     // Stay with the golfer and lift the eyes after the ball.
                     let p = l.pos();
                     let away = (p - base.eye).length();
                     let look = base.look.lerp(p, (t * 1.6).min(0.85));
                     let v = View { eye: base.eye + Vec3::Y * 0.1, look, fov: base.fov - (away * 0.0008).min(0.12) };
                     (Kind::Address, v, 8.0)
-                } else if t < air - 1.5 {
+                } else if t < air - 1.5 || air < 1.4 {
+                    // A thin shot that runs along the ground too: from the tee it would be too small to see.
                     (Kind::Follow, follow(&g.map, l, left), 5.0)
                 } else {
                     let v = *d.land.get_or_insert_with(|| landing(&g.map, l));
@@ -506,13 +508,24 @@ fn replay(g: &Game, now: View) -> (Kind, View, f32) {
         let eye = above(&g.map, from + h * REPLAY.1 + r * REPLAY.0 + Vec3::Y * 0.55, 0.45);
         return (Kind::Replay(0), View { eye, look: from + Vec3::Y * 0.9, fov: 0.75 }, 0.0);
     }
+    if l.club == Club::Putter {
+        // From just past the end, and a long lens while the ball is still far.
+        let end = l.end.as_vec3();
+        let eye = in_sight(&g.map, above(&g.map, end + h * 2.4 + r * 1.5 + Vec3::Y * 1.1, 0.9), end);
+        return (Kind::Replay(2), View { eye, look: at, fov: lens(eye, at, 2.6) }, 0.0);
+    }
     let land = l.land_time as f32;
     if t - 0.8 < land - 1.3 {
         let eye = above(&g.map, from.lerp(l.land.as_vec3(), 0.45) + r * 26.0 + Vec3::Y * 7.0, 3.0);
         return (Kind::Replay(1), View { eye, look: at, fov: 0.62 }, 0.0);
     }
     let v = landing(&g.map, l);
-    (Kind::Replay(2), View { look: at, fov: 0.5, ..v }, 0.0)
+    (Kind::Replay(2), View { look: at, fov: lens(v.eye, at, 6.0).min(0.5), ..v }, 0.0)
+}
+
+/// The angle that shows `high` metres at the ball, so that a ball of real size is never lost.
+fn lens(eye: Vec3, ball: Vec3, high: f32) -> f32 {
+    (high / eye.distance(ball).max(0.1)).clamp(0.2, 0.62)
 }
 
 /// Position along the kept path. Points are evenly spaced, so time is found by share.
