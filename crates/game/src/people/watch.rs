@@ -458,7 +458,7 @@ fn arms(
         let others = all.iter().filter(|o| o.1 != *at && o.1.distance(*at) < 1.6).map(|o| (Some(o.0.id.as_str()), &o.3));
         for (whose, solid) in [(None, body), (None, hair)].into_iter().chain(others) {
             let inside: Vec<_> = limbs.iter().zip(solid.holds(&points)).filter(|x| x.1).map(|x| x.0).collect();
-            let mut worst: HashMap<(&str, &str), (f32, u32)> = default();
+            let mut worst: HashMap<(&str, &str), Vec<f32>> = default();
             for (p, limb) in inside.iter().step_by(1 + inside.len() / 80) {
                 let left = limb.starts_with("left");
                 let own = if whose.is_some() { "" } else { ["right arm", "left arm"][left as usize] };
@@ -469,10 +469,12 @@ fn arms(
                     continue;
                 }
                 let (d, part) = solid.depth(*p, own);
-                let w = worst.entry((*limb, part)).or_default();
-                *w = (w.0.max(d), w.1 + 1);
+                worst.entry((*limb, part)).or_default().push(d);
             }
-            for ((limb, part), (d, n)) in worst {
+            for ((limb, part), mut deep) in worst {
+                deep.sort_by(|a, b| b.total_cmp(a));
+                // One or two stray points of a model are no arm.
+                let (n, d) = (deep.len(), deep.get(3).copied().unwrap_or(0.0));
                 if d > gives(limb, part) {
                     let whose = whose.map_or("own".into(), |w| format!("{w}'s"));
                     seen.add(format!("{limb} of {} in {whose} {part}", a.id), d, || {
