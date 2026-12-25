@@ -19,7 +19,6 @@ pub const BOUNDS: f64 = 85.0;
 pub const FIRST_CUT: f64 = 2.2;
 pub const FRINGE: f64 = 1.4;
 const LIGHT_ROUGH: f64 = 20.0;
-const TEE: DVec2 = DVec2::new(4.6, 6.5);
 
 /// Everything known about one spot. Distances are negative inside.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -54,7 +53,31 @@ pub struct Land {
     hills: Vec<(DVec2, f64, f64)>,
     bunkers: Vec<Dip>,
     green: GreenShape,
-    tee_height: f64,
+    /// Back, middle and front. Holes with no room for a shorter one repeat the one behind it.
+    tees: Vec<TeeBox>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TeeBox {
+    pub at: DVec2,
+    /// Down the hole, length 1.
+    pub ahead: DVec2,
+    half: DVec2,
+    height: f64,
+}
+
+impl TeeBox {
+    fn distance(&self, p: DVec2) -> f64 {
+        let (right, ahead) = self.seen(p);
+        let q = DVec2::new(right, ahead).abs() - self.half;
+        let out = q.max(DVec2::ZERO).length() - 0.8;
+        if out > 0.0 { out } else { q.max_element().min(0.0) - 0.8 }
+    }
+    /// Metres to the right of and ahead of the middle.
+    fn seen(&self, p: DVec2) -> (f64, f64) {
+        let q = p - self.at;
+        (self.ahead.perp_dot(q), q.dot(self.ahead))
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -171,7 +194,7 @@ impl Land {
                 swells: g.swells.iter().map(|s| (world((s.0, s.1)), s.2, s.3 * 0.75)).collect(),
                 seed: seed % 1000,
             },
-            tee_height: 0.0,
+            tees: Vec::new(),
         };
         // Hills lift the whole hole, so a pond rises with its lowest bank.
         for i in 0..land.ponds.len() {
@@ -179,8 +202,55 @@ impl Land {
             land.ponds[i].1 = land.ponds[i].1.max(low - 0.9);
         }
         land.green.height = land.base(green_at, 0.2) + g.lift;
-        land.tee_height = land.base(DVec2::ZERO, 0.0) + 0.5;
+        let back = TeeBox {
+            at: DVec2::ZERO,
+            ahead: DVec2::NEG_Y,
+            half: DVec2::new(4.6, 6.5),
+            height: land.base(DVec2::ZERO, 0.0) + 0.5,
+        };
+        land.tees = vec![back];
+        for shares in if hole.par == 3 { [(0.09, 0.22), (0.23, 0.40)] } else { [(0.07, 0.15), (0.17, 0.27)] } {
+            let next = land.room_for_tee(shares).unwrap_or(land.tees[land.tees.len() - 1]);
+            land.tees.push(next);
+        }
         land
+    }
+
+    /// A level, dry spot for a shorter tee, between two shares of the length.
+    fn room_for_tee(&self, (from, to): (f64, f64)) -> Option<TeeBox> {
+        let half = DVec2::new(3.8, 4.6);
+        let long = self.axis.length();
+        let mut best: Option<(f64, TeeBox)> = None;
+        for i in 0..=16 {
+            let along = long * mix(from, to, i as f64 / 16.0);
+            let ahead = (self.axis.at(along + 12.0) - self.axis.at(along)).normalize_or(DVec2::NEG_Y);
+            for side in [0.0, 5.0, -5.0, 9.0, -9.0, 14.0, -14.0] {
+                let at = self.axis.at(along) - ahead.perp() * side;
+                let corners = [(0.0, 0.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
+                    .map(|(x, z)| self.spot(at - ahead.perp() * half.x * x + ahead * half.y * z));
+                let dry =
+                    corners.iter().all(|s| s.shore > 10.0 && s.bunker > 3.0 && s.path > 0.8 && s.green > 22.0 && s.tee > 5.0);
+                let heights = corners.map(|s| s.height);
+                let (low, high) =
+                    (heights.iter().fold(f32::MAX, |a, b| a.min(*b)), heights.iter().fold(f32::MIN, |a, b| a.max(*b)));
+                let tilt = (high - low) as f64;
+                if !dry || tilt > 2.4 {
+                    continue;
+                }
+                // Beside or short of the fairway if possible.
+                let mown = corners.iter().any(|s| s.fairway < 1.0) as i32 as f64;
+                let cost = tilt + side.abs() * 0.06 + (i as f64 - 8.0).abs() * 0.06 + mown * 1.5;
+                if best.as_ref().is_none_or(|b| cost < b.0) {
+                    let height = corners[0].height as f64 + 0.25 + tilt * 0.2;
+                    best = Some((cost, TeeBox { at, ahead, half, height }));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    pub fn tees(&self) -> &[TeeBox] {
+        &self.tees
     }
 
     pub fn axis(&self) -> &Line {
@@ -230,10 +300,7 @@ impl Land {
         let axis = self.axis.near(p);
         let fairway = f.distance - f.value + noise(p / 13.0, self.seed + 3) * 1.2 + noise(p / 41.0, self.seed + 4) * 3.2;
         let green = self.green.distance(p);
-        let tee = {
-            let q = (p.abs() - TEE).max(DVec2::ZERO).length() - 0.8;
-            if q > 0.0 { q } else { ((p.abs() - TEE).max_element()).min(0.0) - 0.8 }
-        };
+        let tee = self.tees.iter().map(|t| t.distance(p)).fold(f64::MAX, f64::min);
         let near = fairway.min(green - 6.0).min(tee - 3.0);
         let wild = smooth(6.0, 70.0, near);
         let mut h = self.base(p, wild);
@@ -241,9 +308,11 @@ impl Land {
         h += 1.3 * smooth(4.0, 26.0, near);
 
         let g = 1.0 - smooth(0.6, 11.0 + self.green.lift.abs() * 3.5, green);
-        let t = 1.0 - smooth(0.0, 9.0, tee);
-        if t > 0.0 {
-            h = mix(h, self.tee_height, t);
+        for b in &self.tees {
+            let t = 1.0 - smooth(0.0, 9.0, b.distance(p));
+            if t > 0.0 {
+                h = mix(h, b.height, t);
+            }
         }
 
         let mut path = 99.0;
@@ -470,7 +539,15 @@ impl HoleMap {
     }
 
     pub fn facts(&self) -> HoleFacts {
-        HoleFacts { par: self.hole.par, tee: DVec3::new(0.0, self.height(0.0, 0.0), 0.0), pin: self.pin }
+        self.facts_from(0)
+    }
+    /// The hole from one of its tees: 0 at the back, 2 in front.
+    pub fn facts_from(&self, tee: usize) -> HoleFacts {
+        let at = self.land.tees[tee.min(2)].at;
+        HoleFacts { par: self.hole.par, tee: DVec3::new(at.x, self.height(at.x, at.y), at.y), pin: self.pin }
+    }
+    pub fn length_from(&self, tee: usize) -> f64 {
+        self.length() - self.land.axis.near(self.land.tees[tee.min(2)].at).along
     }
     /// Length of the hole along the line of play, metres.
     pub fn length(&self) -> f64 {
@@ -514,7 +591,11 @@ impl HoleMap {
         let s = self.spot(p.x, p.y);
         let r = room as f32;
         // Keep the view from the tee open.
-        let view = p.y < 6.0 && p.x.abs() < 7.0 + (-p.y).max(0.0) * 0.16 && s.off < 16.0;
+        let view = s.off < 16.0
+            && self.land.tees.iter().any(|t| {
+                let (right, ahead) = t.seen(p);
+                ahead > -6.0 && right.abs() < 7.0 + ahead.max(0.0) * 0.16
+            });
         s.fairway > r + 1.5
             && s.green > r + 4.0
             && s.bunker > r * 0.6 + 0.8
@@ -621,9 +702,13 @@ impl HoleMap {
     /// Somebody here could be hit from the tee, or would stand before the player's eyes.
     pub fn in_tee_lane(&self, p: DVec2) -> bool {
         // Level with the tee or ahead of it, close by: only well to the side.
-        let ahead = -p.y;
-        let near = ahead > 0.5 && ahead < 60.0 && p.x.abs() < 14.0 + ahead * 0.7;
-        near || self.tee_targets().iter().any(|t| in_way(DVec2::ZERO, *t, p, 8.0, 0.13))
+        let near = self.land.tees.iter().enumerate().any(|(i, t)| {
+            let (right, ahead) = t.seen(p);
+            let room = if i == 0 { 14.0 + ahead * 0.7 } else { 11.0 + ahead * 0.5 };
+            ahead > 0.5 && ahead < 60.0 && right.abs() < room
+        });
+        let targets = self.tee_targets();
+        near || self.land.tees.iter().any(|b| targets.iter().any(|t| in_way(b.at, *t, p, 8.0, 0.13)))
     }
     /// Somebody here would stand between the fairway and the green.
     pub fn on_approach(&self, p: DVec2) -> bool {
@@ -908,7 +993,7 @@ mod tests {
                     let posts = map.ropes.iter().flatten().map(|p| ("rope", at(*p)));
                     for (what, p) in people.chain(posts).chain(props) {
                         // Straight at the pin of the day as well.
-                        let line = hole.par == 3 && in_way(DVec2::ZERO, map.pin, p, 8.0, 0.13);
+                        let line = hole.par == 3 && map.land.tees.iter().any(|t| in_way(t.at, map.pin, p, 8.0, 0.13));
                         if line || map.in_tee_lane(p) || map.on_approach(p) {
                             bad.push(format!("hole {} pin {pin}: {what} at {:.0}, {:.0}", i + 1, p.x, -p.y));
                         }

@@ -364,7 +364,7 @@ fn run(
                 Some("gimme") => Putting::Gimme(3.0),
                 _ => Putting::OnScreen,
             };
-            profile.settings.rule = PuttRule { putting: rule, fringe: false };
+            profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees };
             commands.insert_resource(Plan {
                 course: 0,
                 first: knum("hole").map_or(0, |h| (h as usize).clamp(1, 18) - 1),
@@ -519,6 +519,9 @@ fn run(
                 s.sensor = crate::app::SensorKind::Simulated;
                 s.rule.putting = Putting::None;
             }
+            if let Some(n) = knum("tees") {
+                s.rule.tees = fairwhirl_core::round::Tees::ALL[(n as usize).min(2)];
+            }
             if let Some(x) = knum("xp") {
                 profile.progress.xp = x as u64;
             }
@@ -621,7 +624,7 @@ fn crew(w: &mut World, n: usize) {
     let course = &book.courses[0];
     let people =
         [("Eric", 1.8, 225.0), ("Sam", 0.4, 248.0), ("Mia", 0.9, 212.0), ("Zo\u{eb}", 2.6, 190.0), ("Bj\u{f8}rn", 1.4, 236.0)];
-    let me_rule = PuttRule { putting: Putting::OnScreen, fringe: false };
+    let me_rule = PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() };
     let mut made = Vec::new();
     for (i, (name, skill, far)) in people.into_iter().take(n).enumerate() {
         let mut r = Rng::new(41 + i as u64);

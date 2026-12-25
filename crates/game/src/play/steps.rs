@@ -10,7 +10,7 @@ use bevy::tasks::{AsyncComputeTaskPool, block_on, poll_once};
 use fairwhirl_core::{
     Ground, STEP,
     bests::{Feat, Scene, Size, rule_key},
-    round::{Card, Putting, score_name},
+    round::{Card, HolePlay, Putting, Tees, score_name},
     swing::{Situation, putt_power, resolve},
 };
 
@@ -40,6 +40,7 @@ pub fn begin(
             level: p.progress.level_bar(),
             whole: true,
             rules: Vec::new(),
+            tees: p.settings.rule.tees,
         });
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
@@ -94,7 +95,7 @@ pub fn open_hole(
     let hole = &book.courses[round.plan.course].holes[round.hole];
     hud.hole_name = hole.name.clone();
     hud.par = hole.par;
-    hud.length = loaded.map.length();
+    hud.length = loaded.map.length_from(round.players[round.turn].tees as usize);
     *calm = if loaded.order == *want && want.hole == round.hole && pipes.waiting() == 0 { *calm + 1 } else { 0 };
     if *calm < 4 {
         return;
@@ -115,7 +116,8 @@ pub fn open_hole(
     let bags: Vec<_> = skills.map(Bag::new).collect();
     let wind = DVec2::new(loaded.order.wind.x as f64, loaded.order.wind.y as f64);
     let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5);
-    let mut game = Game::new(map, bags, Air::at(course.altitude, course.celsius, wind), rng);
+    let tees: Vec<_> = round.players.iter().map(|p| p.tees).collect();
+    let mut game = Game::new(map, bags, &tees, Air::at(course.altitude, course.celsius, wind), rng);
     if round.with_sensor {
         game.prepare(&profile.settings.conditions, wind);
     }
@@ -124,11 +126,12 @@ pub fn open_hole(
 
 impl Game {
     /// A hole that nobody has played yet, one bag for each player.
-    fn new(map: Arc<HoleMap>, bags: Vec<Bag>, air: Air, rng: Rng) -> Self {
-        let (facts, n) = (map.facts(), bags.len());
-        let first = map.land.axis().at(150.0f64.min(map.length()));
+    fn new(map: Arc<HoleMap>, bags: Vec<Bag>, tees: &[Tees], air: Air, rng: Rng) -> Self {
+        let plays: Vec<_> = tees.iter().map(|t| HolePlay::new(map.facts_from(*t as usize))).collect();
+        let (tee, n) = (plays[0].facts.tee, bags.len());
+        let first = map.land.axis().at((map.length() - map.length_from(tees[0] as usize) + 150.0).min(map.length()));
         Game {
-            plays: vec![HolePlay::new(facts); n],
+            plays,
             booked: vec![None; n],
             bags,
             air,
@@ -136,7 +139,7 @@ impl Game {
             lies: Lies::default(),
             stage: Stage::Flyover,
             clock: 0.0,
-            heading: bot::heading(facts.tee, first),
+            heading: bot::heading(tee, first),
             club: Club::Driver,
             intent: Intent::default(),
             advice: None,
@@ -561,7 +564,7 @@ impl Desk<'_, '_> {
     fn scene(&self, g: &Game, round: &Round, sensor: bool) -> Scene {
         let counts = round.plan.mode == Mode::Stroke && !self.profile.guest && g.clean[round.turn];
         let course = self.book.courses[round.plan.course].id.clone();
-        Scene { course, hole: round.hole as u32, rule: round.rule, sensor, counts }
+        Scene { course, hole: round.hole as u32, rule: round.rule_of(round.turn), sensor, counts }
     }
     fn add(&mut self, round: &mut Round, fact: &Fact) -> Gain {
         let group = round.players.len() > 1;
@@ -744,8 +747,9 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
     let picked = g.plays[turn].finished == Some(Outcome::PickedUp);
     let (course, golfer) = (&desk.book.courses[round.plan.course], round.players[turn].golfer.clone());
     let (first, whole, count) = (round.plan.first, round.plan.holes, course.holes.len());
+    let key = rule_key(round.rule_of(turn));
     round.players[turn].card.holes.push(result);
-    round.players[turn].rules.push(rule_key(round.rule));
+    round.players[turn].rules.push(key);
     let mut gain = Gain::default();
     if round.plan.mode == Mode::Stroke && desk.profile.id == round.players[turn].who {
         let mut at = desk.scene(g, round, round.with_sensor);
@@ -861,7 +865,7 @@ pub fn report(
     let play = g.play(round.turn);
     let h = &mut *hud;
     h.stage = g.stage;
-    h.length = g.map.length();
+    h.length = g.map.length_from(round.players[round.turn].tees as usize);
     h.to_pin = match &g.live {
         Some(l) => DVec2::new(l.sim.ball.pos.x, l.sim.ball.pos.z).distance(g.map.pin),
         None => play.to_pin(),
@@ -945,14 +949,15 @@ pub fn report(
     let hole = marks.hole(&course.id, round.hole as u32).filter(|_| round.plan.mode == Mode::Stroke);
     h.again = g.can_undo(&round);
     h.here = Here {
-        score: hole.and_then(|x| x.score.get(&rule_key(round.rule)).copied()),
+        score: hole.and_then(|x| x.score.get(&rule_key(round.rule_of(round.turn))).copied()),
         drive: hole.and_then(|x| x.drive).filter(|_| play.facts.par > 3),
     };
     let first = play.strokes == 0 || (play.strokes == 1 && g.stage == Stage::Rest && g.live.is_some());
     h.best_line = h.here.drive.filter(|_| first).and_then(|d| {
         // As it was before this shot, so that beating it can be seen.
         let d = g.line.unwrap_or(d);
-        let p = g.map.land.axis().at(d);
+        let tee = play.facts.tee;
+        let p = g.map.land.axis().at(g.map.land.axis().near(tee.xz()).along + d);
         let run = g.live.as_ref().filter(|l| l.sim.time > 1.0).map(|l| l.sim.total());
         Some((spot(Vec3::new(p.x as f32, ground(p.x, p.y) + 1.4, p.y as f32))?, d, run))
     });
@@ -980,8 +985,8 @@ pub fn report(
     if g.stage == Stage::Aim && play.strokes == 0 && g.clock < 6.0 && h.speech.is_none() && talk.1 < -1.0 {
         let me = &round.players[round.turn];
         let (played, so_far) = (me.card.holes.len(), me.card.total());
-        let same = me.whole && me.rules.iter().all(|r| *r == rule_key(round.rule));
-        let pace = marks.pace(&course.id, round.rule, played).filter(|_| {
+        let same = me.whole && me.rules.iter().all(|r| *r == rule_key(round.rule_of(round.turn)));
+        let pace = marks.pace(&course.id, round.rule_of(round.turn), played).filter(|_| {
             same && !profile.guest && round.plan.first == 0 && round.plan.holes == course.holes.len() && played >= 12
         });
         let line = match pace {
@@ -1061,12 +1066,13 @@ mod tests {
             level: (1, 0, 250),
             whole: true,
             rules: vec![],
+            tees: Tees::Back,
         };
         let rule = me.settings.rule;
         app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, rule, with_sensor: sensor, plan });
         let map = Arc::new(HoleMap::new(&book.courses[0].holes[0], 3, 0));
         let bag = Bag::new(book.golfers[0].skill(1));
-        let mut g = Game::new(map, vec![bag], Air::default(), Rng::new(3));
+        let mut g = Game::new(map, vec![bag], &[Tees::Back], Air::default(), Rng::new(3));
         g.go(Stage::Aim);
         app.insert_resource(g).insert_resource(book).insert_resource(me);
         app.update();

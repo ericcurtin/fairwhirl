@@ -2,7 +2,7 @@
 //! The ball, flag, tracer, marks on the ground and flying bits.
 
 use crate::{
-    app::{Hud, Profile, Screen, Stage},
+    app::{Hud, Profile, Round, Screen, Stage},
     camera::Eye,
     director,
     play::{Game, Moment},
@@ -17,6 +17,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use fairwhirl_core::{BallEvent, Club, Ground, Rng, Surface, swing::LONG_PUTT};
+use glam::DVec2;
 
 pub struct FxPlugin;
 
@@ -177,8 +178,16 @@ fn furnish(
         Transform::from_translation(pin - Vec3::Y * 0.13).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
         ChildOf(l.root),
     ));
-    for x in [-2.6, 2.6] {
-        yard.put(&mut commands, l.root, "tee_marker", Transform::from_translation(at(x, -0.1)));
+    let mut seen: Vec<DVec2> = Vec::new();
+    for t in l.map.land.tees() {
+        if seen.contains(&t.at) {
+            continue;
+        }
+        seen.push(t.at);
+        for x in [-2.6, 2.6] {
+            let p = t.at + t.ahead.perp() * x + t.ahead * 0.1;
+            yard.put(&mut commands, l.root, "tee_marker", Transform::from_translation(at(p.x, p.y)));
+        }
     }
     let ball = commands.spawn((BallModel, Transform::default(), Visibility::default(), ChildOf(l.root))).id();
     if yard.put(&mut commands, ball, "ball", Transform::from_xyz(0.0, 0.0, 0.0)).is_none() {
@@ -300,11 +309,13 @@ fn trace(
 fn best_line(
     game: Option<Res<Game>>,
     hud: Option<Res<Hud>>,
+    round: Option<Res<Round>>,
     mut q: Query<(&Mesh3d, &mut Visibility), With<BestLine>>,
     mut meshes: ResMut<Assets<Mesh>>,
     time: Res<Time>,
 ) {
     let Ok((mesh, mut vis)) = q.single_mut() else { return };
+    let turn = round.map_or(0, |r| r.turn);
     let show = game.zip(hud).and_then(|(g, h)| {
         let on = matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight | Stage::Rest);
         h.best_line.filter(|_| on).map(|b| (g, b.1, b.2))
@@ -317,19 +328,22 @@ fn best_line(
     let past = run.is_some_and(|r| r > d);
     let glow = if past { 1.5 + 0.7 * (time.elapsed_secs() * 9.0).sin() } else { 1.0 };
     let c = if past { [1.3 * glow, 1.05 * glow, 0.2 * glow, 1.0] } else { [1.0, 0.92, 0.55, 0.85] };
-    let mid = g.map.land.axis().at(d);
+    // Around the tee of whoever plays.
+    let tee = g.play(turn).facts.tee.xz();
+    let axis = g.map.land.axis();
+    let mid = axis.at(axis.near(tee).along + d) - tee;
     let mid = mid.x.atan2(-mid.y);
     let gap = 2.4 / d.max(20.0);
     let mut s = Strip::default();
     let on = |a: f64, r: f64| {
-        let (x, z) = (a.sin() * r, -a.cos() * r);
+        let (x, z) = (tee.x + a.sin() * r, tee.y - a.cos() * r);
         Vec3::new(x as f32, g.map.height(x, z).max(0.0) as f32 + 0.09, z as f32)
     };
     for i in -26..=26 {
         let a = mid + i as f64 * gap;
         // Only on mown grass.
         if !matches!(
-            g.map.surface(a.sin() * d, -a.cos() * d),
+            g.map.surface(tee.x + a.sin() * d, tee.y - a.cos() * d),
             Surface::Fairway | Surface::FirstCut | Surface::Green | Surface::Fringe
         ) {
             continue;

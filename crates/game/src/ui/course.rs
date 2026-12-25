@@ -23,7 +23,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
     let hole = &course.holes[c.desk.hole];
     let v = if t.small { 14.0 } else { 26.0 };
     let units = c.me.settings.units;
-    let far = |i: usize| c.g.lengths.get(i).copied().unwrap_or(0.0);
+    let far = |i: usize| c.g.lengths.get(i).map_or(0.0, |l| l[c.me.settings.rule.tees as usize]);
     shade(p, LinearGradient::TO_BOTTOM, 0.5, 60.0);
     p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(14.0) })
         .with_children(|p| {
@@ -102,13 +102,16 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                                 text(
                                     p,
                                     t,
-                                    format!(
-                                        "Par {}  \u{b7}  {:.0} {}  \u{b7}  Index {}",
-                                        hole.par,
-                                        units.distance(far(c.desk.hole)),
-                                        units.short(),
-                                        hole.index
-                                    ),
+                                    match far(c.desk.hole) {
+                                        0.0 => format!("Par {}  \u{b7}  Index {}", hole.par, hole.index),
+                                        d => format!(
+                                            "Par {}  \u{b7}  {:.0} {}  \u{b7}  Index {}",
+                                            hole.par,
+                                            units.distance(d),
+                                            units.short(),
+                                            hole.index
+                                        ),
+                                    },
                                     BODY,
                                     Face::Bold,
                                     hue(CORAL),
@@ -152,10 +155,13 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                         });
                 });
                 // The round.
+                let practice = c.desk.mode == Mode::Practice;
+                let line = &c.desk.line[..c.desk.line.len().min(if practice { 1 } else { 4 })];
                 p.spawn((
                     Node {
                         width: px(if t.small { 392.0 } else { 420.0 }),
-                        max_height: percent(100),
+                        height: percent(100),
+                        max_height: px((if practice { 450.0 } else { 520.0 } + line.len() as f32 * 52.0) * t.text.max(1.0)),
                         min_height: px(0),
                         padding: UiRect::all(px(6)),
                         border_radius: round(26.0),
@@ -169,7 +175,9 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                 .with_children(|p| {
                     p.spawn((
                         Node {
+                            flex_grow: 1.0,
                             flex_shrink: 1.0,
+                            flex_basis: px(0),
                             min_height: px(0),
                             overflow: Overflow::scroll_y(),
                             padding: UiRect::all(px(12)),
@@ -179,7 +187,6 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                         ScrollPosition::default(),
                     ))
                     .with_children(|p| {
-                        let practice = c.desk.mode == Mode::Practice;
                         pick(
                             p,
                             t,
@@ -207,6 +214,12 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                             Tap::Rule(-1),
                             Tap::Rule(1),
                         );
+                        let tees = c.me.settings.rule.tees;
+                        let long: f64 = c.g.lengths.iter().map(|y| y[tees as usize]).sum();
+                        let long =
+                            if long > 0.0 { format!("{:.0} {}. ", units.distance(long), units.short()) } else { String::new() };
+                        let note = long + "Everyone picks their own.";
+                        pick(p, t, tees.label(), &note, Tap::Tees(-1), Tap::Tees(1));
                         // Who plays.
                         let n = Node {
                             padding: UiRect::axes(px(10), px(9)),
@@ -214,7 +227,6 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                             flex_shrink: 0.0,
                             ..col(8.0)
                         };
-                        let line = &c.desk.line[..c.desk.line.len().min(if practice { 1 } else { 4 })];
                         pad(p, Style::Off, n, Tap::Go(Screen::Who), |p| {
                             for s in line {
                                 let Some(o) = c.crew.find(c.me, s.who) else { continue };

@@ -9,7 +9,7 @@ use fairwhirl_core::{
     Club, Surface,
     ground::Lies,
     progress::{Achievement, Day, Gain, Progress},
-    round::{Card, PuttRule, Putting},
+    round::{Card, PuttRule, Putting, Tees},
     swing::{Assist, Contact},
     units::Units,
 };
@@ -228,7 +228,7 @@ impl Default for Settings {
             colours: Colours::Usual,
             rumble: true,
             reach: 0.32,
-            rule: PuttRule { putting: Putting::OnScreen, fringe: false },
+            rule: PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() },
             sensor: SensorKind::Off,
             port: fairwhirl_sensors::DEFAULT_PORT,
             lan: false,
@@ -299,6 +299,7 @@ pub struct Player {
     pub whole: bool,
     /// The putting rule of each hole played.
     pub rules: Vec<String>,
+    pub tees: Tees,
 }
 
 /// The round being played, or the last one played.
@@ -314,6 +315,13 @@ pub struct Round {
     pub hole: usize,
     pub rule: PuttRule,
     pub with_sensor: bool,
+}
+
+impl Round {
+    /// What a player's scores are kept under: the rule of the round and their own tee.
+    pub fn rule_of(&self, player: usize) -> PuttRule {
+        PuttRule { tees: self.players[player].tees, ..self.rule }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

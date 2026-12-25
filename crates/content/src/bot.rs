@@ -177,7 +177,12 @@ pub fn expected(club: Club, power: f64, lie: Surface, skill: Skill, stance: Stan
 
 /// Plays a hole. `form` is 0 for a hacker, 1 for a tour player.
 pub fn play_hole(map: &HoleMap, bag: &Bag, form: f64, air: Air, rule: PuttRule, rng: &mut Rng) -> HoleResult {
-    let mut play = HolePlay::new(map.facts());
+    play_from(map, 0, bag, form, air, rule, rng)
+}
+
+/// The same from one of the three tees.
+pub fn play_from(map: &HoleMap, tee: usize, bag: &Bag, form: f64, air: Air, rule: PuttRule, rng: &mut Rng) -> HoleResult {
+    let mut play = HolePlay::new(map.facts_from(tee));
     let loose = 1.0 - form.clamp(0.0, 1.0);
     while play.finished.is_none() {
         let p = plan(map, play.ball, play.lie, bag, air, false);

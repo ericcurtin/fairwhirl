@@ -93,3 +93,40 @@ fn golfers_and_achievements_load() {
         assert!(x.tiers.windows(2).all(|w| (w[1] > w[0]) == up), "{} tiers out of order", x.id);
     }
 }
+
+/// Shorter tees are on dry, level ground, really shorter, and playable.
+#[test]
+fn every_hole_plays_from_three_tees() {
+    let bag = bot::Bag::new(Skill { strength: 0.75, ..Skill::default() });
+    for c in all() {
+        let (mut bad, mut short, mut totals) = (Vec::new(), 0, [0.0; 3]);
+        for (i, h) in c.holes.iter().enumerate() {
+            let m = HoleMap::new(h, hole_seed(&c, i), 0);
+            let mut line = format!("{:2} {:16}", i + 1, h.name);
+            for (tee, total) in totals.iter_mut().enumerate() {
+                let f = m.facts_from(tee);
+                *total += m.length_from(tee);
+                line += &format!("{:5.0}", m.length_from(tee));
+                if m.surface(f.tee.x, f.tee.z) != Surface::Tee {
+                    bad.push(format!("{} tee {tee}: ball on {:?}", h.name, m.surface(f.tee.x, f.tee.z)));
+                }
+                let n = m.normal(f.tee.x, f.tee.z);
+                if n.x.hypot(n.z) / n.y > 0.03 {
+                    bad.push(format!("{} tee {tee} slopes {:.1}%", h.name, n.x.hypot(n.z) / n.y * 100.0));
+                }
+                if tee > 0 {
+                    short += (m.length_from(tee) < m.length_from(tee - 1) - 8.0) as i32;
+                    let r = bot::play_from(&m, tee, &bag, 0.7, Air::default(), PuttRule::default(), &mut Rng::new(3));
+                    line += &format!(" ({})", r.score);
+                    if r.score > h.par + 4 {
+                        bad.push(format!("{} tee {tee}: the bot needs {}", h.name, r.score));
+                    }
+                }
+            }
+            println!("{line}");
+        }
+        println!("{totals:.0?} m, {short} of 36 shorter tees");
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+        assert!(short >= 28 && totals[1] < totals[0] * 0.93 && totals[2] < totals[1] * 0.94);
+    }
+}

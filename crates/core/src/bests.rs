@@ -7,7 +7,7 @@
 
 use crate::{
     Club,
-    round::{Card, PuttRule, Putting},
+    round::{Card, PuttRule, Putting, Tees},
     units::Units,
 };
 use serde::{Deserialize, Serialize};
@@ -39,15 +39,31 @@ pub fn rule_key(r: PuttRule) -> String {
         Putting::Real => "real".into(),
     };
     // Where the green begins matters only when it ends the hole.
-    if r.fringe && r.putting != Putting::OnScreen && r.putting != Putting::Real { base + "+fringe" } else { base }
+    let base = if r.fringe && r.putting != Putting::OnScreen && r.putting != Putting::Real { base + "+fringe" } else { base };
+    match r.tees {
+        Tees::Back => base,
+        Tees::Middle => base + "@middle",
+        Tees::Front => base + "@front",
+    }
 }
 
 /// The same in words.
 pub fn rule_name(key: &str) -> String {
+    let (key, tees) = key.split_once('@').map_or((key, ""), |k| (k.0, k.1));
     let (base, fringe) = key.strip_suffix("+fringe").map_or((key, false), |b| (b, true));
     let all = Putting::CHOICES;
-    let name = all.iter().find(|p| rule_key(PuttRule { putting: **p, fringe: false }) == base).map_or("Gimmes", |p| p.label());
-    if fringe { format!("{name}, from the fringe") } else { name.into() }
+    let name = all
+        .iter()
+        .find(|p| rule_key(PuttRule { putting: **p, fringe: false, ..Default::default() }) == base)
+        .map_or("Gimmes", |p| p.label());
+    let mut out = name.to_string();
+    if fringe {
+        out += ", from the fringe";
+    }
+    if !tees.is_empty() {
+        out += &format!(", {tees} tees");
+    }
+    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -429,7 +445,7 @@ impl Bests {
         if !fits || h.is_empty() {
             return;
         }
-        let rule = PuttRule { putting: h[0].putting, fringe: false };
+        let rule = PuttRule { putting: h[0].putting, fringe: false, ..Default::default() };
         let at = |i: usize| Scene { course: course.into(), hole: i as u32, rule, sensor, counts: true };
         let all: Vec<u32> = h.iter().map(|x| x.score).collect();
         for (i, s) in all.iter().enumerate() {
@@ -539,7 +555,7 @@ mod tests {
         assert!(b.hole(&at(6), 6, 4, 3).is_empty());
         let f = b.hole(&at(6), 3, 4, 4);
         assert_eq!(f[0].line(Units::Yards), "New best on hole 7: 3, was 4");
-        let screen = Scene { rule: PuttRule { putting: Putting::OnScreen, fringe: false }, ..at(6) };
+        let screen = Scene { rule: PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() }, ..at(6) };
         assert_eq!(b.hole(&screen, 5, 4, 5)[0].kind, Kind::First, "another putting rule");
         assert_eq!(b.hole(&Scene { sensor: true, ..at(6) }, 5, 4, 6)[0].kind, Kind::First, "another book");
         assert_eq!(b.screen.hole("c", 6).unwrap().score["none"], 3);
@@ -637,5 +653,21 @@ mod tests {
         b.adopt("c", &[4; 18], &Card { holes: vec![hole(4); 9] }, false);
         assert_eq!((b.screen.courses["c"].round["none"], b.screen.hole("c", 0).unwrap().score["none"]), (72, 3));
         assert_eq!(b.hole(&at(0), 2, 4, 9)[0].old, Some(3.0));
+    }
+
+    #[test]
+    fn each_tee_keeps_its_own_scores() {
+        let mut b = Bests::default();
+        let r = |tees| PuttRule { tees, ..Default::default() };
+        let keys = Tees::ALL.map(|t| rule_key(r(t)));
+        assert!(keys[0] != keys[1] && keys[1] != keys[2] && !keys[0].contains('@'), "{keys:?}");
+        assert!(
+            rule_name(&keys[1]).ends_with("middle tees") && rule_name(&keys[0]) == rule_name(keys[2].split('@').next().unwrap())
+        );
+        let mut hole = |score, tees, round| b.hole(&Scene { rule: r(tees), ..at(3) }, score, 5, round)[0].kind;
+        assert_eq!(hole(5, Tees::Back, 1), Kind::First);
+        // Four from the front is a first mark there, not a new best from the back.
+        assert_eq!(hole(4, Tees::Front, 2), Kind::First);
+        assert_eq!(hole(4, Tees::Back, 3), Kind::Beat);
     }
 }

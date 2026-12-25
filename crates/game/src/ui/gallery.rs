@@ -22,7 +22,7 @@ pub struct Gallery {
     pub medals: HashMap<(Icon, usize), Handle<Image>>,
     pub plans: Vec<Handle<Image>>,
     /// Metres from tee to green.
-    pub lengths: Vec<f64>,
+    pub lengths: Vec<[f64; 3]>,
     pub faces: HashMap<String, Handle<Image>>,
     rings: HashMap<[u8; 3], (Handle<Image>, Handle<Image>)>,
 }
@@ -62,7 +62,7 @@ pub fn metric_icon(m: Metric) -> Icon {
     }
 }
 
-type Drawn = (Vec<((Icon, usize), Image)>, Vec<(Image, f64)>);
+type Drawn = (Vec<((Icon, usize), Image)>, Vec<(Image, [f64; 3])>);
 
 pub fn stock(
     book: Res<Book>,

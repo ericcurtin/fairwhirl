@@ -71,11 +71,35 @@ impl Putting {
     }
 }
 
+/// Where a hole starts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tees {
+    #[default]
+    Back,
+    Middle,
+    Front,
+}
+
+impl Tees {
+    pub const ALL: [Tees; 3] = [Tees::Back, Tees::Middle, Tees::Front];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tees::Back => "Back tees",
+            Tees::Middle => "Middle tees",
+            Tees::Front => "Front tees",
+        }
+    }
+}
+
+/// How a score is made: the putting rule, and the tee it was played from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PuttRule {
     pub putting: Putting,
     /// Treat the fringe as green.
     pub fringe: bool,
+    #[serde(default)]
+    pub tees: Tees,
 }
 
 /// The facts of one hole that the rules need.
@@ -414,11 +438,14 @@ mod tests {
     #[test]
     fn switching_rule_on_the_green_works() {
         let mut h = HolePlay::new(facts(100.0));
-        let on = PuttRule { putting: Putting::OnScreen, fringe: false };
+        let on = PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() };
         let l = Launch { speed: 30.0, angle: 30.0, spin: 6000.0, ..Default::default() };
         assert_eq!(play(&mut h, &Flat(Surface::Green), l, Club::Sand, on), Outcome::InPlay);
         assert!(h.recheck(on).is_none());
-        assert_eq!(h.recheck(PuttRule { putting: Putting::AlwaysTwo, fringe: false }), Some(Outcome::Conceded(2)));
+        assert_eq!(
+            h.recheck(PuttRule { putting: Putting::AlwaysTwo, fringe: false, ..Default::default() }),
+            Some(Outcome::Conceded(2))
+        );
         assert_eq!(h.score(), 3);
     }
 

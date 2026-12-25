@@ -529,7 +529,7 @@ pub fn spin_ball() -> Image {
 }
 
 /// The hole from above, tee at the bottom, and its length in metres.
-pub fn plan(hole: &fairwhirl_content::course::Hole, seed: u64, w: usize, h: usize) -> (Image, f64) {
+pub fn plan(hole: &fairwhirl_content::course::Hole, seed: u64, w: usize, h: usize) -> (Image, [f64; 3]) {
     let land = Land::new(hole, seed);
     let axis = land.axis();
     let len = axis.length();
@@ -566,7 +566,7 @@ pub fn plan(hole: &fairwhirl_content::course::Hole, seed: u64, w: usize, h: usiz
     c.fill(|p| line(p, g, g - v(0.0, 13.0 * k), 0.9 * k), |_| [1.0; 4]);
     c.fill(|p| poly(p, &[(g.x, g.y - 13.0 * k), (g.x + 9.0 * k, g.y - 10.0 * k), (g.x, g.y - 7.0 * k)]), |_| hex(0xFF5A4E));
     c.fill(|p| disc(p, t, 3.0 * k), |_| [1.0; 4]);
-    (c.image(), len)
+    (c.image(), std::array::from_fn(|i| len - axis.near(land.tees()[i].at).along))
 }
 
 #[cfg(test)]

@@ -407,6 +407,7 @@ mod tests {
                 level: (1, 0, 250),
                 whole: true,
                 rules: vec![],
+                tees: default(),
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {

@@ -33,7 +33,13 @@ use bevy::{
     window::PrimaryWindow,
 };
 use draw::Icon;
-use fairwhirl_core::{bests::Size, names, round::Putting, swing::Assist, units::Units};
+use fairwhirl_core::{
+    bests::Size,
+    names,
+    round::{Putting, Tees},
+    swing::Assist,
+    units::Units,
+};
 use gallery::Gallery;
 use kit::*;
 
@@ -83,6 +89,7 @@ pub enum Tap {
     Mode(i32),
     Rule(i32),
     Fringe,
+    Tees(i32),
     Start,
     Lesson,
     Again,
@@ -1018,14 +1025,17 @@ fn serve(
                 let all: Vec<Putting> = Putting::CHOICES.into_iter().filter(|p| real || *p != Putting::Real).collect();
                 let mut rule = round.as_ref().filter(|_| *screen.get() == Screen::Play).map_or(me.settings.rule, |r| r.rule);
                 rule.putting = step(&all, rule.putting, by);
+                rule.tees = me.settings.rule.tees;
                 me.settings.rule = rule;
                 if *screen.get() == Screen::Play {
                     acts.write(Act::Rule(rule));
                 }
             }
+            Tap::Tees(by) => me.settings.rule.tees = step(&Tees::ALL, me.settings.rule.tees, by),
             Tap::Fringe => {
                 let mut rule = round.as_ref().filter(|_| *screen.get() == Screen::Play).map_or(me.settings.rule, |r| r.rule);
                 rule.fringe = !rule.fringe;
+                rule.tees = me.settings.rule.tees;
                 me.settings.rule = rule;
                 if *screen.get() == Screen::Play {
                     acts.write(Act::Rule(rule));
