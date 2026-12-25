@@ -11,6 +11,7 @@ use crate::app::{CREW, Past, Profile, Screen, today};
 use bevy::prelude::*;
 use fairwhirl_core::{
     Club,
+    bests::{HoleMarks, Marks, What, rule_name},
     progress::{Day, Metric},
     round::par_text,
 };
@@ -482,8 +483,8 @@ pub fn players(p: &mut Kids, c: &Ctx) {
             person(p, c, o);
             return;
         }
-        top(p, t, "Players", |p| tabs(p, t, c.desk.tab.min(1), &["Everybody", "Records"]));
-        if c.desk.tab == 0 { everybody(p, c) } else { boards(p, c) }
+        top(p, t, "Players", |p| tabs(p, t, c.desk.tab.min(2), &["Everybody", "Records", "With a monitor"]));
+        if c.desk.tab == 0 { everybody(p, c) } else { boards(p, c, c.desk.tab == 2) }
     });
 }
 
@@ -528,8 +529,9 @@ fn everybody(p: &mut Kids, c: &Ctx) {
                     );
                 });
                 let (a, b) = (tally(o, false), tally(o, true));
+                let (a_holes, b_holes) = (a.holes, b.holes);
                 let v = if b.holes > a.holes { b } else { a };
-                let best = o.progress.records.longest_drive;
+                let best = o.progress.bests.book(b_holes > a_holes).drive.unwrap_or(0.0);
                 for (name, v) in [
                     ("rounds", o.history.len().to_string()),
                     ("average", dash(v.average.map(over))),
@@ -687,7 +689,7 @@ fn numbers(p: &mut Kids, c: &Ctx, o: &Profile, beside: Option<&Profile>, sensor:
         _ => false,
     };
     let get = |f: fn(&Tally) -> Option<f64>, high| win(f(&a), b.as_ref().and_then(f), high);
-    let drive = |x: &Profile| Some(x.progress.records.longest_drive).filter(|v| *v > 0.0);
+    let drive = |x: &Profile| x.progress.bests.book(sensor).drive;
     let trend = a.recent.zip(a.average).map(|(r, v)| r - v).filter(|d| a.rounds > 5 && d.abs() > 0.05);
     let rows = [
         ("Rounds", a.rounds.to_string(), false),
@@ -702,7 +704,7 @@ fn numbers(p: &mut Kids, c: &Ctx, o: &Profile, beside: Option<&Profile>, sensor:
         ),
         ("Fairways hit", pct(a.fairways), get(|x| x.fairways, true)),
         ("Greens in time", pct(a.greens), get(|x| x.greens, true)),
-        ("Longest drive", far(o.progress.records.longest_drive), win(drive(o), beside.and_then(drive), true)),
+        ("Longest drive", far(drive(o).unwrap_or(0.0)), win(drive(o), beside.and_then(drive), true)),
         ("Birdies or better", format!("{:.0}", o.progress.value(Metric::Birdies)), false),
     ];
     for (name, v, best) in rows {
@@ -741,30 +743,60 @@ fn numbers(p: &mut Kids, c: &Ctx, o: &Profile, beside: Option<&Profile>, sensor:
     }
 }
 
-/// Who holds what.
-fn boards(p: &mut Kids, c: &Ctx) {
+/// Who holds what. One book at a time: on screen or with real clubs.
+fn boards(p: &mut Kids, c: &Ctx, sensor: bool) {
     let t = c.t;
     let u = c.me.settings.units;
     let all = c.crew.list(c.me);
+    let book = |o: &Profile| o.progress.bests.book(sensor).clone();
+    // Under the rule most of them play.
+    let mut rules: Vec<(String, usize)> = Vec::new();
+    for o in &all {
+        for k in book(o).courses.values().flat_map(|c| c.round.keys().chain(c.holes.values().flat_map(|h| h.score.keys()))) {
+            match rules.iter_mut().find(|r| r.0 == *k) {
+                Some(r) => r.1 += 1,
+                None => rules.push((k.clone(), 1)),
+            }
+        }
+    }
+    rules.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let at = (c.desk.rule as usize).min(rules.len().saturating_sub(1));
     sheet(p, t, "boards", 1000.0, |p| {
-        let far = |v: f64| format!("{:.0} {}", u.distance(v), u.short());
-        let mut lists: Vec<(String, Vec<(&Profile, f64)>, bool, Box<dyn Fn(f64) -> String>)> = Vec::new();
+        let Some((rule, _)) = rules.get(at) else {
+            text(p, t, "Nobody has set a mark in this book yet. Go and play.", BODY, Face::Regular, hue(MUTED));
+            return;
+        };
+        if rules.len() > 1 {
+            stepper(p, t, "Putting", "Scores are kept apart for each rule.", &rule_name(rule), Tap::Board(-1), Tap::Board(1));
+        }
+        type List<'a> = (String, Vec<(&'a Profile, f64)>, bool, Box<dyn Fn(f64) -> String>);
+        let mut lists: Vec<List> = Vec::new();
+        let of = |f: &dyn Fn(&Marks) -> Option<f64>| -> Vec<(&Profile, f64)> {
+            all.iter().filter_map(|o| Some((*o, f(o.progress.bests.book(sensor))?))).collect()
+        };
+        let score = |v: f64| format!("{v:.0}");
         for course in &c.book.courses {
-            let v = all.iter().filter_map(|o| Some((*o, *o.progress.records.best_rounds.get(&course.id)? as f64))).collect();
-            lists.push((course.name.clone(), v, false, Box::new(|v| par_text(v as i32))));
+            let par: u32 = course.holes.iter().map(|h| h.par).sum();
+            let v = of(&|m| m.courses.get(&course.id)?.round.get(rule).map(|v| *v as f64));
+            let say = move |v: f64| format!("{v:.0}  ({})", par_text(v as i32 - par as i32));
+            lists.push((course.name.clone(), v, false, Box::new(say)));
+            lists.push((
+                "Front nine".into(),
+                of(&|m| m.courses.get(&course.id)?.front.get(rule).map(|v| *v as f64)),
+                false,
+                Box::new(score),
+            ));
+            lists.push((
+                "Back nine".into(),
+                of(&|m| m.courses.get(&course.id)?.back.get(rule).map(|v| *v as f64)),
+                false,
+                Box::new(score),
+            ));
         }
-        let of = |f: fn(&Profile) -> f64| all.iter().map(|o| (*o, f(o))).filter(|x| x.1 > 0.0).collect::<Vec<_>>();
-        lists.push(("Longest drive".into(), of(|o| o.progress.records.longest_drive), true, Box::new(far)));
-        lists.push((
-            "Closest to the pin".into(),
-            of(|o| o.progress.records.closest_pin.unwrap_or(0.0)),
-            false,
-            Box::new(move |v| u.putt(v)),
-        ));
-        lists.push(("Fastest ball".into(), of(|o| o.progress.records.fastest_ball), true, Box::new(move |v| u.speed(v))));
-        if lists.iter().all(|l| l.1.is_empty()) {
-            text(p, t, "Nobody has set a record yet. Go and play.", BODY, Face::Regular, hue(MUTED));
-        }
+        let far = move |v: f64| format!("{:.0} {}", u.distance(v), u.short());
+        lists.push(("Longest drive".into(), of(&|m| m.drive), true, Box::new(far)));
+        lists.push(("Closest to the pin".into(), of(&|m| m.pin), false, Box::new(move |v| What::Pin.value(v, u, false))));
+        lists.push(("Fastest ball".into(), of(&|m| m.ball_speed), true, Box::new(move |v| u.speed(v))));
         p.spawn(Node {
             flex_wrap: FlexWrap::Wrap,
             align_items: AlignItems::Stretch,
@@ -778,7 +810,7 @@ fn boards(p: &mut Kids, c: &Ctx) {
                     continue;
                 }
                 v.sort_by(|a, b| if high { b.1.total_cmp(&a.1) } else { a.1.total_cmp(&b.1) });
-                p.spawn(white(Node { flex_grow: 1.0, flex_basis: px(300), min_width: px(290), ..col(8.0) })).with_children(|p| {
+                p.spawn(white(Node { flex_grow: 1.0, flex_basis: px(290), min_width: px(270), ..col(8.0) })).with_children(|p| {
                     text(p, t, name, LEAD, Face::Slant, hue(INK));
                     for (i, (o, x)) in v.iter().take(5).enumerate() {
                         p.spawn(row(10.0)).with_children(|p| {
@@ -792,5 +824,65 @@ fn boards(p: &mut Kids, c: &Ctx) {
                 });
             }
         });
+        // Who holds each hole.
+        for course in &c.book.courses {
+            section(p, t, &format!("{}, hole by hole", course.name));
+            for (i, h) in course.holes.iter().enumerate() {
+                let best = |high: bool, f: &dyn Fn(&HoleMarks) -> Option<f64>| {
+                    all.iter()
+                        .filter_map(|o| Some((*o, f(o.progress.bests.book(sensor).hole(&course.id, i as u32)?)?)))
+                        .reduce(|a, b| if (b.1 > a.1) == high && b.1 != a.1 { b } else { a })
+                };
+                let cells = [
+                    (best(false, &|h| h.score.get(rule).map(|v| *v as f64)), What::HoleScore, "score"),
+                    (best(true, &|h| h.drive), What::HoleDrive, "drive"),
+                    (best(false, &|h| h.pin), What::HolePin, "closest"),
+                ];
+                if cells.iter().all(|x| x.0.is_none()) {
+                    continue;
+                }
+                hole_line(p, t, i, h.par, |p| {
+                    for (x, what, name) in &cells {
+                        p.spawn(Node { width: px(if t.small { 176.0 } else { 220.0 }), min_width: px(0), ..row(8.0) })
+                            .with_children(|p| {
+                                let Some((o, v)) = x else { return };
+                                badge(p, c, &o.golfer, o.colour, 34.0);
+                                p.spawn(Node { min_width: px(0), ..col(0.0) }).with_children(|p| {
+                                    text(p, t, what.value(*v, u, false), BODY + 1.0, Face::Heavy, hue(INK));
+                                    name_line(p, t, &format!("{name}, {}", o.name), SMALL, Face::Semi, hue(MUTED));
+                                });
+                            });
+                    }
+                });
+            }
+        }
+    });
+}
+
+/// A row for one hole: number, par, and whatever goes beside them.
+pub fn hole_line(p: &mut Kids, t: &Theme, i: usize, par: u32, fill: impl FnOnce(&mut Kids)) {
+    p.spawn((
+        Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(14.0), flex_shrink: 0.0, ..row(14.0) },
+        BackgroundColor(hue(WHITE)),
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                width: px(40),
+                height: px(40),
+                justify_content: JustifyContent::Center,
+                border_radius: round(12.0),
+                flex_shrink: 0.0,
+                ..row(0.0)
+            },
+            slope(0xFF7467, 0xF2463A),
+        ))
+        .with_children(|p| {
+            text(p, t, (i + 1).to_string(), LEAD / t.text.max(1.0), Face::Slant, Color::WHITE);
+        });
+        p.spawn(Node { flex_grow: 1.0, ..default() }).with_children(|p| {
+            text(p, t, format!("Par {par}"), BODY, Face::Semi, hue(MUTED));
+        });
+        fill(p);
     });
 }

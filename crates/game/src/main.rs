@@ -10,6 +10,7 @@ mod camera;
 mod director;
 mod display;
 mod fx;
+mod party;
 mod people;
 mod pipes;
 mod play;
@@ -53,6 +54,7 @@ fn main() -> AppExit {
             play::PlayPlugin,
             director::DirectorPlugin,
             fx::FxPlugin,
+            party::PartyPlugin,
             people::PeoplePlugin,
             sensor::SensorPlugin,
             ui::UiPlugin,

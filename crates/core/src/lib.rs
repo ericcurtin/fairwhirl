@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Rules, clubs, ball physics and progress. Knows nothing about rendering.
 
+pub mod bests;
 pub mod club;
 pub mod flight;
 pub mod ground;

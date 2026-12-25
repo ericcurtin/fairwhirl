@@ -10,7 +10,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use fairwhirl_content::HoleMap;
-use fairwhirl_core::{BallEvent, Club, Ground};
+use fairwhirl_core::{BallEvent, Club, Ground, bests::Size};
 
 /// A place to look from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +41,9 @@ pub struct Director {
     sun: Vec3,
     /// Metres tall, the golfer whose turn it is.
     tall: f32,
+    aspect: f32,
+    /// Where the caddie comes to celebrate.
+    pub friend: Option<Vec3>,
 }
 
 /// A soft lamp beside the camera for close views against the sun.
@@ -238,6 +241,7 @@ pub fn direct(
     if let Projection::Perspective(p) = &mut *lens {
         // Tall screens see the same width.
         let wide = p.aspect_ratio.max(0.3);
+        d.aspect = wide;
         p.fov = if wide < 1.2 { 2.0 * ((v.fov * 0.5).tan() * (1.2 / wide).min(1.9)).atan() } else { v.fov };
     }
 }
@@ -248,6 +252,14 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
     let calm = profile.is_some_and(|p| p.settings.calm);
     let base = address(g, turn, left);
     d.clock += dt;
+    d.friend = None;
+    let joy = |d: &mut Director| {
+        if g.cheer.is_some_and(|s| s > Size::Short) {
+            party(g, d, turn, left)
+        } else {
+            reaction(g, turn, left, (d.sun, d.tall), g.clock - 1.0)
+        }
+    };
     let (kind, want, speed) = match g.stage {
         Stage::Flyover if calm => (Kind::Address, base, 0.0),
         Stage::Flyover => (Kind::Fly, flyover(&g.map, g.clock / 7.4, base), 0.0),
@@ -303,13 +315,11 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         },
         Stage::Rest if d.kind == Kind::Landing || d.kind == Kind::Follow => {
             let v = d.now;
-            if g.clock < 1.0 {
-                (d.kind, v, 0.0)
-            } else {
-                (Kind::Rest, reaction(g, turn, left, (d.sun, d.tall), g.clock - 1.0), 0.0)
-            }
+            // A record goes straight to whoever set it.
+            let wait = if g.cheer.is_some_and(|s| s > Size::Short) { 0.35 } else { 1.0 };
+            if g.clock < wait { (d.kind, v, 0.0) } else { (Kind::Rest, joy(d), 0.0) }
         }
-        Stage::Rest if d.kind == Kind::Rest => (Kind::Rest, reaction(g, turn, left, (d.sun, d.tall), g.clock - 1.0), 0.0),
+        Stage::Rest if d.kind == Kind::Rest || g.cheer.is_some_and(|s| s > Size::Short) => (Kind::Rest, joy(d), 0.0),
         Stage::Rest => (d.kind, d.now, 0.0),
         Stage::HoleOver => (Kind::Card, reaction(g, turn, left, (d.sun, d.tall), g.clock + 1.0), 0.0),
         Stage::Replay => replay(g, d.now),
@@ -323,6 +333,21 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         return want;
     }
     mix(d.now, want, 1.0 - (-dt * speed).exp())
+}
+
+/// A record: golfer and caddie side by side, with room for the banner on the left.
+fn party(g: &Game, d: &mut Director, turn: usize, left: bool) -> View {
+    let near = reaction(g, turn, left, (d.sun, d.tall), g.clock - 1.0);
+    let body = near.look.with_y(near.look.y - d.tall * 0.70);
+    let to = (near.eye - body).with_y(0.0).normalize_or(Vec3::Z);
+    let right = Vec3::new(to.z, 0.0, -to.x);
+    d.friend = Some(body + right * 1.55 - to * 0.35);
+    let far = 5.6 - (g.clock * 0.12).min(0.6);
+    let eye = above(&g.map, body + to * far + Vec3::Y * 1.45, 1.0);
+    let fov = 0.62f32;
+    let wide = far * (fov * 0.5).tan() * d.aspect;
+    let look = if d.aspect > 1.2 { body - right * wide * 0.24 + Vec3::Y * 0.98 } else { body + right * 0.7 + Vec3::Y * 2.1 };
+    View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look, fov }
 }
 
 /// Close on the golfer's face and hands after the shot.

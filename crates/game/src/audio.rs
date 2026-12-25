@@ -221,7 +221,7 @@ fn moments(
                     out.write(Effect(c, 0.9, 1.0));
                 }
             }
-            Moment::Setup => {}
+            Moment::Setup | Moment::Cheer(_) => {}
         }
     }
 }

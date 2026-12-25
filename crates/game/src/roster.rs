@@ -235,6 +235,8 @@ pub fn read(dir: &Path, today: Day) -> Found {
         Some(i) => all.swap_remove(i),
         None => Profile { id: fresh(|id| all.iter().any(|p| p.id == id)), ..Default::default() },
     };
+    me.progress.move_records();
+    all.iter_mut().for_each(|p| p.progress.move_records());
     let own = std::mem::replace(&mut me.settings, device.settings.clone());
     if pick.is_some() {
         me.settings.own(&own);
@@ -321,10 +323,8 @@ mod tests {
     /// A save as the first version wrote it, with one round in the old form.
     fn old_save(d: &Path) {
         let body = r#"{"progress":PROGRESS,"settings":{"units":"Metres","left_handed":true,"music":0.1},"golfer":"saige","taught":true,"rounds":9,"history":[[20400,"porto-velara","saige",{"holes":[{"par":4,"score":3,"putts":1,"penalties":0,"gir":true,"fairway":true,"putting":"None"}]}]]}"#;
-        let mut pr = fairwhirl_core::progress::Progress::default();
-        pr.xp = 4321;
-        pr.records.longest_drive = 251.5;
-        let body = body.replace("PROGRESS", &serde_json::to_string(&pr).unwrap());
+        let progress = r#"{"xp":4321,"records":{"longest_drive":251.5,"longest_hole_out":0.0,"closest_pin":null,"fastest_ball":0.0,"best_rounds":{}}}"#;
+        let body = body.replace("PROGRESS", progress);
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();
         save::store(&d.join("save.json"), &v).unwrap();
     }
@@ -337,7 +337,7 @@ mod tests {
             let f = read(&d, 20500);
             assert!(f.notes.is_empty(), "{:?}", f.notes);
             assert_eq!((f.me.id, f.me.progress.xp, f.me.rounds, f.me.golfer.as_str()), (1, 4321, 9, "saige"));
-            assert_eq!(f.me.progress.records.longest_drive, 251.5);
+            assert_eq!(f.me.progress.bests.screen.drive, Some(251.5));
             assert_eq!((f.me.settings.units, f.me.settings.left_handed, f.me.settings.music), (Units::Metres, true, 0.1));
             assert_eq!((f.me.history.len(), f.me.history[0].card.holes[0].score), (1, 3));
             assert!(f.me.name.is_empty() && f.roster.others.is_empty(), "the name is asked for");

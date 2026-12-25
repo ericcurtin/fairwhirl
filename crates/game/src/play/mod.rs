@@ -21,6 +21,7 @@ use fairwhirl_content::{
 };
 use fairwhirl_core::{
     Air, BallEvent, Club, Launch, Phase, Rng, Sim, Surface,
+    bests::{Kind, Size, What},
     progress::{Fact, Gain, Stamp},
     round::{HolePlay, Outcome},
     swing::{Contact, Gesture, Intent, Skill, Strike},
@@ -49,6 +50,8 @@ pub enum Motion {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Feeling {
+    /// A personal best: the golfer's own celebration.
+    Record,
     Thrilled,
     Pleased,
     Calm,
@@ -78,6 +81,8 @@ pub enum Moment {
     HoleOver {
         to_par: i32,
     },
+    /// A personal best fell.
+    Cheer(Size),
     /// A new shot is being set up.
     Setup,
 }
@@ -147,6 +152,12 @@ pub struct Game {
     pub tape: Option<Tape>,
     pub best_tape: Option<Tape>,
     pub feeling: Feeling,
+    /// The celebration that runs, if one does.
+    pub cheer: Option<Size>,
+    /// Off after a mulligan on this hole, for each player.
+    pub clean: Vec<bool>,
+    /// The longest drive here before the shot that is on its way.
+    pub line: Option<f64>,
     pub over: Option<HoleEnd>,
     rng: Rng,
     /// Look from above or from the green.
@@ -157,7 +168,17 @@ pub struct Game {
     /// Predicted run of the chosen club, for the landing mark.
     pub reach: Option<Reach>,
     reach_key: Option<(Club, i64, i64, i64)>,
-    mulligan: Option<HolePlay>,
+    undo: Option<Undo>,
+}
+
+/// How things stood before the last shot.
+#[derive(Clone)]
+struct Undo {
+    turn: usize,
+    play: HolePlay,
+    progress: fairwhirl_core::progress::Progress,
+    gain: Gain,
+    level: (u32, u64, u64),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -190,6 +211,24 @@ impl Game {
     }
     pub fn aim_dir(&self) -> Vec3 {
         Vec3::new(self.heading.sin() as f32, 0.0, -self.heading.cos() as f32)
+    }
+    /// Whose shot is next: whoever is furthest from the hole.
+    pub fn up_next(&self) -> Option<usize> {
+        let far = |i: &usize| {
+            let p = &self.plays[*i];
+            if p.strokes == 0 { 1e6 - *i as f64 } else { p.to_pin() }
+        };
+        (0..self.plays.len()).filter(|i| self.plays[*i].finished.is_none()).max_by(|a, b| far(a).total_cmp(&far(b)))
+    }
+    /// The club that shot will start with.
+    pub fn first_club(&self, turn: usize) -> Club {
+        let p = &self.plays[turn];
+        if p.lie == Surface::Green { Club::Putter } else { self.bag(turn).club_for(p.to_pin(), p.lie) }
+    }
+    /// Whether the last shot may be taken again.
+    pub fn can_undo(&self, round: &Round) -> bool {
+        let allowed = round.plan.mode == Mode::Practice || (round.plan.mode == Mode::Stroke && round.with_sensor);
+        allowed && self.undo.is_some() && matches!(self.stage, Stage::Aim | Stage::Rest | Stage::HoleOver)
     }
     /// Where the ball is drawn.
     pub fn ball(&self, turn: usize) -> Vec3 {
@@ -290,8 +329,13 @@ fn announce(g: &Gain, book: &Book, who: Option<&str>, toasts: &mut MessageWriter
     if let Some(c) = &g.challenge {
         say(ToastKind::Challenge, "Weekly challenge done".into(), c.text());
     }
-    if let Some(r) = g.record {
-        say(ToastKind::Record, "New record".into(), r.into());
+    // Marks that fell get a celebration instead. A matched score is worth a line.
+    for f in g.feats.iter().filter(|f| f.kind == Kind::Matched) {
+        let what = match f.what {
+            What::HoleScore => format!("{:.0} on hole {}", f.new, f.hole),
+            w => format!("{}: {:.0}", w.name(f.hole), f.new),
+        };
+        say(ToastKind::Record, "Matched your best".into(), what);
     }
 }
 
@@ -354,9 +398,12 @@ mod tests {
                 number: 1,
                 gain: Gain::default(),
                 level: (1, 0, 250),
+                whole: true,
+                rules: vec![],
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {
+                at: fairwhirl_core::bests::Scene { course: "c".into(), hole: 0, rule: default(), sensor: false, counts: true },
                 result: HoleResult { par: 4, score, putts: 1, penalties: 0, gir: true, fairway: None, putting: Putting::None },
             };
             for (i, score) in [(0, 4), (1, 3), (0, 5), (1, 3)] {

@@ -12,6 +12,7 @@ use super::{
 use crate::app::{Act, Mode, Player, Screen, SensorKind};
 use bevy::prelude::*;
 use fairwhirl_core::{
+    bests::{Feat, Kind, What},
     progress::Gain,
     round::{HoleResult, par_text, score_name},
 };
@@ -408,7 +409,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
             }
             p.spawn(Node { justify_content: JustifyContent::Center, flex_wrap: FlexWrap::Wrap, row_gap: px(10), ..row(10.0) })
                 .with_children(|p| {
-                    if r.plan.mode == Mode::Practice {
+                    if c.hud.again {
                         button(p, t, Style::Light, Some(Icon::Replay), "Hit it again", Tap::Act(Act::Mulligan));
                     }
                     button(p, t, Style::Light, Some(Icon::Flag), "Pick up", Tap::Act(Act::PickUp));
@@ -427,6 +428,25 @@ fn gain_line(p: &mut Kids, t: &Theme, name: Option<&str>, g: &Gain, (level, have
         chip(p, t, Some(Icon::Bolt), &format!("+{} XP", g.xp), hue(SUN), hue(INK));
         text(p, t, format!("Level {level}"), SMALL + 1.0, Face::Bold, hue(INK));
         bar(p, have as f32 / need.max(1) as f32, 0.0, CORAL, fade(INK, 0.10), 9.0);
+    });
+}
+
+/// Bests that were set, each with the mark it beat. First marks get a quiet line.
+fn marks(p: &mut Kids, c: &Ctx, feats: &[Feat]) {
+    let t = c.t;
+    let u = c.me.settings.units;
+    let first = feats.iter().any(|f| f.kind == Kind::First && f.what == What::HoleScore);
+    if first {
+        text(p, t, "Your first mark on this hole", SMALL + 1.0, Face::Semi, hue(MUTED));
+    }
+    let set: Vec<&Feat> = feats.iter().filter(|f| f.kind == Kind::Beat).collect();
+    if set.is_empty() {
+        return;
+    }
+    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(8.0) }).with_children(|p| {
+        for f in set {
+            chip(p, t, Some(Icon::Star), &f.line(u), hue(SUN), hue(INK));
+        }
     });
 }
 
@@ -518,6 +538,9 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                     );
                     text(p, t, format!("{}  ({})", par_text(card.to_par()), card.total()), LEAD, Face::Heavy, hue(INK));
                 });
+            }
+            if r.players.len() == 1 {
+                marks(p, c, &o.gain.feats);
             }
             if o.gain.xp > 0 {
                 gain_line(p, t, None, &o.gain, r.players[r.turn].level);
@@ -631,6 +654,13 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                     let group = r.players.len() > 1;
                     for x in r.players.iter().filter(|x| x.gain.xp > 0) {
                         gain_line(p, t, group.then_some(x.name.as_str()), &x.gain, x.level);
+                    }
+                    for x in r.players.iter().filter(|x| x.gain.feats.iter().any(|f| f.kind == Kind::Beat)) {
+                        if group {
+                            text(p, t, format!("{}\u{2019}s new bests", x.name), BODY, Face::Heavy, hue(INK));
+                        }
+                        let set: Vec<Feat> = x.gain.feats.iter().filter(|f| f.kind == Kind::Beat).cloned().collect();
+                        marks(p, c, &set);
                     }
                     if !first.gain.unlocks.is_empty() {
                         p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(10.0) }).with_children(|p| {

@@ -485,6 +485,50 @@ fn run(
             commands.queue(move |w: &mut World| crew(w, n));
             reel.settle = 3;
         }
+        // A course record, wherever the round is.
+        "cheer" => commands.queue(|w: &mut World| {
+            use fairwhirl_core::bests::Size;
+            let line = |title: &str, new: &str, old: &str, size| crate::party::Line {
+                title: title.into(),
+                new: new.into(),
+                old: old.into(),
+                size,
+            };
+            let lines = vec![
+                line("New course record", "71", "beat Eric\u{2019}s 74", Size::Biggest),
+                line("Best back nine", "34", "was 36", Size::Big),
+                line("New best on hole 18", "4", "was 5", Size::Big),
+            ];
+            w.write_message(crate::party::Cheer { who: Some(("Sam".into(), 2)), lines });
+            w.write_message(crate::play::Moment::Cheer(Size::Biggest));
+            if let Some(mut g) = w.get_resource_mut::<Game>() {
+                g.cheer = Some(Size::Biggest);
+                g.feeling = crate::play::Feeling::Record;
+                g.motion = crate::play::Motion::Feel(g.feeling, 0.0);
+                g.go(Stage::Rest);
+            }
+        }),
+        // Earlier marks on every hole: `mark drive=200 score=5 pin=9 round=80 speed=60`.
+        "mark" => {
+            let (drive, pin, score, round, speed) = (knum("drive"), knum("pin"), knum("score"), knum("round"), knum("speed"));
+            commands.queue(move |w: &mut World| {
+                let course = w.resource::<crate::app::Book>().courses[0].clone();
+                let mut me = w.resource_mut::<Profile>();
+                let key = fairwhirl_core::bests::rule_key(me.settings.rule);
+                for sensor in [false, true] {
+                    let b = me.progress.bests.book_mut(sensor);
+                    (b.drive, b.pin, b.ball_speed) = (drive.or(b.drive), pin.or(b.pin), speed.or(b.ball_speed));
+                    let c = b.courses.entry(course.id.clone()).or_default();
+                    for i in 0..course.holes.len() as u32 {
+                        let h = c.holes.entry(i).or_default();
+                        (h.drive, h.pin) = (drive.or(h.drive), pin.or(h.pin));
+                        h.score.extend(score.map(|v| (key.clone(), v as u32)));
+                    }
+                    c.round.extend(round.map(|v| (key.clone(), v as u32)));
+                    c.pace.extend(round.map(|v| (key.clone(), vec![v as u32 / 18; 18])));
+                }
+            });
+        }
         // The menus' own choices: `desk tab=1 look=2 versus=1 line=3 type=Sam keys=1`.
         "desk" => {
             let v = ["tab", "look", "versus", "line", "keys", "letters", "sure"].map(&knum);
@@ -519,6 +563,7 @@ fn crew(w: &mut World, n: usize) {
     use crate::app::{CREW, Past, today};
     use fairwhirl_core::{
         Club, Rng, Surface,
+        bests::Scene,
         progress::{Fact, Stamp},
         round::{Card, HoleResult, Outcome, ShotRecord},
         swing::Contact,
@@ -527,6 +572,7 @@ fn crew(w: &mut World, n: usize) {
     let course = &book.courses[0];
     let people =
         [("Eric", 1.8, 225.0), ("Sam", 0.4, 248.0), ("Mia", 0.9, 212.0), ("Zo\u{eb}", 2.6, 190.0), ("Bj\u{f8}rn", 1.4, 236.0)];
+    let me_rule = PuttRule { putting: Putting::OnScreen, fringe: false };
     let mut made = Vec::new();
     for (i, (name, skill, far)) in people.into_iter().take(n).enumerate() {
         let mut r = Rng::new(41 + i as u64);
@@ -547,7 +593,9 @@ fn crew(w: &mut World, n: usize) {
                 p.progress.apply(Stamp { round, n, day }, f, &book.awards);
                 n += 1;
             };
-            for h in &course.holes {
+            let mut at = Scene { course: course.id.clone(), hole: 0, rule: me_rule, sensor: false, counts: true };
+            for (i, h) in course.holes.iter().enumerate() {
+                at.hole = i as u32;
                 let tired = 1.0 - round as f64 * 0.03;
                 let over = (r.normal() * 0.9 + skill * 0.55 * tired - 0.2).round().clamp(-2.0, 4.0) as i32;
                 let score = (h.par as i32 + over).max(2) as u32;
@@ -560,13 +608,26 @@ fn crew(w: &mut World, n: usize) {
                         offline: r.normal() * 9.0,
                         speed: carry * 0.29,
                         from: if club == Club::Driver { Surface::Tee } else { Surface::Fairway },
-                        end: Surface::Fairway,
+                        end: if club == Club::Sand { Surface::Green } else { Surface::Fairway },
                         left: r.range(2.0, 14.0),
                         outcome: Outcome::InPlay,
                     };
+                    tell(&mut p, &Fact::Struck { club, speed: 64.0 + shot.total * 0.03, at: at.clone() });
                     let stroke = if club == Club::Driver { 1 } else { 2 };
                     let contact = if r.unit() < 0.6 { Contact::Great } else { Contact::Fair };
-                    tell(&mut p, &Fact::Shot { shot, contact, sensor: false, range: false, par: h.par, stroke, pin: false });
+                    tell(
+                        &mut p,
+                        &Fact::Shot {
+                            shot,
+                            contact,
+                            range: false,
+                            par: h.par,
+                            stroke,
+                            pin: false,
+                            before: 100.0,
+                            at: at.clone(),
+                        },
+                    );
                 }
                 let result = HoleResult {
                     par: h.par,
@@ -578,17 +639,21 @@ fn crew(w: &mut World, n: usize) {
                     putting: Putting::OnScreen,
                 };
                 card.holes.push(result);
-                tell(&mut p, &Fact::Hole { result });
+                tell(&mut p, &Fact::Hole { result, at: at.clone() });
+                if at.hole == 8 || at.hole == 17 {
+                    let score = card.holes[card.holes.len() - 9..].iter().map(|h| h.score).sum();
+                    tell(&mut p, &Fact::Nine { back: at.hole == 17, score, at: at.clone() });
+                }
             }
             tell(
                 &mut p,
                 &Fact::Round {
                     card: card.clone(),
                     golfer: golfer.clone(),
-                    course: course.id.clone(),
                     wind: 2.0,
-                    sensor: false,
                     holes_on_course: 18,
+                    by_hole: Some(card.holes.iter().map(|h| h.score).collect()),
+                    at,
                 },
             );
             p.history.insert(0, Past { day, course: course.id.clone(), golfer: golfer.clone(), card, sensor: false });

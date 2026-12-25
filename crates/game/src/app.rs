@@ -267,6 +267,10 @@ pub struct Player {
     pub gain: Gain,
     /// Level, XP into it and XP it takes.
     pub level: (u32, u64, u64),
+    /// Off once a hole was picked up or a mulligan was taken: the total is no record.
+    pub whole: bool,
+    /// The putting rule of each hole played.
+    pub rules: Vec<String>,
 }
 
 /// The round being played, or the last one played.
@@ -357,6 +361,12 @@ pub struct Hud {
     /// The lesson step text, with its number and the count.
     pub lesson: Option<(String, usize, usize)>,
     pub over: Option<HoleEnd>,
+    pub here: Here,
+    /// The last shot may be taken again.
+    pub again: bool,
+    /// The longest drive so far, drawn across the fairway: where on screen, how long,
+    /// and how far this drive has gone.
+    pub best_line: Option<(Vec2, f64, Option<f64>)>,
     /// Seconds until the game goes on by itself, for sensor play.
     pub go_on: Option<f32>,
 }
@@ -389,6 +399,14 @@ pub struct HoleEnd {
     pub gain: Gain,
 }
 
+/// What the player on the tee has done here before.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Here {
+    pub score: Option<u32>,
+    /// Metres.
+    pub drive: Option<f64>,
+}
+
 /// The launch monitor as the screens show it.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Monitor {
@@ -397,6 +415,8 @@ pub struct Monitor {
     pub last: Option<fairwhirl_sensors::Shot>,
     /// Why the last reading was not used, and how long ago in seconds.
     pub refused: Option<(String, f32)>,
+    /// A real shot that came while the game was still busy, and for how long it has waited.
+    pub waiting: Option<(fairwhirl_sensors::Shot, f32)>,
 }
 
 /// What a player can ask for. Buttons, keys and controllers all send these.
@@ -425,6 +445,8 @@ pub enum Act {
     /// Pick up and take the stroke limit.
     PickUp,
     Mulligan,
+    /// A real ball is waiting: get to the next shot at once.
+    Hurry,
 }
 
 /// A short notice at the side of the screen.

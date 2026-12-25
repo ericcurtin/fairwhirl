@@ -481,15 +481,15 @@ const BROWS: usize = 10;
 /// What a golfer does after a shot, seconds since it ended.
 pub fn feel(style: SwingStyle, f: Feeling, t: f32) -> Pose {
     match (style, f) {
-        (SwingStyle::SlapShot, Feeling::Thrilled) => slap_joy(t),
+        (SwingStyle::SlapShot, Feeling::Thrilled | Feeling::Record) => slap_joy(t),
         (SwingStyle::SlapShot, Feeling::Pleased) => roar(t),
         (SwingStyle::SlapShot, Feeling::Cross) => argue(t),
         (SwingStyle::SlapShot, Feeling::Furious) => throw_club(t),
-        (SwingStyle::Elegant, Feeling::Thrilled) => star(t),
+        (SwingStyle::Elegant, Feeling::Thrilled | Feeling::Record) => star(t),
         (SwingStyle::Elegant, Feeling::Pleased) => wink(t),
         (SwingStyle::Elegant, Feeling::Calm) => film(t),
         (SwingStyle::Elegant, Feeling::Cross) => shrug(t),
-        (_, Feeling::Thrilled) => jump(t),
+        (_, Feeling::Thrilled | Feeling::Record) => jump(t),
         (_, Feeling::Pleased) => pump(t),
         (_, Feeling::Cross) => shake_head(t),
         (_, Feeling::Furious) => despair(t),

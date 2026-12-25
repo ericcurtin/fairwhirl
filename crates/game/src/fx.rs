@@ -25,7 +25,7 @@ impl Plugin for FxPlugin {
         app.init_resource::<Bits>()
             .add_systems(Startup, setup)
             .add_systems(Update, (furnish, burst).run_if(in_state(Screen::Play)))
-            .add_systems(PostUpdate, (ball, trace, marks, bits, flag).before(TransformSystems::Propagate));
+            .add_systems(PostUpdate, (ball, trace, marks, best_line, bits, flag).before(TransformSystems::Propagate));
     }
 }
 
@@ -37,6 +37,9 @@ struct Peg;
 struct Tracer;
 #[derive(Component)]
 struct Marks;
+/// The line across the fairway at the longest drive.
+#[derive(Component)]
+struct BestLine;
 #[derive(Component)]
 struct Cloud;
 #[derive(Component)]
@@ -116,6 +119,12 @@ fn setup(
     let common = || (NotShadowCaster, NotShadowReceiver, NoFrustumCulling, RenderLayers::layer(MAIN_ONLY), Visibility::Hidden);
     commands.spawn((Tracer, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 0.0))), common()));
     commands.spawn((Marks, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 60.0))), common()));
+    commands.spawn((
+        BestLine,
+        Mesh3d(meshes.add(empty())),
+        MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 50.0))),
+        common(),
+    ));
     commands.spawn((
         Cloud,
         Mesh3d(meshes.add(empty())),
@@ -286,6 +295,53 @@ fn trace(
     }
 }
 
+/// Dashes across the fairway where this player's longest drive on the hole stopped.
+/// They light up as the ball goes past.
+fn best_line(
+    game: Option<Res<Game>>,
+    hud: Option<Res<Hud>>,
+    mut q: Query<(&Mesh3d, &mut Visibility), With<BestLine>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    time: Res<Time>,
+) {
+    let Ok((mesh, mut vis)) = q.single_mut() else { return };
+    let show = game.zip(hud).and_then(|(g, h)| {
+        let on = matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight | Stage::Rest);
+        h.best_line.filter(|_| on).map(|b| (g, b.1, b.2))
+    });
+    let Some((g, d, run)) = show else {
+        *vis = Visibility::Hidden;
+        return;
+    };
+    *vis = Visibility::Visible;
+    let past = run.is_some_and(|r| r > d);
+    let glow = if past { 1.5 + 0.7 * (time.elapsed_secs() * 9.0).sin() } else { 1.0 };
+    let c = if past { [1.3 * glow, 1.05 * glow, 0.2 * glow, 1.0] } else { [1.0, 0.92, 0.55, 0.85] };
+    let mid = g.map.land.axis().at(d);
+    let mid = mid.x.atan2(-mid.y);
+    let gap = 2.4 / d.max(20.0);
+    let mut s = Strip::default();
+    let on = |a: f64, r: f64| {
+        let (x, z) = (a.sin() * r, -a.cos() * r);
+        Vec3::new(x as f32, g.map.height(x, z).max(0.0) as f32 + 0.09, z as f32)
+    };
+    for i in -26..=26 {
+        let a = mid + i as f64 * gap;
+        // Only on mown grass.
+        if !matches!(
+            g.map.surface(a.sin() * d, -a.cos() * d),
+            Surface::Fairway | Surface::FirstCut | Surface::Green | Surface::Fringe
+        ) {
+            continue;
+        }
+        let (w, long) = (gap * 0.32, if past { 0.8 } else { 0.55 });
+        s.quad([on(a - w, d - long), on(a + w, d - long), on(a - w, d + long), on(a + w, d + long)], [[0.5, 0.5]; 4], c);
+    }
+    if let Some(mut m) = meshes.get_mut(&mesh.0) {
+        s.fill(&mut m);
+    }
+}
+
 /// The landing ring, and the line of a putt.
 fn marks(
     game: Option<Res<Game>>,
@@ -402,6 +458,8 @@ struct Bit {
     life: f32,
     fall: f32,
     drag: f32,
+    /// Paper turns as it falls, this fast. Zero is a round dot.
+    turn: f32,
 }
 
 #[derive(Resource)]
@@ -428,18 +486,68 @@ impl Bits {
             let shade = self.r(0.75, 1.15);
             let c = [colour[0] * shade, colour[1] * shade, colour[2] * shade, colour[3]];
             let (size, life) = (size * self.r(0.5, 1.5), self.r(0.35, 0.95));
-            self.push(Bit { p: at, v, size, grow: 0.0, colour: c, age: 0.0, life, fall, drag: 0.8 });
+            self.push(Bit { p: at, v, size, grow: 0.0, colour: c, age: 0.0, life, fall, drag: 0.8, turn: 0.0 });
         }
     }
     fn puff(&mut self, n: usize, at: Vec3, spread: f32, colour: [f32; 4], size: f32) {
         for _ in 0..n {
             let v = Vec3::new(self.r(-1.0, 1.0), self.r(0.1, 0.8), self.r(-1.0, 1.0)) * spread;
             let life = self.r(0.5, 1.1);
-            self.push(Bit { p: at, v, size, grow: size * 2.4, colour, age: 0.0, life, fall: 0.0, drag: 3.0 });
+            self.push(Bit { p: at, v, size, grow: size * 2.4, colour, age: 0.0, life, fall: 0.0, drag: 3.0, turn: 0.0 });
         }
     }
+    /// Paper shot into the air.
+    pub fn confetti(&mut self, n: usize, at: Vec3, v: Vec3) {
+        const INKS: [[f32; 3]; 5] =
+            [[1.0, 0.30, 0.24], [1.0, 0.74, 0.12], [0.08, 0.66, 0.60], [0.16, 0.48, 1.0], [1.0, 0.98, 0.92]];
+        for _ in 0..n {
+            let c = INKS[self.rng.below(INKS.len())];
+            let away = Vec3::new(self.r(-1.0, 1.0), self.r(-0.7, 1.0), self.r(-1.0, 1.0)) * 1.5;
+            let (size, life, turn) = (self.r(0.026, 0.048), self.r(2.0, 3.4), self.r(5.0, 12.0));
+            let colour = [c[0], c[1], c[2], 1.0];
+            let v = v * self.r(0.7, 1.15) + away;
+            self.push(Bit { p: at, v, size, grow: 0.0, colour, age: 0.0, life, fall: 5.0, drag: 1.1, turn });
+        }
+    }
+    /// A burst high in front of the eye.
+    pub fn firework(&mut self, ahead: Vec3, side: Vec3) {
+        let at = ahead + side * self.r(-20.0, 20.0) + Vec3::Y * self.r(4.0, 13.0);
+        let c = [[2.6, 0.7, 0.5], [2.6, 1.9, 0.5], [0.5, 2.0, 1.9], [0.8, 1.3, 2.8], [2.4, 0.9, 2.2]][self.rng.below(5)];
+        for i in 0..110 {
+            // Evenly over a ball.
+            let y = 1.0 - 2.0 * (i as f32 + 0.5) / 110.0;
+            let a = i as f32 * 2.399_963;
+            let k = (1.0 - y * y).sqrt();
+            let v = Vec3::new(k * a.cos(), y, k * a.sin()) * self.r(10.5, 12.5);
+            let life = self.r(1.1, 1.9);
+            self.push(Bit {
+                p: at,
+                v,
+                size: 0.24,
+                grow: -0.05,
+                colour: [c[0], c[1], c[2], 1.0],
+                age: 0.0,
+                life,
+                fall: 3.4,
+                drag: 1.5,
+                turn: 0.0,
+            });
+        }
+        self.push(Bit {
+            p: at,
+            v: Vec3::ZERO,
+            size: 2.0,
+            grow: 26.0,
+            colour: [2.4, 2.2, 1.8, 0.8],
+            age: 0.0,
+            life: 0.22,
+            fall: 0.0,
+            drag: 0.0,
+            turn: 0.0,
+        });
+    }
     fn push(&mut self, b: Bit) {
-        if self.list.len() < 700 {
+        if self.list.len() < 2400 {
             self.list.push(b);
         }
     }
@@ -476,6 +584,7 @@ fn burst(mut moments: MessageReader<Moment>, mut bits: ResMut<Bits>, game: Optio
                         life: 0.16,
                         fall: 0.0,
                         drag: 0.0,
+                        turn: 0.0,
                     });
                     bits.spray((22.0 * bright) as usize, *at + Vec3::Y * 0.05, f, 7.0, [2.4, 1.8, 0.7, 1.0], 0.012, 2.0);
                 }
@@ -511,6 +620,7 @@ fn burst(mut moments: MessageReader<Moment>, mut bits: ResMut<Bits>, game: Optio
                             life,
                             fall: 4.2,
                             drag: 1.3,
+                            turn: 7.0,
                         });
                     }
                 }
@@ -548,8 +658,15 @@ fn bits(
     for b in &bits.list {
         let k = b.age / b.life;
         let a = b.colour[3] * (1.0 - k * k);
-        let (x, y) = (r * b.size, u * b.size);
-        let uv = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+        let (mut x, mut y) = (r * b.size, u * b.size);
+        let mut uv = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+        if b.turn > 0.0 {
+            // Seen edge on and flat by turns.
+            let (s, c) = (b.age * b.turn * 0.31).sin_cos();
+            let flat = (b.age * b.turn).cos();
+            (x, y) = (x * c + y * s, (y * c - x * s) * flat * 1.5);
+            uv = [[0.5, 0.5]; 4];
+        }
         s.quad([b.p - x + y, b.p + x + y, b.p - x - y, b.p + x - y], uv, [b.colour[0], b.colour[1], b.colour[2], a]);
     }
     if let Some(mut m) = meshes.get_mut(&mesh.0) {

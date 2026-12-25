@@ -7,11 +7,13 @@ use super::{
     gallery::metric_icon,
     kit::*,
     menus::{challenge, face, ring_list, section, shade, sheet, tabs, top},
+    players::hole_line,
 };
 use crate::app::{Past, today};
 use bevy::prelude::*;
 use fairwhirl_core::{
     Club,
+    bests::{Marks, Run, What, rule_key, rule_name},
     progress::{Achievement, Metric, WEEK_DAYS, week_of, weekday},
     round::par_text,
     units::Units,
@@ -279,28 +281,41 @@ fn records(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let pr = &c.me.progress;
     let u = c.me.settings.units;
+    // The book of the way they play now, unless only the other one has anything.
+    let empty = |m: &Marks| *m == Marks::default();
+    let real = c.me.settings.sensor != crate::app::SensorKind::Off;
+    let sensor = if empty(pr.bests.book(real)) { !real } else { real };
+    let m = pr.bests.book(sensor);
+    let rule = rule_key(c.me.settings.rule);
+    let known = |k: &String| m.courses.values().any(|c| c.holes.values().any(|h| h.score.contains_key(k)));
+    let other = m.courses.values().flat_map(|c| c.holes.values()).flat_map(|h| h.score.keys()).next().cloned();
+    let rule = if known(&rule) { rule } else { other.unwrap_or(rule) };
     sheet(p, t, "records", 1000.0, |p| {
-        let far = |v: f64| if v > 0.0 { format!("{:.0} {}", u.distance(v), u.short()) } else { "\u{2013}".into() };
-        let best = pr.records.best_rounds.values().min().map_or("\u{2013}".into(), |v| par_text(*v));
-        let cells = [
-            (Icon::Ruler, "Longest drive", far(pr.records.longest_drive)),
-            (Icon::Target, "Longest hole-out", far(pr.records.longest_hole_out)),
-            (Icon::Flag, "Closest to the pin", pr.records.closest_pin.map_or("\u{2013}".into(), |v| u.putt(v))),
-            (
-                Icon::Bolt,
-                "Fastest ball",
-                if pr.records.fastest_ball > 0.0 { u.speed(pr.records.fastest_ball) } else { "\u{2013}".into() },
-            ),
-            (Icon::Trophy, "Best full round", best),
-            (
-                Icon::Star,
-                "Birdies or better",
-                format!("{:.0}", pr.value(Metric::Birdies) + pr.value(Metric::Eagles) + pr.value(Metric::Albatrosses)),
-            ),
+        let what = if sensor { "With a launch monitor" } else { "On screen" };
+        section(p, t, &format!("{what}  \u{b7}  {}", rule_name(&rule)));
+        let none = || "\u{2013}".to_string();
+        let far = |v: Option<f64>| v.map_or(none(), |v| format!("{:.0} {}", u.distance(v), u.short()));
+        let count = |r: Option<&Run>| r.filter(|r| r.best > 0).map_or(none(), |r| r.best.to_string());
+        let mut cells = vec![
+            (Icon::Ruler, "Longest drive".to_string(), far(m.drive)),
+            (Icon::Bolt, "Fastest ball".into(), m.ball_speed.map_or(none(), |v| u.speed(v))),
+            (Icon::Flag, "Closest to the pin".into(), m.pin.map_or(none(), |v| What::Pin.value(v, u, false))),
+            (Icon::Target, "Longest hole-out".into(), far(m.hole_out)),
+            (Icon::Check, "Pars or better in a row".into(), count(m.pars.get(&rule))),
+            (Icon::Star, "Birdies in a round".into(), count(m.birdies.get(&rule))),
         ];
+        for course in &c.book.courses {
+            let Some(x) = m.courses.get(&course.id) else { continue };
+            let par: u32 = course.holes.iter().map(|h| h.par).sum();
+            let s = |v: Option<&u32>| v.map_or(none(), |v| v.to_string());
+            let whole = x.round.get(&rule).map_or(none(), |v| format!("{v} ({})", par_text(*v as i32 - par as i32)));
+            cells.push((Icon::Trophy, "Course record".into(), whole));
+            cells.push((Icon::Trophy, "Front nine".into(), s(x.front.get(&rule))));
+            cells.push((Icon::Trophy, "Back nine".into(), s(x.back.get(&rule))));
+        }
         p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(12), flex_shrink: 0.0, ..row(12.0) }).with_children(|p| {
             for (i, name, v) in cells {
-                p.spawn(card(Node { flex_grow: 1.0, min_width: px(280), ..row(16.0) })).with_children(|p| {
+                p.spawn(card(Node { flex_grow: 1.0, flex_basis: px(280), min_width: px(280), ..row(16.0) })).with_children(|p| {
                     p.spawn((
                         Node {
                             width: px(54),
@@ -321,6 +336,36 @@ fn records(p: &mut Kids, c: &Ctx) {
                 });
             }
         });
+        for course in &c.book.courses {
+            let Some(x) = m.courses.get(&course.id) else { continue };
+            section(p, t, &format!("{}, hole by hole", course.name));
+            for (i, h) in course.holes.iter().enumerate() {
+                let Some(b) = x.holes.get(&(i as u32)) else { continue };
+                let cells = [
+                    (b.score.get(&rule).map(|v| *v as f64), What::HoleScore, "best score"),
+                    (b.drive, What::HoleDrive, "longest drive"),
+                    (b.pin, What::HolePin, "closest"),
+                ];
+                hole_line(p, t, i, h.par, |p| {
+                    for (v, what, name) in cells {
+                        p.spawn(Node { width: px(130.0 * t.text), align_items: AlignItems::End, ..col(0.0) }).with_children(
+                            |p| {
+                                text(p, t, v.map_or(none(), |v| what.value(v, u, false)), LEAD, Face::Slant, hue(INK));
+                                text(p, t, name, SMALL, Face::Semi, hue(MUTED));
+                            },
+                        );
+                    }
+                });
+            }
+        }
+        if !m.carry.is_empty() {
+            section(p, t, "Longest carry with each club");
+            p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(8), flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+                for (club, v) in &m.carry {
+                    chip(p, t, None, &format!("{}  {}", club.name(), far(Some(*v))), hue(WHITE), hue(INK));
+                }
+            });
+        }
         section(p, t, "Rounds");
         if c.me.history.is_empty() {
             text(p, t, "Finish a round and it appears here.", BODY, Face::Regular, hue(MUTED));

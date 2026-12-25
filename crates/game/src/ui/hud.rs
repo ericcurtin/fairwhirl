@@ -10,6 +10,7 @@ use crate::{
 use bevy::prelude::{State, *};
 use fairwhirl_core::{
     Club, Surface,
+    bests::Size,
     round::{Outcome, par_text},
     swing::Contact,
     units::Units,
@@ -237,6 +238,29 @@ fn markers(p: &mut Kids, t: &Theme) {
         SUN,
         |s| s.far(s.h.mark.map_or(0.0, |m| m.1)),
     );
+    // The line at the longest drive counts up once the ball is past it.
+    tag(
+        p,
+        |s| {
+            let (at, d, run) = s.h.best_line?;
+            let show = match s.h.stage {
+                Stage::Aim => {
+                    s.h.mark.is_none_or(|m| m.0.distance(at) > 60.0 * s.t.unit)
+                        && s.h.flag.is_none_or(|f| f.distance(at) > 60.0 * s.t.unit)
+                }
+                Stage::Flight | Stage::Rest => run.is_some_and(|r| r > d * 0.8),
+                _ => false,
+            };
+            show.then_some(at)
+        },
+        Icon::Star,
+        SUN,
+        |s| match s.h.best_line {
+            Some((_, d, Some(run))) if run > d => format!("+{}", s.far(run - d)),
+            Some((_, d, _)) => format!("Your longest: {}", s.far(d)),
+            None => String::new(),
+        },
+    );
 }
 
 fn corner(p: &mut Kids, t: &Theme, round: &Round) {
@@ -288,6 +312,20 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         p.spawn((Node { width: px(2), height: px(16), ..default() }, BackgroundColor(fade(WHITE, 0.25))));
         let e = live(p, t, BODY, Face::Heavy, Color::WHITE, |s| par_text(s.h.to_par));
         p.commands_mut().entity(e).insert(Tint(|s| if s.h.to_par < 0 { hue(0xFF8A7F) } else { Color::WHITE }));
+    });
+    // The marks to beat, on the tee.
+    p.spawn((
+        Node { padding: UiRect::axes(px(12), px(6)), border_radius: super::kit::round(18.0), ..row(8.0) },
+        glass(),
+        When(|s| s.h.stage == Stage::Aim && s.h.strokes == 0 && s.h.here != default()),
+    ))
+    .with_children(|p| {
+        icon(p, t, Icon::Star, 18.0, hue(SUN));
+        live(p, t, BODY, Face::Bold, Color::WHITE, |s| {
+            let score = s.h.here.score.map(|v| format!("Best {v}"));
+            let drive = s.h.here.drive.map(|d| format!("Drive {}", s.far(d)));
+            [score, drive].into_iter().flatten().collect::<Vec<_>>().join("  \u{b7}  ")
+        });
     });
 }
 
@@ -989,6 +1027,8 @@ fn pop(
             Moment::Rest { outcome: Outcome::Water, .. } => ("In the water".into(), 0x9ADBFF),
             Moment::Rest { outcome: Outcome::OutOfBounds, .. } => ("Out of bounds".into(), 0xFFB4AD),
             Moment::Rest { outcome: Outcome::Holed, .. } => ("In the hole!".into(), SUN),
+            // The banner says it.
+            Moment::Cheer(s) if *s > Size::Short => (String::new(), WHITE),
             Moment::Rest { feeling: Feeling::Thrilled, outcome: Outcome::InPlay, .. } => ("What a shot!".into(), SUN),
             _ => continue,
         };

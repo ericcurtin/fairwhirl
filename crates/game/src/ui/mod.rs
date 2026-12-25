@@ -5,7 +5,7 @@ mod course;
 pub mod draw;
 mod gallery;
 mod hud;
-mod kit;
+pub mod kit;
 mod menus;
 mod players;
 mod progress;
@@ -17,7 +17,7 @@ use crate::{
         ToastKind,
     },
     camera::Front,
-    play::input::Busy,
+    play::{Game, input::Busy},
     quality::Tier,
     roster::Roster,
     store::{Folder, Line},
@@ -33,7 +33,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 use draw::Icon;
-use fairwhirl_core::{names, round::Putting, swing::Assist, units::Units};
+use fairwhirl_core::{bests::Size, names, round::Putting, swing::Assist, units::Units};
 use gallery::Gallery;
 use kit::*;
 
@@ -74,6 +74,8 @@ pub enum Tap {
     Restore(u64),
     Export(u64),
     Import(usize),
+    /// The putting rule whose marks are shown.
+    Board(i32),
     Tab(u8),
     Award(usize),
     Hole(usize),
@@ -141,6 +143,7 @@ pub struct Desk {
     pub look: Option<u64>,
     pub versus: Option<u64>,
     pub sure: Option<u64>,
+    pub rule: u8,
     /// Exported players found on this device.
     pub files: Vec<std::path::PathBuf>,
     pub card: bool,
@@ -183,6 +186,7 @@ impl Default for Desk {
             look: None,
             versus: None,
             sure: None,
+            rule: 0,
             files: vec![],
             card: false,
             from: Screen::Home,
@@ -966,6 +970,18 @@ fn serve(
                     toasts.write(Toast { kind: ToastKind::Note, title: p.called().into(), text });
                 }
             }
+            Tap::Board(by) => {
+                let all = me
+                    .progress
+                    .bests
+                    .screen
+                    .pars
+                    .len()
+                    .max(me.progress.bests.sensor.pars.len())
+                    .max(crew.others.iter().map(|p| p.progress.bests.screen.pars.len()).max().unwrap_or(0))
+                    .max(1);
+                desk.rule = (desk.rule as i32 + by).rem_euclid(all as i32) as u8;
+            }
             Tap::Import(i) => {
                 if let Some(f) = desk.files.get(i) {
                     let (title, text) = match crew.import(&me, f) {
@@ -1127,6 +1143,7 @@ fn toasts(
     time: Res<Time<Real>>,
     mut sounds: MessageWriter<Play>,
     mut queue: Local<Vec<Toast>>,
+    game: Option<Res<Game>>,
 ) {
     queue.extend(news.read().cloned());
     let Ok((root, mut place)) = stack.single_mut() else {
@@ -1138,6 +1155,7 @@ fn toasts(
     let (left, right, top) = if play { (px(t.edge), auto(), px(156)) } else { (px(0), px(0), px(18)) };
     if place.top != top {
         (place.left, place.right, place.top) = (left, right, top);
+        notes.iter().for_each(|(e, ..)| commands.entity(e).despawn());
         place.align_items = if play { AlignItems::Start } else { AlignItems::Center };
     }
     for (e, mut n, mut tr) in &mut notes {
@@ -1152,7 +1170,9 @@ fn toasts(
             commands.entity(e).despawn();
         }
     }
-    if notes.iter().count() >= if play { 3 } else { 1 } || queue.is_empty() {
+    // A record has the screen to itself.
+    let party = game.is_some_and(|g| g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short));
+    if party || notes.iter().count() >= if play { 3 } else { 1 } || queue.is_empty() {
         return;
     }
     let n = queue.remove(0);

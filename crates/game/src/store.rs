@@ -75,6 +75,16 @@ impl Plugin for StorePlugin {
                 p.golfer = book.golfers[0].id.clone();
             }
             p.progress.roll_over(today);
+            // A book without courses is from a version that did not keep one.
+            let bests = &mut p.progress.bests;
+            if bests.screen.courses.is_empty() && bests.sensor.courses.is_empty() {
+                for past in p.history.iter().rev() {
+                    if let Some(c) = book.courses.iter().find(|c| c.id == past.course) {
+                        let pars: Vec<u32> = c.holes.iter().map(|h| h.par).collect();
+                        bests.adopt(&c.id, &pars, &past.card, past.sensor);
+                    }
+                }
+            }
         }
         if let Some(d) = dir.clone() {
             let (tx, rx) = channel();
@@ -145,7 +155,8 @@ fn keep(
 ) {
     let Some(pen) = pen else { return };
     if due.is_none() && (me.is_changed() || others.is_changed() || line.is_changed()) {
-        *due = Some(0.25);
+        // The next frame: what was earned survives whatever happens next.
+        *due = Some(0.0);
     }
     let leaving = exit.read().next().is_some();
     if let Some(t) = due.as_mut() {

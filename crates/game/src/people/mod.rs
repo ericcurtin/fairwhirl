@@ -7,6 +7,7 @@ pub mod rig;
 use crate::{
     app::{Book, Profile, Round, Screen, Stage},
     camera::Eye,
+    director::Director,
     play::{Feeling, Game, Moment, Motion, club_model},
     quality::Quality,
     world::{Loaded, kit::Kit, sites::Yard},
@@ -15,7 +16,7 @@ use bevy::{
     camera::visibility::NoFrustumCulling, gltf::Gltf, mesh::morph::MorphWeights, platform::collections::HashMap, prelude::*,
 };
 use fairwhirl_content::golfers::SwingStyle;
-use fairwhirl_core::{BallEvent, Club, Ground, Surface, round::Outcome};
+use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
 use moves::{PHONE, Stance, THROW, Watch};
 use rig::{FACE, Pose, Skeleton, Solved};
 
@@ -216,6 +217,7 @@ fn react(mut moments: MessageReader<Moment>, mut mood: ResMut<Mood>, time: Res<T
             Moment::Rest { feeling: Feeling::Thrilled, .. } => (Watch::Cheer, 4.0),
             Moment::Rest { feeling: Feeling::Pleased, .. } => (Watch::Clap, 3.4),
             Moment::Rest { feeling: Feeling::Calm, outcome, .. } if *outcome != Outcome::InPlay => (Watch::Clap, 2.4),
+            Moment::Cheer(s) if *s > Size::Short => (Watch::Cheer, crate::party::length(*s) + 0.4),
             Moment::Setup => (Watch::Idle, 0.1),
             _ => continue,
         };
@@ -237,7 +239,7 @@ fn act(
     loaded: Option<Res<Loaded>>,
     yard: Option<Res<Yard>>,
     mood: Res<Mood>,
-    time: Res<Time>,
+    (time, director): (Res<Time>, Res<Director>),
     eye: Query<&Transform, (With<Eye>, Without<Actor>)>,
     mut actors: Query<(Entity, &mut Actor, &mut Transform, &mut Visibility)>,
     mut parts: Query<&mut Transform, (Without<Actor>, Without<Eye>)>,
@@ -353,28 +355,32 @@ fn act(
                 };
                 let f = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
                 let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
-                let mut at = ball + r * 2.15 + f * 1.55;
+                let mut at = director.friend.unwrap_or(ball + r * 2.15 + f * 1.55);
                 at.y = ground(at);
                 let ok = matches!(l.map.surface(at.x as f64, at.z as f64), s if s != Surface::Water && s != Surface::Sand)
                     && (at.y - ball.y).abs() < 1.2
                     && l.map.leaves(at.as_dvec3() + glam::DVec3::Y) <= 0.0;
                 *vis = if ok { Visibility::Inherited } else { Visibility::Hidden };
                 // Half towards the golfer, half towards the camera.
-                let to = (-r * 0.8 - f * 0.62).normalize();
+                let to = match director.friend {
+                    Some(p) => (eye.translation - p).with_y(0.0).normalize_or(Vec3::Z),
+                    None => (-r * 0.8 - f * 0.62).normalize(),
+                };
                 place.translation = at;
                 place.rotation = Quat::from_rotation_y(to.x.atan2(to.z));
                 let away = g.live.as_ref().map(|s| s.pos());
                 let watch = match (g.motion, g.stage) {
-                    (Motion::Feel(Feeling::Thrilled, _), _) => Watch::Cheer,
+                    (Motion::Feel(Feeling::Thrilled | Feeling::Record, _), _) => Watch::Cheer,
                     (Motion::Feel(Feeling::Pleased, _), _) => Watch::Clap,
                     (Motion::Feel(Feeling::Furious, _), _) => Watch::Groan,
                     (_, Stage::Flight) => Watch::Track,
                     (_, Stage::Aim) if g.clock < 2.6 && g.play(round.turn).strokes == 0 => Watch::Point,
                     _ => Watch::Idle,
                 };
+                let away = away.filter(|_| director.friend.is_none());
                 let face = away.unwrap_or(ball - r * 0.8 + Vec3::Y * 1.3);
                 let look = place.rotation.inverse() * (face - at - Vec3::Y * 1.45).normalize_or(Vec3::Z);
-                want = moves::bystander(watch, t, 0.31, look);
+                want = moves::bystander(watch, t, if watch == Watch::Cheer { 0.55 } else { 0.31 }, look);
                 if watch == Watch::Point {
                     let down = place.rotation.inverse() * f;
                     want.hands[1].at = Vec3::new(-0.2, 1.38, 0.05) + down * 0.52;

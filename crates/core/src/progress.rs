@@ -5,6 +5,7 @@
 //! and a rising number, so applying the same fact twice does nothing. The date
 //! is always passed in, so results never depend on the clock.
 
+use crate::bests::{self, Bests, Feat, Hit, Scene};
 use crate::{Club, Rng, Surface, round::Card, round::HoleResult, round::ShotRecord, swing::Contact};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -153,16 +154,52 @@ pub struct Stamp {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Fact {
-    Shot { shot: ShotRecord, contact: Contact, sensor: bool, range: bool, par: u32, stroke: u32, pin: bool },
-    Hole { result: HoleResult },
-    Active { seconds: u32 },
-    Round { card: Card, golfer: String, course: String, wind: f64, sensor: bool, holes_on_course: u32 },
+    /// The club met the ball, m/s.
+    Struck {
+        club: Club,
+        speed: f64,
+        at: Scene,
+    },
+    /// `before` is the distance to the pin before the shot.
+    Shot {
+        shot: ShotRecord,
+        contact: Contact,
+        range: bool,
+        par: u32,
+        stroke: u32,
+        pin: bool,
+        before: f64,
+        at: Scene,
+    },
+    Hole {
+        result: HoleResult,
+        at: Scene,
+    },
+    /// Nine holes of one round under one putting rule.
+    Nine {
+        back: bool,
+        score: u32,
+        at: Scene,
+    },
+    Active {
+        seconds: u32,
+    },
+    /// `by_hole` holds the strokes in the order of the course, if all of it was played under one rule.
+    Round {
+        card: Card,
+        golfer: String,
+        wind: f64,
+        holes_on_course: u32,
+        by_hole: Option<Vec<u32>>,
+        at: Scene,
+    },
     TourWin,
     MatchWin,
     DailyEvent,
     Photo,
 }
 
+/// The few records the first version kept. Read from old saves only.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Records {
     pub longest_drive: f64,
@@ -190,13 +227,16 @@ pub const WEEK_DAYS: u32 = 3;
 const DAYS_KEPT: Day = 400;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Progress {
     pub goals: Goals,
     pub xp: u64,
     pub days: BTreeMap<Day, DayLog>,
     pub counts: BTreeMap<Metric, f64>,
     pub unlocked: Vec<Unlock>,
-    pub records: Records,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub records: Option<Records>,
+    pub bests: Bests,
     pub trends: BTreeMap<Club, Vec<ClubShot>>,
     pub golfer_xp: BTreeMap<String, u64>,
     pub courses: BTreeSet<String>,
@@ -223,7 +263,8 @@ pub struct Gain {
     pub ring_closed: [bool; 3],
     pub day_closed: bool,
     pub challenge: Option<Challenge>,
-    pub record: Option<&'static str>,
+    /// Every mark set, matched or beaten.
+    pub feats: Vec<Feat>,
 }
 
 impl Gain {
@@ -239,7 +280,7 @@ impl Gain {
         }
         self.day_closed |= o.day_closed;
         self.challenge = o.challenge.or(self.challenge);
-        self.record = o.record.or(self.record);
+        bests::gather(&mut self.feats, o.feats);
     }
 }
 
@@ -351,6 +392,21 @@ impl Progress {
         self.unlocked.iter().filter(|u| u.id == id).map(|u| u.tier).max().unwrap_or(0)
     }
 
+    /// Moves the few records of the first version into the book of play on screen.
+    pub fn move_records(&mut self) {
+        let Some(old) = self.records.take() else { return };
+        let b = &mut self.bests.screen;
+        let more = |slot: &mut Option<f64>, v: f64| {
+            if v > 0.0 && slot.is_none_or(|s| v > s) {
+                *slot = Some(v);
+            }
+        };
+        more(&mut b.drive, old.longest_drive);
+        more(&mut b.hole_out, old.longest_hole_out);
+        more(&mut b.ball_speed, old.fastest_ball);
+        b.pin = b.pin.into_iter().chain(old.closest_pin).reduce(f64::min);
+    }
+
     fn add(&mut self, m: Metric, v: f64) {
         *self.counts.entry(m).or_default() += v;
     }
@@ -450,7 +506,8 @@ impl Progress {
                 day.seconds += (*seconds).min(3600);
                 self.add(Metric::ActiveMinutes, (*seconds).min(3600) as f64 / 60.0);
             }
-            Fact::Shot { shot, contact, sensor, range, par, stroke, pin } => {
+            Fact::Struck { club, speed, at: scene } => gain.feats = self.bests.struck(scene, *club, *speed),
+            Fact::Shot { shot, contact, range, par, stroke, pin, before, at: scene } => {
                 let putt = shot.club == Club::Putter;
                 day.swings += 1;
                 day.good += contact.is_good() as u32;
@@ -464,7 +521,7 @@ impl Progress {
                     self.add(Metric::PureStrikes, 1.0);
                 }
                 self.run(Metric::PureInARow, *contact == Contact::Perfect);
-                if *sensor {
+                if scene.sensor {
                     self.add(Metric::SensorSwings, 1.0);
                 }
                 if *range {
@@ -475,7 +532,6 @@ impl Progress {
                 }
                 self.clubs.insert(shot.club);
                 self.best(Metric::ClubsUsed, self.clubs.len() as f64);
-                self.records.fastest_ball = self.records.fastest_ball.max(shot.speed);
                 if !putt {
                     let t = self.trends.entry(shot.club).or_default();
                     t.push(ClubShot {
@@ -500,34 +556,35 @@ impl Progress {
                     if shot.from == Surface::Sand {
                         self.add(Metric::HoleOutsFromSand, 1.0);
                     }
-                    if shot.total > self.records.longest_hole_out {
-                        self.records.longest_hole_out = shot.total;
-                        gain.record = Some("Longest hole-out");
-                    }
                     self.best(Metric::LongestHoleOut, shot.total);
                 }
                 if shot.from == Surface::Sand && !holed && shot.left < 2.0 {
                     self.add(Metric::SandSaves, 1.0);
                 }
                 let dry = !matches!(shot.end, Surface::Water) && shot.outcome != crate::round::Outcome::OutOfBounds;
-                if !range && *stroke == 1 && *par > 3 && dry && shot.total > self.records.longest_drive {
-                    if self.records.longest_drive > 0.0 {
-                        gain.record = Some("Longest drive");
-                    }
-                    self.records.longest_drive = shot.total;
+                if !range && *stroke == 1 && *par > 3 && dry {
                     self.best(Metric::LongestDrive, shot.total);
                 }
                 if !range && *stroke == 1 && *par == 3 && (holed || shot.end == Surface::Green) {
-                    if self.records.closest_pin.is_none_or(|c| shot.left < c) {
-                        if self.records.closest_pin.is_some() {
-                            gain.record = Some("Closest to the pin");
-                        }
-                        self.records.closest_pin = Some(shot.left);
-                    }
                     self.best(Metric::ClosestPin, shot.left * 100.0);
                 }
+                let hit = Hit {
+                    club: shot.club,
+                    carry: shot.carry,
+                    total: shot.total,
+                    before: *before,
+                    left: if holed { 0.0 } else { shot.left },
+                    from_tee: *stroke == 1,
+                    par: *par,
+                    in_play: dry,
+                    on_green: shot.end == Surface::Green,
+                    holed,
+                };
+                gain.feats = self.bests.stopped(scene, &hit);
             }
-            Fact::Hole { result } => {
+            Fact::Nine { back, score, at: scene } => gain.feats = self.bests.nine(scene, *back, *score),
+            Fact::Hole { result, at: scene } => {
+                gain.feats = self.bests.hole(scene, result.score, result.par, at.round);
                 let d = result.to_par();
                 day.holes += 1;
                 day.under_par += (d < 0) as u32;
@@ -554,7 +611,8 @@ impl Progress {
                     self.run(Metric::OnePuttsInARow, result.putts == 1);
                 }
             }
-            Fact::Round { card, golfer: who, course, wind, sensor, holes_on_course } => {
+            Fact::Round { card, golfer: who, wind, holes_on_course, by_hole, at: scene } => {
+                let course = &scene.course;
                 let full = card.holes.len() as u32 >= *holes_on_course && !card.holes.is_empty();
                 xp += 20 * card.holes.len() as u64;
                 golfer = Some(who.clone());
@@ -576,7 +634,7 @@ impl Progress {
                     if *wind >= 7.0 {
                         self.add(Metric::WindyRounds, 1.0);
                     }
-                    if *sensor {
+                    if scene.sensor {
                         self.add(Metric::SensorRounds, 1.0);
                     }
                     let half = card.holes.len() / 2;
@@ -584,12 +642,8 @@ impl Progress {
                     if front > 0 && to_par < 0 {
                         self.add(Metric::Comebacks, 1.0);
                     }
-                    let old = self.records.best_rounds.get(course).copied();
-                    if old.is_none_or(|o| to_par < o) {
-                        self.records.best_rounds.insert(course.clone(), to_par);
-                        if old.is_some() {
-                            gain.record = Some("Course record");
-                        }
+                    if let Some(s) = by_hole {
+                        gain.feats = self.bests.round(scene, s);
                     }
                 }
             }
@@ -671,6 +725,7 @@ impl Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bests::Kind;
     use crate::round::{Outcome, Putting};
 
     fn list() -> Vec<Achievement> {
@@ -697,7 +752,11 @@ mod tests {
             left: 150.0,
             outcome: Outcome::InPlay,
         };
-        Fact::Shot { shot, contact: Contact::Great, sensor: false, range: false, par: 4, stroke: 1, pin: false }
+        let at = scene();
+        Fact::Shot { shot, contact: Contact::Great, range: false, par: 4, stroke: 1, pin: false, before: 370.0, at }
+    }
+    fn scene() -> Scene {
+        Scene { course: "c".into(), hole: 0, rule: Default::default(), sensor: false, counts: true }
     }
     fn at(n: u32, day: Day) -> Stamp {
         Stamp { round: 1, n, day }
@@ -771,16 +830,46 @@ mod tests {
         let f = Fact::Round {
             card: Card { holes: vec![r; 18] },
             golfer: "a".into(),
-            course: "c".into(),
             wind: 2.0,
-            sensor: false,
             holes_on_course: 18,
+            by_hole: Some(vec![3; 18]),
+            at: scene(),
         };
         let mut p = Progress::default();
         p.apply(at(0, 9), &f, &[]);
-        assert_eq!(p.records.best_rounds["c"], -18);
+        assert_eq!(p.bests.screen.courses["c"].round["none"], 54);
         assert_eq!(p.value(Metric::BogeyFreeRounds), 1.0);
         assert!(p.golfer_level("a") >= 1);
+    }
+
+    #[test]
+    fn feats_come_once_and_all_together() {
+        let mut p = Progress::default();
+        let first = p.apply(at(0, 9), &shot(), &[]);
+        assert!(!first.feats.is_empty() && first.feats.iter().all(|f| f.kind == Kind::First));
+        let mut far = shot();
+        if let Fact::Shot { shot, .. } = &mut far {
+            (shot.total, shot.carry) = (240.0, 221.0);
+        }
+        let g = p.apply(at(1, 9), &far, &[]);
+        assert_eq!(g.feats.iter().filter(|f| f.kind == Kind::Beat).count(), 3, "drive, drive on the hole and carry");
+        assert!(p.apply(at(1, 9), &far, &[]).feats.is_empty(), "never twice");
+        let mut all = first.clone();
+        all.merge(g);
+        assert_eq!(all.feats.len(), 3);
+    }
+
+    #[test]
+    fn records_of_the_first_version_move() {
+        let mut p: Progress = serde_json::from_str(
+            r#"{"xp":5,"records":{"longest_drive":251.5,"longest_hole_out":0.0,"closest_pin":1.2,"fastest_ball":66.0,"best_rounds":{"c":-3}}}"#,
+        )
+        .unwrap();
+        p.move_records();
+        let b = &p.bests.screen;
+        assert_eq!((b.drive, b.hole_out, b.pin, b.ball_speed), (Some(251.5), None, Some(1.2), Some(66.0)));
+        let text = serde_json::to_string(&p).unwrap();
+        assert!(!text.contains("longest_drive") && p.records.is_none());
     }
 
     #[test]

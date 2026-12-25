@@ -2,7 +2,7 @@
 //! Connects the launch monitor to the round.
 
 use crate::{
-    app::{Act, Book, Monitor, Profile, Round, SensorKind, Stage},
+    app::{Act, Book, Mode, Monitor, Profile, Round, SensorKind, Stage},
     play::{Game, Reading},
 };
 use bevy::prelude::*;
@@ -32,7 +32,7 @@ pub struct SensorPlugin;
 
 impl Plugin for SensorPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<Fire>().init_resource::<Running>().add_systems(PreUpdate, (manage, poll).chain());
+        app.add_message::<Fire>().init_resource::<Running>().add_systems(PreUpdate, (manage, poll, deliver).chain());
     }
 }
 
@@ -105,11 +105,14 @@ fn manage(
         }
     }
     let Some(sensor) = &run.sensor else { return };
-    let playing = game.as_ref().zip(round.as_ref());
-    let armed = playing.is_none_or(|(g, r)| g.stage == Stage::Aim && (g.club != Club::Putter || r.rule.putting == Putting::Real));
+    let (armed, club) = match (&round, &game) {
+        (Some(r), g) => ready(g.as_deref(), r),
+        // In the menus every shot is a test.
+        _ => (true, Club::Iron7),
+    };
     let want = Setup {
         armed,
-        club: game.as_ref().map_or(Club::Iron7, |g| g.club),
+        club,
         hand: if s.left_handed { Hand::Left } else { Hand::Right },
         altitude_m: s.altitude,
         temperature_c: book.courses[0].celsius,
@@ -120,15 +123,7 @@ fn manage(
     }
 }
 
-fn poll(
-    mut run: ResMut<Running>,
-    mut monitor: ResMut<Monitor>,
-    mut game: Option<ResMut<Game>>,
-    round: Option<Res<Round>>,
-    book: Res<Book>,
-    time: Res<Time<Real>>,
-    mut acts: MessageWriter<Act>,
-) {
+fn poll(mut run: ResMut<Running>, mut monitor: ResMut<Monitor>, round: Option<Res<Round>>, time: Res<Time<Real>>) {
     let mut events = Vec::new();
     if let Some(s) = &mut run.sensor {
         while let Some(e) = s.poll() {
@@ -150,17 +145,57 @@ fn poll(
                 }
                 run.seen = Some(shot.id);
                 monitor.refused = None;
-                if let (Some(g), Some(r)) = (&mut game, &round)
-                    && g.stage == Stage::Aim
-                {
-                    let style = book.golfer(&r.players[r.turn].golfer).style;
-                    let (strike, reading) = convert(&shot);
-                    g.commit(strike, Some(reading), style);
-                    acts.write(Act::Resume);
+                if round.is_some() {
+                    monitor.waiting = Some((shot.clone(), 0.0));
                 }
                 monitor.last = Some(shot);
             }
         }
+    }
+}
+
+/// Plays the shot that came in. A real ball never waits for a celebration, a scorecard
+/// or a flyover: they give way to it.
+pub fn deliver(
+    mut monitor: ResMut<Monitor>,
+    mut game: Option<ResMut<Game>>,
+    round: Option<Res<Round>>,
+    book: Res<Book>,
+    time: Res<Time>,
+    mut acts: MessageWriter<Act>,
+) {
+    let Some((shot, waited)) = monitor.bypass_change_detection().waiting.take() else { return };
+    let Some(r) = &round else { return };
+    if let Some(g) = &mut game
+        && g.stage == Stage::Aim
+    {
+        g.club = shot.club;
+        let style = book.golfer(&r.players[r.turn].golfer).style;
+        let (strike, reading) = convert(&shot);
+        g.commit(strike, Some(reading), style);
+        acts.write(Act::Resume);
+    } else if waited < 30.0 {
+        acts.write(Act::Hurry);
+        monitor.waiting = Some((shot, waited + time.delta_secs()));
+    } else {
+        monitor.refused = Some(("The game was not ready for that shot. Please hit it again.".into(), 0.0));
+    }
+}
+
+/// Whether a real shot would be played now, and with which club.
+/// Between shots it is, so nobody has to wait for the game.
+fn ready(g: Option<&Game>, r: &Round) -> (bool, Club) {
+    let more = r.plan.mode == Mode::Practice || r.players[0].card.holes.len() < r.plan.holes;
+    let Some(g) = g else { return (more, Club::Driver) };
+    let real = |c: Club| c != Club::Putter || r.rule.putting == Putting::Real;
+    match g.stage {
+        Stage::Aim => (real(g.club), g.club),
+        Stage::Rest | Stage::Replay | Stage::Flyover if g.over.is_none() => match g.up_next() {
+            Some(t) => (real(g.first_club(t)), g.first_club(t)),
+            None => (more, Club::Driver),
+        },
+        Stage::HoleOver | Stage::Replay | Stage::Loading => (more, Club::Driver),
+        _ => (false, g.club),
     }
 }
 
