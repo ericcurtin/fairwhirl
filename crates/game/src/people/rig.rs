@@ -72,6 +72,8 @@ pub struct Pose {
     pub taut: f32,
     /// 1 rolls the club with the lead forearm, so that the back of that wrist stays flat.
     pub flat: f32,
+    /// 1 lets the club turn in the fingers like a baton.
+    pub baton: f32,
     /// Length of the club and how far its head sticks out, metres. No length: nothing keeps it out of the body.
     pub long: f32,
     pub toe: f32,
@@ -81,6 +83,10 @@ pub struct Pose {
     pub root: Vec3,
     pub root_yaw: f32,
     pub face: [f32; 11],
+    /// How far wrists and body turned and moved the club in the last frame. None for a new pose.
+    pub off: Option<(Quat, Vec3)>,
+    /// How far a hand alone rolled it, radians.
+    pub roll: Option<f32>,
 }
 
 impl Pose {
@@ -112,6 +118,7 @@ impl Pose {
         self.left += o.left * w;
         self.taut += o.taut * w;
         self.flat += o.flat * w;
+        self.baton += o.baton * w;
         self.long += o.long * w;
         self.toe += o.toe * w;
         self.over += o.over * w;
@@ -146,13 +153,8 @@ impl Pose {
         let goal = flat(Quat::from_rotation_arc(to.shaft.normalize_or(p.shaft), p.shaft) * to.club_face);
         let roll = now.cross(goal).dot(p.shaft).atan2(now.dot(goal));
         p.club_face = Quat::from_axis_angle(p.shaft, (roll * t).clamp(-most, most)) * now;
+        (p.off, p.roll) = (self.off, self.roll);
         p
-    }
-    /// Goes on from where the wrists and the body let the club be.
-    pub fn keep(&mut self, s: &Solved, size: f32) {
-        if s.pushed || (s.club * Vec3::NEG_Y).angle_between(self.shaft) > 0.001 {
-            (self.grip, self.shaft, self.club_face) = (s.grip / size, s.club * Vec3::NEG_Y, s.club * Vec3::X);
-        }
     }
     pub fn with(mut self, f: impl FnOnce(&mut Pose)) -> Pose {
         f(&mut self);
@@ -182,12 +184,15 @@ impl Pose {
             left: 1.0 - self.left,
             taut: self.taut,
             flat: self.flat,
+            baton: self.baton,
             long: self.long,
             toe: -self.toe,
             over: self.over,
             root: x(self.root),
             root_yaw: -self.root_yaw,
             face,
+            off: None,
+            roll: None,
         }
     }
 }
@@ -486,6 +491,7 @@ impl Skeleton {
         let hand = arm.inverse() * turn(h);
         let twist = 2.0 * hand.xyz().dot(rest(l, h)).atan2(hand.w);
         Limb {
+            elbow: now[l].translation,
             flex: up.angle_between(fore).to_degrees(),
             down: out.angle_between(Vec3::NEG_Y.reject_from(line).normalize_or(out)).to_degrees(),
             twist: ((twist + PI).rem_euclid(TAU) - PI).to_degrees(),
@@ -565,8 +571,52 @@ impl Skeleton {
         self.solve_on(pose, ground, [Vec2::ZERO; 2], hair)
     }
 
+    /// The next frame of a move. The club goes where wrists and body let it, the same place in every frame of
+    /// a pose that is held. Where that place jumps, to the other side of an arm for example, the club goes there
+    /// at an even pace. `rate` tells a swing from other moves.
+    #[allow(clippy::too_many_arguments)]
+    pub fn go_on(
+        &self,
+        whole: &Pose,
+        pose: &mut Pose,
+        ground: [f32; 2],
+        slope: [Vec2; 2],
+        hair: [Vec2; 2],
+        rate: f32,
+        dt: f32,
+    ) -> Solved {
+        let fast = if rate < 50.0 { 1.0 } else { 3.0 };
+        let last = pose.roll.map(|r| (r, TURN * fast * dt));
+        let mut s = self.pose(whole, ground, slope, hair, last);
+        let old = pose.off.filter(|_| whole.long > 0.0);
+        if let Some(old) =
+            old.filter(|o| o.0.angle_between(s.push.0) > TURN * fast * dt || o.1.distance(s.push.1) > SHIFT * fast * dt)
+        {
+            // A step on the way there, with no more than the body in the way.
+            let (turn, way) = ((s.push.0 * old.0.inverse()).normalize(), s.push.1 - old.1);
+            let part = |far: f32, most: f32| (most * fast * dt / far.max(1e-6)).min(1.0);
+            let part = part(old.0.angle_between(s.push.0), TURN).min(part(way.length(), SHIFT)).min(1.0 - (-dt * rate).exp());
+            let kept = (Quat::IDENTITY.slerp(turn, part) * old.0, old.1 + way * part);
+            let from = whole.with(|p| {
+                p.grip += kept.1 / self.size;
+                p.shaft = kept.0 * p.shaft.normalize_or(Vec3::NEG_Y);
+                p.club_face = kept.0 * p.club_face;
+            });
+            s = self.pose(&from, ground, slope, hair, last);
+            s.push = ((s.push.0 * kept.0).normalize(), s.push.1 + kept.1);
+        }
+        pose.off = (whole.long > 0.0).then_some(s.push);
+        pose.roll = (whole.long > 0.0).then_some(s.roll);
+        s
+    }
+
     /// On uneven ground: its height under each foot, and how much it rises there per metre along x and z.
     pub fn solve_on(&self, pose: &Pose, ground: [f32; 2], slope: [Vec2; 2], hair: [Vec2; 2]) -> Solved {
+        self.pose(pose, ground, slope, hair, None)
+    }
+
+    /// `last`: how a hand alone had rolled the club, and how far it may roll it now.
+    fn pose(&self, pose: &Pose, ground: [f32; 2], slope: [Vec2; 2], hair: [Vec2; 2], last: Option<(f32, f32)>) -> Solved {
         let b = &self.bones;
         let id = &self.ids;
         let k = self.size;
@@ -691,6 +741,26 @@ impl Skeleton {
         let holds = [0, 1].map(|s| if pose.hands[s].lock > 0.0 { self.hold(pose, s) } else { None });
         let locked = |s: usize| pose.hands[s].lock > 0.5;
         let lead = usize::from(pose.left > 0.5);
+        // The hand that carries the club: the lead hand, but for a club held in the other one.
+        let lead = if locked(1 - lead) && !locked(lead) { 1 - lead } else { lead };
+        let mut rolled = 0.0;
+        // One hand alone takes hold so that its wrist is at ease: the club rolls in it.
+        if let (Some(hold), Some(hands), true) = (&holds[lead], &self.hands, locked(lead)) {
+            let alone = 1.0 - smooth(pose.hands[1 - lead].lock.clamp(0.0, 1.0));
+            let down = club * Vec3::NEG_Y;
+            let middle = grip + down * hold.down;
+            let elbow = self.arm_to(lead, shoulder[lead], middle, chest, &pose.hands[lead]).0;
+            // Along an arm in line with the club any side is as good: then the fingers point ahead.
+            let fore = (middle - elbow).normalize_or(Vec3::Z) + chest * Vec3::Z * 0.25;
+            let hand = (club * hold.turn * hands.rest[lead].axes[0]).reject_from(down);
+            let roll = hand.cross(fore).dot(down).atan2(hand.dot(fore));
+            rolled = roll * alone;
+            if let Some((old, most)) = last {
+                let way = (rolled - old + PI).rem_euclid(TAU) - PI;
+                rolled = (old + way.clamp(-most, most) + PI).rem_euclid(TAU) - PI;
+            }
+            club = (Quat::from_axis_angle(down, rolled) * club).normalize();
+        }
         if let Some(hold) = &holds[lead] {
             let v = grip + club * hold.wrist - shoulder[lead];
             grip += v.normalize_or_zero() * (self.arm * 0.985 - v.length()) * pose.taut.clamp(0.0, 1.0);
@@ -719,17 +789,20 @@ impl Skeleton {
             self.body.iter().map(|t| Some(place(t))).collect()
         };
         let held = [0, 1].map(|s| holds[s].as_ref().map(|h| h.down));
-        let mut pushed = false;
+        let near = 0.005 - 0.035 * pose.putt.clamp(0.0, 1.0);
+        // All that wrists and body moved the club: turn and way.
+        let mut push = (Quat::IDENTITY, Vec3::ZERO);
         let mut need = [0.0; 2];
         let mut give = 1.0;
-        for round in 0..7 {
+        for round in 0..9 {
             // The arms go along with the club: look again until it is out.
             if round >= 4 {
-                let line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held };
+                let line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held, near };
                 let caught = |c: &Line| body::touch(&self.body, &around(&at, &d, &shoulder, c.grip, c.turn), c);
                 let Some(t) = caught(&line).filter(|t| pose.long > 0.0 && t.deep > 0.003) else { break };
                 let line = body::escape(&line, &t, holds[lead].map_or(0.06, |h| h.down), caught);
-                (grip, club, pushed) = (line.grip, line.turn, true);
+                push = (line.turn * club.inverse() * push.0, push.1 + line.grip - grip);
+                (grip, club) = (line.grip, line.turn);
             }
             // The shoulders come forward for a club that is far away.
             for s in 0..2 {
@@ -770,10 +843,11 @@ impl Skeleton {
                 && let (Some(hold), Some(hands), true) = (holds[lead], &self.hands, locked(lead))
             {
                 let head = (grip + shaft * 0.95).y;
-                let free = ((head - 0.12) / 0.60).clamp(0.0, 1.0);
+                let free = ((head - 0.12) / 0.60).clamp(0.0, 1.0) * (1.0 - pose.baton.clamp(0.0, 1.0));
                 let wrist = grip + club * hold.wrist;
                 let elbow = self.arm_to(lead, shoulder[lead], wrist, chest, &pose.hands[lead]).0;
                 let fore = (wrist - elbow).normalize_or(Vec3::NEG_Y);
+                let before = (grip, club);
                 let axes = |club: Quat| hands.rest[lead].axes.map(|x| club * hold.turn * x);
                 let free = smooth(free);
                 let flat = pose.flat.clamp(0.0, 1.0);
@@ -812,11 +886,13 @@ impl Skeleton {
                 let ease = Quat::IDENTITY.slerp(Quat::from_rotation_arc(to.normalize(), fore), free * give);
                 club = (ease * club).normalize();
                 grip = wrist - club * hold.wrist;
+                push = (club * before.1.inverse() * push.0, push.1 + grip - before.0);
             }
             if round < 4 && pose.long > 0.0 && locked(lead) {
-                let mut line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held };
+                let mut line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held, near };
                 let placed = around(&at, &d, &shoulder, grip, club);
-                pushed |= body::clear(&self.body, &placed, &mut line, holds[lead].map_or(0.06, |h| h.down));
+                body::clear(&self.body, &placed, &mut line, holds[lead].map_or(0.06, |h| h.down));
+                push = (line.turn * club.inverse() * push.0, push.1 + line.grip - grip);
                 (grip, club) = (line.grip, line.turn);
             }
         }
@@ -952,9 +1028,10 @@ impl Skeleton {
             shoulders: shoulder,
             wrists,
             need,
-            pushed,
+            push: (push.0.normalize(), push.1),
+            roll: rolled,
             touch: if pose.long > 0.0 {
-                let line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held };
+                let line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held, near };
                 body::touch(&self.body, &placed, &line)
             } else {
                 None
@@ -991,6 +1068,8 @@ const LOOSE: f32 = 0.35;
 
 /// The fastest turn of a club that is only carried, radians a second.
 const TURN: f32 = 10.0;
+/// And the fastest it gives way, metres a second.
+const SHIFT: f32 = 1.5;
 
 /// Length of the bones round a hem.
 const HEM: f32 = 0.17;
@@ -1015,6 +1094,7 @@ impl Hem {
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(not(test), allow(dead_code))]
 pub struct Limb {
+    pub elbow: Vec3,
     /// Bend of the elbow, and where it points from straight down.
     pub flex: f32,
     pub down: f32,
@@ -1040,8 +1120,10 @@ pub struct Solved {
     pub wrists: [Vec3; 2],
     /// How far each arm has to stretch to the club, 1 is straight.
     pub need: [f32; 2],
-    /// The body was in the way of the club.
-    pub pushed: bool,
+    /// How far a hand alone rolled it, radians.
+    pub roll: f32,
+    /// How far wrists and body turned and moved the club.
+    pub push: (Quat, Vec3),
     #[cfg_attr(not(test), allow(dead_code))]
     pub touch: Option<body::Touch>,
     pub hem: Vec<Hem>,

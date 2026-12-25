@@ -377,6 +377,7 @@ pub fn headline(t: f32) -> Pose {
             p.grip = v(0.46, 1.28, 0.24);
             p.shaft = v(a.sin(), a.cos(), 0.12).normalize();
             p.club_face = v(a.cos(), -a.sin(), 0.0);
+            p.baton = 1.0;
             p.hands[1] = open(v(-0.52, 1.42, 0.12), v(0.0, 0.4, 1.0), v(-0.75, 0.75, 0.1));
             p.root_yaw = -a.to_degrees() * 0.12;
             p.look = v(0.25, 0.10, 1.0);
@@ -834,7 +835,7 @@ pub fn wrestle(t: f32) -> Pose {
             p.hip = v(-10.0 * side, 4.0, 5.0 * side);
             // The top goes past the face, not into it.
             p.grip = v(0.16 + 0.08 * side, 1.20 - 0.10 * down, 0.48);
-            p.shaft = if side > 0.0 { v(0.62, -0.80, -0.22) } else { v(-0.10, -0.80, -0.06) }.normalize();
+            p.shaft = if side > 0.0 { v(0.62, -0.80, 0.0) } else { v(-0.10, -0.80, 0.09) }.normalize();
             p.tilt = 18.0 * side;
             p.root_yaw = 26.0 * side;
             p.feet[if side > 0.0 { 1 } else { 0 }].heel = 32.0;

@@ -134,6 +134,8 @@ pub struct Line {
     pub over: f32,
     /// How far down each hand holds it, if it does.
     pub held: [Option<f32>; 2],
+    /// Air between a wrist and the middle of the club in its own hand. In a putt its end lies along the forearm.
+    pub near: f32,
 }
 
 /// The deepest place of a club inside somebody.
@@ -163,7 +165,7 @@ pub fn touch(tubes: &[Tube], at: &[Option<Placed>], c: &Line) -> Option<Touch> {
         for (i, (t, at)) in tubes.iter().zip(at).enumerate() {
             // An arm may touch the club where its own hand holds it, but its middle stays out of the wrist.
             let near = matches!(t.part, Part::Arm(s, _) if c.held[s].is_some_and(|h| (down - h).abs() < 0.10));
-            let thick = if near { 0.005 } else { thick };
+            let thick = if near { c.near } else { thick };
             let Some((pos, turn)) = at else { continue };
             let Some((deep, out)) = t.depth(turn.inverse() * (p - *pos), thick) else { continue };
             if worst.is_none_or(|w| deep > w.deep) {
@@ -181,7 +183,7 @@ pub fn clear(tubes: &[Tube], at: &[Option<Placed>], c: &mut Line, hold: f32) -> 
         let Some(t) = touch(tubes, at, c).filter(|t| t.deep > 0.0005) else { break };
         let shaft = c.turn * Vec3::NEG_Y;
         let out = t.out.reject_from(shaft).try_normalize().unwrap_or(shaft.any_orthonormal_vector());
-        let deep = t.deep / t.out.dot(out).max(0.35);
+        let deep = (t.deep - 0.0004) / t.out.dot(out).max(0.35);
         let arm = t.down - hold;
         let k = ((arm.abs() - 0.10) / 0.40).clamp(0.0, 1.0);
         let hand = c.grip + shaft * hold;

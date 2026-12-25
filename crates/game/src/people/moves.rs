@@ -761,17 +761,17 @@ impl Stance {
     }
 }
 
-/// Cannot stand still while the club is up.
+/// Cannot stand still while the club is up: the heels come up in turn, knees and hips give.
+/// Hands and club stay where they are.
 pub fn itch(p: &mut Pose, pull: f32, t: f32) {
-    let k = ((pull - 0.35) / 0.4).clamp(0.0, 1.0);
-    let a = t * 15.0;
-    p.root.y += a.sin().abs() * 0.045 * k;
+    let k = smooth((pull - 0.35) / 0.4);
+    let a = t * 5.0;
+    p.hips.x += a.sin() * 0.012 * k;
+    p.hips.y += ((a * 2.0).cos() - 1.0) * 0.008 * k;
     for (s, f) in p.feet.iter_mut().enumerate() {
-        let up = (a + s as f32 * PI).sin().max(0.0) * k;
-        f.at.y += up * 0.10;
-        f.heel += up * 26.0;
+        let up = (a + s as f32 * PI).sin().max(0.0);
+        f.heel += up * up * 16.0 * k;
     }
-    p.grip.y += (a * 0.5).sin() * 0.03 * k;
 }
 
 /// How quickly somebody goes over to what they feel, seconds after the shot: the club
