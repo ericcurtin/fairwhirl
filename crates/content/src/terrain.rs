@@ -78,6 +78,8 @@ fn footprint(site: &str) -> Option<(f64, f64, f64)> {
         "cottages_a" | "cottages_b" => (18.0, 6.0, 0.0),
         "chapel_spire" => (13.0, 7.0, 0.0),
         "halt" => (14.0, 5.0, 0.0),
+        "lighthouse_striped" => (13.0, 6.5, 0.0),
+        "mill" => (6.5, 5.5, 0.0),
         "mission" => (11.0, 8.0, 0.0),
         "barn_red" => (10.0, 7.0, 0.0),
         "gatehouse" => (9.0, 5.0, 0.0),
@@ -271,6 +273,13 @@ impl Land {
             land.tees.push(next);
         }
         for Site(name, x, y, turn, k) in &hole.sites {
+            if name == "harbour_small" {
+                // Its middle is in the water; the land comes down to the quay behind it.
+                let ahead = DVec2::new(libm::sin(turn.to_radians()), -libm::cos(turn.to_radians()));
+                let quay = TeeBox { at: world((*x, *y)) - ahead * 9.0 * *k, ahead, half: DVec2::new(25.0, 5.0) * *k, height: 1.6 * *k };
+                land.pads.push((quay, 34.0));
+                continue;
+            }
             let Some((wide, deep, front)) = footprint(name) else { continue };
             let ahead = DVec2::new(libm::sin(turn.to_radians()), -libm::cos(turn.to_radians()));
             let at = world((*x, *y)) + ahead * front * *k;
@@ -610,7 +619,8 @@ impl HoleMap {
             .iter()
             .map(|s| {
                 let p = world((s.1, s.2));
-                let y = map.height(p.x, p.y).max(if map.land.has_sea() { 0.0 } else { f64::MIN });
+                // Boats and bridges stand at the height of the water.
+                let y = map.water(p.x, p.y).unwrap_or_else(|| map.height(p.x, p.y));
                 (s.0.clone(), DVec3::new(p.x, y, p.y), s.3.to_radians(), s.4)
             })
             .collect();

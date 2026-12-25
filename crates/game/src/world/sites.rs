@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Buildings, boats and other set pieces.
 
-use super::kit::{Kit, Parts};
+use super::{
+    kit::{Kit, Parts},
+    moving::{self, FlowMaterial, Flows, Motion},
+};
 use bevy::{camera::visibility::VisibilityRange, platform::collections::HashMap, prelude::*};
 use fairwhirl_content::HoleMap;
 
@@ -10,9 +13,12 @@ pub type Made = Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>;
 /// Metres from which a building with a plainer version shows that one.
 const PLAIN: f32 = 140.0;
 
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct Yard {
     models: HashMap<String, Made>,
+    /// Moving parts by building and place in its list.
+    moves: HashMap<(String, usize), Motion>,
+    flows: Flows,
 }
 
 /// Names used by courses that differ from the file.
@@ -28,12 +34,18 @@ pub fn file_name(site: &str) -> &str {
 }
 
 impl Yard {
-    pub fn new(kit: &Kit, parts: &Parts, plain: &mut Assets<StandardMaterial>) -> Self {
-        let mut models = HashMap::default();
+    pub fn new(kit: &Kit, parts: &Parts, plain: &mut Assets<StandardMaterial>, flow: &mut Assets<FlowMaterial>) -> Self {
+        let (mut models, mut moves) = (HashMap::default(), HashMap::default());
         for name in kit.models.keys().filter(|n| !n.starts_with("plants/") && !n.starts_with("people/")) {
-            models.insert(name.rsplit('/').next().unwrap_or(name).to_string(), parts.standard(kit, name, plain));
+            let site = name.rsplit('/').next().unwrap_or(name);
+            for (i, p) in parts.of(kit, name).iter().enumerate() {
+                if let Some(m) = p.path.rsplit('/').next().and_then(|part| Motion::of(site, part)) {
+                    moves.insert((site.to_string(), i), m);
+                }
+            }
+            models.insert(site.to_string(), parts.standard(kit, name, plain));
         }
-        Self { models }
+        Self { models, moves, flows: Flows::new(flow) }
     }
 
     pub fn parts(&self, name: &str) -> Option<&Made> {
@@ -42,17 +54,21 @@ impl Yard {
 
     pub fn put(&self, commands: &mut Commands, parent: Entity, name: &str, at: Transform) -> Option<Entity> {
         let made = self.models.get(name)?;
-        let far = self.models.get(&format!("{name}_lod1"));
+        let plain = format!("{name}_lod1");
+        let far = self.models.get(&plain);
         let e = commands.spawn((at, Visibility::default(), Name::new(name.to_string()), ChildOf(parent))).id();
-        for (mesh, mat, t) in made {
-            let mut part = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
-            if far.is_some() {
-                part.insert(VisibilityRange::abrupt(0.0, PLAIN));
+        let near = far.map(|_| VisibilityRange::abrupt(0.0, PLAIN));
+        let sets = [(name, Some(made), near), (&plain, far, Some(VisibilityRange::abrupt(PLAIN, f32::MAX)))];
+        for (own, made, range) in sets {
+            for (i, (mesh, mat, t)) in made.into_iter().flatten().enumerate() {
+                let mut part = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
+                if let Some(r) = &range {
+                    part.insert(r.clone());
+                }
+                if let Some(m) = self.moves.get(&(own.to_string(), i)) {
+                    moving::stir(&mut part, *m, *t, &self.flows);
+                }
             }
-        }
-        for (mesh, mat, t) in far.into_iter().flatten() {
-            let range = VisibilityRange::abrupt(PLAIN, f32::MAX);
-            commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, range, ChildOf(e)));
         }
         Some(e)
     }

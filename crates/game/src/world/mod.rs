@@ -9,6 +9,7 @@ pub mod land;
 pub mod life;
 pub mod look;
 pub mod mips;
+pub mod moving;
 pub mod plants;
 pub mod sites;
 pub mod sky;
@@ -82,12 +83,13 @@ impl Plugin for WorldPlugin {
             MaterialPlugin::<grass::GrassMaterial>::default(),
             MaterialPlugin::<kit::FoliageMaterial>::default(),
             MaterialPlugin::<woods::WoodsMaterial>::default(),
+            MaterialPlugin::<moving::FlowMaterial>::default(),
         ))
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
         .add_systems(Startup, fetch)
         .add_systems(Update, (mips::add_mips, stock, prepare, start, finish, settle_light, grass::tend).chain())
-        .add_systems(Update, life::live)
+        .add_systems(Update, (life::live, moving::turn))
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
 }
@@ -174,7 +176,7 @@ fn prepare(
     parts: kit::Parts,
     mut foliage: ResMut<Assets<kit::FoliageMaterial>>,
     mut woods: ResMut<Assets<woods::WoodsMaterial>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    (mut plain, mut flow): (ResMut<Assets<StandardMaterial>>, ResMut<Assets<moving::FlowMaterial>>),
 ) {
     let (Some(lights), Some(mut art)) = (lights, art) else { return };
     if ready.0 {
@@ -185,7 +187,7 @@ fn prepare(
         let mut nursery = plants::Nursery::new(&kit, &parts, &mut foliage);
         nursery.papers = woods::papers(&server, &mut woods, nursery.cards());
         commands.insert_resource(nursery);
-        commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain));
+        commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain, &mut flow));
         ready.0 = true;
     }
 }

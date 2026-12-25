@@ -58,6 +58,7 @@ fn main() -> AppExit {
     embedded_asset!(app, "shaders/foliage.wesl");
     embedded_asset!(app, "shaders/woods.wesl");
     embedded_asset!(app, "shaders/skin.wesl");
+    embedded_asset!(app, "shaders/flow.wesl");
     app.init_state::<app::Screen>()
         .insert_resource(quality::Quality::new(args.tier.unwrap_or(quality::Tier::High)))
         .add_plugins((
