@@ -140,12 +140,12 @@ def boathouse(g):
             if k in "fb": gable(g, L, h, L / 2 * .85, "shakes:brown", [dict(x=L / 2, z=h + .7, w=1.5, h=1.7, kind="french", pane="c:door_glazed", trim="c:white", tw=.12, depth=.12), win(L / 2, h + 1.2, .9, 1.2, trim="c:white")[0]][k == "b"])
             if k != "f": g.quad((0, -.06, -2.5), (L, -.06, -2.5), (L, -.06, .35), (0, -.06, .35), "fieldstone:grey"); g.quad((0, -.06, .35), (L, -.06, .35), (L, 0, .38), (0, 0, .38), "c:stone")
     g.push(T(x0, y0)); [g.box(x, -.12, -2.5, x + .32, .2, .2, "fieldstone:grey", 0) for x in (0, 4.44, 8.88)]; g.m.pop()
-    gable_roof(g, x0, y0, x1, y1, h, .85, "greyslate", .45, .75, "c:lead", "c:white", .12, "y"); [g.box(s * 4.6 - .06, y0 - .7, 2.55, s * 4.6 + .06, y0, 2.67, "c:white") for s in (-1, 1)]
+    gable_roof(g, x0, y0, x1, y1, h, .85, "greyslate", .45, .75, "c:lead", "c:white", .12, "y"); [None for s in ()]
     # balcony over the boat doors, king post in the gable
     g.box(-2.6, y0 - 1.3, h + .5, 2.6, y0, h + .62, "c:timber", .01); [g.push(T(s * 2.3, y0)) and (g.tube((0, -1.1, h + .5), (0, 0, h - .6), .06, "c:white", 4), g.m.pop()) for s in (-1, 1)]
     for p, q in (((-2.55, y0), (-2.55, y0 - 1.25)), ((-2.55, y0 - 1.25), (2.55, y0 - 1.25)), ((2.55, y0 - 1.25), (2.55, y0))): railing(g, [(*p, h + .62), (*q, h + .62)], .9, .28, "c:white", .025)
     # inside: dark water room with two boats
-    g.quad((x0 + .1, y0 + .3, F), (x0 + .1, y0 + .3, F), (x0 + .1, y1, F), (x0 + .1, y1, F), "c:greywood") if False else None; g.quad((x0, y1 - .6, 0), (x1, y1 - .6, 0), (x1, y1 - .6, h), (x0, y1 - .6, h), "c:darkwood"); g.box(-.35, y0 + .1, .2, .35, y1 - .6, F, "c:greywood"); [g.quad(*([(s * 4.5, y0 + .2, 0), (s * 4.5, y1 - .6, 0), (s * 4.5, y1 - .6, h), (s * 4.5, y0 + .2, h)][::-s]), "c:darkwood") for s in (-1, 1)]; g.quad((x0, y1 - .6, h - .05), (x1, y1 - .6, h - .05), (x1, y0 + .2, h - .05), (x0, y0 + .2, h - .05), "c:darkwood")
+    g.quad((x0 + .1, y0 + .3, F), (x0 + .1, y0 + .3, F), (x0 + .1, y1, F), (x0 + .1, y1, F), "c:greywood") if False else None; g.quad((x0, y1 - .6, 0), (x1, y1 - .6, 0), (x1, y1 - .6, h), (x0, y1 - .6, h), "c:darkwood"); g.box(-.35, y0 + .1, .2, .35, y1 - .6, F, "c:greywood"); [g.quad(*([(s * 4.25, y0 + .2, 0), (s * 4.25, y1 - .6, 0), (s * 4.25, y1 - .6, h), (s * 4.25, y0 + .2, h)][::-s]), "c:darkwood") for s in (-1, 1)]; g.quad((x0, y1 - .6, h - .05), (x1, y1 - .6, h - .05), (x1, y0 + .2, h - .05), (x0, y0 + .2, h - .05), "c:darkwood")
     boat(g, -2.3, -3.6, .02, 0, 4.6, 1.5, "c:white", "c:green"); boat(g, 2.35, -2.8, .02, .02, 4.4, 1.45, "c:maroon", "c:cream")
     # landing stage along the right side and in front
     def deck(a, b, c, d):
@@ -166,7 +166,7 @@ def fountain(g):
             for j in range(seg):
                 a, b = 2 * pi * j / seg, 2 * pi * (j + 1) / seg; q = lambda k, t: V((P_[k][0] * math.sin(t), -P_[k][0] * math.cos(t), P_[k][1])); nn = [V((math.sin(t), -math.cos(t), .2)).normalized() for t in (a, b, b, a)]; f.poly([q(i + 1, a), q(i + 1, b), q(i, b), q(i, a)], "water", [(.2 + .6 * j / seg, 1 - (i + 1) / 6), (.2 + .6 * (j + 1) / seg, 1 - (i + 1) / 6), (.2 + .6 * (j + 1) / seg, 1 - i / 6), (.2 + .6 * j / seg, 1 - i / 6)], nn)
         return f.p
-    w = Geo(2); w.p = sheet(1.6, 2.27, 1.95, .63) + sheet(.77, 3.25, 1.0, 2.19, 20) + sheet(.02, 4.75, .5, 3.2, 14)
+    w = Geo(2); w.p = sheet(1.6, 2.27, 1.95, .63) + sheet(.77, 3.25, 1.0, 2.19, 20) + sheet(.02, 4.35, .26, 3.2, 10)
     for i in range(8):                                  # jets from the kerb to the bowl
         a = 2 * pi * (i + .5) / 8; P_ = [V(((3.0 - 1.9 * t) * math.sin(a), -(3.0 - 1.9 * t) * math.cos(a), .66 + 6.4 * t * (1 - t) + .9 * t)) for t in (k / 8 for k in range(9))]; w.path(P_, .03, "water", 5, False)
     return [moving("fall", w, (0, 0, 0))]

@@ -116,7 +116,7 @@ def net(g, a, b, h, sag=.25, n=9):
     """Fishing net hung up to dry."""
     a, b = V(a), V(b); f = lambda u, v: a.lerp(b, u) + V((0, .16 * math.sin(u * 17 + v * 2), -sag * math.sin(pi * u) - v * h * (1 - .22 * abs(math.sin(u * 9))))); 
     for i in range(n):
-        for j in range(2): q = [f(i / n, (j + 1) / 2), f((i + 1) / n, (j + 1) / 2), f((i + 1) / n, j / 2), f(i / n, j / 2)]; g.poly(q, "c:net"); g.poly([p + V((0, .012, 0)) for p in q[::-1]], "c:net")
+        for j in range(2): q = [f(i / n, (j + 1) / 2), f((i + 1) / n, (j + 1) / 2), f((i + 1) / n, j / 2), f(i / n, j / 2)]; [(g.poly(t, "c:net"), g.poly([p + V((0, .02, 0)) for p in t[::-1]], "c:net")) for t in (q[:3], [q[0], q[2], q[3]])]
     if not g.far: [g.blob(f(i / 7, 0), .07, "c:orange", 0, 0) for i in range(1, 7)]
 @piece(damp=1.4)
 def cottages_b(g):
@@ -232,15 +232,15 @@ def wreck(g):
         railing(g, [(-1.0, -13.4, z + 2.1), (-2.7, -10.2, z + 1.35), (-3.3, -7.2, z + .8)], 1.0, 1.1, "c:rust", .025)
         g.path([(1.6, -12.4, 4.6), (1.95, -12.9, 3.6), (1.9, -13.1, 2.6)], .05, "c:rust", 5); g.push(T(1.95, -13.1, 2.1) @ R(.2, "Y")); g.tube((0, 0, -.5), (0, 0, .7), .06, "c:rust", 5); g.path([(0, -.6, -.1), (0, -.4, -.42), (0, 0, -.55), (0, .4, -.42), (0, .6, -.1)], .06, "c:rust", 5); g.m.pop()
     rr = g.rng; sand = "c:sandbank"
-    for i in range(9): x = -12 + i * 3.0; g.blob((x, -2.6 + .8 * math.sin(i * 2.1), -.25), rr.uniform(1.6, 2.4), "drift", 2, .10, .30, i)
-    for i in range(8): x = -11.5 + i * 3.2; g.blob((x, 3.0 + .7 * math.sin(i * 1.7), -.3), rr.uniform(1.6, 2.5), "drift", 2, .10, .32, i + 20)
+    for i in range(9): x = -12 + i * 3.0; g.blob((x, -2.6 + .8 * math.sin(i * 2.1), -.05), rr.uniform(2.2, 3.2), "drift", 2, .08, .15, i)
+    for i in range(8): x = -11.5 + i * 3.2; g.blob((x, 3.0 + .7 * math.sin(i * 1.7), -.05), rr.uniform(2.2, 3.4), "drift", 2, .08, .16, i + 20)
     for x, y, a in ((-8.5, -5.0, .3), (4.2, -5.2, 1.4), (9.0, -4.4, 2.2)): g.push(T(x, y, .05) @ R(a) @ R(.08, "Y")); g.box(-1.3, -.5, -.03, 1.3, .5, .03, "rustplate"); g.m.pop()
 kit.CUSTOM["drift"] = lambda: kit.material("drift", "stucco_c_s.jpg", lin("e6d2a6"), "stucco_n_s.jpg", rough=.98); TILE["drift"] = 3.0
 
 @piece
 def burn_bridge(g):
     n = 34; f = lambda x: .55 + .42 * (1 - (x / 4.5) ** 2)
-    for i in range(n): x = -4.5 + 9 * (i + .5) / n; w = 9 / n / 2 - .012; a = math.atan2(-.84 * x / 20.25 * 1, 1); g.push(T(x, g.rng.uniform(-.03, .03), f(x)) @ R(-a, "Y")); g.box(-w, -1.05, -.05, w, 1.05, .02, "c:greywood" if i % 5 else "c:timber", 0); g.m.pop()
+    for i in range(n): x = -4.5 + 9 * (i + .5) / n; w = 9 / n / 2 - .012; a = math.atan2(-.84 * x / 20.25 * 1, 1); g.push(T(x, g.rng.uniform(-.03, .03), f(x)) @ R(-a, "Y")); g.box(-w, -1.05, -.05, w, 1.05, .02, "c:greywood" if i % 6 else "c:darkwood", 0); g.m.pop()
     for s in (-1, 1):
         g.path([(x, s * .85, f(x) - .16) for x in (-4.5 + 9 * i / 10 for i in range(11))], .11, "c:darkwood", 6); X = (-4.2, -2.1, 0, 2.1, 4.2)
         for x in X: g.box(x - .06, s * 1.0 - .06, f(x) - .45, x + .06, s * 1.0 + .06, f(x) + 1.02, "c:greywood", .012); g.tube((x, s * 1.02, f(x) + .1), (x, s * 1.42, f(x) - .22), .035, "c:greywood", 5) if abs(x) < 4 else None

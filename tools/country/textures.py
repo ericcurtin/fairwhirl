@@ -68,8 +68,8 @@ def boards(K, lap, seed):
 a, h = boards(8, True, 8); w = .93 + .10 * fbm(n, 4, 60); save(np.repeat((a * w)[..., None], 3, 2) * [1, .995, .985], "clapboard_c.jpg"); save(normal(h, 9), "clapboard_n.jpg")
 a, h = boards(8, False, 9); g = fbm(n, 6, 61); a = a * (.80 + .30 * g); save(np.rot90(np.repeat(a[..., None], 3, 2) * [1, .99, .97]), "upright_c.jpg"); save(normal(np.rot90(h), 9), "upright_n.jpg")
 # rust: old sea-green paint that lets go in patches, streaks below
-m = load("rusty_metal_02_diff.jpg", 512); lum = m.mean(-1); k = np.clip((m[..., 0] - m[..., 2]) * 1.9, 0, 1); big = fbm(n, 3, 70); k = np.clip(k * .6 + np.clip(big * 3 - 1.15, 0, 1), 0, 1); st = nd.gaussian_filter1d(k, 26, axis=0, mode="wrap"); k = np.clip(np.maximum(k, st * .75), 0, 1)[..., None]
-det = (.75 + .5 * fbm(n, 24, 72, 3))[..., None]; paint = hexc("6f9c98") * (.86 + .22 * lum[..., None]); r0 = hexc("9a4f2a") * (1 - big[..., None]) + hexc("6b3420") * big[..., None]; c = paint * (1 - k) + r0 * 1.12 * k; c = c * det * 1.08
+m = load("rusty_metal_02_diff.jpg", 512); lum = m.mean(-1); k = np.clip((m[..., 0] - m[..., 2]) * 1.9, 0, 1); big = fbm(n, 3, 70); k = np.clip(k * .6 + np.clip(big * 3 - 1.42, 0, 1), 0, 1); st = nd.gaussian_filter1d(k, 26, axis=0, mode="wrap"); k = np.clip(np.maximum(k, st * .75), 0, 1)[..., None]
+det = (.75 + .5 * fbm(n, 24, 72, 3))[..., None]; paint = hexc("6f9c98") * (.86 + .22 * lum[..., None]); r0 = hexc("84503a") * (1 - big[..., None]) + hexc("56362c") * big[..., None]; c = paint * (1 - k) + r0 * 1.12 * k; c = c * det * 1.08
 for i in range(4): c[i * 128:i * 128 + 3] *= .55
 for i in range(3): c[:, i * 170:i * 170 + 3] *= .62
 save(c, "rustplate_c.jpg"); hh = k[..., 0] * .3 + det[..., 0] * .3
@@ -186,5 +186,5 @@ json.dump(cells, open(OUT + "country.json", "w"))
 n = 512; Y, X = np.mgrid[0:n, 0:n].astype(np.float32) / n; r = np.random.default_rng(21); c = r.random((520, 2)); best = np.full((n, n), 9.0, np.float32)
 for cx, cy in c:
     dx, dy = np.abs(X - cx), np.abs(Y - cy); best = np.minimum(best, np.hypot(np.minimum(dx, 1 - dx), np.minimum(dy, 1 - dy)))
-k = np.clip(1 - best / .040, 0, 1) ** .6; curl = fbm(n, 40, 90, 3); tone = (.70 + .34 * k) * (.90 + .22 * curl) * (.93 + .14 * fbm(n, 4, 91)); save(half(tone[..., None] * np.array([.97, .93, .84])), "fleece_c.jpg"); save(half(normal(k * .8 + curl * .5, 9)), "fleece_n.jpg")
+k = np.clip(1 - best / .040, 0, 1) ** .6; curl = fbm(n, 40, 90, 3); tone = (.82 + .20 * k) * (.90 + .22 * curl) * (.93 + .14 * fbm(n, 4, 91)); save(half(tone[..., None] * np.array([.97, .93, .84])), "fleece_c.jpg"); save(half(normal(k * .8 + curl * .5, 9)), "fleece_n.jpg")
 h = nd.gaussian_filter(r.random((n, n)).astype(np.float32), (13, .9), mode="wrap"); h = (h - h.mean()) / h.std(); a = .93 + .05 * h; save(half(np.repeat(np.clip(a * (.92 + .14 * fbm(n, 4, 93)), 0, 1)[..., None], 3, 2)), "coat_c.jpg"); save(half(normal(h * .12, 6)), "coat_n.jpg")
