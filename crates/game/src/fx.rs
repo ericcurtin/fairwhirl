@@ -238,7 +238,7 @@ fn ball(
             t.rotation = Quat::IDENTITY;
         }
         // Far away the ball is drawn larger, so it never gets lost.
-        let size = (p.distance(eye.translation) * 0.115).clamp(1.0, 22.0);
+        let size = (p.distance(eye.translation) * 0.15).clamp(1.0, 22.0);
         *t = resting(p, t.rotation, size);
         let sunk = g.live.as_ref().is_some_and(|l| {
             matches!(l.sim.ball.phase, fairwhirl_core::Phase::Holed | fairwhirl_core::Phase::Water) && g.stage != Stage::Replay
@@ -355,6 +355,10 @@ fn best_line(
             g.map.surface(tee.x + a.sin() * d, tee.y - a.cos() * d),
             Surface::Fairway | Surface::FirstCut | Surface::Green | Surface::Fringe
         ) {
+            continue;
+        }
+        // The ball lies in a gap, not under a dash.
+        if on(a, d).distance(g.ball(turn)) < 1.3 {
             continue;
         }
         let (w, long) = (gap * 0.32, if past { 0.8 } else { 0.55 });

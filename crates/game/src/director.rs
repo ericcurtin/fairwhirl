@@ -348,7 +348,12 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
                     (Kind::Follow, follow(&g.map, l, left), 5.0)
                 } else {
                     let v = *d.land.get_or_insert_with(|| landing(&g.map, l));
-                    (Kind::Landing, View { look: l.pos() + Vec3::Y * 0.15, ..v }, 11.0)
+                    // Closer and closer while it rolls out, or it is a dot at the end.
+                    let far = (v.eye - l.end.as_vec3()).length();
+                    let close = (2.0 * (2.6 / far).atan()).clamp(0.16, v.fov);
+                    let done = ((t - air) / (l.end_time as f32 - air).max(0.8)).clamp(0.0, 1.0);
+                    let fov = v.fov + (close - v.fov) * done * done;
+                    (Kind::Landing, View { look: l.pos() + Vec3::Y * 0.15, fov, ..v }, 11.0)
                 }
             }
         },
