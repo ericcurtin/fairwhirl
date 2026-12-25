@@ -140,12 +140,15 @@ fn rock_at(p: vec3<f32>, k: vec3<f32>, s: f32, dpx: vec3<f32>, dpy: vec3<f32>) -
 }
 
 fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32, away: f32) -> Layer {
-    let w = max(pow(abs(n), vec3(4.0)) - 0.02, vec3(0.0));
+    // Mostly from one side, and in one size, when it must be cheap.
+    @if(LOW) let w = pow(abs(n), vec3(14.0));
+    @if(!LOW) let w = max(pow(abs(n), vec3(4.0)) - 0.02, vec3(0.0));
     let k = w / (w.x + w.y + w.z);
     let dpx = dpdx(p);
     let dpy = dpdy(p);
     // Seen from far the picture is larger, or a cliff would show its repeats.
-    let wide = smoothstep(60.0, 170.0, away);
+    @if(LOW) let wide = step(110.0, away);
+    @if(!LOW) let wide = smoothstep(60.0, 170.0, away);
     var o = Layer(vec3(0.0), vec2(0.0), 0.0, 0.0);
     if wide < 1.0 {
         o = rock_at(p, k, 9.0, dpx, dpy);
@@ -272,7 +275,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let dry = deep * g.reach.z * mix(1.0, spots, g.reach.w);
         if dry > 0.01 {
             var bare = layer(SCRUB, xz, 4.0, d);
-            let wide = smoothstep(10.0, 60.0, away) * 0.62;
+            @if(LOW) let wide = 0.0;
+            @if(!LOW) let wide = smoothstep(10.0, 60.0, away) * 0.62;
             if wide > 0.0 {
                 bare = blend(bare, layer(SCRUB, xz.yx, 17.0, Slopes(d.dx.yx, d.dy.yx)), wide);
             }
