@@ -915,6 +915,10 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
         (_, Feeling::Furious) => despair(t),
         (_, Feeling::Calm) => nod(t),
     };
+    if style != SwingStyle::SlapShot {
+        // From the finish the hands go out to the side first, clear of neck and hair.
+        p.grip += v(0.08, 0.26, -0.30) * (1.0 - smooth(t / 0.30));
+    }
     manner(style, &mut p);
     p
 }

@@ -384,9 +384,7 @@ pub fn headline(t: f32) -> Pose {
     });
     let wink = peak.with(|p| p.face = face(&[(SMILE, 1.0), (0, 1.0), (SMIRK, 0.3)]));
     if t < 0.95 {
-        // First out to the side, clear of the neck.
-        let out = 1.0 - smooth(t / 0.30);
-        return spin((((t - 0.15) / 0.80).max(0.0) * TAU * 1.5).min(TAU * 1.5)).with(|p| p.grip += v(0.08, 0.26, -0.30) * out);
+        return spin((((t - 0.15) / 0.80).max(0.0) * TAU * 1.5).min(TAU * 1.5));
     }
     let u = t - 0.95;
     let rest = peak.with(|p| p.face = face(&[(SMILE, 1.0)]));
