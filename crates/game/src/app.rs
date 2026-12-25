@@ -405,6 +405,9 @@ pub struct Hud {
     pub mark: Option<(Vec2, f64)>,
     /// Where the flag is on screen.
     pub flag: Option<Vec2>,
+    /// The golfer with arms and hair, and the flag with its stick, where they are on screen.
+    pub golfer: Option<Rect>,
+    pub pole: Option<Rect>,
     /// The caddie or golfer speaks: who, what.
     pub speech: Option<(String, String)>,
     /// The lesson step text, with its number and the count.

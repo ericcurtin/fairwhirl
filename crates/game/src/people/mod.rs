@@ -16,8 +16,8 @@ pub mod skin;
 pub mod watch;
 
 use crate::{
-    app::{Book, Profile, Round, Screen, Stage},
-    camera::Eye,
+    app::{Book, Hud, Profile, Round, Screen, Stage},
+    camera::{Eye, Front},
     director::Director,
     play::{Feeling, Game, Moment, Motion, SLAP, club_model},
     quality::Quality,
@@ -47,7 +47,7 @@ impl Plugin for PeoplePlugin {
             .init_resource::<Mood>()
             .init_resource::<Crew>()
             .add_systems(Startup, fetch)
-            .add_systems(Update, (cast, wake, skin::dress, react).chain())
+            .add_systems(Update, (cast, wake, skin::dress, react, outline).chain())
             .add_systems(
                 PostUpdate,
                 (gallery::stand, act, relieve).chain().after(crate::director::direct).before(TransformSystems::Propagate),
@@ -372,6 +372,41 @@ fn react(mut moments: MessageReader<Moment>, mut mood: ResMut<Mood>, time: Res<T
         };
         (mood.watch, mood.left) = (w, t);
     }
+}
+
+/// Where the golfer is on screen, with everything arms and hair have reached lately.
+fn outline(
+    (game, round, time): (Option<Res<Game>>, Option<Res<Round>>, Res<Time>),
+    mut hud: ResMut<Hud>,
+    (eye, front): (Query<(&Camera, &GlobalTransform), With<Eye>>, Query<&Camera, With<Front>>),
+    actors: Query<(&Actor, &GlobalTransform)>,
+    bones: Query<&GlobalTransform>,
+    mut last: Local<Option<(Rect, Vec3, Stage)>>,
+) {
+    let now = || {
+        let (g, turn) = (game?, round?.turn);
+        let (c, t) = eye.single().ok()?;
+        let (a, at) = actors.iter().find(|(a, _)| a.who == Who::Golfer(turn))?;
+        let scale = front.single().ok()?.logical_target_size()? / c.logical_target_size()?;
+        let spot = |p: Vec3| Some(c.world_to_viewport(t, p).ok()? * scale);
+        let all = a.bones.iter().filter_map(|b| Some(bones.get(*b).ok()?.translation()));
+        // Bones run inside the skin.
+        let across = t.right() * 0.10;
+        let points = all.flat_map(|p| [p + across, p - across, p + Vec3::Y * 0.13, p]).filter_map(spot);
+        let rect = points.map(|p| Rect::from_corners(p, p)).reduce(|a, b| a.union(b))?;
+        Some((rect, at.affine().inverse().transform_point3(t.translation()), g.stage))
+    };
+    let now = now();
+    *last = match (now, *last) {
+        // The same view: it draws back slowly, so that a waving arm keeps its room.
+        (Some((r, eye, stage)), Some((old, was, before))) if eye.distance(was) < 0.05 && stage == before => {
+            let k = (-time.delta_secs() * 0.25).exp();
+            let ease = |a: Vec2, b: Vec2| a.lerp(b, k);
+            Some((r.union(Rect { min: ease(r.min, old.min), max: ease(r.max, old.max) }), eye, stage))
+        }
+        (now, _) => now,
+    };
+    hud.golfer = last.map(|l| l.0);
 }
 
 /// How a club is drawn: at an end of the grip, turned, with the target side.

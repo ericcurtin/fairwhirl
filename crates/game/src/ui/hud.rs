@@ -122,6 +122,7 @@ fn build(
         // Hole and score.
         p.spawn((
             pinned(Node { left: px(edge), top: px(low), align_items: AlignItems::Start, ..col(8.0) }),
+            Firm,
             When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver | Stage::Replay)),
         ))
         .with_children(|p| corner(p, t, &round));
@@ -181,10 +182,13 @@ fn spin_clock() -> f32 {
 
 /// Tags that hang over the flag and the landing spot.
 fn markers(p: &mut Kids, t: &Theme) {
-    let tag = |p: &mut Kids, spot: fn(&See) -> Option<Vec2>, i: Icon, ink: u32, w: fn(&See) -> String| {
+    let mut order = 0;
+    let mut tag = |p: &mut Kids, spot: fn(&See) -> Option<Vec2>, i: Icon, ink: u32, w: fn(&See) -> String| {
+        order += 1;
         p.spawn((
             pinned(Node { ..row(0.0) }),
             Spot(spot),
+            Drift { order, ..default() },
             UiTransform { translation: Val2::percent(-50.0, -100.0), ..default() },
         ))
         .with_children(|p| {
@@ -235,11 +239,7 @@ fn markers(p: &mut Kids, t: &Theme) {
     );
     tag(
         p,
-        |s| {
-            let m = s.h.mark.filter(|_| s.h.stage == Stage::Aim)?.0;
-            // Out of the way of the flag tag.
-            Some(if s.h.flag.is_some_and(|f| f.distance(m) < 90.0 * s.t.unit) { m + Vec2::new(0.0, 84.0 * s.t.unit) } else { m })
-        },
+        |s| s.h.mark.filter(|_| s.h.stage == Stage::Aim).map(|m| m.0),
         Icon::Target,
         SUN,
         |s| s.far(s.h.mark.map_or(0.0, |m| m.1)),
@@ -338,6 +338,7 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
 fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     p.spawn((
         pinned(Node { right: px(edge), top: px(low), align_items: AlignItems::Start, ..row(10.0) }),
+        Firm,
         When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)),
     ))
     .with_children(|p| {
@@ -370,6 +371,7 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let top = low + if t.small { 112.0 } else { 150.0 };
     p.spawn((
         pinned(Node { right: px(edge), top: px(top), align_items: AlignItems::End, ..col(10.0) }),
+        Firm,
         When(|s| s.h.stage == Stage::Aim),
     ))
     .with_children(|p| {
@@ -410,77 +412,81 @@ fn club_icon(c: Club) -> Icon {
 }
 
 fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
-    p.spawn((pinned(Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..col(9.0) }), When(|s| s.aiming())))
-        .with_children(|p| {
-            // Lie and slope.
-            p.spawn(Node { ..row(8.0) }).with_children(|p| {
-                p.spawn((Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(18.0), ..row(8.0) }, glass()))
-                    .with_children(|p| {
-                        p.spawn((
-                            Node {
-                                width: px(16),
-                                height: px(16),
-                                border_radius: round(8.0),
-                                border: UiRect::all(px(2)),
-                                ..default()
-                            },
-                            BorderColor::all(Color::WHITE),
-                            BackgroundColor(Color::WHITE),
-                            Tint(|s| hue(lie_ink(s.h.lie))),
-                        ));
-                        live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
-                            let lost = (1.0 - s.h.lie_keeps) * 100.0;
-                            let name = s.h.lie.label().to_string();
-                            if lost > 1.0 { format!("{name}  \u{2212}{lost:.0}%") } else { name }
-                        });
-                    });
-                p.spawn((
-                    Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(18.0), ..row(8.0) },
-                    glass(),
-                    When(|s| !slope_words(s).is_empty()),
-                ))
-                .with_children(|p| {
-                    live(p, t, SMALL, Face::Bold, Color::WHITE, slope_words);
-                });
-            });
-            // Club.
-            p.spawn(Node { ..row(8.0) }).with_children(|p| {
-                knob(p, t, Icon::Left, 48.0, Tap::Act(Act::Club(-1)));
-                p.spawn((
-                    Node {
-                        padding: UiRect { left: px(8), right: px(20), top: px(8), bottom: px(8) },
-                        min_width: px(if t.small { 176.0 } else { 206.0 }),
-                        border_radius: round(24.0),
-                        ..row(13.0)
-                    },
-                    glass(),
-                    Solid,
-                ))
+    p.spawn((
+        pinned(Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..col(9.0) }),
+        Firm,
+        When(|s| s.aiming()),
+    ))
+    .with_children(|p| {
+        // Lie and slope.
+        p.spawn(Node { ..row(8.0) }).with_children(|p| {
+            p.spawn((Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(18.0), ..row(8.0) }, glass()))
                 .with_children(|p| {
                     p.spawn((
                         Node {
-                            width: px(62),
-                            height: px(62),
-                            justify_content: JustifyContent::Center,
-                            border_radius: round(18.0),
-                            ..row(0.0)
+                            width: px(16),
+                            height: px(16),
+                            border_radius: round(8.0),
+                            border: UiRect::all(px(2)),
+                            ..default()
                         },
-                        slope(0xFFD75E, 0xFFB51F),
-                    ))
-                    .with_children(|p| {
-                        let e = icon(p, t, Icon::Wood, 40.0, hue(INK));
-                        p.commands_mut().entity(e).insert(Glyph(|s| club_icon(s.h.club.unwrap_or(Club::Driver))));
-                    });
-                    p.spawn(col(1.0)).with_children(|p| {
-                        live(p, t, 25.0, Face::Slant, Color::WHITE, |s| s.h.club.map_or(String::new(), |c| c.name().into()));
-                        live(p, t, BODY, Face::Semi, fade(WHITE, 0.85), |s| {
-                            if s.h.putting { s.u().putt(s.h.to_pin) } else { format!("{} carry", s.far(s.h.carry)) }
-                        });
+                        BorderColor::all(Color::WHITE),
+                        BackgroundColor(Color::WHITE),
+                        Tint(|s| hue(lie_ink(s.h.lie))),
+                    ));
+                    live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
+                        let lost = (1.0 - s.h.lie_keeps) * 100.0;
+                        let name = s.h.lie.label().to_string();
+                        if lost > 1.0 { format!("{name}  \u{2212}{lost:.0}%") } else { name }
                     });
                 });
-                knob(p, t, Icon::Right, 48.0, Tap::Act(Act::Club(1)));
+            p.spawn((
+                Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(18.0), ..row(8.0) },
+                glass(),
+                When(|s| !slope_words(s).is_empty()),
+            ))
+            .with_children(|p| {
+                live(p, t, SMALL, Face::Bold, Color::WHITE, slope_words);
             });
         });
+        // Club.
+        p.spawn(Node { ..row(8.0) }).with_children(|p| {
+            knob(p, t, Icon::Left, 48.0, Tap::Act(Act::Club(-1)));
+            p.spawn((
+                Node {
+                    padding: UiRect { left: px(8), right: px(20), top: px(8), bottom: px(8) },
+                    min_width: px(if t.small { 176.0 } else { 206.0 }),
+                    border_radius: round(24.0),
+                    ..row(13.0)
+                },
+                glass(),
+                Solid,
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Node {
+                        width: px(62),
+                        height: px(62),
+                        justify_content: JustifyContent::Center,
+                        border_radius: round(18.0),
+                        ..row(0.0)
+                    },
+                    slope(0xFFD75E, 0xFFB51F),
+                ))
+                .with_children(|p| {
+                    let e = icon(p, t, Icon::Wood, 40.0, hue(INK));
+                    p.commands_mut().entity(e).insert(Glyph(|s| club_icon(s.h.club.unwrap_or(Club::Driver))));
+                });
+                p.spawn(col(1.0)).with_children(|p| {
+                    live(p, t, 25.0, Face::Slant, Color::WHITE, |s| s.h.club.map_or(String::new(), |c| c.name().into()));
+                    live(p, t, BODY, Face::Semi, fade(WHITE, 0.85), |s| {
+                        if s.h.putting { s.u().putt(s.h.to_pin) } else { format!("{} carry", s.far(s.h.carry)) }
+                    });
+                });
+            });
+            knob(p, t, Icon::Right, 48.0, Tap::Act(Act::Club(1)));
+        });
+    });
 }
 
 fn slope_words(s: &See) -> String {
@@ -520,17 +526,60 @@ fn slope_words(s: &See) -> String {
     v.join("  \u{b7}  ")
 }
 
-/// The bar for the pull. Tags keep clear of it.
+/// Tags keep clear of it.
 #[derive(Component)]
-struct Meter;
+struct Firm;
 
-/// The shortest way for `tag` to the left, right or up until it is clear of `block`.
-fn aside(tag: Rect, block: Rect) -> Vec2 {
-    if tag.intersect(block).is_empty() {
-        return Vec2::ZERO;
+const WAYS: [Vec2; 4] = [Vec2::NEG_X, Vec2::X, Vec2::NEG_Y, Vec2::Y];
+
+/// How far `tag` has to go one way until it is clear of everything. None if that leads out of `room`.
+fn clear(tag: Rect, blocks: &[Rect], way: Vec2, room: Rect) -> Option<Vec2> {
+    let mut off = Vec2::ZERO;
+    for _ in 0..12 {
+        let now = Rect { min: tag.min + off, max: tag.max + off };
+        let Some(b) = blocks.iter().find(|b| !now.intersect(**b).is_empty()) else {
+            return (off == Vec2::ZERO || room.contains(now.min) && room.contains(now.max)).then_some(off);
+        };
+        let far = (b.max - now.min) * way.max(Vec2::ZERO) + (now.max - b.min) * (-way).max(Vec2::ZERO);
+        off += way * (far.max_element() + 0.5);
     }
-    let ways = [Vec2::X * (block.min.x - tag.max.x), Vec2::X * (block.max.x - tag.min.x), Vec2::Y * (block.min.y - tag.max.y)];
-    ways.into_iter().min_by(|a, b| a.length().total_cmp(&b.length())).unwrap_or_default()
+    None
+}
+
+/// Tags in view and what they keep clear of, in the measure of the interface.
+#[cfg(test)]
+pub fn tags(w: &mut World) -> (Vec<Rect>, Vec<Rect>) {
+    let place = |(n, g): (&ComputedNode, &UiGlobalTransform)| {
+        Rect::from_center_size(g.translation * n.inverse_scale_factor, n.size * n.inverse_scale_factor)
+    };
+    let mut all = w.query_filtered::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<Drift>>();
+    let tags = all.iter(w).filter(|t| t.2.get()).map(|t| place((t.0, t.1))).collect();
+    let mut firm = w.query_filtered::<(&ComputedNode, &UiGlobalTransform), With<Firm>>();
+    (tags, firm.iter(w).filter(|f| !f.0.is_empty()).map(place).collect())
+}
+
+/// How a tag gives way. It stays on its side for as long as it needs one.
+#[derive(Component, Default)]
+struct Drift {
+    order: u8,
+    way: Option<usize>,
+    off: Vec2,
+}
+
+impl Drift {
+    fn aim(&mut self, tag: Rect, blocks: &[Rect], room: Rect) -> Vec2 {
+        let ways = WAYS.map(|w| clear(tag, blocks, w, room));
+        // Not into a corner where the next wave of an arm would drive it out again.
+        let tight = |o: Vec2| o != Vec2::ZERO && (tag.min.x + o.x < 150.0 || tag.max.x + o.x > room.max.x - 80.0);
+        let cost = |i: usize| ways[i].map(|o| o.length() * [1.0, 1.0, 1.1, 1.3][i] + if tight(o) { 200.0 } else { 0.0 });
+        let best = (0..4).filter(|i| cost(*i).is_some()).min_by(|a, b| cost(*a).partial_cmp(&cost(*b)).unwrap());
+        let Some(best) = best else { return self.off };
+        let stays = self.way.filter(|w| ways[*w].is_some_and(|o| o != Vec2::ZERO && o.length() < room.width() * 0.35));
+        let way = stays.unwrap_or(best);
+        let to = ways[way].unwrap_or_default();
+        self.way = (to != Vec2::ZERO).then_some(way);
+        to
+    }
 }
 
 /// Pull and target.
@@ -547,7 +596,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
             ..col(8.0)
         }),
         When(|s| s.aiming() && !(s.real() && !s.h.putting)),
-        Meter,
+        Firm,
     ))
     .with_children(|p| {
         live(p, t, LEAD, Face::Slant, Color::WHITE, |s| {
@@ -625,6 +674,7 @@ fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let d = if t.small { 88.0 } else { 104.0 };
     p.spawn((
         pinned(Node { right: px(edge), bottom: px(low), align_items: AlignItems::Center, ..col(7.0) }),
+        Firm,
         When(|s| s.aiming() && !s.h.putting && !s.real()),
     ))
     .with_children(|p| {
@@ -676,15 +726,14 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
     ))
     .with_children(|p| {
         live(p, t, 60.0, Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
-        p.spawn((Node { padding: UiRect::axes(px(14), px(6)), border_radius: round(18.0), ..row(14.0) }, glass())).with_children(
-            |p| {
+        p.spawn((Node { padding: UiRect::axes(px(14), px(6)), border_radius: round(18.0), ..row(14.0) }, glass(), Firm))
+            .with_children(|p| {
                 live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("Height {}", s.far(s.h.apex)));
                 live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("Ball {}", s.u().speed(s.h.ball_speed)));
                 live(p, t, SMALL, Face::Bold, hue(0xFFB4AD), |s| {
                     format!("To pin {}", if s.h.to_pin < 20.0 { s.u().putt(s.h.to_pin) } else { s.far(s.h.to_pin) })
                 });
-            },
-        );
+            });
     });
     // The numbers of the finished shot.
     p.spawn((
@@ -692,8 +741,8 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
         When(|s| s.h.stage == Stage::Rest && !s.real() && s.h.last.is_some_and(|l| l.club != Club::Putter)),
     ))
     .with_children(|p| {
-        p.spawn((Node { padding: UiRect::axes(px(8), px(12)), border_radius: round(24.0), ..row(0.0) }, glass())).with_children(
-            |p| {
+        p.spawn((Node { padding: UiRect::axes(px(8), px(12)), border_radius: round(24.0), ..row(0.0) }, glass(), Firm))
+            .with_children(|p| {
                 let cell = |p: &mut Kids, name: &str, w: fn(&See) -> String, on: fn(&See) -> bool| {
                     p.spawn((
                         Node {
@@ -739,8 +788,7 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
                     |s| format!("{}{}", tilde(s, 3), s.u().speed(s.h.last.and_then(|l| l.club_speed).unwrap_or(0.0))),
                     |s| s.h.last.is_some_and(|l| l.club_speed.is_some()),
                 );
-            },
-        );
+            });
     });
     numbers(p, t, low);
 }
@@ -911,6 +959,7 @@ fn speech(p: &mut Kids, t: &Theme, low: f32) {
             },
             paper(),
             Talk,
+            Firm,
         ))
         .with_children(|p| {
             p.spawn((
@@ -951,6 +1000,7 @@ fn lesson(p: &mut Kids, t: &Theme, low: f32) {
         p.spawn((
             Node { max_width: px(560), padding: UiRect::axes(px(18), px(13)), border_radius: round(22.0), ..row(15.0) },
             paper(),
+            Firm,
         ))
         .with_children(|p| {
             p.spawn((
@@ -1092,14 +1142,15 @@ fn follow(
     mut nodes: ParamSet<(
         Live<When, Node>,
         Live<Tall, Node>,
-        Query<(&Spot, &mut Node, &mut Visibility, &ComputedNode)>,
+        Query<(&Spot, &mut Drift, &mut Node, &mut Visibility, &ComputedNode)>,
         Live<Lift, Node>,
     )>,
-    meter: Query<(&ComputedNode, &UiGlobalTransform), With<Meter>>,
+    firm: Query<(&ComputedNode, &UiGlobalTransform), With<Firm>>,
     mut words: Query<(&Words, &mut Text)>,
     mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>)>,
     mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BackgroundColor>)>,
     mut icons: ParamSet<(Live<Glyph, ImageNode>, Query<&mut ImageNode, With<Portrait>>)>,
+    time: Res<Time>,
 ) {
     let Some(r) = round else { return };
     let s = See { h: &hud, t: &t, me: &me, r: &r, m: &m };
@@ -1122,29 +1173,46 @@ fn follow(
         }
     }
     let rim = Vec2::new(t.rim.left, t.rim.top);
-    let block = meter.single().ok().filter(|m| !m.0.is_empty()).map(|(n, g)| {
-        let k = n.inverse_scale_factor;
-        Rect::from_center_size(g.translation * k - rim, n.size * k).inflate(8.0)
-    });
-    for (f, mut n, mut vis, own) in &mut nodes.p2() {
+    let mut blocks: Vec<Rect> = firm
+        .iter()
+        .filter(|f| !f.0.is_empty())
+        .map(|(n, g)| {
+            let k = n.inverse_scale_factor;
+            Rect::from_center_size(g.translation * k - rim, n.size * k).inflate(8.0)
+        })
+        .collect();
+    let seen = [hud.golfer, hud.pole.filter(|_| s.aiming())];
+    blocks.extend(seen.into_iter().flatten().map(|r| Rect { min: r.min / t.unit - rim, max: r.max / t.unit - rim }.inflate(8.0)));
+    let room = Rect::from_corners(Vec2::ZERO, t.size);
+    let mut tags = nodes.p2();
+    let mut tags: Vec<_> = tags.iter_mut().collect();
+    tags.sort_by_key(|x| x.1.order);
+    for (f, mut drift, mut n, mut vis, own) in tags {
         let at = (f.0)(&s)
             .map(|p| p / t.unit - rim)
             .filter(|p| p.x > -60.0 && p.x < t.size.x + 60.0 && p.y > -20.0 && p.y < t.size.y + 40.0);
         let show = if at.is_some() { Visibility::Inherited } else { Visibility::Hidden };
-        if *vis != show {
+        let fresh = *vis != show;
+        if fresh {
             *vis = show;
         }
-        if let Some(p) = at {
-            let side = (own.size.x * own.inverse_scale_factor * 0.5 + 8.0).clamp(70.0, t.size.x * 0.5);
-            let mut p = p.clamp(Vec2::new(side, 150.0), t.size - Vec2::new(side, 40.0));
-            if let Some(b) = block {
-                // The tag stands on its point.
-                let size = own.size * own.inverse_scale_factor;
-                let tag = Rect::from_corners(p - Vec2::new(size.x * 0.5, size.y), p + Vec2::X * size.x * 0.5);
-                p += aside(tag, b);
-            }
-            (n.left, n.top) = (px(p.x.round()), px(p.y.round()));
-        }
+        let Some(p) = at else {
+            drift.way = None;
+            continue;
+        };
+        let size = own.size * own.inverse_scale_factor;
+        let side = (size.x * 0.5 + 8.0).clamp(70.0, t.size.x * 0.5);
+        let p = p.clamp(Vec2::new(side, 150.0), t.size - Vec2::new(side, 40.0));
+        // The tag stands on its point.
+        let tag = Rect::from_corners(p - Vec2::new(size.x * 0.5, size.y), p + Vec2::X * size.x * 0.5);
+        let to = drift.aim(tag, &blocks, room);
+        // Gently, but out of the way at once.
+        let now = Rect { min: tag.min + drift.off, max: tag.max + drift.off };
+        let rate = if blocks.iter().any(|b| !now.intersect(*b).is_empty()) { 24.0 } else { 7.0 };
+        drift.off = if fresh { to } else { drift.off.lerp(to, 1.0 - (-time.delta_secs() * rate).exp()) };
+        blocks.push(Rect { min: tag.min + to, max: tag.max + to }.inflate(4.0));
+        let p = p + drift.off;
+        (n.left, n.top) = (px(p.x.round()), px(p.y.round()));
     }
     for (f, mut w) in &mut words {
         let v = (f.0)(&s);
@@ -1278,12 +1346,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tags_keep_clear_of_the_bar() {
+    fn tags_go_the_shortest_way_and_stay_there() {
+        let room = Rect::new(0.0, 0.0, 1200.0, 700.0);
+        let tag = |x: f32, y: f32| Rect::new(x, y, x + 180.0, y + 32.0);
         let bar = Rect::new(400.0, 100.0, 440.0, 340.0);
-        let moved = |x: f32, y: f32| aside(Rect::new(x, y, x + 180.0, y + 32.0), bar);
+        let moved = |x: f32, y: f32| Drift::default().aim(tag(x, y), &[bar], room);
         assert_eq!(moved(100.0, 150.0), Vec2::ZERO);
-        assert_eq!(moved(230.0, 150.0), Vec2::new(-10.0, 0.0));
-        assert_eq!(moved(430.0, 200.0), Vec2::new(10.0, 0.0));
-        assert_eq!(moved(330.0, 80.0), Vec2::new(0.0, -12.0));
+        assert_eq!(moved(230.0, 150.0), Vec2::new(-10.5, 0.0));
+        assert_eq!(moved(430.0, 200.0), Vec2::new(10.5, 0.0));
+        assert_eq!(moved(330.0, 80.0), Vec2::new(0.0, -12.5));
+        // Past the next thing too, and never out of the picture.
+        let two = [bar, Rect::new(150.0, 100.0, 230.0, 340.0)];
+        assert_eq!(Drift::default().aim(tag(225.0, 300.0), &two, room), Vec2::new(0.0, 40.5));
+        assert_eq!(Drift::default().aim(tag(225.0, 200.0), &two, room), Vec2::new(0.0, -132.5));
+        assert_eq!(Drift::default().aim(tag(40.0, 200.0), &[Rect::new(100.0, 0.0, 190.0, 340.0)], room).x, 150.5);
+        // Somebody waves: the tag keeps to its side.
+        let mut d = Drift::default();
+        let sides: Vec<f32> = (0..40)
+            .map(|i| (i as f32 * 0.7).sin() * 40.0)
+            .map(|w| d.aim(tag(300.0, 200.0), &[Rect::new(340.0 - w, 90.0, 442.0 + w, 600.0)], room).x)
+            .collect();
+        assert!(sides.iter().all(|x| x.signum() == sides[0].signum() && *x != 0.0), "{sides:?}");
     }
 }
