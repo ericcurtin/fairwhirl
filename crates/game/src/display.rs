@@ -244,9 +244,9 @@ fn measure(
     g.rest = 6.0;
 }
 
-/// The beat of the screen that frames wait for. Phones keep to a pace of their own.
+/// The beat of the screen that frames wait for.
 pub fn kept(beat: Option<&Beat>, me: &Profile) -> Option<f32> {
-    beat.filter(|_| !crate::bundle::phone()).and_then(|b| b.kept(me.settings.vsync))
+    beat.and_then(|b| b.kept(me.settings.vsync))
 }
 
 pub fn median(v: &mut [f32]) -> f32 {

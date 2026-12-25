@@ -93,11 +93,12 @@ pub struct BeatPlugin;
 impl Plugin for BeatPlugin {
     fn build(&self, app: &mut App) {
         let Some(args) = app.world().get_resource::<Args>().cloned() else { return };
-        app.init_resource::<Beat>();
-        if args.headless {
+        // Phones keep to a pace of their own.
+        if args.headless || crate::bundle::phone() {
             return;
         }
-        app.add_systems(First, |mut t: ResMut<Started>| t.0 = Some(Instant::now()))
+        app.init_resource::<Beat>()
+            .add_systems(First, |mut t: ResMut<Started>| t.0 = Some(Instant::now()))
             .add_systems(PostUpdate, (screen, watch, force).chain())
             .add_systems(Last, (|t: Res<Started>| PLAY.store(since(t.0), Relaxed), keep).chain())
             .init_resource::<Started>();
@@ -110,12 +111,7 @@ impl Plugin for BeatPlugin {
             .add_systems(Render, acquire.after(create_surfaces).before(prepare_windows))
             .add_systems(Render, returned.after(RenderSystems::Render).in_set(RenderSystems::Cleanup));
         r.add_systems(RenderGraph, drawn.in_set(RenderGraphSystems::Finish).after(clock_off));
-        if !crate::bundle::phone() {
-            r.add_systems(
-                RenderGraph,
-                (clock_on.in_set(RenderGraphSystems::Begin), clock_off.in_set(RenderGraphSystems::Finish)),
-            );
-        }
+        r.add_systems(RenderGraph, (clock_on.in_set(RenderGraphSystems::Begin), clock_off.in_set(RenderGraphSystems::Finish)));
     }
 }
 
@@ -192,7 +188,7 @@ fn watch(
         (b.way, b.times, b.work) = default();
         return;
     };
-    if crate::bundle::phone() || matches!(b.way, Way::Clock | Way::Given) {
+    if matches!(b.way, Way::Clock | Way::Given) {
         return;
     }
     // Behind other windows the engine and the system slow the game down on purpose.
