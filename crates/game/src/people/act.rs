@@ -193,7 +193,7 @@ fn gather(
                 Thing::Light => {
                     let e = commands.spawn(me).id();
                     ring_light(&mut commands.entity(e), &mut meshes, &mut mats);
-                    yard.put(&mut commands, e, "phone", Transform::from_xyz(0.0, 1.47, 0.02).with_scale(Vec3::splat(1.15)));
+                    yard.put(&mut commands, e, "phone", Transform::from_xyz(0.0, RING, 0.02).with_scale(Vec3::splat(1.15)));
                 }
                 Thing::Bag => {
                     let e = commands.spawn(me).id();
@@ -282,31 +282,34 @@ fn boards(e: &mut EntityCommands, meshes: &mut Assets<Mesh>, mats: &mut Assets<S
     });
 }
 
+/// Height of the ring light, below the buttons at the edge of the screen.
+const RING: f32 = 1.07;
+
 /// A ring light on three legs with a phone in the middle.
 fn ring_light(e: &mut EntityCommands, meshes: &mut Assets<Mesh>, mats: &mut Assets<StandardMaterial>) {
     let black = mats.add(paint(0x22252C, 0.5));
     let glow = mats.add(StandardMaterial { base_color: Color::WHITE, emissive: LinearRgba::rgb(9.0, 7.6, 6.2), ..default() });
     let pole = meshes.add(Cylinder::new(0.011, 1.0));
-    let ring = meshes.add(Torus { minor_radius: 0.026, major_radius: 0.205 });
-    let back = meshes.add(Torus { minor_radius: 0.030, major_radius: 0.205 });
+    let ring = meshes.add(Torus { minor_radius: 0.026, major_radius: 0.17 });
+    let back = meshes.add(Torus { minor_radius: 0.030, major_radius: 0.17 });
     e.with_children(|p| {
         p.spawn((
             Mesh3d(pole.clone()),
             MeshMaterial3d(black.clone()),
-            Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::new(1.0, 0.98, 1.0)),
+            Transform::from_xyz(0.0, 0.59, 0.0).with_scale(Vec3::new(1.0, 0.62, 1.0)),
         ));
         for i in 0..3 {
             let a = i as f32 * std::f32::consts::TAU / 3.0 + 0.5;
-            let foot = Vec3::new(a.sin() * 0.34, 0.0, a.cos() * 0.34);
-            let top = Vec3::Y * 0.52;
+            let foot = Vec3::new(a.sin() * 0.28, 0.0, a.cos() * 0.28);
+            let top = Vec3::Y * 0.44;
             let t = Transform::from_translation((foot + top) / 2.0)
                 .with_rotation(Quat::from_rotation_arc(Vec3::Y, (top - foot).normalize()))
                 .with_scale(Vec3::new(1.0, foot.distance(top), 1.0));
             p.spawn((Mesh3d(pole.clone()), MeshMaterial3d(black.clone()), t));
         }
         let up = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-        p.spawn((Mesh3d(ring), MeshMaterial3d(glow), Transform::from_xyz(0.0, 1.47, 0.012).with_rotation(up)));
-        p.spawn((Mesh3d(back), MeshMaterial3d(black), Transform::from_xyz(0.0, 1.47, -0.012).with_rotation(up)));
+        p.spawn((Mesh3d(ring), MeshMaterial3d(glow), Transform::from_xyz(0.0, RING, 0.012).with_rotation(up)));
+        p.spawn((Mesh3d(back), MeshMaterial3d(black), Transform::from_xyz(0.0, RING, -0.012).with_rotation(up)));
     });
 }
 
