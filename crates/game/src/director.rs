@@ -150,6 +150,35 @@ fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
     View { eye, look: p + dir * 10.0 - Vec3::Y * (t * 0.6).min(1.5), fov: 0.86 }
 }
 
+/// Whether nothing stands between the camera and the ball: no slope, no edge of a bunker, no leaves.
+fn sees(map: &HoleMap, eye: Vec3, ball: Vec3) -> bool {
+    let ball = ball + Vec3::Y * 0.03;
+    let far = (eye - ball).length();
+    let steps = (far / 0.4).ceil().max(2.0) as usize;
+    (1..steps).all(|i| {
+        let p = ball.lerp(eye, i as f32 / steps as f32);
+        // Blades of grass, but not right at the ball.
+        let grass = 0.15 * (far * i as f32 / steps as f32 / 1.5).min(1.0);
+        p.y > map.height(p.x as f64, p.z as f64) as f32 + grass && map.leaves(p.as_dvec3()) <= 0.0
+    })
+}
+
+/// The nearest place to `eye` from which the ball can be seen: higher, then round it, then closer.
+fn in_sight(map: &HoleMap, eye: Vec3, ball: Vec3) -> Vec3 {
+    let from = eye - ball;
+    for near in [1.0, 0.7, 0.45, 0.3] {
+        for turn in [0.0, 0.4, -0.4, 0.9, -0.9, 1.6, -1.6, 2.4, -2.4, 3.1] {
+            for up in [0.0, 1.5, 3.0, 5.0] {
+                let p = above(map, ball + Quat::from_rotation_y(turn) * from * near + Vec3::Y * up, 1.5);
+                if map.water(p.x as f64, p.z as f64).is_none() && sees(map, p, ball) {
+                    return p;
+                }
+            }
+        }
+    }
+    eye
+}
+
 /// Stands past the landing spot and lets the ball come towards it.
 fn landing(map: &HoleMap, l: &Live) -> View {
     let (land, end) = (l.land.as_vec3(), l.end.as_vec3());
@@ -174,7 +203,7 @@ fn landing(map: &HoleMap, l: &Live) -> View {
         }
         eye = above(map, eye.lerp(mid, 0.18) + Vec3::Y * (i as f32 * 0.4), 1.7);
     }
-    View { eye, look: l.pos(), fov: 0.72 }
+    View { eye: in_sight(map, eye, end), look: l.pos(), fov: 0.72 }
 }
 
 /// A pass over the hole from the green back to the tee, ending behind the player.
@@ -423,4 +452,52 @@ pub fn replay_index(l: &Live, t: f32) -> f32 {
     let j = (i + 1).min(l.times.len() - 1);
     let span = (l.times[j] - l.times[i]).max(1e-4);
     i as f32 + ((t.max(0.0) - l.times[i]) / span).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fairwhirl_core::Rng;
+
+    /// In sand, under trees and behind slopes too.
+    #[test]
+    fn the_ball_at_rest_is_in_sight() {
+        for c in fairwhirl_content::courses() {
+            let (mut all, mut hidden) = (0, vec![]);
+            for (i, h) in c.holes.iter().enumerate() {
+                let map = HoleMap::new(h, fairwhirl_content::hole_seed(&c, i), 0);
+                let mut rng = Rng::new(i as u64);
+                let axis = map.land.axis();
+                let mut spots = vec![];
+                for b in &h.bunkers {
+                    let mid = fairwhirl_content::terrain::world(b.at());
+                    let mut place = || mid + glam::DVec2::new(rng.normal(), rng.normal()) * b.size().0 * 0.4;
+                    spots.extend((0..12).map(|_| place()).filter(|p| map.spot(p.x, p.y).bunker < 0.0));
+                }
+                for _ in 0..60 {
+                    let p = axis.at(map.length() * rng.range(0.3, 1.0));
+                    spots.push(p + glam::DVec2::new(rng.range(-30.0, 30.0), rng.range(-30.0, 30.0)));
+                }
+                for p in spots {
+                    if map.water(p.x, p.y).is_some() {
+                        continue;
+                    }
+                    let ball = Vec3::new(p.x as f32, map.height(p.x, p.y) as f32 + 0.02, p.y as f32);
+                    let a = rng.range(0.0, 6.3) as f32;
+                    let eye = above(&map, ball + Vec3::new(a.sin() * 15.0, 3.2, a.cos() * 15.0), 1.7);
+                    all += 1;
+                    if !sees(&map, in_sight(&map, eye, ball), ball) {
+                        hidden.push((i + 1, ball));
+                    }
+                }
+            }
+            assert!(
+                hidden.len() * 200 <= all,
+                "{}: {} of {all} hidden, {:?}",
+                c.name,
+                hidden.len(),
+                &hidden[..hidden.len().min(8)]
+            );
+        }
+    }
 }
