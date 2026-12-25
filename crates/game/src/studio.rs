@@ -24,7 +24,8 @@ use crate::{
     world,
 };
 use bevy::{
-    app::ScheduleRunnerPlugin,
+    app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
+    log::{DEFAULT_FILTER, LogPlugin},
     prelude::*,
     render::{
         gpu_readback::{Readback, ReadbackComplete},
@@ -59,6 +60,8 @@ pub struct Args {
     pub size: (u32, u32),
     pub fps: u32,
     pub tier: Option<Tier>,
+    /// Log late frames.
+    pub pace: bool,
     pub help: bool,
 }
 
@@ -68,6 +71,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality low|medium|high|ultra]
   --out DIR     where pictures go
   --film FILE   record to a video file with ffmpeg (with --headless)
   --size WxH    picture size, --fps N film speed
+  --pace        log every late frame and why
 Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
 
 impl Args {
@@ -80,6 +84,7 @@ impl Args {
             size: (1920, 1200),
             fps: 60,
             tier: None,
+            pace: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -107,6 +112,7 @@ impl Args {
                     }
                 }
                 "--quality" => a.tier = Tier::named(&v()),
+                "--pace" => a.pace = true,
                 "--help" | "-h" => a.help = true,
                 _ => eprintln!("unknown option {k}, see --help"),
             }
@@ -118,9 +124,30 @@ impl Args {
     }
 }
 
+/// Half of the cores may read pictures or prepare shaders, which is most of the loading time.
+fn threads() -> TaskPoolPlugin {
+    let cores = bevy::tasks::available_parallelism();
+    let own = |n: usize| TaskPoolThreadAssignmentPolicy {
+        min_threads: n,
+        max_threads: n,
+        percent: 1.0,
+        on_thread_spawn: None,
+        on_thread_destroy: None,
+    };
+    let task_pool_options = TaskPoolOptions {
+        io: own((cores / 2).clamp(1, 8)),
+        async_compute: own((cores / 2).clamp(1, 8)),
+        compute: own((cores / 2).max(2)),
+        ..default()
+    };
+    TaskPoolPlugin { task_pool_options }
+}
+
 pub fn engine(app: &mut App, args: &Args) {
     let assets = AssetPlugin { file_path: crate::bundle::folder(), ..default() };
-    let plugins = DefaultPlugins.set(assets);
+    // The loader of `mips.rs` stands in for the one of the engine on purpose.
+    let log = LogPlugin { filter: format!("{DEFAULT_FILTER},bevy_asset::server::loaders=error"), ..default() };
+    let plugins = DefaultPlugins.set(assets).set(log).set(threads());
     if args.headless {
         app.add_plugins(
             plugins

@@ -80,6 +80,10 @@ pub struct Actor {
 }
 
 impl Actor {
+    /// Built, and can move.
+    pub fn stands(&self) -> bool {
+        self.skel.is_some()
+    }
     pub fn new(who: Who, id: &str, style: SwingStyle) -> Self {
         Self {
             who,
@@ -163,6 +167,7 @@ fn cast(
             return;
         }
     }
+    let _t = crate::pace::took("cast");
     *done = Some(key);
     crew.called = playing;
     for (e, a) in &old {
@@ -229,6 +234,7 @@ fn wake(
     skins: Query<&Mesh3d>,
     mut crew: ResMut<Crew>,
 ) {
+    let _t = crate::pace::took("wake");
     if crew.called && !crew.here && actors.iter().all(|(_, a)| a.skel.is_some()) {
         crew.here = true;
     }

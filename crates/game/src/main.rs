@@ -9,6 +9,8 @@ mod camera;
 mod director;
 mod display;
 mod fx;
+mod opening;
+mod pace;
 mod party;
 mod people;
 mod pipes;
@@ -49,6 +51,7 @@ fn main() -> AppExit {
     if args.help {
         return AppExit::Success;
     }
+    let pace = args.pace;
     let mut app = App::new();
     studio::engine(&mut app, &args);
     embedded_asset!(app, "shaders/ground.wesl");
@@ -73,15 +76,13 @@ fn main() -> AppExit {
             ui::UiPlugin,
             audio::SoundPlugin,
             display::DisplayPlugin,
+            opening::OpeningPlugin,
         ))
-        .add_systems(Update, (play::input::rumble, loading.run_if(in_state(app::Screen::Loading))))
+        .add_systems(Update, play::input::rumble)
         .add_systems(PostUpdate, camera::reflect.after(director::direct).before(TransformSystems::Propagate))
         .add_plugins(studio::StudioPlugin(args));
-    app.run()
-}
-
-fn loading(ready: Res<world::Ready>, mut next: ResMut<NextState<app::Screen>>) {
-    if ready.0 {
-        next.set(app::Screen::Title);
+    if pace {
+        app.add_plugins(pace::PacePlugin);
     }
+    app.run()
 }

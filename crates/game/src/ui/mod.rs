@@ -3,7 +3,7 @@
 
 mod course;
 pub mod draw;
-mod gallery;
+pub mod gallery;
 mod hud;
 pub mod kit;
 mod menus;
@@ -263,6 +263,13 @@ impl Plugin for UiPlugin {
             .add_systems(PreUpdate, (fit, point, typing, nav).chain().after(bevy::input::InputSystems))
             .add_systems(Update, (dropped, serve, gallery::stock, pages, enter, feel, toasts, players::blink).chain());
     }
+}
+
+/// The ground of the loading picture, as strong as asked for.
+pub fn cover(a: f32) -> impl Bundle {
+    let stop = |c| ColorStop::from(fade(c, a));
+    let g = LinearGradient::new(LinearGradient::TO_BOTTOM, vec![stop(0x1B3A6B), stop(INK)]);
+    (pinned(Node { width: percent(100), height: percent(100), ..default() }), BackgroundGradient(vec![Gradient::Linear(g)]))
 }
 
 fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {

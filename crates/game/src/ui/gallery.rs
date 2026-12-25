@@ -6,10 +6,7 @@ use super::{
     draw::{self, Icon},
     kit::*,
 };
-use crate::{
-    app::{Book, Profile, today},
-    world::Ready,
-};
+use crate::app::{Book, Profile, today};
 use bevy::{
     platform::collections::HashMap,
     prelude::*,
@@ -28,6 +25,10 @@ pub struct Gallery {
 }
 
 impl Gallery {
+    /// Everything that is drawn at the start is there.
+    pub fn full(&self) -> bool {
+        !self.medals.is_empty()
+    }
     pub fn ring(&self, share: [f32; 3], big: bool) -> Handle<Image> {
         self.rings.get(&key(share)).map(|r| if big { r.0.clone() } else { r.1.clone() }).unwrap_or_default()
     }
@@ -64,10 +65,24 @@ pub fn metric_icon(m: Metric) -> Icon {
 
 type Drawn = (Vec<((Icon, usize), Image)>, Vec<(Image, [f64; 3])>);
 
+/// Does `n` pieces of work on half of the cores.
+fn spread<T: Send>(n: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let hands = (bevy::tasks::available_parallelism() / 2).max(1);
+    let mut out: Vec<(usize, T)> = std::thread::scope(|s| {
+        let own = |h: usize| (h..n).step_by(hands);
+        let jobs: Vec<_> = (0..hands)
+            .map(|h| (own(h), &work))
+            .map(|(own, work)| s.spawn(move || own.map(|i| (i, work(i))).collect::<Vec<_>>()))
+            .collect();
+        jobs.into_iter().filter_map(|j| j.join().ok()).flatten().collect()
+    });
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|x| x.1).collect()
+}
+
 pub fn stock(
     book: Res<Book>,
     me: Res<Profile>,
-    ready: Res<Ready>,
     desk: Res<Desk>,
     mut g: ResMut<Gallery>,
     mut images: ResMut<Assets<Image>>,
@@ -75,7 +90,8 @@ pub fn stock(
     mut begun: Local<bool>,
     mut seen: Local<Vec<[u8; 3]>>,
 ) {
-    if !*begun && ready.0 {
+    let _t = crate::pace::took("gallery");
+    if !*begun {
         *begun = true;
         let mut icons: Vec<Icon> = book.awards.iter().map(|a| metric_icon(a.metric)).collect();
         icons.sort_by_key(|i| *i as u8);
@@ -83,17 +99,13 @@ pub fn stock(
         let course = book.courses[0].clone();
         *work = Some(AsyncComputeTaskPool::get().spawn(async move {
             let band = [draw::hex(CORAL), draw::hex(TEAL), draw::hex(SKY), draw::hex(0x7B5CD6)];
-            let medals = icons
-                .iter()
-                .flat_map(|i| (0..5).map(move |t| (*i, t)))
-                .map(|k| (k, draw::medal(k.0, k.1, band[k.0 as usize % band.len()])))
-                .collect();
-            let plans = course
-                .holes
-                .iter()
-                .enumerate()
-                .map(|(i, h)| draw::plan(h, fairwhirl_content::hole_seed(&course, i), 224, 388))
-                .collect();
+            let kinds: Vec<_> = icons.iter().flat_map(|i| (0..5).map(move |t| (*i, t))).collect();
+            let medals = spread(kinds.len(), |i| {
+                let k = kinds[i];
+                (k, draw::medal(k.0, k.1, band[k.0 as usize % band.len()]))
+            });
+            let plans =
+                spread(course.holes.len(), |i| draw::plan(&course.holes[i], fairwhirl_content::hole_seed(&course, i), 224, 388));
             (medals, plans)
         }));
     }

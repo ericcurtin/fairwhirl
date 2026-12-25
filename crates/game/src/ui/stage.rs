@@ -6,6 +6,7 @@ use crate::{
     app::{Book, Profile, Round, Screen},
     camera::{Eye, FOV},
     director::{Director, View},
+    opening::{Act, Opening},
     people::{Actor, Who},
     world::{Loaded, Order, Ready, Soon, kit::Kit},
 };
@@ -31,8 +32,9 @@ impl Plugin for StagePlugin {
 const VIEW_HOLE: usize = 6;
 
 /// Where the golfer stands on each menu, metres to the right of the tee, and how far the camera is.
-fn place(s: Screen) -> Option<(f32, f32)> {
+fn place(s: Screen, act: Act) -> Option<(f32, f32)> {
     match s {
+        Screen::Loading if act == Act::Golfer => place(Screen::Home, act),
         Screen::Home => Some((0.02, 4.3)),
         Screen::Golfers | Screen::Name => Some((-0.72, 4.0)),
         Screen::Results => Some((-1.25, 3.9)),
@@ -47,7 +49,7 @@ fn scene(
     order: Option<Res<Order>>,
     ready: Res<Ready>,
     (book, me, desk, kit): (Res<Book>, Res<Profile>, Res<Desk>, Res<Kit>),
-    round: Option<Res<Round>>,
+    (round, opening): (Option<Res<Round>>, Res<Opening>),
     (gltfs, server, soon): (Res<Assets<Gltf>>, Res<AssetServer>, Option<Res<Soon>>),
     mut shown: Local<Option<(Entity, String, Screen, Entity)>>,
 ) {
@@ -56,7 +58,7 @@ fn scene(
         commands.insert_resource(Order { course: 0, hole: VIEW_HOLE, pin: 1, wind: Vec2::new(1.5, -2.0) });
     }
     let Some(l) = loaded else { return };
-    let want = place(s).map(|(x, _)| {
+    let want = place(s, opening.act).map(|(x, _)| {
         let id = match s {
             Screen::Golfers | Screen::Name => book.golfers[desk.golfer].id.clone(),
             Screen::Results => round.as_ref().map_or(me.golfer.clone(), |r| r.players[0].golfer.clone()),
@@ -84,7 +86,14 @@ fn scene(
     *shown = Some((l.root, worn, s, e));
 }
 
-fn look(screen: Res<State<Screen>>, loaded: Option<Res<Loaded>>, me: Res<Profile>, time: Res<Time>, mut d: ResMut<Director>) {
+fn look(
+    screen: Res<State<Screen>>,
+    opening: Res<Opening>,
+    loaded: Option<Res<Loaded>>,
+    me: Res<Profile>,
+    time: Res<Time>,
+    mut d: ResMut<Director>,
+) {
     let s = *screen.get();
     let (Some(l), false) = (loaded, s == Screen::Play) else {
         d.menu = None;
@@ -93,7 +102,7 @@ fn look(screen: Res<State<Screen>>, loaded: Option<Res<Loaded>>, me: Res<Profile
     let t = if me.settings.calm { 0.0 } else { time.elapsed_secs() };
     let y = |x: f32, z: f32| (l.map.height(x as f64, z as f64) as f32).max(0.0);
     let ground = y(0.0, 0.0);
-    d.menu = Some(match place(s) {
+    d.menu = Some(match place(s, opening.act) {
         Some((_, far)) => {
             let a = (t * 0.21).sin() * 0.05;
             let eye = Vec3::new(a * far + 0.05, ground + 1.26 + (t * 0.17).sin() * 0.03, far);

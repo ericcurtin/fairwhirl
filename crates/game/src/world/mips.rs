@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Mip levels for loaded pictures, so distant surfaces do not sparkle.
 
-use crate::quality::{Quality, Tier};
 use bevy::{
-    asset::RenderAssetUsages,
-    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    asset::{AssetLoader, LoadContext, RenderAssetUsages, io::Reader},
+    gltf::{
+        GltfAssetLabel, GltfMaterial,
+        extensions::{ErasedGltfExtensionHandler, GltfExtensionHandler, GltfExtensionHandlers},
+        gltf,
+    },
+    image::{
+        CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageLoader, ImageLoaderError, ImageLoaderSettings,
+        ImageSampler, ImageSamplerDescriptor,
+    },
     prelude::*,
-    render::render_resource::{TextureDimension, TextureFormat, TextureUsages},
+    render::render_resource::{TextureDimension, TextureFormat},
+};
+use std::{
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 pub fn smooth_sampler(clamp: bool, aniso: u16) -> ImageSampler {
@@ -79,52 +90,109 @@ pub fn chain(base: &[u8], w: usize, h: usize) -> (Vec<u8>, u32) {
     (all, n)
 }
 
-pub fn add_mips(
-    mut news: MessageReader<AssetEvent<Image>>,
-    (server, q): (Res<AssetServer>, Res<Quality>),
-    mut images: ResMut<Assets<Image>>,
-) {
-    for e in news.read() {
-        let AssetEvent::Added { id } = e else { continue };
-        // The light cube of each hole is worked out from the sky pictures, so those stay as they are.
-        let file = server.get_path(*id);
-        if file.as_ref().is_some_and(|p| p.path().starts_with("sky") && p.path().extension().is_some_and(|x| x == "png")) {
-            continue;
+/// Set on small machines: people get by without their largest pictures.
+pub static SMALL: AtomicBool = AtomicBool::new(false);
+
+/// Adds the smaller levels to a picture from a file, on the thread that reads it.
+fn complete(img: &mut Image, file: &Path) {
+    let kind = file.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    // The light of each hole is worked out from the sky pictures, and the parts of the
+    // ground are packed into one picture first, so those stay as they are.
+    if (file.starts_with("sky") && kind == "png") || (file.starts_with("ground") && kind == "jpg") {
+        img.asset_usage = RenderAssetUsages::MAIN_WORLD;
+        return;
+    }
+    let d = &img.texture_descriptor;
+    let ok = matches!(d.format, TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm)
+        && d.dimension == TextureDimension::D2
+        && d.size.depth_or_array_layers == 1
+        && d.mip_level_count == 1
+        && d.size.width >= 32
+        && d.size.height >= 32;
+    let (w, h) = (d.size.width as usize, d.size.height as usize);
+    let Some(data) = img.data.as_ref().filter(|v| ok && v.len() == w * h * 4) else { return };
+    let less = SMALL.load(Ordering::Relaxed) && w >= 1024 && h >= 1024 && file.starts_with("people");
+    let (all, n) =
+        if less { chain(&halve(data, w, h, data.chunks_exact(4).any(|p| p[3] < 250)), w / 2, h / 2) } else { chain(data, w, h) };
+    let clamp = matches!(&img.sampler, ImageSampler::Descriptor(s) if s.address_mode_u == ImageAddressMode::ClampToEdge);
+    img.data = Some(all);
+    if less {
+        (img.texture_descriptor.size.width, img.texture_descriptor.size.height) = (w as u32 / 2, h as u32 / 2);
+    }
+    img.texture_descriptor.mip_level_count = n;
+    img.sampler = smooth_sampler(clamp, 4);
+    // Only the graphics card needs it from here on.
+    img.asset_usage = RenderAssetUsages::RENDER_WORLD;
+}
+
+/// Reads pictures like the engine does, and adds their levels.
+#[derive(TypePath)]
+struct Pictures(ImageLoader);
+
+impl AssetLoader for Pictures {
+    type Asset = Image;
+    type Settings = ImageLoaderSettings;
+    type Error = ImageLoaderError;
+
+    async fn load(
+        &self,
+        reader: &mut dyn Reader,
+        how: &ImageLoaderSettings,
+        at: &mut LoadContext<'_>,
+    ) -> Result<Image, ImageLoaderError> {
+        let mut img = self.0.load(reader, how, at).await?;
+        complete(&mut img, at.path().path());
+        Ok(img)
+    }
+
+    fn extensions(&self) -> &[&str] {
+        &["png", "jpg"]
+    }
+}
+
+/// Adds the levels to the pictures inside a model.
+#[derive(Clone, Default)]
+struct Inside {
+    done: bool,
+}
+
+impl GltfExtensionHandler for Inside {
+    fn dyn_clone(&self) -> Box<dyn ErasedGltfExtensionHandler> {
+        Box::new(self.clone())
+    }
+
+    fn on_material(&mut self, at: &mut LoadContext<'_>, _: &gltf::Material, _: Handle<GltfMaterial>, _: &GltfMaterial, _: &str) {
+        // Every picture is there before the first material.
+        if std::mem::replace(&mut self.done, true) {
+            return;
         }
-        // The parts of the ground are packed into one picture first.
-        if file.as_ref().is_some_and(|p| p.path().starts_with("ground") && p.path().extension().is_some_and(|x| x == "jpg")) {
-            continue;
+        let file = at.path().path().to_path_buf();
+        let found = (0..).map_while(|i| {
+            let name = GltfAssetLabel::Texture(i).to_string();
+            at.get_labeled(&name).and_then(|a| a.get::<Image>()).cloned().map(|img| (name, img))
+        });
+        let mut found: Vec<_> = found.collect();
+        std::thread::scope(|s| {
+            for (_, img) in &mut found {
+                let file = &file;
+                s.spawn(move || complete(img, file));
+            }
+        });
+        for (name, img) in found {
+            at.add_labeled_asset(name, img);
         }
-        let Some(img) = images.get(*id) else { continue };
-        let d = &img.texture_descriptor;
-        let ok = matches!(d.format, TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm)
-            && d.dimension == TextureDimension::D2
-            && d.size.depth_or_array_layers == 1
-            && d.mip_level_count == 1
-            && !d.usage.contains(TextureUsages::RENDER_ATTACHMENT)
-            && d.size.width >= 32
-            && d.size.height >= 32;
-        let (w, h) = (d.size.width as usize, d.size.height as usize);
-        let Some(data) = img.data.as_ref().filter(|v| ok && v.len() == w * h * 4) else { continue };
-        // Small screens get by without the largest level.
-        let less = q.tier == Tier::Low && w >= 1024 && h >= 1024 && file.as_ref().is_some_and(|p| p.path().starts_with("people"));
-        let (all, n) = if less {
-            chain(&halve(data, w, h, data.chunks_exact(4).any(|p| p[3] < 250)), w / 2, h / 2)
-        } else {
-            chain(data, w, h)
-        };
-        let clamp = matches!(&img.sampler, ImageSampler::Descriptor(s) if s.address_mode_u == ImageAddressMode::ClampToEdge);
-        let Some(mut img) = images.get_mut(*id) else { continue };
-        img.data = Some(all);
-        if less {
-            (img.texture_descriptor.size.width, img.texture_descriptor.size.height) = (w as u32 / 2, h as u32 / 2);
-        }
-        img.texture_descriptor.mip_level_count = n;
-        img.sampler = smooth_sampler(clamp, 4);
-        // From a file: only the graphics card needs it from here on.
-        if file.is_some() {
-            img.asset_usage = RenderAssetUsages::RENDER_WORLD;
-        }
+    }
+}
+
+pub struct MipsPlugin;
+
+impl Plugin for MipsPlugin {
+    fn build(&self, app: &mut App) {
+        let hooks = app.world().resource::<GltfExtensionHandlers>().0.clone();
+        hooks.write_blocking().push(Box::new(Inside::default()));
+    }
+    fn finish(&self, app: &mut App) {
+        app.register_asset_loader(Pictures(ImageLoader::new(CompressedImageFormats::NONE)));
     }
 }
 

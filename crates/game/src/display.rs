@@ -8,19 +8,22 @@ use crate::{
     play::Game,
     quality::{Quality, Tier},
     studio::{Args, Target},
-    world::{Loaded, Order},
+    world::{Loaded, Order, mips::SMALL},
 };
 use bevy::{
     prelude::*,
     render::{render_resource::Extent3d, renderer::RenderAdapterInfo},
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
+use std::sync::atomic::Ordering;
 
 pub struct DisplayPlugin;
 
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Gauge>().add_systems(Update, (window, choose, measure, apply, resize).chain());
+        app.init_resource::<Gauge>()
+            .add_systems(PreStartup, begin)
+            .add_systems(Update, (window, choose, measure, apply, resize).chain());
     }
 }
 
@@ -34,7 +37,7 @@ struct Gauge {
 }
 
 /// Slower than this and the picture gets simpler.
-const SLOW: f32 = 1.0 / 52.0;
+pub const SLOW: f32 = 1.0 / 52.0;
 
 fn window(me: Res<Profile>, mut w: Query<&mut Window, With<PrimaryWindow>>) {
     let (true, Ok(mut w)) = (me.is_changed(), w.single_mut()) else { return };
@@ -61,12 +64,31 @@ fn guess(kind: &str) -> Tier {
     }
 }
 
-fn choose(me: Res<Profile>, args: Res<Args>, card: Option<Res<RenderAdapterInfo>>, mut g: ResMut<Gauge>, mut q: ResMut<Quality>) {
-    if g.pick.is_none() {
-        g.pick = me.settings.measured.or(Some(card.map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)))));
+/// Before the cameras are made and anything is read.
+fn begin(me: Res<Profile>, args: Res<Args>, card: Option<Res<RenderAdapterInfo>>, mut q: ResMut<Quality>) {
+    let own = if args.headless { Some(q.tier) } else { me.settings.measured };
+    let first = || card.map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)));
+    let t = args.tier.or(me.settings.quality).or(own).unwrap_or_else(first);
+    *q = Quality::new(t);
+    SMALL.store(t == Tier::Low, Ordering::Relaxed);
+}
+
+/// Follows the settings at once, and what was measured when the next hole hides the change.
+fn choose(
+    me: Res<Profile>,
+    args: Res<Args>,
+    screen: Res<State<Screen>>,
+    order: Option<Res<Order>>,
+    mut g: ResMut<Gauge>,
+    mut q: ResMut<Quality>,
+) {
+    if *screen.get() == Screen::Loading {
         g.rest = 4.0;
+        return;
     }
-    let want = args.tier.or(me.settings.quality).or(if args.headless { Some(q.tier) } else { g.pick });
+    let hidden = order.is_some_and(|o| o.is_changed());
+    let pick = if hidden { g.pick.take() } else { None };
+    let want = args.tier.or(me.settings.quality).or(if args.headless { None } else { pick });
     if let Some(t) = want
         && t != q.tier
     {
@@ -93,7 +115,14 @@ fn measure(
         _ => true,
     };
     let seen = windows.single().is_ok_and(|w| w.focused);
-    if args.headless || args.tier.is_some() || me.settings.quality.is_some() || !calm || !seen || pipes.waiting() > 0 {
+    if args.headless
+        || args.tier.is_some()
+        || me.settings.quality.is_some()
+        || g.pick.is_some()
+        || !calm
+        || !seen
+        || pipes.waiting() > 0
+    {
         g.times.clear();
         return;
     }
@@ -117,7 +146,7 @@ fn measure(
     g.rest = 6.0;
 }
 
-fn median(v: &mut [f32]) -> f32 {
+pub fn median(v: &mut [f32]) -> f32 {
     v.sort_by(f32::total_cmp);
     v.get(v.len() / 2).copied().unwrap_or(0.0)
 }
@@ -133,9 +162,10 @@ fn apply(
     loaded: Option<Res<Loaded>>,
     order: Option<ResMut<Order>>,
 ) {
-    if !q.is_changed() || old.is_empty() || loaded.is_none() {
+    if !q.is_changed() || q.is_added() || old.is_empty() || loaded.is_none() {
         return;
     }
+    let _t = crate::pace::took("new quality");
     old.iter().for_each(|e| commands.entity(e).despawn());
     commands.remove_resource::<camera::MirrorPicture>();
     let size = target.as_ref().and_then(|t| images.get(&t.0)).map(|i| i.size());

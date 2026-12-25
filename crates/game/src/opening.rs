@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: Apache-2.0
+//! From the first frame to the title. The title only comes when its scene is built, every
+//! shader for it is ready and the picture runs evenly, so nothing heavy happens in view.
+
+use crate::{
+    app::{Profile, Screen},
+    display,
+    pipes::Pipes,
+    quality::{Quality, Tier},
+    studio::Args,
+    ui::{self, gallery::Gallery},
+    world::{Loaded, Order, Ready, Soon, kit::Kit},
+};
+use bevy::{prelude::*, render::render_asset::RenderAssetBytesPerFrame, ui::UiSystems};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Act {
+    /// Pictures and models are being read.
+    #[default]
+    Read,
+    /// The hole is built.
+    Build,
+    /// The golfer of the first menu is drawn behind the loading picture.
+    Golfer,
+    /// The view of the title, too.
+    View,
+    /// How fast is this machine? Only on the first start.
+    Measure,
+    /// A few even frames, then the title.
+    Settle,
+}
+
+#[derive(Resource, Default)]
+pub struct Opening {
+    pub act: Act,
+    /// How much is done. Never goes back.
+    share: f32,
+    /// Seconds and quiet frames in this act.
+    time: f32,
+    quiet: u32,
+    most: usize,
+    times: Vec<f32>,
+}
+
+impl Opening {
+    fn turn(&mut self, act: Act) {
+        info!("{act:?} after {:?} took {:.1} s", self.act, self.time);
+        (self.act, self.time, self.quiet, self.most) = (act, 0.0, 0, 0);
+        self.times.clear();
+    }
+}
+
+pub struct OpeningPlugin;
+
+impl Plugin for OpeningPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Opening>()
+            .insert_resource(RenderAssetBytesPerFrame::new(LOADING))
+            .add_systems(Update, open.run_if(in_state(Screen::Loading)))
+            .add_systems(OnExit(Screen::Loading), curtain)
+            .add_systems(Update, lift)
+            .add_systems(PostUpdate, fill.before(UiSystems::Prepare).run_if(in_state(Screen::Loading)));
+    }
+}
+
+/// Bytes sent to the graphics card per frame, before the title and after it.
+const LOADING: usize = 64 << 20;
+const PLAYING: usize = 16 << 20;
+
+fn open(
+    mut o: ResMut<Opening>,
+    (ready, loaded, soon): (Res<Ready>, Option<Res<Loaded>>, Option<Res<Soon>>),
+    (kit, server, g, pipes): (Res<Kit>, Res<AssetServer>, Res<Gallery>, Res<Pipes>),
+    actors: Query<&crate::people::Actor>,
+    time: Res<Time<Real>>,
+    args: Res<Args>,
+    mut q: ResMut<Quality>,
+    mut me: ResMut<Profile>,
+    mut order: Option<ResMut<Order>>,
+    mut next: ResMut<NextState<Screen>>,
+    mut bytes: ResMut<RenderAssetBytesPerFrame>,
+) {
+    let dt = time.delta_secs();
+    o.time += dt;
+    let waiting = pipes.waiting();
+    o.quiet = if waiting == 0 { o.quiet + 1 } else { 0 };
+    o.most = o.most.max(waiting);
+    let shaders = if o.most == 0 { 0.0 } else { 1.0 - waiting as f32 / o.most as f32 };
+    // A shader that never comes must not keep anybody out.
+    let calm = o.quiet > 5 || o.time > 60.0;
+    let share = match o.act {
+        Act::Read => {
+            if ready.0 {
+                o.turn(Act::Build);
+            }
+            kit.share(&server) * 0.5
+        }
+        Act::Build => {
+            if soon.is_some() {
+                // A script starts its own hole.
+                next.set(Screen::Title);
+            } else if loaded.is_some_and(|l| order.as_ref().is_some_and(|o| l.order == **o)) {
+                o.turn(Act::Golfer);
+            }
+            0.55
+        }
+        Act::Golfer => {
+            let here = !actors.is_empty() && actors.iter().all(|a| a.stands());
+            if (here || o.time > 15.0) && calm {
+                o.turn(Act::View);
+            }
+            0.6 + shaders * 0.2
+        }
+        Act::View => {
+            if calm && g.full() {
+                let known =
+                    args.headless || args.tier.is_some() || me.settings.quality.is_some() || me.settings.measured.is_some();
+                o.turn(if known { Act::Settle } else { Act::Measure });
+            }
+            0.8 + shaders * 0.12
+        }
+        Act::Measure => {
+            o.times.push(dt);
+            // The first few frames still carry the work before them.
+            if o.times.len() > 40 || o.time > 3.0 {
+                let from = 8.min(o.times.len() - 1);
+                let slow = display::median(&mut o.times[from..]) > display::SLOW;
+                let lower = Tier::ALL.iter().rev().find(|t| **t < q.tier).copied();
+                if let (true, Some(t)) = (slow, lower) {
+                    info!("this computer is slow at {}, trying {}", q.tier.label(), t.label());
+                    *q = Quality::new(t);
+                    if let Some(o) = &mut order {
+                        o.set_changed();
+                    }
+                    o.turn(Act::Build);
+                } else {
+                    me.settings.measured = Some(q.tier);
+                    o.turn(Act::Settle);
+                }
+            }
+            0.94
+        }
+        Act::Settle => {
+            o.times.push(dt);
+            let even = o.times.len() > 5 && o.times.iter().rev().take(5).all(|t| *t < 0.04);
+            if even || o.time > 1.5 {
+                bytes.max_bytes = Some(PLAYING);
+                next.set(Screen::Title);
+            }
+            1.0
+        }
+    };
+    o.share = o.share.max(share);
+}
+
+/// The bar on the loading picture.
+#[derive(Component)]
+pub struct Bar;
+
+/// What is going on, in words.
+#[derive(Component)]
+pub struct Note;
+
+fn fill(
+    o: Res<Opening>,
+    time: Res<Time<Real>>,
+    mut bars: Query<&mut Node, With<Bar>>,
+    mut notes: Query<&mut Text, With<Note>>,
+    mut shown: Local<f32>,
+) {
+    let step = time.delta_secs().min(0.05) * 4.0;
+    *shown += (o.share - *shown).max(0.0) * step.min(1.0);
+    bars.iter_mut().for_each(|mut n| n.width = percent(*shown * 100.0));
+    let word = match o.act {
+        Act::Read => "Cutting the grass",
+        Act::Build => "Raking the sand",
+        _ if o.time > 1.5 && o.most > 0 => "Getting ready for the first time",
+        Act::Golfer => "Cleaning the clubs",
+        _ => "Hoisting the flag",
+    };
+    notes.iter_mut().filter(|n| n.0 != word).for_each(|mut n| n.0 = word.into());
+}
+
+/// Covers the change to the title, then goes.
+#[derive(Component)]
+struct Curtain(f32);
+
+const LIFT: f32 = 0.5;
+
+fn curtain(mut commands: Commands, args: Res<Args>) {
+    if args.demo.is_none() {
+        commands.spawn((Curtain(1.0), ui::cover(1.0), GlobalZIndex(90), Pickable::IGNORE));
+    }
+}
+
+fn lift(mut commands: Commands, time: Res<Time<Real>>, mut all: Query<(Entity, &mut Curtain)>) {
+    for (e, mut c) in &mut all {
+        c.0 -= time.delta_secs().min(0.034) / LIFT;
+        if c.0 <= 0.0 {
+            commands.entity(e).despawn();
+        } else {
+            commands.entity(e).insert(ui::cover(c.0));
+        }
+    }
+}

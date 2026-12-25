@@ -76,6 +76,7 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            mips::MipsPlugin,
             MaterialPlugin::<land::GroundMaterial>::default(),
             MaterialPlugin::<sky::SkyMaterial>::default(),
             MaterialPlugin::<water::WaterMaterial>::default(),
@@ -86,7 +87,7 @@ impl Plugin for WorldPlugin {
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
         .add_systems(Startup, fetch)
-        .add_systems(Update, (mips::add_mips, stock, prepare, start, finish, settle_light, grass::tend).chain())
+        .add_systems(Update, (stock, prepare, start, finish, settle_light, grass::tend).chain())
         .add_systems(Update, life::live)
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
@@ -182,6 +183,7 @@ fn prepare(
     }
     art.pack(&mut images, q.layer_size, q.aniso);
     if art.ready && lights.0.iter().all(|l| images.contains(&l.1)) && kit.loaded(&server) {
+        let _t = crate::pace::took("nursery and yard");
         let mut nursery = plants::Nursery::new(&kit, &parts, &mut foliage);
         nursery.papers = woods::papers(&server, &mut woods, nursery.cards());
         commands.insert_resource(nursery);
@@ -237,6 +239,7 @@ fn finish(
         return;
     }
     let Some(made) = block_on(poll_once(&mut making.0)) else { return };
+    let _t = crate::pace::took("finish");
     commands.remove_resource::<Making>();
     if let Some(old) = old {
         commands.entity(old.root).try_despawn();

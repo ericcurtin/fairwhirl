@@ -82,6 +82,11 @@ impl Kit {
         }
         changed
     }
+    /// How many of the models are here, 0 to 1.
+    pub fn share(&self, server: &AssetServer) -> f32 {
+        let here = self.models.values().filter(|h| server.is_loaded_with_dependencies(*h)).count();
+        here as f32 / self.models.len().max(1) as f32
+    }
     pub fn loaded(&self, server: &AssetServer) -> bool {
         self.models.values().all(|h| {
             let s = server.recursive_dependency_load_state(h);

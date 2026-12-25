@@ -11,9 +11,11 @@ use bevy::{
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
     pbr::{ExtendedMaterial, MaterialExtension},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::*,
     shader::ShaderRef,
+    tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
 };
 use fairwhirl_content::{HoleMap, terrain::Spot};
 use fairwhirl_core::{Ground, flight::CUP};
@@ -82,6 +84,7 @@ pub struct GroundArt {
     pub reliefs: Handle<Image>,
     pub noise: Handle<Image>,
     pub ready: bool,
+    work: Option<Task<[Image; 2]>>,
 }
 
 impl GroundArt {
@@ -92,58 +95,73 @@ impl GroundArt {
         }
         let part = |n: &String| ["c", "n", "r"].map(|k| server.load(format!("ground/{n}_{k}.jpg")));
         (self.names, self.parts, self.ready) = (names.to_vec(), names.iter().map(part).collect(), false);
+        self.work = None;
         self.noise = server.load("ground/noise.png");
     }
-    /// Packs the layers once every picture has arrived.
+    /// Packs the layers once every picture has arrived, on other threads.
     pub fn pack(&mut self, images: &mut Assets<Image>, size: usize, aniso: u16) {
-        if self.ready || !self.parts.iter().flatten().chain([&self.noise]).all(|h| images.contains(h)) {
+        if self.ready {
             return;
         }
-        let get = |h: &Handle<Image>| {
-            let img = images.get(h)?;
-            Some(fit(img.data.as_deref()?, img.width() as usize, img.height() as usize, size))
-        };
-        let packed: Vec<_> = std::thread::scope(|s| {
-            let jobs: Vec<_> = self
-                .parts
-                .iter()
-                .map(|p| {
-                    s.spawn(|| {
-                        let (c, n, r) = (get(&p[0])?, get(&p[1])?, get(&p[2])?);
-                        let relief: Vec<u8> =
-                            n.chunks_exact(4).zip(r.chunks_exact(4)).flat_map(|(n, r)| [n[0], n[1], r[1], r[0]]).collect();
-                        Some((levels(&c, size), levels(&relief, size)))
-                    })
-                })
-                .collect();
-            jobs.into_iter().filter_map(|j| j.join().ok().flatten()).collect()
-        });
-        self.ready = true;
-        if packed.len() != LAYERS.len() {
-            error!("some ground pictures could not be read");
+        if let Some(work) = &mut self.work {
+            let Some([colours, reliefs]) = block_on(poll_once(work)) else { return };
+            (self.colours, self.reliefs) = (images.add(colours), images.add(reliefs));
+            (self.work, self.ready) = (None, true);
             return;
         }
-        let array = |pick: fn(&(Vec<u8>, Vec<u8>)) -> &Vec<u8>, format| {
-            let data = packed.iter().flat_map(|p| pick(p).iter().copied()).collect();
-            let mut img = Image::new_uninit(
-                Extent3d { width: size as u32, height: size as u32, depth_or_array_layers: LAYERS.len() as u32 },
-                TextureDimension::D2,
-                format,
-                RenderAssetUsages::RENDER_WORLD,
-            );
-            img.data = Some(data);
-            img.texture_descriptor.mip_level_count = size.ilog2() + 1;
-            img.sampler = smooth_sampler(false, aniso);
-            img.texture_view_descriptor =
-                Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..default() });
-            img
-        };
-        self.colours = images.add(array(|p| &p.0, TextureFormat::Rgba8UnormSrgb));
-        self.reliefs = images.add(array(|p| &p.1, TextureFormat::Rgba8Unorm));
-        for h in self.parts.drain(..).flatten() {
-            images.remove(&h);
+        if self.parts.is_empty() || !self.parts.iter().flatten().chain([&self.noise]).all(|h| images.contains(h)) {
+            return;
         }
+        // Two layers may share a picture.
+        let ids: Vec<_> = self.parts.iter().map(|p| [0, 1, 2].map(|i| p[i].id())).collect();
+        let art = ids.iter().flatten().filter_map(|id| Some((*id, images.remove(*id)?))).collect();
+        self.parts.clear();
+        self.work = Some(AsyncComputeTaskPool::get().spawn(async move { layers(&ids, &art, size, aniso) }));
     }
+}
+
+type Art = HashMap<AssetId<Image>, Image>;
+
+/// The colours of all layers with their smaller levels, and the same for their relief.
+fn layers(parts: &[[AssetId<Image>; 3]], art: &Art, size: usize, aniso: u16) -> [Image; 2] {
+    let get = |id: &AssetId<Image>| {
+        let img = art.get(id)?;
+        Some(fit(img.data.as_deref()?, img.width() as usize, img.height() as usize, size))
+    };
+    let packed: Vec<_> = std::thread::scope(|s| {
+        let jobs: Vec<_> = parts
+            .iter()
+            .map(|p| {
+                s.spawn(|| {
+                    let (c, n, r) = (get(&p[0])?, get(&p[1])?, get(&p[2])?);
+                    let relief: Vec<u8> =
+                        n.chunks_exact(4).zip(r.chunks_exact(4)).flat_map(|(n, r)| [n[0], n[1], r[1], r[0]]).collect();
+                    Some((levels(&c, size), levels(&relief, size)))
+                })
+            })
+            .collect();
+        jobs.into_iter().filter_map(|j| j.join().ok().flatten()).collect()
+    });
+    if packed.len() != LAYERS.len() {
+        error!("some ground pictures could not be read");
+        return [Image::default(), Image::default()];
+    }
+    let array = |pick: fn(&(Vec<u8>, Vec<u8>)) -> &Vec<u8>, format| {
+        let mut data = Vec::with_capacity(packed.iter().map(|p| pick(p).len()).sum());
+        packed.iter().for_each(|p| data.extend_from_slice(pick(p)));
+        let mut img = Image::new_uninit(
+            Extent3d { width: size as u32, height: size as u32, depth_or_array_layers: LAYERS.len() as u32 },
+            TextureDimension::D2,
+            format,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        img.data = Some(data);
+        img.texture_descriptor.mip_level_count = size.ilog2() + 1;
+        img.sampler = smooth_sampler(false, aniso);
+        img.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..default() });
+        img
+    };
+    [array(|p| &p.0, TextureFormat::Rgba8UnormSrgb), array(|p| &p.1, TextureFormat::Rgba8Unorm)]
 }
 
 /// The first level of a picture, halved until it is `size` wide. Small ones are repeated up.

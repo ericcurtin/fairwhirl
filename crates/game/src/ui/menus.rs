@@ -69,7 +69,17 @@ pub fn loading(p: &mut Kids, c: &Ctx) {
     .with_children(|p| {
         image(p, t.emblem.clone(), 150.0, 150.0);
         text(p, t, "Fairwhirl", HUGE, Face::Slant, Color::WHITE);
-        text(p, t, "Cutting the grass", BODY, Face::Semi, fade(WHITE, 0.75));
+        let e = text(p, t, "Cutting the grass", BODY, Face::Semi, fade(WHITE, 0.75));
+        p.commands_mut().entity(e).insert(crate::opening::Note);
+        p.spawn((
+            Node { width: px(320), height: px(8), border_radius: round(8.0), overflow: Overflow::clip(), ..default() },
+            BackgroundColor(fade(WHITE, 0.18)),
+        ))
+        .with_child((
+            crate::opening::Bar,
+            Node { height: percent(100), border_radius: round(8.0), ..default() },
+            BackgroundColor(hue(SUN)),
+        ));
     });
 }
 
