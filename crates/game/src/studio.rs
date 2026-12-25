@@ -41,7 +41,7 @@ use bevy::{
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
-    window::{ExitCondition, ScreenEdge, WindowMode},
+    window::{ExitCondition, PresentMode, ScreenEdge, WindowMode},
     winit::WinitPlugin,
 };
 use fairwhirl_core::{
@@ -52,6 +52,7 @@ use fairwhirl_core::{
 use std::{
     collections::VecDeque,
     io::Write,
+    num::NonZeroU32,
     ops::Not,
     process::{Child, Command, Stdio},
     sync::{
@@ -75,6 +76,12 @@ pub struct Args {
     pub tier: Option<Tier>,
     /// Log late frames.
     pub pace: bool,
+    /// How pictures go to the screen, instead of the setting.
+    pub present: Option<PresentMode>,
+    /// Pictures that may wait for the screen, 1 to 3.
+    pub latency: Option<NonZeroU32>,
+    /// Draw with systems side by side.
+    pub many: bool,
     /// Log the memory in use.
     pub memory: bool,
     /// Log clubs in bodies, feet in the ground and words on words.
@@ -99,7 +106,9 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
-  --pace        log every late frame and why
+  --pace        log every late frame and why, and the usual times every ten seconds
+  --present auto|fifo|mailbox|immediate, --latency 1..3, --threads one|many
+                how pictures get to the screen, to find out why it is slow
   --memory      log the memory in use every ten seconds
   --watch       log what must never be seen, such as a club in somebody
 Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
@@ -130,6 +139,9 @@ impl Args {
             fps: 60,
             tier: None,
             pace: false,
+            present: None,
+            latency: None,
+            many: false,
             memory: false,
             watch: false,
             windowed: None,
@@ -168,6 +180,9 @@ impl Args {
                 "--scale" => a.scale = v().parse().unwrap_or(1.0f32).clamp(0.5, 4.0),
                 "--quality" => a.tier = Tier::named(&v()),
                 "--pace" => a.pace = true,
+                "--present" => a.present = crate::beat::mode(&v()),
+                "--latency" => a.latency = v().parse().ok().and_then(|n: u32| NonZeroU32::new(n.min(3))),
+                "--threads" => a.many = v() == "many",
                 "--memory" => a.memory = true,
                 "--watch" => a.watch = true,
                 "--windowed" => a.windowed = Some(true),
@@ -251,6 +266,7 @@ pub fn engine(app: &mut App, args: &Args) {
                 } else {
                     crate::display::mode(args.windowed.unwrap_or_else(crate::store::windowed))
                 },
+                desired_maximum_frame_latency: args.latency,
                 prefers_home_indicator_hidden: true,
                 prefers_status_bar_hidden: true,
                 // A swing may start at the edge of the screen.

@@ -153,7 +153,9 @@ pub struct Settings {
     pub assist: Assist,
     /// `None` chooses by measuring.
     pub quality: Option<Tier>,
-    /// What measuring found.
+    /// What measuring found. Version 0.1.0 also counted the wait for the screen, so what it
+    /// wrote as `measured` is not read.
+    #[serde(rename = "judged")]
     pub measured: Option<Tier>,
     /// In a window. Otherwise the game fills the screen.
     pub windowed: bool,

@@ -4,6 +4,7 @@
 
 use crate::{
     app::{Profile, Screen},
+    beat::{self, Beat},
     camera::Eye,
     display, memory,
     people::Arriving,
@@ -52,6 +53,7 @@ pub struct Opening {
     quiet: u32,
     most: usize,
     times: Vec<f32>,
+    work: Vec<f32>,
 }
 
 impl Opening {
@@ -60,6 +62,7 @@ impl Opening {
         memory::note(&format!("{act:?}"), card);
         (self.act, self.time, self.quiet, self.most) = (act, 0.0, 0, 0);
         self.times.clear();
+        self.work.clear();
     }
 }
 
@@ -111,6 +114,7 @@ fn open(
     mut order: Option<ResMut<Order>>,
     mut next: ResMut<NextState<Screen>>,
     mut limit: ResMut<RenderAssetBytesPerFrame>,
+    screen: Option<Res<Beat>>,
 ) {
     let (dt, card) = (time.delta_secs(), card.as_deref());
     o.time += dt;
@@ -155,10 +159,13 @@ fn open(
         }
         Act::Measure => {
             o.times.push(dt);
+            o.work.extend(beat::work());
             // The first few frames still carry the work before them.
             if o.times.len() > 40 || o.time > 3.0 {
                 let from = 8.min(o.times.len() - 1);
-                let slow = display::median(&mut o.times[from..]) > display::slow();
+                let every = display::median(&mut o.times[from..]);
+                let work = (o.work.len() > from).then(|| display::median(&mut o.work[from..]));
+                let slow = beat::slow(every, work, display::kept(screen.as_deref(), &me), display::slow());
                 let lower = Tier::ALL.iter().rev().find(|t| **t < q.tier).copied();
                 if let (true, Some(t)) = (slow, lower) {
                     info!("this computer is slow at {}, trying {}", q.tier.label(), t.label());
