@@ -167,7 +167,9 @@ pub fn spawn(
     };
     let shines = Transform::default().looking_to(-w.to_sun(), Vec3::Y);
     // Nobody sees in the waves that the mirror picture has no shadows, and they would cost as much as all others.
-    commands.spawn((light, RenderLayers::layer(MIRRORED), shines, ChildOf(parent)));
+    if q.mirror > 0.0 {
+        commands.spawn((light, RenderLayers::layer(MIRRORED), shines, ChildOf(parent)));
+    }
     commands.spawn((
         DirectionalLight { shadow_maps_enabled: q.shadow_size > 0, ..light },
         CascadeShadowConfigBuilder {

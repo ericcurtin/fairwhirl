@@ -4,7 +4,6 @@
 
 use crate::quality::{Quality, Tier};
 use bevy::{
-    ecs::schedule::SingleThreadedExecutor,
     light::cluster::GlobalClusterSettings,
     prelude::*,
     render::{
@@ -49,24 +48,13 @@ fn unsorted(mut s: ResMut<GpuPreprocessingSupport>) {
     s.max_supported_mode = GpuPreprocessingMode::None;
 }
 
-/// Phones have small processors. Handing hundreds of short systems to several threads costs them
-/// more than the systems do, so each of the two worlds stays on its own thread. Call this last.
+/// On phones the processor sorts what to draw, unless `sort` leaves it to the graphics card.
 pub fn lean(app: &mut App, sort: bool) {
-    // Metal wants its surface made on the main thread.
-    if !crate::bundle::phone() || cfg!(target_vendor = "apple") {
-        return;
-    }
-    let all = |w: &mut World| {
-        for (_, s) in w.resource_mut::<Schedules>().iter_mut() {
-            s.set_executor(SingleThreadedExecutor::new());
-        }
-    };
-    all(app.world_mut());
-    if let Some(r) = app.get_sub_app_mut(RenderApp) {
-        if !sort {
-            r.add_systems(RenderStartup, unsorted.after(init_gpu_resource::<GpuPreprocessingSupport>));
-        }
-        all(r.world_mut());
+    if !sort
+        && crate::bundle::phone()
+        && let Some(r) = app.get_sub_app_mut(RenderApp)
+    {
+        r.add_systems(RenderStartup, unsorted.after(init_gpu_resource::<GpuPreprocessingSupport>));
     }
 }
 

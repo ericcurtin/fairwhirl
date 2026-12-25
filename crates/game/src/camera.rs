@@ -130,7 +130,7 @@ pub fn spawn(
     }
     let mut eye = commands.entity(eye_id);
     // Nothing is shaded that something nearer hides. The cards of phones do that by themselves.
-    if !cfg!(any(target_os = "android", target_os = "ios")) {
+    if !crate::bundle::phone() && !cfg!(target_os = "ios") {
         eye.insert(DepthPrepass);
     }
     if q.bloom {
