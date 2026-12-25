@@ -4,6 +4,7 @@
 pub mod grass;
 pub mod kit;
 pub mod land;
+pub mod life;
 pub mod mips;
 pub mod plants;
 pub mod sites;
@@ -79,6 +80,7 @@ impl Plugin for WorldPlugin {
         .init_resource::<Ready>()
         .add_systems(Startup, fetch)
         .add_systems(Update, (mips::add_mips, prepare, start, finish, settle_light, grass::tend).chain())
+        .add_systems(Update, life::live)
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
 }
@@ -186,6 +188,7 @@ fn finish(
     nursery.plant(&mut commands, root, &made.far, &q, false, &mut far);
     far.spawn(&mut commands, root, &nursery.woods, &mut s.meshes);
     yard.build(&mut commands, root, &map);
+    life::gulls(&mut commands, root, &map, &yard);
 
     let env = lights.0.iter().find(|l| l.0 == weather.mood.file).and_then(|l| s.images.get(&l.1));
     let cube = env.and_then(|i| sky::light_cube(i, weather.turn)).map(|i| s.images.add(i));

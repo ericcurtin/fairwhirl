@@ -177,7 +177,8 @@ struct Reel {
     skip: u32,
     files: Vec<String>,
     tries: u32,
-    spent: (f32, u32),
+    /// Seconds each frame took since the last picture.
+    spent: Vec<f32>,
     /// Plays the holes by itself. Seconds in this stage, and what was done.
     auto: Option<(f32, u8, Stage)>,
     result: bool,
@@ -276,8 +277,7 @@ fn run(
     if *screen.get() == Screen::Loading {
         return;
     }
-    reel.spent.0 += took;
-    reel.spent.1 += 1;
+    reel.spent.push(took);
     if let Some((t, did, was)) = reel.auto
         && let Some((g, r)) = game.as_ref().zip(round.as_ref())
         && *screen.get() == Screen::Play
@@ -432,8 +432,10 @@ fn run(
         }
         "still" => {
             let name = words.get(1).copied().unwrap_or("still");
-            info!("{name}: {:.1} ms a frame", reel.spent.0 * 1000.0 / reel.spent.1.max(1) as f32);
-            reel.spent = (0.0, 0);
+            let mut v = std::mem::take(&mut reel.spent);
+            v.sort_by(f32::total_cmp);
+            let at = |k: f32| v.get((v.len() as f32 * k) as usize).map_or(0.0, |t| t * 1000.0);
+            info!("{name}: {:.1} ms a frame, one in twenty over {:.1}, {} frames", at(0.5), at(0.95), v.len());
             let file = format!("{}/{name}.png", args.out);
             std::fs::remove_file(&file).ok();
             let shot = target.map_or_else(Screenshot::primary_window, |t| Screenshot::image(t.0.clone()));
@@ -446,12 +448,29 @@ fn run(
             let mut all: Vec<_> = w
                 .resource::<bevy::diagnostic::DiagnosticsStore>()
                 .iter()
+                .filter(|d| d.measurement().is_some_and(|m| m.time.elapsed().as_secs_f32() < 1.0))
                 .filter_map(|d| Some((d.average()?, d.path().to_string())))
                 .filter(|d| d.0 > 0.15 && (d.1.ends_with("elapsed_gpu") || d.1.ends_with("elapsed_cpu") || d.1.contains("count")))
                 .collect();
             all.sort_by(|a, b| b.0.total_cmp(&a.0));
             all.iter().take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
         }),
+        // Draws depth first or not, to see what it costs.
+        "prepass" => {
+            let on = words.get(1) != Some(&"off");
+            commands.queue(move |w: &mut World| {
+                let eyes: Vec<_> = w.query_filtered::<Entity, With<camera::Eye>>().iter(w).collect();
+                for e in eyes {
+                    let mut e = w.entity_mut(e);
+                    if on {
+                        e.insert(bevy::core_pipeline::prepass::DepthPrepass)
+                    } else {
+                        e.remove::<bevy::core_pipeline::prepass::DepthPrepass>()
+                    };
+                }
+            });
+            reel.settle = 3;
+        }
         // Takes one kind of thing away, to see what it costs.
         "hide" => {
             let what = words.get(1).unwrap_or(&"").to_string();
