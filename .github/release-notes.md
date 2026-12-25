@@ -16,7 +16,7 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 - **Android:** 0.1.0 was slow and crashed on a Redmi 13. Newer versions need less memory, but have not run on a phone yet.
 - **Golfers:** a club or the flagstick can shake in the hands, and an arm can go through the body in some moves.
 - **Launch monitor:** the game still counts the club you chose on the screen, so choose the one you hit.
-- **Windows laptops with two graphics chips:** the picture can run at half speed. Switch off "Wait for the screen" in the settings if it does.
+- **Windows laptops with two graphics chips:** the picture could run at half speed. The game now notices this and goes round it, but that has not been tried on such a laptop yet. If it still looks jerky, switch off "Wait for the screen" in the settings.
 
 **Not tried by anybody yet:** playing on a Mac, on an iPhone or iPad, on Linux or Windows with an ARM processor, and with a game controller. The Approach R10 has worked with real balls on a Windows laptop; how exact it is was not checked. The other launch monitors were tested with recorded or made-up data only.
 

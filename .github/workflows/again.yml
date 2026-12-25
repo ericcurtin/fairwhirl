@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Mac machines are scarce, and a job that got none ends the run as failed. Such a job has no steps
+# and is tried again, up to five times. A job that ran and failed is never repeated.
+name: again
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+
+jobs:
+  again:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          bad=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --jq '.jobs[] | select(.conclusion | IN("failure", "cancelled", "timed_out")) | "\(.steps | length) \(.name)"')
+          echo "$bad"
+          if [ -n "$bad" ] && ! grep -qv '^0 ' <<<"$bad"; then
+            gh run rerun "$RUN" --failed --repo "$GITHUB_REPOSITORY"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
