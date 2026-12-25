@@ -103,6 +103,10 @@ pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, t
         ));
     }
     let mut eye = commands.entity(eye_id);
+    // Nothing is shaded that something nearer hides. The cards of phones do that by themselves.
+    if !cfg!(any(target_os = "android", target_os = "ios")) {
+        eye.insert(DepthPrepass);
+    }
     if q.bloom {
         eye.insert(Bloom { intensity: 0.07, ..Bloom::NATURAL });
     }
