@@ -22,6 +22,8 @@ use fairwhirl_content::{
 use fairwhirl_core::{
     Air, BallEvent, Club, Launch, Phase, Rng, Sim, Surface,
     bests::{Kind, Size, What},
+    flight::Turf,
+    ground::Lies,
     progress::{Fact, Gain, Stamp},
     round::{HolePlay, Outcome},
     swing::{Contact, Gesture, Intent, Skill, Strike},
@@ -107,7 +109,7 @@ pub struct Live {
     pub land_time: f64,
     pub land: DVec3,
     pub ends_in: Phase,
-    pub measured: Option<([bool; 4], Option<f64>)>,
+    pub measured: Option<Reading>,
     pub before: DVec3,
     spare: f64,
     /// Seconds the ball waits on the club face.
@@ -137,6 +139,8 @@ pub struct Game {
     pub booked: Vec<Option<Gain>>,
     bags: Vec<Bag>,
     pub air: Air,
+    pub turf: Turf,
+    pub lies: Lies,
     pub stage: Stage,
     /// Seconds in this stage.
     pub clock: f32,
@@ -194,8 +198,10 @@ pub struct Reach {
 pub struct Reading {
     pub launch: Launch,
     pub club_speed: Option<f64>,
-    /// Launch, spin, axis, club speed.
-    pub guessed: [bool; 4],
+    pub path: Option<f64>,
+    pub face: Option<f64>,
+    /// Launch, spin, axis, club speed, direction.
+    pub guessed: [bool; 5],
 }
 
 impl Game {

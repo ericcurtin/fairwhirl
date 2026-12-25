@@ -112,6 +112,14 @@ pub enum Opt {
     Reach,
     Distance,
     Altitude,
+    AirWind,
+    AirWarm,
+    AirHigh,
+    AirDamp,
+    Firm,
+    Stimp,
+    Lies,
+    StandardDay,
     Lan,
     Goal(u8),
 }
@@ -1113,6 +1121,21 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
             let v = s.tee_distance.map_or(if by > 0 { 1.7 } else { 0.0 }, |d| d + by as f64 * 0.1);
             s.tee_distance = (v > 1.55).then(|| (v.min(2.6) * 10.0).round() / 10.0);
         }
+        Opt::AirWind => {
+            // As on the course, then calm, then 1 m/s at a time.
+            let v = s.conditions.wind.map_or(-1, |v| v.round() as i32) + by;
+            s.conditions.wind = (v >= 0).then(|| v.min(14) as f64);
+        }
+        Opt::AirWarm => s.conditions.celsius = (s.conditions.celsius + by as f64 * 2.0).clamp(-6.0, 44.0),
+        Opt::AirHigh => s.conditions.altitude = (s.conditions.altitude + by as f64 * 100.0).clamp(0.0, 3000.0),
+        Opt::AirDamp => s.conditions.humidity = ((s.conditions.humidity * 10.0).round() + by as f64).clamp(0.0, 10.0) / 10.0,
+        Opt::Firm => s.conditions.firm = ((s.conditions.firm * 4.0).round() + by as f64).clamp(0.0, 4.0) / 4.0,
+        Opt::Stimp => s.conditions.stimp = (s.conditions.stimp + by as f64 * 0.5).clamp(7.0, 14.0),
+        Opt::Lies => {
+            let i = fairwhirl_core::ground::Lies::ALL.iter().position(|l| *l == s.conditions.lies).unwrap_or(0) as i32;
+            s.conditions.lies = fairwhirl_core::ground::Lies::ALL[(i + by).rem_euclid(3) as usize];
+        }
+        Opt::StandardDay => s.conditions = default(),
         Opt::Altitude => s.altitude = (s.altitude + by as f64 * 100.0).clamp(0.0, 3000.0),
         Opt::Lan => s.lan = !s.lan,
         Opt::Goal(i) => {
@@ -1172,7 +1195,17 @@ fn toasts(
     }
     // A record has the screen to itself.
     let party = game.is_some_and(|g| g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short));
-    if party || notes.iter().count() >= if play { 3 } else { 1 } || queue.is_empty() {
+    if party
+        || notes.iter().count()
+            >= if !play {
+                1
+            } else if t.small {
+                2
+            } else {
+                3
+            }
+        || queue.is_empty()
+    {
         return;
     }
     let n = queue.remove(0);

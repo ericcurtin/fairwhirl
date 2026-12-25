@@ -111,8 +111,9 @@ fn to_go(left: f64, lie: Surface, phase: Phase) -> f64 {
     2.2 + left / 175.0 + on + lost
 }
 
-/// Picks a sensible shot by trying a few in the simulation.
-pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air) -> Plan {
+/// Picks a sensible shot by trying a few in the simulation. With `full` it keeps to full
+/// swings, which is what people want from a real club.
+pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air, full: bool) -> Plan {
     let at = DVec2::new(ball.x, ball.z);
     let pin = map.pin;
     let left = at.distance(pin);
@@ -131,11 +132,12 @@ pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air) -> Pl
         let rise = map.height(goal.x, goal.y) - ball.y;
         let want = (d + rise * 0.9 - if d > 60.0 { 4.0 } else { 1.0 }).max(3.0);
         let first = bag.club_for(want, lie);
-        for club in [first, first.step(-1), first.step(1)] {
+        let clubs = if full { vec![first] } else { vec![first, first.step(-1), first.step(1)] };
+        for club in clubs {
             if lie != Surface::Tee && club == Club::Driver {
                 continue;
             }
-            let power = bag.power_for(club, want / lie.feel().speed);
+            let power = if full && club != Club::Lob { 1.0 } else { bag.power_for(club, want / lie.feel().speed) };
             for turn in [0.0, -2.5, 2.5, -6.0, 6.0, -11.0, 11.0] {
                 let aim = heading(ball, goal) + f64::to_radians(turn);
                 let l = expected(club, power, lie, bag.skill, stance(map, ball, aim));
@@ -178,7 +180,7 @@ pub fn play_hole(map: &HoleMap, bag: &Bag, form: f64, air: Air, rule: PuttRule, 
     let mut play = HolePlay::new(map.facts());
     let loose = 1.0 - form.clamp(0.0, 1.0);
     while play.finished.is_none() {
-        let p = plan(map, play.ball, play.lie, bag, air);
+        let p = plan(map, play.ball, play.lie, bag, air, false);
         let strike = Strike {
             power: (p.power * (1.0 + rng.normal() * (0.012 + 0.05 * loose))).clamp(0.02, 1.02),
             tempo: rng.normal() * 0.6 * loose,

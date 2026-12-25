@@ -238,6 +238,8 @@ pub struct Progress {
     pub records: Option<Records>,
     pub bests: Bests,
     pub trends: BTreeMap<Club, Vec<ClubShot>>,
+    /// Usual ball speed of measured full shots as a share of a tour player's.
+    pub pace: Option<f64>,
     pub golfer_xp: BTreeMap<String, u64>,
     pub courses: BTreeSet<String>,
     pub clubs: BTreeSet<Club>,
@@ -367,6 +369,13 @@ pub struct Recap {
 }
 
 impl Progress {
+    /// Learns from a measured shot how far this player hits. Half shots say nothing about it.
+    pub fn pace_from(&mut self, share: f64) {
+        if share > 0.55 * self.pace.unwrap_or(0.82) {
+            self.pace = Some(self.pace.map_or(share, |p| p + 0.2 * (share - p)).clamp(0.35, 1.2));
+        }
+    }
+
     pub fn level(&self) -> u32 {
         level_of(self.xp)
     }

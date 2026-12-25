@@ -397,6 +397,9 @@ fn run(
             next.set(to);
             reel.settle = 6;
         }
+        // A shot from the simulated monitor.
+        "fire" => commands.queue(|w: &mut World| _ = w.write_message(crate::sensor::Fire)),
+        "mulligan" => _ = acts.write(Act::Mulligan),
         "next" => _ = acts.write(Act::Next),
         "view" => _ = acts.write(Act::View),
         "grid" => _ = acts.write(Act::Grid),
@@ -475,6 +478,10 @@ fn run(
             if let Some(u) = key("units") {
                 s.units = if u == "metres" { Units::Metres } else { Units::Yards };
             }
+            if key("sensor") == Some("sim") {
+                s.sensor = crate::app::SensorKind::Simulated;
+                s.rule.putting = Putting::None;
+            }
             if let Some(x) = knum("xp") {
                 profile.progress.xp = x as u64;
             }
@@ -534,6 +541,11 @@ fn run(
             let v = ["tab", "look", "versus", "line", "keys", "letters", "sure"].map(&knum);
             let typed = key("type").map(|s| s.replace('_', " "));
             commands.queue(move |w: &mut World| desk(w, v, typed));
+            reel.settle = 3;
+        }
+        "scroll" => {
+            let y = num(1).unwrap_or(0.0) as f32;
+            commands.queue(move |w: &mut World| w.query::<&mut ScrollPosition>().iter_mut(w).for_each(|mut s| s.0.y = y));
             reel.settle = 3;
         }
         // Tries out light and colour without a rebuild.

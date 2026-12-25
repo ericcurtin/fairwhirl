@@ -748,6 +748,9 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                     if s.sensor == SensorKind::Simulated {
                         button(p, t, Style::Main, Some(Icon::Swing), "Send a shot", Tap::Fire);
                     }
+                    if s.sensor != SensorKind::Off {
+                        conditions(p, t, s);
+                    }
                     if let Some(shot) = m.last.as_ref().filter(|_| s.sensor != SensorKind::Off) {
                         last_shot(p, t, c, shot);
                     }
@@ -763,6 +766,39 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
             });
         });
     });
+}
+
+/// The day that measured shots are played on.
+fn conditions(p: &mut Kids, t: &Theme, s: &crate::app::Settings) {
+    let yd = s.units == Units::Yards;
+    let d = &s.conditions;
+    section(p, t, "Realistic ball flight");
+    text(
+        p,
+        t,
+        "Your shot flies as it was measured. Golfer, level and outfit change nothing. This is the day it is played on.",
+        SMALL + 1.0,
+        Face::Regular,
+        hue(MUTED),
+    );
+    let mut row = |name: &str, note: &str, v: &str, o: Opt| stepper(p, t, name, note, v, Tap::Set(o, -1), Tap::Set(o, 1));
+    let wind = d.wind.map_or("As on the course".into(), |v| if v < 0.5 { "None".into() } else { s.units.speed(v) });
+    row("Wind", "Stronger higher up.", &wind, Opt::AirWind);
+    let warm = if yd { format!("{:.0} \u{b0}F", d.celsius * 1.8 + 32.0) } else { format!("{:.0} \u{b0}C", d.celsius) };
+    row("Temperature", "Warm air is thinner, so the ball flies further.", &warm, Opt::AirWarm);
+    let high = if yd { format!("{:.0} ft", d.altitude / 0.3048) } else { format!("{:.0} m", d.altitude) };
+    row("Altitude", "Of the course you want to feel like.", &high, Opt::AirHigh);
+    row("Humidity", "Matters very little.", &format!("{:.0}%", d.humidity * 100.0), Opt::AirDamp);
+    let firm = ["Soaked", "Soft", "Normal", "Firm", "Baked hard"][(d.firm * 4.0).round().clamp(0.0, 4.0) as usize];
+    row("Ground", "How far the ball runs.", firm, Opt::Firm);
+    row("Green speed", "On the stimpmeter.", &format!("{:.1}", d.stimp), Opt::Stimp);
+    let note = match d.lies {
+        fairwhirl_core::ground::Lies::Realistic => "Rough costs 10% of ball speed, sand 20%. Always the same.",
+        fairwhirl_core::ground::Lies::Light => "Half the usual loss from rough and sand.",
+        fairwhirl_core::ground::Lies::Off => "Every lie plays like a fairway.",
+    };
+    row("Bad lies", note, d.lies.label(), Opt::Lies);
+    button(p, t, Style::Light, Some(Icon::Replay), "Standard day", Tap::Set(Opt::StandardDay, 1));
 }
 
 fn last_shot(p: &mut Kids, t: &Theme, c: &Ctx, shot: &fairwhirl_sensors::Shot) {

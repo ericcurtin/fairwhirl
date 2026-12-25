@@ -161,6 +161,7 @@ pub fn deliver(
     mut game: Option<ResMut<Game>>,
     round: Option<Res<Round>>,
     book: Res<Book>,
+    mut profile: ResMut<Profile>,
     time: Res<Time>,
     mut acts: MessageWriter<Act>,
 ) {
@@ -172,6 +173,9 @@ pub fn deliver(
         g.club = shot.club;
         let style = book.golfer(&r.players[r.turn].golfer).style;
         let (strike, reading) = convert(&shot);
+        if shot.club != Club::Putter {
+            profile.progress.pace_from(shot.ball_speed / (shot.club.spec().speed * MPH));
+        }
         g.commit(strike, Some(reading), style);
         acts.write(Act::Resume);
     } else if waited < 30.0 {
@@ -205,8 +209,12 @@ pub fn convert(shot: &Shot) -> (Strike, Reading) {
     let spec = shot.club.spec();
     let power = (shot.ball_speed / (spec.speed * MPH)).clamp(0.15, 1.05);
     let guess = |o: Origin| o == Origin::Estimated;
-    let guessed = [guess(r.angle), guess(r.spin), guess(r.axis), guess(r.club)];
-    (Strike { power, ..default() }, Reading { launch: r.launch, club_speed: Some(r.club_speed), guessed })
+    let guessed = [guess(r.angle), guess(r.spin), guess(r.axis), guess(r.club), guess(r.direction)];
+    let m = &shot.measured;
+    (
+        Strike { power, ..default() },
+        Reading { launch: r.launch, club_speed: Some(r.club_speed), path: m.path, face: m.face, guessed },
+    )
 }
 
 #[cfg(test)]
@@ -254,6 +262,6 @@ mod tests {
             (r.launch.speed, r.launch.angle, r.launch.direction, r.launch.spin, r.launch.axis),
             (60.0, 14.0, -2.0, 3100.0, 5.0)
         );
-        assert_eq!(r.guessed, [false, false, false, true]);
+        assert_eq!(r.guessed, [false, false, false, true, false]);
     }
 }

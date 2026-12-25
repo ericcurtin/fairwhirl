@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
-use crate::app::{Here, Past, ROUNDS_KEPT};
+use crate::app::{Conditions, Here, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
 use crate::pipes::Pipes;
@@ -105,16 +105,21 @@ pub fn open_hole(
     let skills = round.players.iter().map(|p| {
         let g = book.golfer(&p.golfer);
         if round.with_sensor {
-            // Used for advice only: a real shot is never changed.
-            Skill { strength: 0.82, ..g.skill(1) }
+            // For the caddie's advice only, from the player's own shots: a real shot is never changed.
+            let pace = roster.find(&profile, p.who).and_then(|o| o.progress.pace);
+            Skill { strength: pace.unwrap_or(0.82), ..default() }
         } else {
             g.skill(roster.find(&profile, p.who).map_or(1, |o| o.progress.golfer_level(&p.golfer)))
         }
     });
     let bags: Vec<_> = skills.map(Bag::new).collect();
     let wind = DVec2::new(loaded.order.wind.x as f64, loaded.order.wind.y as f64);
-    let air = Air::at(course.altitude, course.celsius, wind);
-    commands.insert_resource(Game::new(map, bags, air, Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5)));
+    let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5);
+    let mut game = Game::new(map, bags, Air::at(course.altitude, course.celsius, wind), rng);
+    if round.with_sensor {
+        game.prepare(&profile.settings.conditions, wind);
+    }
+    commands.insert_resource(game);
 }
 
 impl Game {
@@ -127,6 +132,8 @@ impl Game {
             booked: vec![None; n],
             bags,
             air,
+            turf: Turf::default(),
+            lies: Lies::default(),
             stage: Stage::Flyover,
             clock: 0.0,
             heading: bot::heading(facts.tee, first),
@@ -162,6 +169,14 @@ impl Game {
         guide(self, self.play(turn), turn)
     }
 
+    /// The conditions the player chose for measured shots. `wind` is the wind of the course.
+    pub fn prepare(&mut self, d: &Conditions, wind: DVec2) {
+        let wind = d.wind.map_or(wind, |v| wind.normalize_or(DVec2::X) * v);
+        self.air = Air::new(d.altitude, d.celsius, d.humidity, wind);
+        self.turf = Turf { firm: d.firm, stimp: d.stimp };
+        self.lies = d.lies;
+    }
+
     /// Sets up the next shot of whoever is furthest from the hole.
     fn next_shot(&mut self, round: &mut Round, moments: &mut MessageWriter<Moment>) {
         let Some(turn) = self.up_next() else { return };
@@ -182,8 +197,8 @@ impl Game {
         self.reach_key = None;
         self.club = self.first_club(turn);
         if self.club != Club::Putter {
-            let (map, bag, air) = (self.map.clone(), self.bag(turn).clone(), self.air);
-            self.thinking = Some(AsyncComputeTaskPool::get().spawn(async move { bot::plan(&map, ball, lie, &bag, air) }));
+            let (map, bag, air, full) = (self.map.clone(), self.bag(turn).clone(), self.air, round.with_sensor);
+            self.thinking = Some(AsyncComputeTaskPool::get().spawn(async move { bot::plan(&map, ball, lie, &bag, air, full) }));
         } else {
             self.thinking = None;
         }
@@ -204,12 +219,13 @@ impl Game {
     }
 
     /// Lets go of the ball.
-    fn launch(&mut self, launch: Launch, contact: Contact, power: f64, measured: Option<([bool; 4], Option<f64>)>, turn: usize) {
+    fn launch(&mut self, launch: Launch, contact: Contact, power: f64, measured: Option<Reading>, turn: usize) {
         let play = self.play(turn);
         let (ball, from) = (play.ball, play.lie);
         let start = DVec3::new(ball.x, self.map.height(ball.x, ball.z), ball.z);
         let lift = if from == Surface::Tee && self.club != Club::Putter { tee_height(self.club) } else { 0.0 };
-        let sim = Sim::new(start + DVec3::Y * lift, launch, self.heading, self.air, Some(self.map.pin));
+        let mut sim = Sim::new(start + DVec3::Y * lift, launch, self.heading, self.air, Some(self.map.pin));
+        sim.turf = self.turf;
         let mut ahead = sim.clone();
         let mut land_time = None;
         while !ahead.ball.phase.done() {
@@ -407,8 +423,10 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
     }
     let mut sit = g.situation(&round, &profile);
     sit.skill.control = 1.0;
-    let l = resolve(&Strike { power: guide(&g, &play, round.turn), ..default() }, &sit, &mut Rng::new(0)).0;
+    let power = if round.with_sensor && g.club != Club::Lob { 1.0 } else { guide(&g, &play, round.turn) };
+    let l = resolve(&Strike { power, ..default() }, &sit, &mut Rng::new(0)).0;
     let mut sim = Sim::new(play.ball, l, g.heading, g.air, None);
+    sim.turf = g.turf;
     sim.finish(&*g.map);
     let land = sim.landed.unwrap_or(sim.ball.pos);
     g.reach = Some(Reach { carry: sim.carry(), total: sim.total(), land, end: sim.ball.pos });
@@ -590,7 +608,8 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     });
     let sit = g.situation(round, desk.profile);
     let (launch, contact, measured) = match reading {
-        Some(r) => (r.launch, real_contact(&r, g.club), Some((r.guessed, r.club_speed))),
+        // As measured. Only the lie takes its fixed share.
+        Some(r) => (g.lies.play(r.launch, sit.lie), real_contact(&r, g.club), Some(r)),
         None => {
             let (l, c) = resolve(&strike, &sit, &mut g.rng);
             (l, c, None)
@@ -857,6 +876,7 @@ pub fn report(
     h.rise = g.map.height(g.map.pin.x, g.map.pin.y) - play.ball.y;
     h.strokes = play.score();
     h.to_par = round.players[round.turn].card.to_par();
+    h.lie_keeps = if round.with_sensor { g.lies.keeps(play.lie).0 } else { play.lie.feel().speed };
     h.wind = g.air.wind.length();
     h.wind_turn = g.air.wind.x.atan2(-g.air.wind.y) - g.heading;
     h.lie = play.lie;
@@ -900,10 +920,14 @@ pub fn report(
                     launch: l.launch.angle,
                     spin: l.launch.spin,
                     axis: l.launch.axis,
-                    club_speed: l.measured.and_then(|m| m.1),
+                    direction: l.launch.direction,
+                    descent: l.sim.descent,
+                    club_speed: l.measured.and_then(|m| m.club_speed),
+                    path: l.measured.and_then(|m| m.path),
+                    face: l.measured.and_then(|m| m.face),
                     apex: l.sim.apex,
                     outcome: s.map_or(Outcome::InPlay, |s| s.outcome),
-                    measured: l.measured.map(|m| m.0),
+                    measured: l.measured.map(|m| m.guessed),
                 });
             }
         }
@@ -1059,7 +1083,10 @@ mod tests {
 
     fn shot(speed: f64) -> (Strike, Option<Reading>) {
         let launch = Launch { speed, angle: 12.0, direction: 0.0, spin: 2600.0, axis: 0.0 };
-        (Strike { power: 0.9, ..default() }, Some(Reading { launch, club_speed: None, guessed: [false; 4] }))
+        (
+            Strike { power: 0.9, ..default() },
+            Some(Reading { launch, club_speed: None, path: None, face: None, guessed: [false; 5] }),
+        )
     }
 
     fn hit(app: &mut App, speed: f64) {
@@ -1181,12 +1208,52 @@ mod tests {
         let r = Reading {
             launch: Launch { speed: 5.0, angle: 40.0, direction: 0.0, spin: 3000.0, axis: 0.0 },
             club_speed: None,
-            guessed: [false; 4],
+            path: None,
+            face: None,
+            guessed: [false; 5],
         };
         g.commit(Strike { power: 0.2, ..default() }, Some(r), SwingStyle::Smooth);
         let (_, now) = to_rest(&mut a);
         assert!(a.world().resource::<Game>().plays[0].finished.is_some(), "{:?}", a.world().resource::<Game>().plays[0]);
         assert!(now.len() == 1 && now[0].lines.iter().any(|l| l.title == "New best on hole 1" && l.old == "was 9"), "{now:?}");
         assert_eq!(What::HoleScore.value(3.0, Units::Yards, false), "3");
+    }
+
+    /// Golfer, level, difficulty and seed change nothing about a measured shot, from any lie.
+    #[test]
+    fn a_measured_shot_depends_on_nothing_but_its_data() {
+        let play = |golfer: usize, xp: u64, assist, seed: u64, lie: Surface| {
+            let mut a = app(true, None);
+            let book = a.world().resource::<Book>().golfers.clone();
+            let mut me = a.world_mut().resource_mut::<Profile>();
+            (me.progress.xp, me.settings.assist) = (xp, assist);
+            a.world_mut().resource_mut::<Round>().players[0].golfer = book[golfer].id.clone();
+            let mut g = a.world_mut().resource_mut::<Game>();
+            g.rng = Rng::new(seed);
+            g.bags = vec![Bag::new(book[golfer].skill(1 + xp as u32 / 1000))];
+            // The spin and shape controls have no say either.
+            g.intent = Intent { shape: (seed % 3) as f64 - 1.0, spin: 1.0 };
+            g.plays[0].lie = lie;
+            let launch = Launch { speed: 58.3, angle: 14.2, direction: -1.7, spin: 4321.0, axis: 6.5 };
+            let r = Reading { launch, club_speed: Some(41.0), path: None, face: None, guessed: [false; 5] };
+            g.commit(Strike { power: 0.8, ..default() }, Some(r), book[golfer].style);
+            to_rest(&mut a);
+            let l = a.world().resource::<Game>().tape.clone().unwrap().live;
+            (l.launch, l.sim.ball.pos, l.sim.time, l.sim.apex)
+        };
+        let golfers = fairwhirl_content::golfers().len();
+        for lie in [Surface::Tee, Surface::Fairway, Surface::Rough, Surface::Sand] {
+            let base = play(0, 0, fairwhirl_core::swing::Assist::Relaxed, 1, lie);
+            for i in 1..golfers {
+                assert_eq!(play(i, i as u64 * 9000, fairwhirl_core::swing::Assist::Expert, 40 + i as u64, lie), base, "{lie:?}");
+            }
+            let l = base.0;
+            assert_eq!((l.angle, l.direction, l.axis), (14.2, -1.7, 6.5));
+            if matches!(lie, Surface::Tee | Surface::Fairway) {
+                assert_eq!((l.speed, l.spin), (58.3, 4321.0));
+            } else {
+                assert!((l.speed / 58.3 - lie.feel().speed).abs() < 1e-12);
+            }
+        }
     }
 }

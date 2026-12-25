@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use fairwhirl_content::{Course, Golfer};
 use fairwhirl_core::{
     Club, Surface,
+    ground::Lies,
     progress::{Achievement, Day, Gain, Progress},
     round::{Card, Outcome, PuttRule, Putting},
     swing::{Assist, Contact},
@@ -174,6 +175,32 @@ pub struct Settings {
     pub tee_distance: Option<f64>,
     /// Metres above the sea where you play, for a monitor that wants it.
     pub altitude: f64,
+    pub conditions: Conditions,
+}
+
+/// The day that measured shots are played on.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Conditions {
+    /// m/s. `None` takes the wind of the course.
+    pub wind: Option<f64>,
+    /// 0 soft, 0.5 normal, 1 hard.
+    pub firm: f64,
+    /// Feet on the stimpmeter.
+    pub stimp: f64,
+    pub celsius: f64,
+    /// Metres above the sea.
+    pub altitude: f64,
+    /// 0 to 1.
+    pub humidity: f64,
+    pub lies: Lies,
+}
+
+impl Default for Conditions {
+    /// Sea level, 24 degrees (75 F), normal turf.
+    fn default() -> Self {
+        Self { wind: None, firm: 0.5, stimp: 10.5, celsius: 24.0, altitude: 0.0, humidity: 0.5, lies: Lies::Realistic }
+    }
 }
 
 impl Settings {
@@ -207,6 +234,7 @@ impl Default for Settings {
             lan: false,
             tee_distance: None,
             altitude: 0.0,
+            conditions: Conditions::default(),
         }
     }
 }
@@ -327,6 +355,8 @@ pub struct Hud {
     pub wind: f64,
     pub wind_turn: f64,
     pub lie: Surface,
+    /// Share of ball speed this lie leaves.
+    pub lie_keeps: f64,
     pub club: Option<Club>,
     /// Carry and total of the chosen club from here at the guide power, metres.
     pub carry: f64,
@@ -381,12 +411,17 @@ pub struct LastShot {
     pub launch: f64,
     pub spin: f64,
     pub axis: f64,
+    pub direction: f64,
+    /// Degrees below level where it came down.
+    pub descent: f64,
     pub club_speed: Option<f64>,
+    pub path: Option<f64>,
+    pub face: Option<f64>,
     pub apex: f64,
     pub outcome: Outcome,
     /// These came from a launch monitor. `true` in a slot marks an estimate:
     /// launch, spin, axis, club speed.
-    pub measured: Option<[bool; 4]>,
+    pub measured: Option<[bool; 5]>,
 }
 
 #[derive(Clone, Debug)]

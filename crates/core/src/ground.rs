@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+use crate::Launch;
 use glam::{DVec2, DVec3};
 use serde::{Deserialize, Serialize};
 
@@ -66,7 +67,7 @@ impl Surface {
             Surface::Sand => f(0.15, 0.60, 1.10, 1.0, 0.80, 0.80, 1.2),
             Surface::Beach => f(0.20, 0.55, 0.80, 1.0, 0.84, 0.80, 1.0),
             // Rolls out about 3.2 m on the stimpmeter.
-            Surface::Green => f(0.95, 0.40, 0.0535, 1.0, 1.0, 1.0, 0.0),
+            Surface::Green => f(0.92, 0.42, 0.0535, 1.22, 1.0, 1.0, 0.0),
             Surface::Fringe => f(0.95, 0.40, 0.085, 1.0, 1.0, 1.0, 0.0),
             Surface::Water => f(0.0, 1.0, 5.0, 1.0, 0.0, 0.0, 0.0),
             Surface::Path => f(1.55, 0.30, 0.05, 0.0, 0.94, 0.9, 0.5),
@@ -88,6 +89,41 @@ impl Surface {
             Surface::Path => "Path",
             Surface::Rock => "Rocks",
             Surface::Beach => "Beach",
+        }
+    }
+}
+
+/// How much a bad lie costs a shot that was measured on a mat. Always the same share, never luck.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lies {
+    #[default]
+    Realistic,
+    Light,
+    Off,
+}
+
+impl Lies {
+    pub const ALL: [Lies; 3] = [Lies::Realistic, Lies::Light, Lies::Off];
+
+    /// Shares of ball speed and spin that are left.
+    pub fn keeps(self, lie: Surface) -> (f64, f64) {
+        let f = lie.feel();
+        let k = match self {
+            Lies::Realistic => 1.0,
+            Lies::Light => 0.5,
+            Lies::Off => 0.0,
+        };
+        (1.0 - (1.0 - f.speed) * k, 1.0 - (1.0 - f.spin) * k)
+    }
+    pub fn play(self, l: Launch, lie: Surface) -> Launch {
+        let (speed, spin) = self.keeps(lie);
+        Launch { speed: l.speed * speed, spin: l.spin * spin, ..l }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Lies::Realistic => "Realistic",
+            Lies::Light => "Light",
+            Lies::Off => "Off",
         }
     }
 }

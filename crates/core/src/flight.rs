@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Ball flight, bounce and roll on a fixed step.
 //!
-//! Drag and lift are fitted to TrackMan's published PGA and LPGA tour averages
-//! (ball speed, launch angle, spin, carry, height, landing angle per club), see
-//! <https://www.trackman.com/blog/golf/introducing-updated-tour-averages>.
+//! Drag and lift are fitted to carry, height and land angle published by TrackMan
+//! for tour players and for amateurs, see `tests/published.rs`.
 //! The bounce follows A. R. Penner, "The run of a golf ball", Canadian Journal
 //! of Physics 80 (2002). Cup capture follows B. W. Holmes, "Putting: how a golf
 //! ball and hole interact", American Journal of Physics 59 (1991).
@@ -21,12 +20,12 @@ const PIN_HEIGHT: f64 = 2.2;
 /// No shot runs longer than this.
 const LIMIT: f64 = 60.0;
 
-/// Base, per spin ratio, and per 1e5 of Reynolds number below the knee.
-const DRAG: [f64; 3] = [0.1783, 0.2174, 0.0641];
-const DRAG_KNEE: f64 = 2.21;
-const LIFT: [f64; 2] = [0.4055, 0.1290];
+/// Base, per spin ratio and its square, and per 1e5 of Reynolds number below the knee.
+const DRAG: [f64; 4] = [0.1718, 0.5947, -0.4567, 0.30];
+const DRAG_KNEE: f64 = 1.0;
+const LIFT: [f64; 2] = [0.4746, 0.1818];
 /// Seconds for spin to fall to 37%.
-const SPIN_LIFE: f64 = 29.7;
+const SPIN_LIFE: f64 = 25.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Air {
@@ -43,14 +42,61 @@ impl Default for Air {
 }
 
 impl Air {
-    pub fn at(altitude: f64, celsius: f64, wind: DVec2) -> Self {
-        let density =
-            1.225 * libm::exp(-altitude.clamp(-500.0, 5000.0) / 8500.0) * 288.15 / (273.15 + celsius.clamp(-30.0, 55.0));
+    /// `humidity` from 0 to 1. Damp air is a little lighter than dry air.
+    pub fn new(altitude: f64, celsius: f64, humidity: f64, wind: DVec2) -> Self {
+        let celsius = celsius.clamp(-30.0, 55.0);
+        let kelvin = 273.15 + celsius;
+        // The standard atmosphere, and Tetens for the vapour.
+        let pressure = 101_325.0 * libm::pow(1.0 - 2.25577e-5 * altitude.clamp(-500.0, 5000.0), 5.25588);
+        let vapour = humidity.clamp(0.0, 1.0) * 610.78 * libm::exp(17.27 * celsius / (celsius + 237.3));
+        let density = (pressure - vapour) / (287.05 * kelvin) + vapour / (461.5 * kelvin);
         Self { wind, density }
     }
+    pub fn at(altitude: f64, celsius: f64, wind: DVec2) -> Self {
+        Self::new(altitude, celsius, 0.5, wind)
+    }
+    /// Slower near the ground, faster high up.
     fn wind_at(&self, above: f64) -> DVec3 {
         let k = (libm::log(above.max(0.15) / 0.1) / libm::log(100.0)).clamp(0.0, 1.35);
         DVec3::new(self.wind.x * k, 0.0, self.wind.y * k)
+    }
+}
+
+/// How the course was prepared.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Turf {
+    /// 0 soaked, 0.5 normal, 1 baked hard.
+    pub firm: f64,
+    /// Green speed on the stimpmeter, feet.
+    pub stimp: f64,
+}
+
+impl Default for Turf {
+    fn default() -> Self {
+        Self { firm: 0.5, stimp: STIMP }
+    }
+}
+
+/// The green speed that `Surface::Green` stands for.
+pub const STIMP: f64 = 10.5;
+
+impl Turf {
+    fn feel(&self, s: Surface) -> crate::ground::Feel {
+        let mut f = s.feel();
+        let firm = self.firm.clamp(0.0, 1.0) - 0.5;
+        match s {
+            Surface::Green | Surface::Fringe => f.roll *= STIMP / self.stimp.clamp(5.0, 16.0),
+            Surface::Tee | Surface::Fairway | Surface::FirstCut | Surface::Rough => f.roll *= 1.0 - firm * 0.6,
+            _ => {}
+        }
+        // Sand, stone and water do not care about the rain.
+        if f.soft > 0.0 && !matches!(s, Surface::Sand | Surface::Beach | Surface::Water) {
+            let k = if firm > 0.0 { 0.42 } else { 0.7 };
+            f.bounce *= 1.0 + firm * k;
+            f.soft *= 1.0 - firm * k;
+        }
+        f
     }
 }
 
@@ -98,12 +144,15 @@ pub struct Ball {
 pub struct Sim {
     pub ball: Ball,
     pub air: Air,
+    pub turf: Turf,
     pub cup: Option<DVec2>,
     pub start: DVec3,
     pub time: f64,
     pub apex: f64,
     /// Where it first touched down.
     pub landed: Option<DVec3>,
+    /// Degrees below level at which it came down.
+    pub descent: f64,
     /// Last point over dry, in-bounds land.
     pub last_dry: DVec3,
     in_leaves: bool,
@@ -121,11 +170,13 @@ impl Sim {
         Self {
             ball: Ball { pos: start, vel, spin, phase },
             air,
+            turf: Turf::default(),
             cup,
             start,
             time: 0.0,
             apex: 0.0,
             landed: (phase == Phase::Rolling).then_some(start),
+            descent: 0.0,
             last_dry: start,
             in_leaves: false,
         }
@@ -193,7 +244,8 @@ impl Sim {
         let s = v.length().max(0.01);
         let ratio = self.ball.spin.length() * RADIUS / s;
         let reynolds = s * 2.0 * RADIUS / 1.48e-5 / 1e5;
-        let cd = DRAG[0] + DRAG[1] * ratio.min(1.0) + DRAG[2] * (DRAG_KNEE - reynolds).max(0.0);
+        let r = ratio.min(0.65);
+        let cd = DRAG[0] + DRAG[1] * r + DRAG[2] * r * r + DRAG[3] * (DRAG_KNEE - reynolds).max(0.0);
         let cl = LIFT[0] * ratio / (LIFT[1] + ratio);
         let k = 0.5 * self.air.density * std::f64::consts::PI * RADIUS * RADIUS * s / MASS;
         let lift = self.ball.spin.cross(v).normalize_or_zero() * s;
@@ -253,7 +305,10 @@ impl Sim {
         let h = ground.height(pos.x, pos.z);
         if pos.y <= h {
             self.ball.pos.y = h;
-            self.landed.get_or_insert(self.ball.pos);
+            if self.landed.is_none() {
+                self.landed = Some(self.ball.pos);
+                self.descent = libm::atan2(-vel.y, flat(vel).length()).to_degrees();
+            }
             self.bounce(ground, event);
         }
     }
@@ -261,7 +316,7 @@ impl Sim {
     fn bounce(&mut self, ground: &impl Ground, event: &mut impl FnMut(BallEvent)) {
         let p = self.ball.pos;
         let surface = ground.surface(p.x, p.z);
-        let feel = surface.feel();
+        let feel = self.turf.feel(surface);
         let n = ground.normal(p.x, p.z);
         let v = self.ball.vel;
         let speed = v.length();
@@ -309,7 +364,7 @@ impl Sim {
 
     fn roll(&mut self, ground: &impl Ground, event: &mut impl FnMut(BallEvent)) {
         let p = self.ball.pos;
-        let feel = ground.surface(p.x, p.z).feel();
+        let feel = self.turf.feel(ground.surface(p.x, p.z));
         let n = ground.normal(p.x, p.z);
         let mut v = self.ball.vel;
         v -= n * v.dot(n);
@@ -328,7 +383,8 @@ impl Sim {
             v += pull * (5.0 / 7.0) * STEP;
         }
         let s = v.length();
-        let slow = feel.roll * G * STEP;
+        // Grass holds a fast ball harder: it keeps hopping through the blades.
+        let slow = feel.roll * (1.0 + (s / 9.0).powi(2)) * G * STEP;
         if s <= slow && !sliding {
             // Stays put unless the slope beats the grass.
             if pull.length() * 5.0 / 7.0 < feel.roll * G * 1.05 || s < 1e-9 {

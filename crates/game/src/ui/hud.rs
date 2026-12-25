@@ -51,6 +51,9 @@ impl See<'_> {
 
 #[derive(Component)]
 struct Words(fn(&See) -> String);
+/// Height above the lower edge, usually and above the numbers of a measured shot.
+#[derive(Component)]
+struct Lift(Val, Val);
 #[derive(Component)]
 struct When(fn(&See) -> bool);
 /// Height as a share of the parent.
@@ -377,6 +380,7 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         };
         one(p, Icon::Bulb, "Caddie", Tap::Act(Act::Suggest), |s| !s.h.putting);
         one(p, Icon::Eye, "View", Tap::Act(Act::View), |_| true);
+        one(p, Icon::Replay, "Mulligan", Tap::Act(Act::Mulligan), |s| s.h.again && s.real());
         one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green);
     });
 }
@@ -422,7 +426,7 @@ fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                             Tint(|s| hue(lie_ink(s.h.lie))),
                         ));
                         live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
-                            let lost = (1.0 - s.h.lie.feel().speed) * 100.0;
+                            let lost = (1.0 - s.h.lie_keeps) * 100.0;
                             let name = s.h.lie.label().to_string();
                             if lost > 1.0 { format!("{name}  \u{2212}{lost:.0}%") } else { name }
                         });
@@ -665,7 +669,7 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
     // The numbers of the finished shot.
     p.spawn((
         pinned(Node { width: percent(100), bottom: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
-        When(|s| s.h.stage == Stage::Rest && s.h.last.is_some_and(|l| l.club != Club::Putter)),
+        When(|s| s.h.stage == Stage::Rest && !s.real() && s.h.last.is_some_and(|l| l.club != Club::Putter)),
     ))
     .with_children(|p| {
         p.spawn((Node { padding: UiRect::axes(px(8), px(12)), border_radius: round(24.0), ..row(0.0) }, glass())).with_children(
@@ -718,16 +722,117 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
             },
         );
     });
-    p.spawn((
-        pinned(Node { width: percent(100), bottom: px(low + 100.0), justify_content: JustifyContent::Center, ..row(0.0) }),
-        When(|s| s.h.stage == Stage::Rest && s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
-    ))
-    .with_children(|p| {
-        super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
-    });
+    numbers(p, t, low);
 }
 
-/// Marks numbers the monitor did not measure.
+/// Everything the launch monitor and the flight tell about the last shot, large enough
+/// to read from where the ball is hit. It stays until the next one.
+fn numbers(p: &mut Kids, t: &Theme, low: f32) {
+    // Already as large as fits, so the text setting does not grow it further.
+    let k = if t.small { 0.76 } else { 1.0 };
+    let own = 1.0 / t.text;
+    // Under the golfer after the shot, in the sky before the next one.
+    let places: [(Val, Val, fn(&See) -> bool); 2] = [
+        (auto(), px(low), |s| s.h.stage == Stage::Rest && told(s)),
+        (px(low + 46.0), auto(), |s| s.h.stage == Stage::Aim && told(s)),
+    ];
+    for (top, bottom, on) in places {
+        let aim = top != auto();
+        let tight = aim && t.small;
+        // Past the hole and score on the left.
+        let node = Node {
+            width: percent(100),
+            align_items: AlignItems::Center,
+            padding: UiRect::left(px(if aim { 130.0 } else { 0.0 })),
+            top,
+            bottom,
+            ..col(5.0 * k)
+        };
+        p.spawn((pinned(node), When(on))).with_children(|p| {
+            for part in [&NUMBERS[..if tight { 6 } else { 7 }], &NUMBERS[7..]].into_iter().take(if tight { 1 } else { 2 }) {
+                p.spawn((
+                    Node { padding: UiRect::axes(px(6), px(5.0 * k)), border_radius: round(20.0), ..row(0.0) },
+                    BackgroundColor(fade(INK, 0.80)),
+                ))
+                .with_children(|p| {
+                    for (name, value, on) in part {
+                        p.spawn((Node { width: px(112.0 * k), align_items: AlignItems::Center, ..col(0.0) }, When(*on)))
+                            .with_children(|p| {
+                                live(p, t, 36.0 * k * own, Face::Slant, Color::WHITE, *value);
+                                let e = live(p, t, if t.small { 11.0 } else { 13.0 } * own, Face::Semi, fade(WHITE, 0.88), *name);
+                                p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                            });
+                    }
+                });
+            }
+            p.spawn((row(0.0), When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))))).with_children(
+                |p| {
+                    super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+                },
+            );
+        });
+    }
+}
+
+/// Measured numbers are there to be shown.
+fn told(s: &See) -> bool {
+    s.real() && !s.h.putting && s.h.last.is_some_and(|l| l.measured.is_some() && l.club != Club::Putter)
+}
+
+type Number = (fn(&See) -> String, fn(&See) -> String, fn(&See) -> bool);
+
+fn sided(v: f64, digits: usize) -> String {
+    let r = format!("{:.digits$}", v.abs());
+    if r.trim_matches(['0', '.']).is_empty() { "0".into() } else { format!("{r} {}", if v > 0.0 { "R" } else { "L" }) }
+}
+
+fn shot(s: &See, f: impl Fn(&crate::app::LastShot) -> f64) -> f64 {
+    s.h.last.as_ref().map_or(0.0, f)
+}
+
+fn yards(s: &See, name: &str) -> String {
+    format!("{name}, {}", s.u().short())
+}
+
+fn pace(s: &See, v: f64) -> String {
+    s.u().speed(v).split(' ').next().unwrap_or_default().to_string()
+}
+
+fn pace_unit(s: &See, name: &str) -> String {
+    let all = s.u().speed(1.0);
+    format!("{name}, {}", all.split(' ').nth(1).unwrap_or_default())
+}
+
+/// Name with unit, value, and when it is there.
+const NUMBERS: [Number; 14] = [
+    (|s| yards(s, "Carry"), |s| format!("{:.0}", s.u().distance(shot(s, |l| l.carry))), |_| true),
+    (|s| yards(s, "Total"), |s| format!("{:.0}", s.u().distance(shot(s, |l| l.total))), |_| true),
+    (|s| yards(s, "Offline"), |s| sided(s.u().distance(shot(s, |l| l.offline)), 0), |_| true),
+    (|s| pace_unit(s, "Ball speed"), |s| pace(s, shot(s, |l| l.ball_speed)), |_| true),
+    (|_| "Launch angle".into(), |s| format!("{}{:.1}\u{b0}", tilde(s, 0), shot(s, |l| l.launch)), |_| true),
+    (|_| "Direction".into(), |s| format!("{}{}", tilde(s, 4), sided(shot(s, |l| l.direction), 1)), |_| true),
+    (
+        |s| if s.u() == Units::Yards { "Apex, ft".into() } else { "Apex, m".into() },
+        |s| format!("{:.0}", shot(s, |l| l.apex) / if s.u() == Units::Yards { 0.3048 } else { 1.0 }),
+        |_| true,
+    ),
+    (|_| "Spin, rpm".into(), |s| format!("{}{:.0}", tilde(s, 1), shot(s, |l| l.spin)), |_| true),
+    (|_| "Spin axis".into(), |s| format!("{}{}", tilde(s, 2), sided(shot(s, |l| l.axis), 1)), |_| true),
+    (|_| "Landing angle".into(), |s| format!("{:.0}\u{b0}", shot(s, |l| l.descent)), |_| true),
+    (
+        |s| pace_unit(s, "Club speed"),
+        |s| format!("{}{}", tilde(s, 3), pace(s, shot(s, |l| l.club_speed.unwrap_or(0.0)))),
+        |s| s.h.last.is_some_and(|l| l.club_speed.is_some()),
+    ),
+    (
+        |_| "Smash".into(),
+        |s| format!("{}{:.2}", tilde(s, 3), shot(s, |l| l.ball_speed / l.club_speed.unwrap_or(1.0).max(1.0))),
+        |s| s.h.last.is_some_and(|l| l.club_speed.is_some()),
+    ),
+    (|_| "Club path".into(), |s| sided(shot(s, |l| l.path.unwrap_or(0.0)), 1), |s| s.h.last.is_some_and(|l| l.path.is_some())),
+    (|_| "Club face".into(), |s| sided(shot(s, |l| l.face.unwrap_or(0.0)), 1), |s| s.h.last.is_some_and(|l| l.face.is_some())),
+];
+
 fn tilde(s: &See, i: usize) -> &'static str {
     if s.h.last.and_then(|l| l.measured).is_some_and(|m| m[i]) { "\u{2248}" } else { "" }
 }
@@ -866,7 +971,13 @@ pub fn state_ink(t: &Theme, s: Link) -> u32 {
 /// The launch monitor is always in view when it is used.
 fn sensor(p: &mut Kids, t: &Theme, low: f32) {
     p.spawn((
-        pinned(Node { width: percent(100), top: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        pinned(Node {
+            width: percent(100),
+            top: px(low),
+            justify_content: JustifyContent::Center,
+            padding: UiRect::left(px(if t.small { 110.0 } else { 0.0 })),
+            ..row(0.0)
+        }),
         When(|s| s.real() && s.h.lesson.is_none() && !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)),
     ))
     .with_children(|p| {
@@ -904,13 +1015,18 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
 
 /// Says how to go on when there is nothing else to press.
 fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    let above = low + if t.small { 122.0 } else { 146.0 };
     p.spawn((
+        Lift(px(low), px(above)),
         pinned(Node { right: px(edge), bottom: px(low), ..row(10.0) }),
         When(|s| matches!(s.h.stage, Stage::Flyover | Stage::Flight | Stage::Rest | Stage::Replay)),
     ))
     .with_children(|p| {
         p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.last.is_some()))).with_children(|p| {
             knob(p, t, Icon::Replay, 56.0, Tap::Act(Act::Replay));
+        });
+        p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.again && s.real()))).with_children(|p| {
+            button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan));
         });
         button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
     });
@@ -931,7 +1047,7 @@ fn follow(
     m: Res<Monitor>,
     book: Res<Book>,
     g: Res<Gallery>,
-    mut nodes: ParamSet<(Live<When, Node>, Live<Tall, Node>, Query<(&Spot, &mut Node, &mut Visibility)>)>,
+    mut nodes: ParamSet<(Live<When, Node>, Live<Tall, Node>, Query<(&Spot, &mut Node, &mut Visibility)>, Live<Lift, Node>)>,
     mut words: Query<(&Words, &mut Text)>,
     mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>)>,
     mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BackgroundColor>)>,
@@ -949,6 +1065,12 @@ fn follow(
         let v = percent((f.0)(&s).clamp(0.0, 1.0) * 100.0);
         if n.height != v {
             n.height = v;
+        }
+    }
+    for (f, mut n) in &mut nodes.p3() {
+        let v = if s.real() && hud.stage == Stage::Rest && told(&s) { f.1 } else { f.0 };
+        if n.bottom != v {
+            n.bottom = v;
         }
     }
     for (f, mut n, mut vis) in &mut nodes.p2() {
