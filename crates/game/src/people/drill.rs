@@ -2,8 +2,10 @@
 //! Every golfer in every outfit goes through every move, frame by frame, with the real models.
 
 use super::{
+    BAG, POLE, beside_bag,
+    body::{Part, air},
     grip,
-    moves::{self, Stance},
+    moves::{self, Stance, THROW, Watch},
     rig::{Limb, Pose, Skeleton, Solved},
     show, swing_pose,
 };
@@ -13,6 +15,8 @@ use fairwhirl_content::golfers::{Golfer, SwingStyle, golfers};
 use fairwhirl_core::Club;
 
 const DT: f32 = 1.0 / 60.0;
+/// Slow and fast computers.
+const RATES: [f32; 3] = [20.0, 30.0, 144.0];
 const FEELINGS: [Feeling; 6] =
     [Feeling::Record, Feeling::Thrilled, Feeling::Pleased, Feeling::Calm, Feeling::Cross, Feeling::Furious];
 
@@ -49,16 +53,16 @@ fn model(name: &str) -> Option<Skeleton> {
 /// What is wanted in each frame, and how fast.
 type Script = Vec<(&'static str, f32, Pose, f32)>;
 
-fn add(to: &mut Script, name: &'static str, long: f32, f: impl Fn(f32) -> (Pose, f32)) {
-    to.extend((0..(long / DT) as usize).map(|i| {
-        let t = i as f32 * DT;
+fn add(to: &mut Script, dt: f32, name: &'static str, long: f32, f: impl Fn(f32) -> (Pose, f32)) {
+    to.extend((0..(long / dt).ceil() as usize).map(|i| {
+        let t = i as f32 * dt;
         let (p, rate) = f(t);
         (name, t, p, rate)
     }));
 }
 
 /// One shot from waiting to the mood after it.
-fn shot(st: &Stance, power: f32, f: Feeling, n: u32) -> Script {
+fn shot(st: &Stance, dt: f32, power: f32, f: Feeling, n: u32) -> Script {
     let mut s = vec![];
     let style = st.style;
     let long = match st.club {
@@ -66,7 +70,7 @@ fn shot(st: &Stance, power: f32, f: Feeling, n: u32) -> Script {
         Club::Putter => 0.14,
         _ => 0.09,
     };
-    let mut go = |name, long, m: &dyn Fn(f32) -> Motion| add(&mut s, name, long, |t| swing_pose(st, style, m(t), t));
+    let mut go = |name, long, m: &dyn Fn(f32) -> Motion| add(&mut s, dt, name, long, |t| swing_pose(st, style, m(t), t));
     go("wait", 0.5, &|_| Motion::Wait);
     go("address", 0.8, &|_| Motion::Address);
     // Half way back, and a change of mind.
@@ -76,19 +80,25 @@ fn shot(st: &Stance, power: f32, f: Feeling, n: u32) -> Script {
     if !st.slaps() {
         go("flick", 0.18, &|t| Motion::Flick(t / 0.18, power));
     }
-    go("down", long + DT, &|t| Motion::Down((long - t).max(0.0), power));
+    go("down", long + dt, &|t| Motion::Down((long - t).max(0.0), power));
     go("through", 3.6, &|t| Motion::Through(t, power));
-    add(&mut s, "mood", 5.0, |t| (moves::feel(style, f, t, n).with(|p| p.root_yaw += 38.0), moves::settle(t)));
+    add(&mut s, dt, "mood", 5.0, |t| (moves::feel(style, f, t, n).with(|p| p.root_yaw += 38.0), moves::settle(t)));
+    if moves::hurls(style, f, n) {
+        // From here the club flies by itself.
+        for f in s.iter_mut().filter(|f| f.0 == "mood" && f.1 > THROW.0) {
+            f.0 = "hurled";
+        }
+    }
     s
 }
 
 /// Moves before a shot and for the camera.
-fn turns(st: &Stance) -> Vec<Script> {
+fn turns(st: &Stance, dt: f32) -> Vec<Script> {
     let mut all: Vec<Script> = vec![];
     let mut one = |name, long, f: &dyn Fn(f32) -> Pose| {
         let mut s = vec![];
-        add(&mut s, name, long, |t| (f(t), 14.0));
-        add(&mut s, "address", 0.8, |t| swing_pose(st, st.style, Motion::Address, t));
+        add(&mut s, dt, name, long, |t| (f(t), 14.0));
+        add(&mut s, dt, "address", 0.8, |t| swing_pose(st, st.style, Motion::Address, t));
         all.push(s);
     };
     match st.style {
@@ -98,26 +108,63 @@ fn turns(st: &Stance) -> Vec<Script> {
             one("hair", 2.1, &show::hair_flick);
             one("autograph", 4.0, &|t| show::autograph(t).0);
         }
-        SwingStyle::SlapShot => one("nose", 3.5, &|t| {
-            show::nose_to_nose(t + 0.40).with(|p| p.root = Vec3::new(st.ball.x - 0.02, 0.0, st.ball.z - 0.80))
-        }),
+        SwingStyle::SlapShot => {
+            one("nose", 3.5, &|t| {
+                show::nose_to_nose(t + 0.40).with(|p| p.root = Vec3::new(st.ball.x - 0.02, 0.0, st.ball.z - 0.80))
+            });
+            // Here the flagstick is in his hands, not a club.
+            let mut s = vec![];
+            add(&mut s, dt, "wrestle", 5.0, |t| (show::wrestle(t).with(|p| p.root_yaw += 38.0), moves::settle(t)));
+            all.push(s);
+        }
         _ => {}
     }
     all
 }
 
+/// One frame as the game does it.
+fn step(
+    skel: &Skeleton,
+    st: &Stance,
+    now: &mut Option<Pose>,
+    frame: &(&'static str, f32, Pose, f32),
+    dt: f32,
+    left: bool,
+) -> Solved {
+    let (name, _, want, rate) = frame;
+    let want = if left { want.mirror() } else { *want };
+    let mut pose = now.filter(|_| *rate < 90.0).map_or(want, |old| old.follow(&want, *rate, dt));
+    let whole = pose.with(|p| {
+        (p.long, p.toe) = (st.make.len, if left { -st.make.toe } else { st.make.toe });
+        if *name == "wrestle" {
+            (p.long, p.toe, p.over) = (POLE, 0.05, POLE);
+        } else if *name == "hurled" {
+            p.long = 0.0;
+        }
+    });
+    let s = skel.solve(&whole, [0.0; 2], [Vec2::ZERO; 2]);
+    pose.keep(&s, skel.size);
+    // Whatever comes next starts afresh once the club is out of the hands.
+    *now = (whole.long > 0.0).then_some(pose);
+    s
+}
+
 /// Plays a script as the game does.
-fn run(skel: &Skeleton, st: &Stance, script: &Script, left: bool, mut see: impl FnMut(&str, f32, &Solved)) {
-    let mut now: Option<Pose> = None;
-    for (name, t, want, rate) in script {
-        let want = if left { want.mirror() } else { *want };
-        let mut pose = now.filter(|_| *rate < 90.0).map_or(want, |old| old.follow(&want, *rate, DT));
-        let whole = pose.with(|p| (p.long, p.toe) = (st.make.len, if left { -st.make.toe } else { st.make.toe }));
-        let s = skel.solve(&whole, [0.0; 2], [Vec2::ZERO; 2]);
-        pose.keep(&s, skel.size);
-        now = Some(pose);
-        see(name, *t, &s);
+fn run(skel: &Skeleton, st: &Stance, script: &Script, dt: f32, left: bool, mut see: impl FnMut(&str, f32, &Solved)) {
+    let mut now = None;
+    for frame in script {
+        let s = step(skel, st, &mut now, frame, dt, left);
+        see(frame.0, frame.1, &s);
     }
+}
+
+/// Only a copy of the code without the models may skip a test.
+fn missing(name: &str) {
+    assert!(
+        std::env::var_os("FAIRWHIRL_NO_ASSETS").is_some(),
+        "no model of {name} in {}: fetch them with `cargo xtask assets`, or set FAIRWHIRL_NO_ASSETS=1",
+        crate::bundle::folder()
+    );
 }
 
 fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
@@ -133,7 +180,7 @@ fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
                 for name in worn {
                     match model(name) {
                         Some(skel) => check(g, name, &skel),
-                        None => println!("no model of {name} here, not checked"),
+                        None => missing(name),
                     }
                 }
             });
@@ -141,54 +188,193 @@ fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
     });
 }
 
+/// Clubs in bodies: for each move how deep, how often and where first.
+#[derive(Default)]
+struct Faults(std::sync::Mutex<std::collections::BTreeMap<String, (f32, u32, String)>>);
+
+impl Faults {
+    fn look(&self, skel: &Skeleton, s: &Solved, key: impl Fn() -> String, note: impl Fn() -> String) {
+        let Some(touch) = s.touch.filter(|t| t.deep > DEEP) else { return };
+        let mut all = self.0.lock().expect("faults");
+        let f = all.entry(key()).or_default();
+        f.1 += 1;
+        if touch.deep > f.0 {
+            let tube = &skel.tubes()[touch.tube];
+            let part = match tube.part {
+                Part::Arm(s, _) => format!("{} {}", ["left", "right"][s], tube.name),
+                Part::Bone(_) => tube.name.clone(),
+            };
+            (f.0, f.2) = (touch.deep, format!("{}, {part}, {:.2} m down", note(), touch.down));
+        }
+    }
+
+    fn none(self) {
+        let mut all: Vec<_> = self.0.into_inner().expect("faults").into_iter().collect();
+        all.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
+        let list: Vec<_> =
+            all.iter().map(|(k, (deep, n, note))| format!("{k}: {:.0} mm, {n} frames, {note}", deep * 1000.0)).collect();
+        assert!(list.is_empty(), "clubs in bodies:\n{}", list.join("\n"));
+    }
+}
+
+/// Between swings the club turns at an even pace.
+fn calm(what: &str) -> bool {
+    !["flick", "down", "through", "hurled"].contains(&what)
+}
+
+/// Everything somebody does with some clubs.
+fn scripts(st: &Stance, i: usize, dt: f32) -> Vec<Script> {
+    let mut all = vec![];
+    if i == 0 {
+        for quiet in [false, true] {
+            let mut menu = vec![];
+            add(&mut menu, dt, "menu", if quiet { 3.0 } else { 34.0 }, |t| show::on_show(st.style, t, quiet));
+            all.push(menu);
+        }
+        all.extend(turns(st, dt));
+    }
+    for (j, f) in FEELINGS.into_iter().enumerate() {
+        // Every mood with the first club, two with each of the others.
+        for n in (0..2).filter(|n| i == 0 || (j + n * 2) % 4 == i - 1) {
+            all.push(shot(st, dt, if (j + n).is_multiple_of(3) { 0.6 } else { 1.0 }, f, n as u32));
+        }
+    }
+    all
+}
+
+fn stances(g: &Golfer, skel: &Skeleton) -> Vec<Stance> {
+    let clubs = [g.favourite, Club::Driver, Club::Iron7, Club::Sand, Club::Putter];
+    let stance = |club| {
+        let mut st = Stance::new(club, &g.putter, skel.size, g.style);
+        st.suit(skel);
+        st
+    };
+    clubs.into_iter().map(stance).collect()
+}
+
 /// The club never enters the body, hair or clothes, and never jumps from one place to another.
 #[test]
 fn clubs_stay_outside() {
+    let bad = Faults::default();
     everybody(|g, name, skel| {
-        let clubs = [g.favourite, Club::Driver, Club::Iron7, Club::Sand, Club::Putter];
-        for (i, club) in clubs.into_iter().enumerate() {
-            let mut st = Stance::new(club, &g.putter, skel.size, g.style);
-            st.suit(skel);
-            let mut scripts = vec![];
-            if i == 0 {
-                let mut menu = vec![];
-                add(&mut menu, "menu", 34.0, |t| show::on_show(g.style, t, false));
-                scripts.push(menu);
-                scripts.extend(turns(&st));
-            }
-            for (j, f) in FEELINGS.into_iter().enumerate() {
-                // Every mood with the first club, two with each of the others.
-                for n in (0..2).filter(|n| i == 0 || (j + n * 2) % 4 == i - 1) {
-                    scripts.push(shot(&st, if (j + n).is_multiple_of(3) { 0.6 } else { 1.0 }, f, n as u32));
-                }
-            }
-            for (script, left) in scripts.iter().flat_map(|s| [(s, false), (s, true)]) {
+        for (i, st) in stances(g, skel).iter().enumerate() {
+            for (script, left) in scripts(st, i, DT).iter().flat_map(|s| [(s, false), (s, true)]) {
                 let mut last: Option<Quat> = None;
-                run(skel, &st, script, left, |what, t, s| {
-                    if let Some(touch) = s.touch {
-                        let part = &skel.tubes()[touch.tube].name;
-                        assert!(
-                            touch.deep < DEEP,
-                            "{name}, {club:?}, left {left}, {what} {t:.2}: club {:.0} mm in the {part}, {:.2} m down",
-                            touch.deep * 1000.0,
-                            touch.down
-                        );
-                    }
-                    // A thrown club has left the hand.
-                    let flies = what == "mood" && t > 0.7 && g.style == SwingStyle::SlapShot;
-                    let calm = !["flick", "down", "through"].contains(&what) && !flies;
-                    if let Some(q) = last.filter(|_| calm) {
+                run(skel, st, script, DT, left, |what, t, s| {
+                    let note = || format!("{name}, {:?}, left {left}, {what} {t:.2}", st.club);
+                    bad.look(skel, s, || format!("{name} {what}"), note);
+                    if let Some(q) = last.filter(|_| calm(what)) {
                         let turn = q.angle_between(s.club).to_degrees();
-                        assert!(
-                            turn < JUMP,
-                            "{name}, {club:?}, left {left}, {what} {t:.2}: club turns {turn:.0} degrees in a frame"
-                        );
+                        assert!(turn < JUMP, "{}: club turns {turn:.0} degrees in a frame", note());
                     }
                     last = Some(s.club);
                 });
             }
         }
     });
+    bad.none();
+}
+
+/// The same on slow and fast computers.
+#[test]
+fn clubs_stay_outside_at_any_rate() {
+    let bad = Faults::default();
+    everybody(|g, name, skel| {
+        let all = stances(g, skel);
+        for (n, fps) in RATES.into_iter().enumerate() {
+            for (i, st) in all.iter().enumerate() {
+                for (k, script) in scripts(st, i, 1.0 / fps).iter().enumerate() {
+                    let left = (k + i + n) % 2 == 1;
+                    run(skel, st, script, 1.0 / fps, left, |what, t, s| {
+                        let note = || format!("{:?}, left {left}, {fps} fps, {t:.2}", st.club);
+                        bad.look(skel, s, || format!("{name} {what}"), note);
+                    });
+                }
+            }
+        }
+    });
+    bad.none();
+}
+
+/// Any move may be cut short: by the next shot, with another club, or by somebody new who appears in the middle of it.
+#[test]
+fn clubs_stay_outside_when_cut_short() {
+    let bad = Faults::default();
+    everybody(|g, name, skel| {
+        let all = stances(g, skel);
+        for (i, st) in all.iter().enumerate() {
+            for (k, script) in scripts(st, i, DT).iter().enumerate() {
+                let left = (k + i) % 2 == 1;
+                let mut now = None;
+                for (n, frame) in script.iter().enumerate() {
+                    step(skel, st, &mut now, frame, DT, left);
+                    // A prime number: each time another moment.
+                    if (n + k) % 13 != 0 {
+                        continue;
+                    }
+                    let note = |how: &str, t: f32| {
+                        format!("{name}, {:?}, left {left}, {} {:.2}, {how} {t:.2}", st.club, frame.0, frame.1)
+                    };
+                    let s = step(skel, st, &mut None, frame, DT, left);
+                    bad.look(skel, &s, || format!("{name} new in {}", frame.0), || note("starts here", 0.0));
+                    let next = all[(i + n) % all.len()];
+                    let mut after = vec![];
+                    let mut go = |name, m: &dyn Fn(f32) -> Motion| {
+                        add(&mut after, DT, name, 0.6, |t| swing_pose(&next, next.style, m(t), t))
+                    };
+                    match (n / 13) % 3 {
+                        0 => go("then waits", &|_| Motion::Wait),
+                        1 => go("then address", &|_| Motion::Address),
+                        _ => go("then swings", &|t| Motion::Back(t * 1.6)),
+                    }
+                    let mut from = now.filter(|_| frame.0 != "wrestle");
+                    for f in &after {
+                        let s = step(skel, &next, &mut from, f, DT, left);
+                        bad.look(
+                            skel,
+                            &s,
+                            || format!("{name} {} {}", frame.0, f.0),
+                            || format!("{} with {:?}", note(f.0, f.1), next.club),
+                        );
+                    }
+                }
+            }
+        }
+    });
+    bad.none();
+}
+
+/// The bag stands beside the caddie, whatever he does.
+#[test]
+fn bags_stand_beside_caddies() {
+    let mut caddies: Vec<String> = golfers().into_iter().map(|g| g.caddie).filter(|c| c != "moss").collect();
+    caddies.sort();
+    caddies.dedup();
+    let moods = [Watch::Idle, Watch::Point, Watch::Track, Watch::Clap, Watch::Cheer, Watch::Groan];
+    for name in caddies {
+        let Some(skel) = model(&name) else {
+            missing(&name);
+            continue;
+        };
+        let parts: Vec<_> = skel.tubes().iter().map(|t| t.name.as_str()).collect();
+        let mut now = None;
+        for (i, watch) in moods.into_iter().chain(moods.into_iter().rev()).enumerate() {
+            for n in 0..240 {
+                let t = i as f32 * 4.0 + n as f32 * DT;
+                // Half towards the golfer, half towards the camera, as `act` turns him.
+                let want = beside_bag(watch, t, Vec3::new(0.3, -0.1, 0.95).normalize(), Vec3::new(0.79, 0.0, -0.61));
+                let pose = now.map_or(want, |old: Pose| old.follow(&want, 8.0, DT));
+                now = Some(pose);
+                let s = skel.solve(&pose, [0.0; 2], [Vec2::ZERO; 2]);
+                let turn = Quat::from_rotation_y(pose.root_yaw.to_radians());
+                let ring = (0..8).map(|a| Quat::from_rotation_y(a as f32 * 0.785) * Vec3::X * 0.12);
+                let bag = ring.flat_map(|p| (1..10).map(move |h| p + Vec3::Y * h as f32 * 0.09));
+                let bag = bag.map(|p| (turn.inverse() * (BAG.transform_point(p) - pose.root * skel.size), 0.01));
+                let air = air(skel.tubes(), &s.placed, &parts, bag) * 1000.0;
+                assert!(air > -12.0, "{name}, {watch:?} {t:.2}: {:.0} mm in the bag", -air);
+            }
+        }
+    }
 }
 
 /// Metres the club may press into cloth, and degrees it may turn in one frame between swings.
