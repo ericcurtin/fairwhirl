@@ -780,7 +780,7 @@ fn float(
 }
 
 #[derive(Component)]
-struct Dream;
+pub struct Dream;
 #[derive(Component)]
 struct Rolls;
 
