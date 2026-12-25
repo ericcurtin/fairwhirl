@@ -37,6 +37,8 @@ pub struct Director {
     pub hold: Option<View>,
     /// The golfer of the menus stands still for a picture: degrees turned, the face, and whether the lamp is out.
     pub posed: Option<(f32, [f32; 11], bool)>,
+    /// The golfer looks up from the ball at address: degrees from the line of play, and a face.
+    pub gaze: Option<(f32, [f32; 11])>,
     /// The view behind the menus.
     pub menu: Option<View>,
     land: Option<View>,

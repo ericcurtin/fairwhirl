@@ -470,6 +470,9 @@ fn act(
                 if let Some((p, s)) = act::before(a.style, g, round, st.ball, want) {
                     (want, spare, rate) = (p, s, 14.0);
                 }
+                if let (Motion::Address, Some((turn, face))) = (motion, director.gaze) {
+                    (want.look, want.face) = (Quat::from_rotation_y(-turn.to_radians()) * Vec3::X, face);
+                }
                 if let Motion::Feel(f, s) = motion {
                     let (n, s) = (act::count(g, round), act::felt(g, round, s));
                     want = moves::feel(a.style, f, s, n);

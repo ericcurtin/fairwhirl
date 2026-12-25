@@ -125,7 +125,7 @@ fn turns(st: &Stance, dt: f32) -> Vec<Script> {
             });
             // Here the flagstick is in his hands, not a club.
             let mut s = vec![];
-            add(&mut s, dt, "wrestle", 5.0, |t| (show::wrestle(t).with(|p| p.root_yaw += 38.0), moves::settle(t)));
+            add(&mut s, dt, "wrestle", 8.0, |t| (show::wrestle(t).with(|p| p.root_yaw += 38.0), moves::settle(t)));
             all.push(s);
         }
         _ => {}
