@@ -5,12 +5,13 @@ use super::{
     BAG, POLE, beside_bag,
     body::{Part, air},
     grip,
+    joints::{self, Body, Raw},
     moves::{self, Stance, THROW, Watch},
     rig::{Limb, Pose, Skeleton, Solved},
     show, swing_pose,
 };
 use crate::play::{Feeling, Motion, SLAP};
-use bevy::{math::Affine3A, prelude::*};
+use bevy::prelude::*;
 use fairwhirl_content::golfers::{Golfer, SwingStyle, golfers};
 use fairwhirl_core::Club;
 
@@ -23,13 +24,14 @@ const FEELINGS: [Feeling; 6] =
 /// How much the ground rises to the side and ahead: gentle, and as steep as it gets.
 const SLOPES: [(f32, f32); 7] = [(0.0, 0.0), (0.08, 0.0), (-0.08, 0.0), (0.0, 0.08), (0.0, -0.08), (0.2, 0.1), (-0.2, -0.1)];
 
-/// The bones of a model, and each point of its skin with the bone it follows most.
-type Raw = (Vec<(String, Option<usize>, Transform)>, Vec<(Vec3, usize)>);
-
 /// The skeleton and the size of a model. None without the bundle.
 fn model(name: &str) -> Option<Skeleton> {
-    let (list, skin) = raw(name)?;
-    let mut skel = Skeleton::new(&list)?;
+    dressed(&raw(name)?)
+}
+
+fn dressed(raw: &Raw) -> Option<Skeleton> {
+    let mut skel = Skeleton::new(&raw.bones)?;
+    let skin: Vec<_> = raw.at.iter().enumerate().map(|(i, p)| (*p, raw.most(i))).collect();
     skel.wear(&skin);
     Some(skel)
 }
@@ -38,27 +40,32 @@ fn raw(name: &str) -> Option<Raw> {
     let file = std::path::Path::new(&crate::bundle::folder()).join(format!("people/{name}.glb"));
     let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&std::fs::read(file).ok()?).ok()?;
     let blob = blob?;
-    let (mut list, mut ids) = (vec![], std::collections::HashMap::new());
+    let (mut raw, mut ids) = (Raw::default(), std::collections::HashMap::new());
     let mut todo = vec![(document.nodes().find(|n| n.name() == Some("pelvis"))?, None)];
     while let Some((n, parent)) = todo.pop() {
         let (t, r, _) = n.transform().decomposed();
-        let me = list.len();
+        let me = raw.bones.len();
         ids.insert(n.index(), me);
         let at = Transform { translation: t.into(), rotation: Quat::from_array(r), ..default() };
-        list.push((n.name().unwrap_or_default().to_string(), parent, at));
+        raw.bones.push((n.name().unwrap_or_default().to_string(), parent, at));
         todo.extend(n.children().map(|c| (c, Some(me))));
     }
-    let joints: Vec<_> = document.skins().next()?.joints().map(|j| ids.get(&j.index()).copied()).collect();
-    let mut skin = vec![];
+    let joints: Vec<_> = document.skins().next()?.joints().map(|j| ids.get(&j.index()).copied().unwrap_or(0)).collect();
     for p in document.meshes().flat_map(|m| m.primitives()) {
         let r = p.reader(|_| Some(&blob));
-        let (Some(at), Some(j), Some(w)) = (r.read_positions(), r.read_joints(0), r.read_weights(0)) else { continue };
-        for ((at, j), w) in at.zip(j.into_u16()).zip(w.into_f32()) {
-            let most = (0..4).max_by(|a, b| w[*a].total_cmp(&w[*b])).unwrap_or(0);
-            skin.extend(joints[j[most] as usize].map(|b| (Vec3::from(at), b)));
-        }
+        let (Some(at), Some(j), Some(w), Some(faces)) =
+            (r.read_positions(), r.read_joints(0), r.read_weights(0), r.read_indices())
+        else {
+            continue;
+        };
+        let first = raw.at.len();
+        raw.at.extend(at.map(Vec3::from));
+        raw.joint.extend(j.into_u16().map(|j| j.map(|j| joints[j as usize])));
+        raw.weight.extend(w.into_f32());
+        let faces: Vec<usize> = faces.into_u32().map(|i| first + i as usize).collect();
+        raw.faces.extend(faces.chunks_exact(3).map(|f| [f[0], f[1], f[2]]));
     }
-    Some((list, skin))
+    Some(raw)
 }
 
 /// What is wanted in each frame, and how fast.
@@ -133,7 +140,7 @@ fn turns(st: &Stance, dt: f32) -> Vec<Script> {
     all
 }
 
-/// One frame as the game does it.
+/// One frame as the game does it, on level ground.
 fn step(
     skel: &Skeleton,
     st: &Stance,
@@ -141,6 +148,18 @@ fn step(
     frame: &(&'static str, f32, Pose, f32),
     dt: f32,
     left: bool,
+) -> Solved {
+    step_on(skel, st, now, frame, dt, left, |_| [0.0; 2])
+}
+
+fn step_on(
+    skel: &Skeleton,
+    st: &Stance,
+    now: &mut Option<Pose>,
+    frame: &(&'static str, f32, Pose, f32),
+    dt: f32,
+    left: bool,
+    ground: impl Fn(&Pose) -> [f32; 2],
 ) -> Solved {
     let (name, _, want, rate) = frame;
     let want = if left { want.mirror() } else { *want };
@@ -153,8 +172,8 @@ fn step(
             p.long = 0.0;
         }
     });
-    let s = skel.solve(&whole, [0.0; 2], [Vec2::ZERO; 2]);
-    pose.keep(&s, skel.size);
+    let under = ground(&pose);
+    let s = skel.go_on(&whole, &mut pose, under, [Vec2::ZERO; 2], [Vec2::ZERO; 2], *rate, dt);
     // Whatever comes next starts afresh once the club is out of the hands.
     *now = (whole.long > 0.0).then_some(pose);
     s
@@ -286,6 +305,104 @@ fn clubs_stay_outside() {
     bad.none();
 }
 
+/// A held club is steady: over minutes and at uneven frame times neither the club nor hands or elbows tremble.
+#[test]
+fn a_held_club_is_steady() {
+    let bad = Ledger::default();
+    everybody(|g, name, skel| {
+        // Another outfit moves the same way.
+        if name != g.outfits.first().map_or(g.id.as_str(), |o| o.model.as_str()) {
+            return;
+        }
+        for (i, st) in stances(g, skel).iter().enumerate() {
+            for (k, slope) in SLOPES[..5].iter().map(|s| Vec2::from(*s)).enumerate() {
+                let mut st = *st;
+                st.ball.y = slope.dot(st.ball.xz());
+                let mut holds: Vec<(&str, &dyn Fn(f32) -> (Pose, f32))> = vec![];
+                let wait = |t: f32| swing_pose(&st, st.style, Motion::Wait, t);
+                let address = |t: f32| swing_pose(&st, st.style, Motion::Address, t);
+                let half = |t: f32| swing_pose(&st, st.style, Motion::Back((t * 0.4).min(0.4)), t);
+                let top = |t: f32| swing_pose(&st, st.style, Motion::Back(t.min(0.95)), t);
+                let finish = |t: f32| swing_pose(&st, st.style, Motion::Through(t + 3.0, 1.0), t);
+                holds.extend([
+                    ("wait", &wait as &dyn Fn(f32) -> _),
+                    ("address", &address),
+                    ("half way back", &half),
+                    ("top", &top),
+                    ("finish", &finish),
+                ]);
+                let pole = |t: f32| (show::wrestle(t).with(|p| p.root_yaw += 38.0), moves::settle(t));
+                if st.slaps() && i == 0 {
+                    holds.push(("wrestle", &pole));
+                }
+                let moods: Vec<_> = FEELINGS
+                    .iter()
+                    .flat_map(|f| [0, 1].map(|n| (*f, n)))
+                    .map(|(f, n)| {
+                        (format!("{f:?} {n}"), move |t: f32| {
+                            (moves::feel(st.style, f, t, n).with(|p| p.root_yaw += 38.0), moves::settle(t))
+                        })
+                    })
+                    .collect();
+                if i < 2 && k == 0 {
+                    holds.extend(moods.iter().map(|(name, mood)| (name.as_str(), mood as &dyn Fn(f32) -> _)));
+                }
+                for (n, (what, hold)) in holds.into_iter().enumerate() {
+                    let pole = what == "wrestle";
+                    let left = (i + k + n) % 2 == 1;
+                    let slope = if left { Vec2::new(-slope.x, slope.y) } else { slope };
+                    // Two minutes on level ground with the favourite club, less elsewhere.
+                    let long = if i == 0 && k == 0 { 120.0 } else { 12.0 };
+                    let (mut t, mut seed, mut now) = (0.0f32, 7u32, None);
+                    let mut old: [Option<(f32, [Vec3; 5])>; 2] = [None; 2];
+                    while t < long {
+                        // 5 to 14 ms, never two alike.
+                        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        let dt = 0.005 + 0.009 * (seed >> 16) as f32 / 65535.0;
+                        t += dt;
+                        let (want, rate) = hold(t);
+                        let ground = |p: &Pose| {
+                            let yaw = Quat::from_rotation_y(p.root_yaw.to_radians());
+                            p.feet.map(|f| slope.dot((p.root + yaw * f.at).xz()) * skel.size)
+                        };
+                        let s = step_on(
+                            skel,
+                            &st,
+                            &mut now,
+                            &(if pole { "wrestle" } else { "hold" }, t, want, rate),
+                            dt,
+                            left,
+                            ground,
+                        );
+                        let club = |y: f32, z: f32| s.grip + s.club * Vec3::new(0.0, y, z);
+                        let ends = if pole {
+                            [club(-POLE, 0.0), club(POLE, 0.0)]
+                        } else {
+                            [club(-st.make.len, 0.0), club(-st.make.len, 0.1)]
+                        };
+                        let [a, b] = [0, 1].map(|h| skel.limb(&s, h).elbow);
+                        let at = [ends[0], ends[1], s.hands[0], s.hands[1], a.midpoint(b)];
+                        if let ([Some(a), Some(b)], true) = (old, pole || t > 6.0) {
+                            // The frame between two others lies on the way from one to the other.
+                            let u = (b.0 - a.0) / (t - a.0);
+                            for (n, part) in ["club head", "toe", "left hand", "right hand", "elbows"].iter().enumerate() {
+                                let off = b.1[n].distance(a.1[n].lerp(at[n], u)) * 1000.0;
+                                if off > if t > 6.0 { TREMBLE } else { LEAP } {
+                                    let note = || format!("mm, {:?}, left {left}, slope {slope}, {t:.2}", st.club);
+                                    bad.add(format!("{name} {what}: {part}"), off, note);
+                                }
+                            }
+                        }
+                        old = [old[1], Some((t, at))];
+                    }
+                }
+            }
+        }
+    });
+    let list = bad.list();
+    assert!(list.is_empty(), "trembling:\n{}", list.join("\n"));
+}
+
 /// The same on slow and fast computers.
 #[test]
 fn clubs_stay_outside_at_any_rate() {
@@ -359,13 +476,10 @@ fn clubs_stay_outside_when_cut_short() {
 #[test]
 fn feet_stand_on_the_ground() {
     everybody(|g, name, skel| {
-        let (list, skin) = raw(name).expect("a model");
-        let whole = |bones: &[Transform]| {
-            bones.iter().zip(&list).fold(vec![], |mut all: Vec<Affine3A>, (t, (_, up, _))| {
-                all.push(up.map_or(Affine3A::IDENTITY, |u| all[u]) * t.compute_affine());
-                all
-            })
-        };
+        let raw = raw(name).expect("a model");
+        let list = &raw.bones;
+        let skin: Vec<_> = raw.at.iter().enumerate().map(|(i, p)| (*p, raw.most(i))).collect();
+        let whole = |bones: &[Transform]| raw.whole(bones.iter().copied());
         let rest = whole(&list.iter().map(|b| b.2).collect::<Vec<_>>());
         let shoes = ["_l", "_r"].map(|side| {
             let on = |b: usize| ["foot", "ball"].iter().any(|n| list[b].0 == format!("{n}{side}"));
@@ -397,16 +511,15 @@ fn feet_stand_on_the_ground() {
                     let mut stance: [Option<Vec3>; 2] = [None; 2];
                     for (what, t, want, rate) in script {
                         let want = if left { want.mirror() } else { *want };
-                        let mut pose = now.filter(|_| *rate < 90.0).map_or(want, |old| old.follow(&want, *rate, DT));
+                        let pose = now.filter(|_| *rate < 90.0).map_or(want, |old| old.follow(&want, *rate, DT));
                         let yaw = Quat::from_rotation_y(pose.root_yaw.to_radians());
                         let base = |p: Vec3| pose.root * skel.size + yaw * p;
                         let rise = |v: Vec3| slope.dot(v.xz());
-                        let s = skel.solve_on(
-                            &pose.with(|p| (p.long, p.toe) = (st.make.len, if left { -st.make.toe } else { st.make.toe })),
-                            pose.feet.map(|f| rise(base(f.at * skel.size))),
-                            [Vec2::new(rise(yaw * Vec3::X), rise(yaw * Vec3::Z)); 2],
-                            [Vec2::ZERO; 2],
-                        );
+                        let held = pose.with(|p| (p.long, p.toe) = (st.make.len, if left { -st.make.toe } else { st.make.toe }));
+                        let under = pose.feet.map(|f| rise(base(f.at * skel.size)));
+                        let slopes = [Vec2::new(rise(yaw * Vec3::X), rise(yaw * Vec3::Z)); 2];
+                        let mut next = pose;
+                        let s = skel.go_on(&held, &mut next, under, slopes, [Vec2::ZERO; 2], *rate, DT);
                         let bones = whole(&s.bones);
                         for side in 0..2 {
                             let when = || format!("{:?}, left {left}, slope {slope}, {what} {t:.2}, foot {side}", st.club);
@@ -426,8 +539,7 @@ fn feet_stand_on_the_ground() {
                                 note(format!("{name} {what} slides"), from.distance(toe) * 1000.0, 14.0, when());
                             }
                         }
-                        pose.keep(&s, skel.size);
-                        now = Some(pose);
+                        now = Some(next);
                     }
                 }
             }
@@ -436,6 +548,95 @@ fn feet_stand_on_the_ground() {
             worst.iter().filter(|w| w.1.0 > 0.0).map(|(k, (mm, when))| format!("{k}: {mm:.0} mm, {when}")).collect();
         assert!(list.is_empty(), "shoes:\n{}", list.join("\n"));
     });
+}
+
+/// What is wrong with a body, by move and joint: how much, how often, and where it is worst.
+#[derive(Default)]
+struct Ledger(std::sync::Mutex<std::collections::BTreeMap<String, (f32, u32, String)>>);
+
+impl Ledger {
+    fn add(&self, key: String, size: f32, note: impl Fn() -> String) {
+        let mut all = self.0.lock().expect("ledger");
+        let f = all.entry(key).or_default();
+        f.1 += 1;
+        if size > f.0 {
+            (f.0, f.2) = (size, note());
+        }
+    }
+
+    fn list(self) -> Vec<String> {
+        let mut all: Vec<_> = self.0.into_inner().expect("ledger").into_iter().collect();
+        all.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
+        all.iter().map(|(k, (size, n, note))| format!("{k}: {size:.0}, {n} frames, {note}")).collect()
+    }
+}
+
+/// Looks at one frame of a body, and at the way there from the frame before.
+#[allow(clippy::too_many_arguments)]
+fn examine(
+    (raw, skel, body): (&Raw, &Skeleton, &Body),
+    s: &mut Solved,
+    last: &mut Option<Vec<Transform>>,
+    dt: f32,
+    (name, what): (&str, &str),
+    ledgers: &[Ledger; 3],
+    note: impl Fn() -> String,
+) {
+    let now = joints::solved(raw, skel, s);
+    for i in body.inside(&now) {
+        let side = ["left", "right"][i.side];
+        let deep = if i.middle { "" } else { " grazes" };
+        ledgers[0].add(format!("{name} {what}: {side} {}{deep} in {}", i.limb, i.into), i.long * 100.0, &note);
+    }
+    for a in body.angles(skel, &now).iter().filter(|a| a.over > 0.0) {
+        ledgers[1].add(format!("{name} {what}: {}", a.joint), a.over, || format!("at {:.0}, {}", a.now, note()));
+    }
+    if let Some(old) = last {
+        let swing = ["back", "flick", "down", "through"].contains(&what);
+        for (joint, v, most) in body.speeds(old, &s.bones, dt, swing).into_iter().filter(|x| x.1 > x.2) {
+            ledgers[2].add(format!("{name} {what}: {joint}"), v, || format!("limit {most:.0}, {}", note()));
+        }
+    }
+    *last = Some(s.bones.clone());
+}
+
+/// Lists all that is unnatural, for work on it: `cargo test --release bodies_in_full -- --ignored --nocapture`.
+#[test]
+#[ignore = "takes minutes"]
+fn bodies_in_full() {
+    let ledgers: [Ledger; 3] = default();
+    let (quick, only) = (std::env::var("QUICK").is_ok(), std::env::var("ONLY").unwrap_or_default());
+    let frames = std::sync::atomic::AtomicUsize::new(0);
+    everybody(|g, name, skel| {
+        if !name.starts_with(&only) {
+            return;
+        }
+        let raw = raw(name).expect("a model");
+        let body = Body::new(&raw).expect("a body");
+        for (i, st) in stances(g, skel).iter().enumerate() {
+            if quick && i % 2 == 1 {
+                continue;
+            }
+            for (n, fps) in [60.0, 60.0, 20.0, 30.0, 144.0].into_iter().enumerate().take(if quick { 1 } else { 5 }) {
+                for (k, script) in scripts(st, i, 1.0 / fps).iter().enumerate() {
+                    let left = if n < 2 { n == 1 } else { (k + i + n) % 2 == 1 };
+                    let mut last = None;
+                    let mut now = None;
+                    for frame in script {
+                        let mut s = step(skel, st, &mut now, frame, 1.0 / fps, left);
+                        frames.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let note = || format!("{:?}, left {left}, {fps} fps, {:.2}", st.club, frame.1);
+                        examine((&raw, skel, &body), &mut s, &mut last, 1.0 / fps, (name, frame.0), &ledgers, note);
+                    }
+                }
+            }
+        }
+    });
+    println!("{} frames", frames.into_inner());
+    for (what, l) in ["INSIDE, cm", "PAST THE RANGE, degrees", "TOO FAST, degrees a second"].into_iter().zip(ledgers) {
+        println!("\n{what}");
+        l.list().iter().for_each(|l| println!("{l}"));
+    }
 }
 
 /// The bag stands beside the caddie, whatever he does.
@@ -474,6 +675,10 @@ fn bags_stand_beside_caddies() {
 /// Metres the club may press into cloth, and degrees it may turn in one frame between swings.
 const DEEP: f32 = 0.012;
 const JUMP: f32 = 48.0;
+/// Millimetres a held club may be off a smooth path in one frame.
+const TREMBLE: f32 = 1.5;
+/// ... and while he wrestles with the flagstick.
+const LEAP: f32 = 8.0;
 
 /// Whoever is chosen in the menus arrives at once, lively, and in an own way.
 #[test]

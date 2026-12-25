@@ -8,6 +8,8 @@ mod cloth;
 mod drill;
 mod gallery;
 pub mod grip;
+#[cfg(test)]
+mod joints;
 pub mod moves;
 pub mod rig;
 mod show;
@@ -719,10 +721,7 @@ fn act(
 
         let base =
             Transform { translation: pose.root * k, rotation: Quat::from_rotation_y(pose.root_yaw.to_radians()), ..default() };
-        let mut s = skel.solve_on(&whole, feet, slope, a.hair.map(|h| h.0));
-        if whole.long > 0.0 {
-            pose.keep(&s, k);
-        }
+        let mut s = skel.go_on(&whole, &mut pose, feet, slope, a.hair.map(|h| h.0), rate, dt);
         a.pose = Some(pose);
         if !s.hem.is_empty() {
             let blow = Vec3::new(l.order.wind.x, 0.0, l.order.wind.y);
