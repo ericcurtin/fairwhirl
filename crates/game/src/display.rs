@@ -6,14 +6,14 @@ use crate::{
     camera::{self, Eye, Front, Mirror, Small},
     pipes::Pipes,
     play::Game,
-    quality::{Quality, Tier},
+    quality::{FOUR, Quality, Tier},
     studio::{Args, Target},
     world::{Loaded, Order, mips::SMALL},
 };
 use bevy::{
     light::{DirectionalLightShadowMap, PointLightShadowMap},
     prelude::*,
-    render::{render_resource::Extent3d, renderer::RenderAdapterInfo},
+    render::{render_resource::{Extent3d, TextureFormat}, renderer::{RenderAdapter, RenderAdapterInfo}},
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
 use std::{
@@ -105,7 +105,17 @@ fn shade(q: Res<Quality>, mut map: ResMut<DirectionalLightShadowMap>) {
 }
 
 /// Before the cameras are made and anything is read.
-fn begin(me: Res<Profile>, args: Res<Args>, card: Option<Res<RenderAdapterInfo>>, mut q: ResMut<Quality>) {
+fn begin(
+    me: Res<Profile>,
+    args: Res<Args>,
+    card: Option<Res<RenderAdapterInfo>>,
+    adapter: Option<Res<RenderAdapter>>,
+    mut q: ResMut<Quality>,
+) {
+    if let Some(a) = adapter {
+        let two = |f| a.get_texture_format_features(f).flags.sample_count_supported(2);
+        FOUR.store(![TextureFormat::Rgba16Float, TextureFormat::Depth32Float].into_iter().all(two), Ordering::Relaxed);
+    }
     let own = if args.headless { Some(q.tier) } else { me.settings.measured };
     let first = || card.map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)));
     let t = args.tier.or(me.settings.quality).or(own).unwrap_or_else(first);

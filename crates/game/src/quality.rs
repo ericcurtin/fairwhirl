@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Tier {
@@ -28,6 +29,9 @@ impl Tier {
         Self::ALL.into_iter().find(|t| t.label().eq_ignore_ascii_case(s))
     }
 }
+
+/// Some graphics cards smooth edges with four samples but not with two.
+pub static FOUR: AtomicBool = AtomicBool::new(false);
 
 /// What a tier turns on.
 #[derive(Resource, Clone, Debug)]
@@ -62,6 +66,13 @@ pub struct Quality {
 
 impl Quality {
     pub fn new(tier: Tier) -> Self {
+        let mut q = Self::of(tier);
+        if q.msaa == 2 && FOUR.load(Ordering::Relaxed) {
+            q.msaa = 4;
+        }
+        q
+    }
+    fn of(tier: Tier) -> Self {
         match tier {
             Tier::Lowest => Self {
                 tier,
