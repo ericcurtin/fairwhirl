@@ -178,8 +178,8 @@ def mill(g):
     zf = hub.z + r + .12; g.box(wx - .6, -.1, zf, wx + .6, 6.6, zf + .07, "planking:grey"); [g.box(wx + s * .6 - .05, -.1, zf, wx + s * .6 + .05, 6.6, zf + .5, "planking:grey") for s in (-1, 1)]; g.quad((wx - .55, -.1, zf + .28), (wx + .55, -.1, zf + .28), (wx + .55, 6.6, zf + .28), (wx - .55, 6.6, zf + .28), "c:ripple")
     g.box(wx - .6, 6.5, zf, wx + .6, 6.6, zf + .5, "planking:grey")
     for y in (3.6, 6.2): [g.box(wx + s * .6 - .09, y - .09, -1, wx + s * .6 + .09, y + .09, zf, OAK, .01) for s in (-1, 1)]; g.box(wx - .8, y - .1, zf - .2, wx + .8, y + .1, zf, OAK, .01); g.tube((wx - .6, y, .4), (wx + .6, y, zf - .3), .05, OAK, 4)
-    fl = Geo(1); P_ = [(-.1, zf + .28), (-.55, zf + .2), (-1.1, zf - .15), (-1.75, zf - .95), (-2.25, zf - 2.0), (-2.62, zf - 3.4), (-2.78, .1)]; 
-    for i in range(6): (a, b), (c, d) = P_[i], P_[i + 1]; ln = lambda k: k / 6; fl.quad((wx - .5, c, d), (wx + .5, c, d), (wx + .5, a, b), (wx - .5, a, b), "water", [(0, 1 - ln(i + 1)), (1, 1 - ln(i + 1)), (1, 1 - ln(i)), (0, 1 - ln(i))])
+    fl = Geo(1); P_ = [(.3, zf + .29), (0, zf + .28)] + [(.1 - 2.64 * math.sin(a), 2.65 + 2.64 * math.cos(a)) for a in (.3, .6, .9, 1.2, 1.5)] + [(-2.6, 1.2), (-2.64, .1)]
+    grid(fl, [[(wx + s * .5, a, b) for s in (-1, 1)] for a, b in P_], "water", uv=lambda i, j: (j, 1 - i / (len(P_) - 1)), flip=True)
     # yard: stones, sacks, cart wheel, race
     with g.push(T(-3.6, -4.1, .0) @ R(-1.2, "X")): g.lathe([(.12, 0), (.75, 0), (.75, .2), (.12, .2)], 18, "c:greystone", sharp=40)
     for i, (x, y, z) in enumerate(((.4, -4.15, 0), (1.05, -4.1, 0), (.7, -4.1, .46))): soft(g, (x, y, z + .26), (.32, .24, .27), "c:linen", 3, 10, 3)

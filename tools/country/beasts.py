@@ -65,6 +65,11 @@ def pony_a(g):
         e = V((.047 + s * .058, -.965, .66)); g.poly([e + V((-.03, 0, 0)), e + V((.03, 0, 0)), e + V((s * .012, -.06, .13))], "coat:bay"); g.poly([e + V((.03, .012, 0)), e + V((-.03, .012, 0)), e + V((s * .012, -.05, .13))], "coat:dark"); g.blob((.055 + s * .086, -1.10, .47), .020, "flesh:eye", 1, 0, 1)
     r = g.rng
     g.path([(0, -.34, 1.16), (.005, -.52, 1.11), (.015, -.66, 1.03), (.03, -.84, .87), (.045, -1.0, .70), (.05, -1.07, .60)], .05, "coat:dark", 6, True, [.02, .05, .055, .055, .05, .03])
-    for i in range(30):                                 # mane falls to one side, forelock, tail
+    for s in (-1, 1):                                   # mane falls to both sides with a ragged edge; tail
+        rows = []
+        for i in range(25):
+            t = i / 24; a = V((.0, -.36, 1.17)).lerp(V((.015, -.66, 1.05)), t / .5) if t < .5 else V((.015, -.66, 1.05)).lerp(V((.045, -1.0, .70)), (t - .5) / .5); k = min(1, .35 + t * 2.5, .5 + (1 - t) * 4) * (1.0 if s > 0 else .72); d = (.02 + r.uniform(0, .13)) * k; back = V((0, .35, -.94)); w = .205 - .085 * t
+            rows.append([a + V((s * w * q, 0, 0)) + back * (w * z + d * e) for q, z, e in ((0, -.14, 0), (.62, -.04, 0), (1.02, .30 * k, 0), (1.12, .58 * k, 1))])
+        grid(g, rows, "coat:dark", flip=s > 0); grid(g, [[p - V((s * .012, 0, .004)) for p in q] for q in rows], "coat:dark", flip=s < 0)
         t = i / 29; a = V((.0, -.40, 1.16)).lerp(V((.015, -.66, 1.04)), t / .5) if t < .5 else V((.015, -.66, 1.04)).lerp(V((.045, -1.0, .69)), (t - .5) / .5); s = 1; s = 1 if i % 3 else -1; p = [a + V((q.x * s, q.y, q.z)) for q in (V((-.02, 0, .0)), V((.09, -.01, -.03)), V((.135, .03, -.11)), V((.14 + r.uniform(-.015, .015), .06 + r.uniform(-.04, .04), -.17 - r.uniform(0, .08))))]; g.path(p, .026, "coat:dark", 4, True, [.03, .034, .028, .004])
     for i in range(12): x = r.uniform(-.05, .05); y = r.uniform(-.02, .04); g.path([(x * .4, .72, 1.02), (x, .82 + y, .94), (x * 1.6, .86 + y, .66), (x * 1.5, .82 + y, .36), (x * 1.1, .80 + y, .20 + r.uniform(0, .08))], .03, "coat:dark", 4, True, [.03, .042, .044, .034, .006])
