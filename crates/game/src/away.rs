@@ -32,7 +32,7 @@ const SCARCE: u64 = 1_200_000_000;
 const DIRE: u64 = 450_000_000;
 
 /// Frames without a picture to draw on before the surface counts as lost.
-const LOST: u32 = 40;
+const LOST: u32 = 30;
 
 /// The graphics card should finish and let go before the game stands still.
 static DRAIN: AtomicBool = AtomicBool::new(false);
@@ -58,8 +58,8 @@ impl Plugin for AwayPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(PreUpdate, turn.before(AssetTrackingSystems)).add_systems(Update, (uncover, thrift));
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
-            r.add_systems(Render, drain.in_set(RenderSystems::Cleanup));
-            r.add_systems(Render, resurface.after(RenderSystems::PrepareViews).before(RenderSystems::Render));
+            r.add_systems(Render, (drain, resurface).in_set(RenderSystems::Cleanup));
+            r.init_resource::<Blank>().add_systems(Render, look.after(RenderSystems::PrepareViews).before(RenderSystems::Render));
         }
     }
 }
@@ -89,14 +89,23 @@ fn purge() {
 }
 
 /// The engine only reports a lost surface and would never draw again. Without one it makes a new one.
-fn resurface(mut commands: Commands, windows: Query<(Entity, &ExtractedWindow), With<SurfaceData>>, mut without: Local<u32>) {
-    let blank = windows.iter().find(|w| w.1.swap_chain_texture.is_none() || PRETEND.load(Ordering::Relaxed));
-    *without = if blank.is_some() { *without + 1 } else { 0 };
-    if let Some((e, _)) = blank.filter(|_| without.is_multiple_of(LOST)) {
-        warn!("nothing to draw on for {} frames, asking for a new surface", *without);
-        commands.entity(e).remove::<SurfaceData>();
-        PRETEND.store(false, Ordering::Relaxed);
+fn resurface(mut commands: Commands, windows: Query<Entity, With<SurfaceData>>, mut blank: ResMut<Blank>) {
+    if blank.0 < LOST {
+        return;
     }
+    warn!("nothing to draw on for {} frames, asking for a new surface", blank.0);
+    blank.0 = 0;
+    PRETEND.store(false, Ordering::Relaxed);
+    windows.iter().for_each(|e| _ = commands.entity(e).remove::<SurfaceData>());
+}
+
+/// Frames in a row without anything to draw on.
+#[derive(Resource, Default)]
+struct Blank(u32);
+
+fn look(windows: Query<&ExtractedWindow, With<SurfaceData>>, mut blank: ResMut<Blank>) {
+    let none = windows.iter().any(|w| w.swap_chain_texture.is_none()) || PRETEND.load(Ordering::Relaxed);
+    blank.0 = if none { blank.0 + 1 } else { 0 };
 }
 
 /// Bytes that this app could still get.
