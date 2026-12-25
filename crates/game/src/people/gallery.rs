@@ -80,9 +80,12 @@ impl Spot {
         walks.then_some(self.step)
     }
 
-    pub fn place(&self, t: &mut Transform, ground: impl Fn(Vec3) -> f32) {
-        t.translation = self.now.with_y(ground(self.now));
-        t.rotation = Quat::from_rotation_y(self.yaw);
+    /// Whoever stands still is not touched, so that nothing has to be worked out again.
+    pub fn place(&self, t: &mut Mut<Transform>, ground: impl Fn(Vec3) -> f32) {
+        let turn = Quat::from_rotation_y(self.yaw);
+        if t.translation.distance_squared(self.now.with_y(t.translation.y)) > 1e-8 || t.rotation.angle_between(turn) > 1e-3 {
+            **t = Transform { translation: self.now.with_y(ground(self.now)), rotation: turn, scale: t.scale };
+        }
     }
 }
 

@@ -383,13 +383,13 @@ fn act(
     yard: Option<Res<Yard>>,
     mood: Res<Mood>,
     (time, director): (Res<Time>, Res<Director>),
-    eye: Query<&Transform, (With<Eye>, Without<Actor>)>,
+    eye: Query<(&Transform, &Projection), (With<Eye>, Without<Actor>)>,
     mut actors: Query<(Entity, &mut Actor, &mut Transform, &mut Visibility)>,
     mut parts: Query<&mut Transform, (Without<Actor>, Without<Eye>)>,
     mut morphs: Query<&mut MorphWeights>,
     mut shown: Local<HashMap<Entity, bool>>,
 ) {
-    let (Some(l), Some(yard), Ok(eye)) = (loaded, yard, eye.single()) else { return };
+    let (Some(l), Some(yard), Ok((eye, lens))) = (loaded, yard, eye.single()) else { return };
     let dt = time.delta_secs().min(0.1);
     let t = time.elapsed_secs();
     let left = profile.settings.left_handed;
@@ -588,6 +588,12 @@ fn act(
                 if let Some(s) = &mut a.spot {
                     walks = s.follow(game.as_deref(), turn, seed, dt);
                     s.place(&mut place, ground);
+                }
+                // Whoever is out of the picture stands still, and starts afresh when seen again.
+                if !in_sight(eye, lens, place.translation) {
+                    a.pose = None;
+                    a.skel = Some(skel);
+                    continue;
                 }
                 a.skip = (a.skip + 1) % every;
                 if a.skip != 0 {
@@ -798,6 +804,17 @@ fn act(
 
 /// Half the flagstick: he holds it in the middle.
 const POLE: f32 = 1.05;
+/// Whether somebody at `p`, or their shadow, can be in the picture.
+fn in_sight(eye: &Transform, lens: &Projection, p: Vec3) -> bool {
+    let Projection::Perspective(lens) = lens else { return true };
+    let q = eye.rotation.inverse() * (p + Vec3::Y - eye.translation);
+    let high = (lens.fov * 0.5).tan();
+    let near = |across: f32, k: f32| across.abs() < k * -q.z + SHADE * (1.0 + k * k).sqrt();
+    q.z < SHADE && near(q.x, high * lens.aspect_ratio) && near(q.y, high)
+}
+
+/// Metres a person and their shadow reach.
+const SHADE: f32 = 5.0;
 
 /// Where the bag stands beside the caddie.
 const BAG: Transform = Transform {
