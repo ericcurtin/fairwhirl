@@ -23,7 +23,7 @@ pub struct CheapPlugin;
 impl Plugin for CheapPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(PostUpdate, (swap, flat));
-        if crate::bundle::phone() {
+        if crate::bundle::lean() {
             app.add_systems(Startup, |mut c: ResMut<GlobalClusterSettings>| c.gpu_clustering = None);
         }
     }
@@ -51,7 +51,7 @@ fn unsorted(mut s: ResMut<GpuPreprocessingSupport>) {
 /// On phones the processor sorts what to draw, unless `sort` leaves it to the graphics card.
 pub fn lean(app: &mut App, sort: bool) {
     if !sort
-        && crate::bundle::phone()
+        && crate::bundle::lean()
         && let Some(r) = app.get_sub_app_mut(RenderApp)
     {
         r.add_systems(RenderStartup, unsorted.after(init_gpu_resource::<GpuPreprocessingSupport>));

@@ -2,6 +2,12 @@
 //! Finds what makes a frame late: `--pace` logs every frame over 25 ms with
 //! the work that was done in it.
 
+use crate::{
+    app::Screen,
+    beat, memory,
+    pipes::Pipes,
+    world::{Loaded, Order},
+};
 use bevy::{
     core_pipeline::core_3d::{AlphaMask3d, Opaque3d, Transparent3d},
     diagnostic::DiagnosticsStore,
@@ -11,6 +17,7 @@ use bevy::{
         Render, RenderApp, RenderSystems,
         diagnostic::RenderDiagnosticsPlugin,
         render_phase::{BinnedPhaseItem, ViewBinnedRenderPhases, ViewSortedRenderPhases},
+        renderer::RenderDevice,
     },
 };
 use std::{
@@ -70,7 +77,7 @@ pub fn costs(store: &DiagnosticsStore) {
     let d = [0, 1, 2, 3].map(|i| DRAWS[i].load(Ordering::Relaxed));
     let all: usize = d.iter().sum();
     info!("{all} draws: solid {}, with holes {}, clear {}, shadows {}", d[0], d[1], d[2], d[3]);
-    if crate::bundle::phone() && all > MOST {
+    if crate::bundle::lean() && all > MOST {
         warn!("more than {MOST} draws are too many for a phone");
     }
     let mut all: Vec<_> = store
@@ -83,6 +90,57 @@ pub fn costs(store: &DiagnosticsStore) {
     all.iter().filter(|d| d.0 > 0.05 && work(&d.1)).take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
     let size = |n: &str| ["fragment_shader_invocations", "vertex_shader_invocations"].iter().any(|k| n.ends_with(k));
     all.iter().filter(|d| d.0 > 2000.0 && size(&d.1)).take(16).for_each(|(v, n)| info!("{:8.0} thousand {n}", v / 1000.0));
+}
+
+/// The numbers that matter on a small computer, in one line. `all` are the times of the frames, in order.
+fn sum_up(all: &[f32], busy: f32, store: &DiagnosticsStore, card: Option<&RenderDevice>) {
+    let at = |k: f32| all[((all.len() - 1) as f32 * k) as usize];
+    let count = |what: &str| -> f64 {
+        let fresh = store.iter().filter(|d| d.measurement().is_some_and(|m| m.time.elapsed().as_secs_f32() < 1.0));
+        fresh.filter(|d| d.path().as_str().ends_with(what)).filter_map(|d| d.average()).sum()
+    };
+    let mb = |b: u64| b as f64 / 1e6;
+    let (own, most) = memory::own().unwrap_or_default();
+    let graphics = card.and_then(|c| c.wgpu_device().generate_allocator_report()).map_or(0, |r| r.total_reserved_bytes);
+    let [game, draw, picture] = beat::parts();
+    info!(
+        "sum: frame {:.1} ms, one in twenty over {:.1}; processor {busy:.1} ms (game {game:.1}, drawing {draw:.1}), graphics {picture:.1} ms; \
+         {} draws, {:.0} thousand triangles, {:.2} million pixels; program {:.0} MB (at most {:.0}), graphics {:.0} MB",
+        at(0.5),
+        at(0.95),
+        DRAWS.iter().map(|d| d.load(Ordering::Relaxed)).sum::<usize>(),
+        count("clipper_invocations") / 1e3,
+        count("fragment_shader_invocations") / 1e6,
+        mb(own),
+        mb(most),
+        mb(graphics),
+    );
+}
+
+/// How long it takes from the start to the title, and from the wish for a hole until it is in view.
+fn waits(
+    screen: Res<State<Screen>>,
+    order: Option<Res<Order>>,
+    loaded: Option<Res<Loaded>>,
+    pipes: Res<Pipes>,
+    time: Res<Time<Real>>,
+    mut asked: Local<Option<Instant>>,
+    mut titled: Local<bool>,
+) {
+    if !*titled && *screen.get() != Screen::Loading {
+        *titled = true;
+        info!("wait: title after {:.1} s", time.elapsed_secs());
+    }
+    let Some(o) = order else { return };
+    if o.is_changed() {
+        asked.get_or_insert_with(Instant::now);
+    }
+    if pipes.waiting() == 0
+        && loaded.is_some_and(|l| l.order == *o)
+        && let Some(t) = asked.take()
+    {
+        info!("wait: hole {} after {:.1} s", o.hole + 1, t.elapsed().as_secs_f32());
+    }
 }
 
 /// Processor time of every kind of thread so far, in milliseconds.
@@ -114,16 +172,20 @@ impl Plugin for PacePlugin {
         let mut all: Vec<f32> = vec![];
         let mut before = threads();
         // On a phone every frame may take this long.
-        let late = if crate::bundle::phone() { 50.0 } else { 25.0 };
+        let late = if crate::bundle::lean() { 50.0 } else { 25.0 };
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             r.add_systems(Render, draws.in_set(RenderSystems::PrepareBindGroups));
         }
         if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
             app.add_plugins(RenderDiagnosticsPlugin);
         }
+        app.add_systems(Last, waits);
         app.add_systems(
             Last,
-            move |screen: Res<State<crate::app::Screen>>, pipes: Res<crate::pipes::Pipes>, store: Res<DiagnosticsStore>| {
+            move |screen: Res<State<Screen>>,
+                  pipes: Res<Pipes>,
+                  store: Res<DiagnosticsStore>,
+                  card: Option<Res<RenderDevice>>| {
                 let now = Instant::now();
                 let ms = (now - last).as_secs_f32() * 1000.0;
                 last = now;
@@ -149,6 +211,7 @@ impl Plugin for PacePlugin {
                     busy.sort_by(|a, b| b.0.total_cmp(&a.0));
                     let list: Vec<_> = busy.iter().map(|(t, n)| format!("{n} {t:.1}")).collect();
                     info!("processor time in a frame: {}", list.join(", "));
+                    sum_up(&all, busy.iter().map(|b| b.0).sum(), &store, card.as_deref());
                     before = now;
                     costs(&store);
                     all.clear();

@@ -19,6 +19,20 @@ pub struct Packed {
     pub blocks: Vec<u8>,
 }
 
+/// The longest side a picture of the bundle may have on a phone. `use_` is `skin`, or `loose` for
+/// one that is not part of a model.
+pub fn most(file: &str, use_: &str) -> u32 {
+    let folder = file.split('/').next().unwrap_or_default();
+    match (folder, use_) {
+        ("sky", _) => 4096,
+        ("people", _) if file.contains("/crowd_") || file.contains("/extra_") => 512,
+        ("people", "skin") => 1024,
+        ("plants", "loose") => 1024,
+        ("rocks", _) => 1024,
+        _ => 512,
+    }
+}
+
 fn blocks(w: usize, h: usize) -> usize {
     w.div_ceil(4) * h.div_ceil(4)
 }

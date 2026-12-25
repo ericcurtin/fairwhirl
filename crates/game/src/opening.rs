@@ -87,7 +87,7 @@ impl Plugin for OpeningPlugin {
 fn bytes(loading: bool) -> usize {
     let most = if loading { 64 << 20 } else { 16 << 20 };
     // They wait in memory twice until they are sent.
-    if crate::bundle::phone() { most / 4 } else { most }
+    if crate::bundle::lean() { most / 4 } else { most }
 }
 
 /// Only pictures may wait for a later frame. The engine never draws a thing whose shape came

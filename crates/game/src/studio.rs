@@ -19,6 +19,7 @@ use crate::{
     app::{Act, Mode, Plan, Profile, Round, Screen, Seat, Stage},
     camera,
     director::{Director, View},
+    handheld,
     insets::Insets,
     pipes::Pipes,
     play::{Feeling, Game, Moment, Motion, input::Fake},
@@ -93,6 +94,8 @@ pub struct Args {
     pub sort: bool,
     /// Every material is handed over by itself, as on graphics cards that cannot choose one.
     pub split: bool,
+    /// See `handheld.rs`.
+    pub handheld: bool,
     pub help: bool,
 }
 
@@ -105,6 +108,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --windowed    start in a window, as scripts do; --fullscreen fills the screen
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
+  --handheld    1280x720, 30 frames a second, the simplest picture and little memory
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
   --pace        log every late frame and why, and the usual times every ten seconds
@@ -148,6 +152,7 @@ impl Args {
             windowed: None,
             sort: false,
             split: false,
+            handheld: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -168,6 +173,7 @@ impl Args {
                 "--headless" => a.headless = true,
                 "--gpu-sort" => a.sort = true,
                 "--split" => a.split = true,
+                "--handheld" => (a.handheld, a.size, a.fps) = (true, handheld::SIZE, handheld::MOST as u32),
                 "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
                 "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),
                 "--out" => a.out = v(),
@@ -235,7 +241,7 @@ pub fn engine(app: &mut App, args: &Args) {
     if !cfg!(windows) {
         card.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
     }
-    if crate::bundle::phone() {
+    if crate::bundle::lean() {
         // Blocks of graphics memory are up to 256 MB otherwise, and mostly empty.
         card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
@@ -261,7 +267,7 @@ pub fn engine(app: &mut App, args: &Args) {
             primary_window: Some(Window {
                 title: "Fairwhirl".into(),
                 name: Some("io.github.ericcurtin.fairwhirl".into()),
-                resolution: (1600, 1000).into(),
+                resolution: crate::display::first_size().into(),
                 mode: if phone {
                     WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
                 } else {
@@ -351,7 +357,7 @@ fn setup(
             commands.spawn(Readback::texture(target.handle)).observe(frame);
         }
     } else {
-        camera::spawn(&mut commands, &mut images, &mut pictures, &q, None, UVec2::new(1600, 1000));
+        camera::spawn(&mut commands, &mut images, &mut pictures, &q, None, crate::display::first_size().into());
     }
 }
 

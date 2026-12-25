@@ -20,7 +20,7 @@ pub struct Kit {
 
 /// Two outfits for each of four players, and their caddies.
 fn guests() -> usize {
-    if crate::bundle::phone() { 8 } else { 12 }
+    if crate::bundle::lean() { 8 } else { 12 }
 }
 
 /// Whether a person can be shown.

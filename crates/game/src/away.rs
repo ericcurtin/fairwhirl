@@ -160,7 +160,7 @@ fn turn(w: &mut World, mut seen: Local<MessageCursor<AppLifecycle>>) {
 
 /// The engine does not pass on the warnings of the system, so this looks for itself.
 fn thrift(time: Res<Time<Real>>, mut kit: ResMut<kit::Kit>, mut q: ResMut<Quality>, mut next: Local<f32>, mut told: Local<bool>) {
-    if !crate::bundle::phone() || time.elapsed_secs() < *next {
+    if !crate::bundle::lean() || time.elapsed_secs() < *next {
         return;
     }
     *next = time.elapsed_secs() + 3.0;
