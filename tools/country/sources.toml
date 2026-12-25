@@ -2,6 +2,20 @@
 # Models and most surfaces are made by our scripts; the listed CC0 photos are the ground of some shared pictures.
 
 [[file]]
+path = "props/canoe.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/pony_a.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
 path = "props/sheep_a.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
@@ -30,6 +44,27 @@ source = []
 made_by = "tools/country/build.sh"
 
 [[file]]
+path = "props/tex/country_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/country_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/country_r.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
 path = "props/tex/fleece_c.jpg"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
@@ -38,6 +73,13 @@ made_by = "tools/country/build.sh"
 
 [[file]]
 path = "props/tex/fleece_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/barn_red.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -93,6 +135,20 @@ source = []
 made_by = "tools/country/build.sh"
 
 [[file]]
+path = "village/clubhouse_brick.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_brick_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
 path = "village/clubhouse_links.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
@@ -101,6 +157,20 @@ made_by = "tools/country/build.sh"
 
 [[file]]
 path = "village/clubhouse_links_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_lodge.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_lodge_lod1.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -135,7 +205,21 @@ source = []
 made_by = "tools/country/build.sh"
 
 [[file]]
+path = "village/covered_bridge.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
 path = "village/drystone_4m.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/fence_4m.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -150,6 +234,13 @@ made_by = "tools/country/build.sh"
 
 [[file]]
 path = "village/gatehouse.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/halt.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -178,6 +269,34 @@ made_by = "tools/country/build.sh"
 
 [[file]]
 path = "village/lighthouse_striped_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/mill.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/pumpkin_cart.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/shepherd_hut.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/signal_post.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -346,6 +465,34 @@ made_by = "tools/country/build.sh"
 
 [[file]]
 path = "village/walled_garden.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/white_church.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/white_church_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/windmill.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/windmill_lod1.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []

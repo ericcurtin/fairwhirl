@@ -19,6 +19,10 @@ def piece(f=None, lod=False, **k):
         return f
     return reg(f) if f else reg
 
+_box = Geo.box
+def plain_box(g, x0, y0, z0, x1, y1, z1, mat, bevel=0, skip="", front=None): _box(g, x0, y0, z0, x1, y1, z1, mat, bevel if bevel > .021 else 0, skip, front)
+Geo.box = plain_box                                     # rounded edges of a finger's width are never seen from the course
+
 # ---------- materials ----------
 TINTS = {"fieldstone": {"": "ffffff", "grey": "c6d3e0", "dark": "a9b0b4", "warm": "fff2de"}, "redbrick": {"": "ffffff", "dark": "cdb4ac"}, "planking": {"": "ffffff", "dark": "a98d78", "grey": "dadcdc"}, "greyslate": {"": "ffffff", "dark": "b4bcc6"},
          "shakes": {"": "ffffff", "brown": "c09672", "grey": "b9bec0", "red": "c9674f", "green": "8fa58c"}, "clapboard": {"white": "fffdf6", "red": "b8412f", "cream": "f6e8c4", "green": "6f9279", "blue": "8fb4c9", "brown": "8a5f42", "navy": "3a557c"},
