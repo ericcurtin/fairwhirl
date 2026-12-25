@@ -12,7 +12,7 @@ pub mod stage;
 
 use crate::{
     app::{Act, Book, Colours, Hud, Mode, Monitor, Plan, Play, Profile, Round, Screen, SensorKind, Stage, Toast, ToastKind},
-    camera::Eye,
+    camera::Front,
     play::input::Busy,
     quality::Tier,
 };
@@ -204,7 +204,7 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
 }
 
 /// Keeps the interface the same size to the eye on every screen.
-fn fit(mut t: ResMut<Theme>, mut scale: ResMut<UiScale>, eye: Query<&Camera, With<Eye>>, profile: Res<Profile>) {
+fn fit(mut t: ResMut<Theme>, mut scale: ResMut<UiScale>, eye: Query<&Camera, With<Front>>, profile: Res<Profile>) {
     let Some(size) = eye.single().ok().and_then(|c| c.logical_target_size()) else { return };
     let small = size.y < 560.0;
     let unit =

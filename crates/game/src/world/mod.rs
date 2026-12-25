@@ -9,6 +9,7 @@ pub mod plants;
 pub mod sites;
 pub mod sky;
 pub mod water;
+pub mod woods;
 
 use crate::{
     camera::{Eye, Mirror},
@@ -72,11 +73,12 @@ impl Plugin for WorldPlugin {
             MaterialPlugin::<water::WaterMaterial>::default(),
             MaterialPlugin::<grass::GrassMaterial>::default(),
             MaterialPlugin::<kit::FoliageMaterial>::default(),
+            MaterialPlugin::<woods::WoodsMaterial>::default(),
         ))
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
         .add_systems(Startup, fetch)
-        .add_systems(Update, (mips::add_mips, prepare, start, finish, grass::tend).chain())
+        .add_systems(Update, (mips::add_mips, prepare, start, finish, settle_light, grass::tend).chain())
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
 }
@@ -100,15 +102,18 @@ fn prepare(
     mut images: ResMut<Assets<Image>>,
     parts: kit::Parts,
     mut foliage: ResMut<Assets<kit::FoliageMaterial>>,
+    mut woods: ResMut<Assets<woods::WoodsMaterial>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
 ) {
     let (Some(lights), Some(mut art)) = (lights, art) else { return };
     if ready.0 {
         return;
     }
-    art.pack(&mut images, q.layer_size);
+    art.pack(&mut images, q.layer_size, q.aniso);
     if art.ready && lights.0.iter().all(|l| images.contains(&l.1)) && kit.loaded(&server) {
-        commands.insert_resource(plants::Nursery::new(&kit, &parts, &mut foliage));
+        let mut nursery = plants::Nursery::new(&kit, &parts, &mut foliage);
+        nursery.woods = woods.add(woods::material(&server));
+        commands.insert_resource(nursery);
         commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain));
         ready.0 = true;
     }
@@ -176,8 +181,10 @@ fn finish(
     let lawn = grass::Lawn::new(root, &q, &fields, art.noise.clone(), wind, &mut s.meshes, &mut s.grasses);
     commands.insert_resource(lawn);
     nursery.set_wind(wind, &mut s.foliage);
-    nursery.plant(&mut commands, root, &map.plants, &q, true);
-    nursery.plant(&mut commands, root, &made.far, &q, false);
+    let mut far = woods::Woods::default();
+    nursery.plant(&mut commands, root, &map.plants, &q, true, &mut far);
+    nursery.plant(&mut commands, root, &made.far, &q, false, &mut far);
+    far.spawn(&mut commands, root, &nursery.woods, &mut s.meshes);
     yard.build(&mut commands, root, &map);
 
     let env = lights.0.iter().find(|l| l.0 == weather.mood.file).and_then(|l| s.images.get(&l.1));
@@ -195,6 +202,29 @@ fn finish(
         }
     }
     commands.insert_resource(Loaded { order: made.order, map, root, weather, fields });
+}
+
+/// The sky does not change during a hole, so its light is worked out once
+/// and not again for every frame.
+fn settle_light(
+    mut commands: Commands,
+    loaded: Option<Res<Loaded>>,
+    fresh: Query<Entity, (With<GeneratedEnvironmentMapLight>, With<EnvironmentMapLight>)>,
+    pipes: Res<crate::pipes::Pipes>,
+    mut frames: Local<u32>,
+) {
+    if loaded.is_none_or(|l| l.is_changed()) || fresh.is_empty() {
+        *frames = 0;
+        return;
+    }
+    if pipes.waiting() == 0 {
+        *frames += 1;
+    }
+    if *frames > 60 {
+        for e in &fresh {
+            commands.entity(e).remove::<GeneratedEnvironmentMapLight>();
+        }
+    }
 }
 
 /// Puts the sun behind the player's shoulder, on the side away from the sea,

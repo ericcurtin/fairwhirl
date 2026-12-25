@@ -60,8 +60,8 @@ jobs:
           - { name: windows-arm64, os: windows-2025, setup: windows, target: aarch64-pc-windows-msvc }
           - { name: macos, os: macos-15, setup: mac, target: aarch64-apple-darwin }
           - { name: android, os: ubuntu-24.04, setup: android, target: aarch64-linux-android }
-          - { name: ios, os: macos-15, setup: mac, target: aarch64-apple-ios }
-          - { name: ios-sim, os: macos-15, setup: mac, target: aarch64-apple-ios-sim }
+          # One job for both: Mac runners are scarce.
+          - { name: ios, os: macos-15, setup: mac, target: aarch64-apple-ios aarch64-apple-ios-sim, packages: ios ios-sim }
     name: build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -77,7 +77,7 @@ jobs:
         with:
           key: ${{ matrix.name }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo xtask package ${{ matrix.name }} --no-assets --profile release
+      - run: for p in ${{ matrix.packages || matrix.name }}; do cargo xtask package "$p" --no-assets --profile release; done
       - name: Starts
         if: matrix.name == 'linux-x86_64' || matrix.name == 'linux-arm64' || matrix.name == 'windows-x86_64' || matrix.name == 'macos'
         run: .github/starts.sh

@@ -68,10 +68,16 @@ struct Slopes {
     dy: vec2<f32>,
 }
 
+// Bumps are only looked up where they can be seen.
+var<private> bumpy: bool = true;
+
 fn layer(i: i32, uv: vec2<f32>, scale: f32, d: Slopes) -> Layer {
     let q = uv / scale;
     let c = textureSampleGrad(colours, layer_s, q, i, d.dx / scale, d.dy / scale);
-    let r = textureSampleGrad(reliefs, layer_s, q, i, d.dx / scale, d.dy / scale);
+    var r = vec4(0.5, 0.5, 0.92, 0.92);
+    if bumpy {
+        r = textureSampleGrad(reliefs, layer_s, q, i, d.dx / scale, d.dy / scale);
+    }
     // Mown turf is warmer and less vivid than the pictures.
     let k = select(vec3(1.0), vec3(1.28, 0.86, 1.9), i == FAIRWAY || i == GREEN) * select(vec3(1.0), vec3(1.35, 0.92, 1.5), i == ROUGH);
     return Layer(c.rgb * k, r.xy * 2.0 - 1.0, r.z, r.w);
@@ -90,14 +96,23 @@ fn hue(c: vec3<f32>, warm: f32, light: f32) -> vec3<f32> {
 }
 
 fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32) -> Layer {
-    let w = pow(abs(n), vec3(4.0));
+    let w = max(pow(abs(n), vec3(4.0)) - 0.02, vec3(0.0));
     let k = w / (w.x + w.y + w.z);
     let s = 9.0;
     let dpx = dpdx(p);
     let dpy = dpdy(p);
-    let a = layer(ROCK, p.zy * vec2(1.0, -1.0), s, Slopes(dpx.zy, dpy.zy));
-    let b = layer(ROCK, p.xz, s, Slopes(dpx.xz, dpy.xz));
-    let c = layer(ROCK, p.xy * vec2(1.0, -1.0), s, Slopes(dpx.xy, dpy.xy));
+    var a = Layer(vec3(0.0), vec2(0.0), 0.0, 0.0);
+    var b = a;
+    var c = a;
+    if k.x > 0.02 {
+        a = layer(ROCK, p.zy * vec2(1.0, -1.0), s, Slopes(dpx.zy, dpy.zy));
+    }
+    if k.y > 0.02 {
+        b = layer(ROCK, p.xz, s, Slopes(dpx.xz, dpy.xz));
+    }
+    if k.z > 0.02 {
+        c = layer(ROCK, p.xy * vec2(1.0, -1.0), s, Slopes(dpx.xy, dpy.xy));
+    }
     var o = Layer(
         a.colour * k.x + b.colour * k.y + c.colour * k.z,
         vec2(a.tilt.x * k.x * 0.4 + b.tilt.x * k.y + c.tilt.x * k.z, b.tilt.y * k.y + a.tilt.x * k.x + c.tilt.x * k.z * 0.4),
@@ -165,30 +180,46 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let frayed = (n2.x - 0.5) * 0.35;
     let normal = normalize(in.world_normal);
 
-    // Rough first, everything else on top.
-    let far_mix = smoothstep(14.0, 60.0, away);
-    var o = layer(ROUGH, xz, 2.0, d);
-    if far_mix > 0.0 {
-        let wide = layer(ROUGH, xz.yx, 11.0, Slopes(d.dx.yx, d.dy.yx));
-        o = blend(o, wide, far_mix * 0.55);
+    // How much of each cover there is. What lies fully under another is skipped.
+    bumpy = away < 45.0;
+    let level = smoothstep(0.76, 0.86, normal.y);
+    let cut = edge(fairway - 2.2 + frayed, soft + 0.08) * level;
+    let mown = edge(fairway + frayed * 0.3, soft) * level;
+    let on_tee = edge(tee, soft);
+    let fringe = edge(green - 1.4, soft);
+    let on_green = edge(green, soft);
+    let in_sand = edge(bunker + frayed * 0.35, soft);
+    let top = max(on_green, in_sand);
+
+    var turf = Layer(vec3(0.0), vec2(0.0), 0.9, 1.0);
+    if max(cut, fringe) > 0.0 && top < 1.0 {
+        turf = layer(FAIRWAY, xz, 3.0, d);
     }
-    o.colour = hue(o.colour, (n1.x - 0.5) * 0.55, 0.86 + n2.x * 0.18 + n3.x * 0.22);
-    let deep = smoothstep(14.0, 34.0, fairway + (n1.x - 0.5) * 22.0) * smoothstep(8.0, 20.0, green);
-    let dry = clamp(deep * g.dry * (0.25 + n1.x * 0.9), 0.0, 0.85);
-    if dry > 0.01 {
-        o = blend(o, layer(SCRUB, xz, 4.0, d), dry * smoothstep(0.42, 0.62, n1.x + n2.x * 0.25));
+
+    // Rough first, everything else on top.
+    var o = turf;
+    if max(max(cut, on_tee), max(top, fringe)) < 1.0 {
+        let far_mix = smoothstep(14.0, 60.0, away);
+        if far_mix < 1.0 {
+            o = layer(ROUGH, xz, 2.0, d);
+        }
+        if far_mix > 0.0 {
+            o = blend(o, layer(ROUGH, xz.yx, 11.0, Slopes(d.dx.yx, d.dy.yx)), far_mix);
+        }
+        o.colour = hue(o.colour, (n1.x - 0.5) * 0.55, 0.86 + n2.x * 0.18 + n3.x * 0.22);
+        let deep = smoothstep(14.0, 34.0, fairway + (n1.x - 0.5) * 22.0) * smoothstep(8.0, 20.0, green);
+        let dry = clamp(deep * g.dry * (0.25 + n1.x * 0.9), 0.0, 0.85) * smoothstep(0.42, 0.62, n1.x + n2.x * 0.25);
+        if dry > 0.01 {
+            o = blend(o, layer(SCRUB, xz, 4.0, d), dry);
+        }
     }
 
     // First cut and fairway. No mower climbs a steep bank.
-    let level = smoothstep(0.76, 0.86, normal.y);
-    let cut = edge(fairway - 2.2 + frayed, soft + 0.08) * level;
-    let turf = layer(FAIRWAY, xz, 3.0, d);
     if cut > 0.0 {
         var first = turf;
         first.colour = hue(turf.colour, 0.0, 0.80);
         o = blend(o, first, cut);
     }
-    let mown = edge(fairway + frayed * 0.3, soft) * level;
     let stripe_soft = max(0.035, px / 7.0);
     let s1 = smoothstep(-stripe_soft, stripe_soft, sin(side * 0.4488) * 0.5);
     if mown > 0.0 {
@@ -199,7 +230,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     // Tee.
-    let on_tee = edge(tee, soft);
     if on_tee > 0.0 {
         var t = layer(FAIRWAY, xz, 2.4, d);
         let lane = smoothstep(-stripe_soft, stripe_soft, sin(xz.x * 1.9) * 0.5);
@@ -236,13 +266,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     // Green with its fringe.
-    let fringe = edge(green - 1.4, soft);
     if fringe > 0.0 {
         var f = turf;
         f.colour = hue(turf.colour, 0.0, 0.98);
         o = blend(o, f, fringe);
-        let on = edge(green, soft);
-        if on > 0.0 {
+        if on_green > 0.0 {
             var s = layer(GREEN, xz, 1.5, d);
             let turn = vec2(xz.x * 0.94 + xz.y * 0.34, xz.y * 0.94 - xz.x * 0.34);
             let sx = smoothstep(-stripe_soft, stripe_soft, sin(turn.x * 2.6) * 0.5);
@@ -251,12 +279,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             s.tilt *= 0.5;
             // Trodden ring and shadow at the cup.
             s.colour *= mix(0.55, 1.0, smoothstep(g.cup_radius, g.cup_radius + 0.035, cup));
-            o = blend(o, s, on);
+            o = blend(o, s, on_green);
         }
     }
 
     // Bunkers: raked sand, darker under the lip.
-    let in_sand = edge(bunker + frayed * 0.35, soft);
     if in_sand > 0.0 {
         let deep_in = smoothstep(0.2, 1.6, -bunker);
         var s = blend(layer(SMOOTH, xz, 3.0, d), layer(SAND, xz, 2.6, d), deep_in * 0.85);

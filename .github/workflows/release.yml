@@ -24,8 +24,8 @@ jobs:
           - { name: windows-arm64, os: windows-2025, setup: windows, target: aarch64-pc-windows-msvc }
           - { name: macos, os: macos-15, setup: mac, target: aarch64-apple-darwin }
           - { name: android, os: ubuntu-24.04, setup: android, target: aarch64-linux-android }
-          - { name: ios, os: macos-15, setup: mac, target: aarch64-apple-ios }
-          - { name: ios-sim, os: macos-15, setup: mac, target: aarch64-apple-ios-sim }
+          # One job for both: Mac runners are scarce.
+          - { name: ios, os: macos-15, setup: mac, target: aarch64-apple-ios aarch64-apple-ios-sim, packages: ios ios-sim }
     name: package (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
@@ -50,7 +50,7 @@ jobs:
             base64 -d <<<"$KEY" >"$RUNNER_TEMP/key.jks"
             echo "FAIRWHIRL_KEYSTORE=$RUNNER_TEMP/key.jks" >>"$GITHUB_ENV"
           fi
-      - run: cargo xtask package ${{ matrix.name }}
+      - run: for p in ${{ matrix.packages || matrix.name }}; do cargo xtask package "$p"; done
         env:
           FAIRWHIRL_KEYSTORE_PASS: ${{ matrix.name == 'android' && secrets.ANDROID_KEYSTORE_PASS || '' }}
       - name: Starts

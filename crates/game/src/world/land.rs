@@ -79,7 +79,7 @@ impl GroundArt {
         Self { parts: LAYERS.iter().map(|n| part(n)).collect(), noise: server.load("ground/noise.png"), ..default() }
     }
     /// Packs the layers once every picture has arrived.
-    pub fn pack(&mut self, images: &mut Assets<Image>, size: usize) {
+    pub fn pack(&mut self, images: &mut Assets<Image>, size: usize, aniso: u16) {
         if self.ready || !self.parts.iter().flatten().chain([&self.noise]).all(|h| images.contains(h)) {
             return;
         }
@@ -117,7 +117,7 @@ impl GroundArt {
             );
             img.data = Some(data);
             img.texture_descriptor.mip_level_count = size.ilog2() + 1;
-            img.sampler = smooth_sampler(false);
+            img.sampler = smooth_sampler(false, aniso);
             img.texture_view_descriptor =
                 Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..default() });
             img
@@ -276,6 +276,7 @@ fn distant(map: &HoleMap, mid: DVec2, reach: f64, step: f64, hole: Option<(DVec2
     });
     let far = DVec2::new((map.cols - 1) as f64, (map.rows - 1) as f64);
     let mut s = Sheet::new();
+    let mut under = Vec::with_capacity(n * n);
     let h = |i: usize, j: usize| spots[j.min(n - 1) * n + i.min(n - 1)].height;
     for j in 0..n {
         for i in 0..n {
@@ -292,6 +293,7 @@ fn distant(map: &HoleMap, mid: DVec2, reach: f64, step: f64, hole: Option<(DVec2
             } else {
                 0.0
             };
+            under.push(near || inner);
             s.pos.push([p.x as f32, spot.height - sink, p.y as f32]);
             let dx = h(i + 1, j) - h(i.saturating_sub(1), j);
             let dz = h(i, j + 1) - h(i, j.saturating_sub(1));
@@ -303,6 +305,10 @@ fn distant(map: &HoleMap, mid: DVec2, reach: f64, step: f64, hole: Option<(DVec2
     for j in 0..w - 1 {
         for i in 0..w - 1 {
             let a = j * w + i;
+            // Fully under finer land.
+            if [a, a + 1, a + w, a + w + 1].iter().all(|v| under[*v as usize]) {
+                continue;
+            }
             s.index.extend([a, a + w, a + 1, a + 1, a + w, a + w + 1]);
         }
     }

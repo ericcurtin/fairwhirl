@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+use super::woods::{Card, Woods, WoodsMaterial, card};
 use super::{
     kit::{FoliageMaterial, Kit, Parts, engine_material},
     water::MAIN_ONLY,
@@ -46,20 +47,23 @@ struct Model {
     lods: [Vec<(Handle<Mesh>, Handle<FoliageMaterial>, Transform)>; 2],
     /// Metres tall in the file.
     height: f32,
+    card: Option<Card>,
 }
 
 #[derive(Resource, Default)]
 pub struct Nursery {
     models: HashMap<Kind, Vec<Model>>,
     pub materials: Vec<Handle<FoliageMaterial>>,
+    pub woods: Handle<WoodsMaterial>,
 }
 
 impl Nursery {
     pub fn new(kit: &Kit, parts: &Parts, foliage: &mut Assets<FoliageMaterial>) -> Self {
         let mut out = Self::default();
         for kind in Kind::ALL {
-            for name in kit.named(&format!("plants/{}", kind.file())) {
-                let mut model = Model::default();
+            let fans = if kind == Kind::Palm { kit.named("plants/fanpalm") } else { vec![] };
+            for name in kit.named(&format!("plants/{}", kind.file())).into_iter().chain(fans) {
+                let mut model = Model { card: card(name.trim_start_matches("plants/")), ..default() };
                 let mut done: HashMap<AssetId<GltfMaterial>, Handle<FoliageMaterial>> = default();
                 for p in parts.of(kit, &name) {
                     let Some(mh) = &p.material else { continue };
@@ -114,7 +118,7 @@ impl Nursery {
         }
     }
 
-    pub fn plant(&self, commands: &mut Commands, parent: Entity, list: &[Plant], q: &Quality, near: bool) {
+    pub fn plant(&self, commands: &mut Commands, parent: Entity, list: &[Plant], q: &Quality, near: bool, woods: &mut Woods) {
         for p in list {
             let Some(models) = self.models.get(&p.kind) else { continue };
             let m = &models[p.variant as usize % models.len()];
@@ -126,19 +130,36 @@ impl Nursery {
                 scale: Vec3::splat(size),
             };
             let swap = if p.kind.is_tree() { 48.0 } else { 26.0 } * q.trees * (b.height as f32 / 8.0).clamp(0.7, 1.4);
-            let end = if p.kind.is_tree() { 9000.0 } else { 190.0 * q.trees * (b.height as f32).max(1.0) };
+            // Where the picture takes over. Trees differ, so that they do not all change at once.
+            let jitter = 0.9 + 0.2 * (p.pos.x * 0.713 + p.pos.z * 0.391).rem_euclid(1.0) as f32;
+            let paper =
+                m.card.filter(|_| b.height > 2.0).map(|c| (c, q.models * (b.height as f32 / 8.0).clamp(0.6, 1.3) * jitter));
+            if let Some((c, from)) = paper {
+                let light = 1.16 + 0.18 * (p.turn as f32 * 7.0).fract();
+                woods.add(c, place.translation, size, p.turn as f32, from, light);
+                // Too far away ever to be seen as a model.
+                if !near && p.off > from as f64 + 30.0 {
+                    continue;
+                }
+            }
+            let end = if let Some((_, from)) = paper {
+                from
+            } else if p.kind.is_tree() {
+                9000.0
+            } else {
+                190.0 * q.trees * (b.height as f32).max(1.0)
+            };
+            let tail = if paper.is_some() { end } else { end * 1.1 };
             let single = m.lods[1].is_empty() || m.lods[0].is_empty();
             for (i, parts) in m.lods.iter().enumerate() {
                 if parts.is_empty() || (!near && i == 0 && !single) {
                     continue;
                 }
                 let range = match (single, near, i) {
-                    (true, ..) => VisibilityRange { start_margin: 0.0..0.0, end_margin: end..end * 1.1, use_aabb: false },
+                    (true, ..) => VisibilityRange { start_margin: 0.0..0.0, end_margin: end..tail, use_aabb: false },
                     (_, true, 0) => VisibilityRange { start_margin: 0.0..0.0, end_margin: swap..swap * 1.15, use_aabb: false },
-                    (_, true, _) => {
-                        VisibilityRange { start_margin: swap..swap * 1.15, end_margin: end..end * 1.1, use_aabb: false }
-                    }
-                    _ => VisibilityRange { start_margin: 0.0..0.0, end_margin: end..end * 1.1, use_aabb: false },
+                    (_, true, _) => VisibilityRange { start_margin: swap..swap * 1.15, end_margin: end..tail, use_aabb: false },
+                    _ => VisibilityRange { start_margin: 0.0..0.0, end_margin: end..tail, use_aabb: false },
                 };
                 for (mesh, mat, t) in parts {
                     let mut e = commands.spawn((
@@ -159,6 +180,19 @@ impl Nursery {
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_kind_of_plant_has_a_model() {
+        let list = include_str!("../../../../assets.toml");
+        for k in Kind::ALL {
+            assert!(list.contains(&format!("path = \"plants/{}_a.glb\"", k.file())), "{k:?}");
         }
     }
 }

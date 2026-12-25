@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+use crate::camera::{Eye, Front};
 use crate::pipes::Pipes;
 use crate::world::Loaded;
 use bevy::tasks::{AsyncComputeTaskPool, block_on, poll_once};
@@ -680,7 +681,7 @@ pub fn report(
     round: Option<Res<Round>>,
     mut hud: ResMut<Hud>,
     book: Res<Book>,
-    eye: Query<(&Camera, &GlobalTransform), With<crate::camera::Eye>>,
+    (eye, front): (Query<(&Camera, &GlobalTransform), With<Eye>>, Query<&Camera, With<Front>>),
     lesson: Res<lesson::Lesson>,
     mut moments: MessageReader<Moment>,
     mut talk: Local<(u32, f32)>,
@@ -750,7 +751,12 @@ pub fn report(
         }
         None => h.contact = None,
     }
-    let spot = |p: Vec3| eye.single().ok().and_then(|(c, t)| c.world_to_viewport(t, p).ok());
+    // The 3D picture may be smaller than the screen.
+    let screen = front.single().ok().and_then(|c| c.logical_target_size());
+    let spot = |p: Vec3| {
+        let (c, t) = eye.single().ok()?;
+        Some(c.world_to_viewport(t, p).ok()? / c.logical_target_size()? * screen?)
+    };
     let ground = |x: f64, z: f64| g.map.height(x, z).max(if g.map.land.has_sea() { 0.0 } else { f64::MIN }) as f32;
     let pin = g.map.pin;
     h.flag = spot(Vec3::new(pin.x as f32, ground(pin.x, pin.y) + 2.5, pin.y as f32));

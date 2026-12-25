@@ -9,7 +9,6 @@ ground/caustics.png
 ground/dirt_*
 ground/pebbles_*
 ground/rock_pale_*
-plants/impostors*
 village/drywall_corner.glb
 village/drywall_gate.glb
 village/harbour_wall.glb

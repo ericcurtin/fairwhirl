@@ -64,7 +64,7 @@ impl Canvas {
             Image::new_fill(size, TextureDimension::D2, &[0; 4], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD);
         img.data = Some(all);
         img.texture_descriptor.mip_level_count = n;
-        img.sampler = smooth_sampler(true);
+        img.sampler = smooth_sampler(true, 1);
         img
     }
 }

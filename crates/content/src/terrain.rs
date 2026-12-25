@@ -333,6 +333,8 @@ pub struct Plant {
     /// Radians.
     pub turn: f64,
     pub variant: u32,
+    /// Metres from the middle line of the hole, for scenery.
+    pub off: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -507,6 +509,7 @@ impl HoleMap {
             scale: r.range(0.8, 1.22),
             turn: r.range(0.0, std::f64::consts::TAU),
             variant: r.next_u64() as u32,
+            off: 0.0,
         });
     }
 
@@ -640,7 +643,7 @@ impl HoleMap {
                     b if b < 0.93 => Kind::Cypress,
                     _ => Kind::Jacaranda,
                 };
-                out.push(Plant { kind, pos: DVec3::new(p.x, s.height as f64, p.y), scale, turn, variant });
+                out.push(Plant { kind, pos: DVec3::new(p.x, s.height as f64, p.y), scale, turn, variant, off: s.off as f64 });
             }
         }
         out

@@ -5,7 +5,7 @@
 //! Windows a thread reads the pointer a thousand times a second. Elsewhere the
 //! moves that arrived since the last frame are spread over that frame.
 
-use super::{Game, Motion};
+use super::{Game, Motion, pointer::Fast};
 use crate::app::{Act, Book, Hud, Monitor, Profile, Round, SensorKind, Stage};
 use bevy::{
     input::{
@@ -61,8 +61,9 @@ pub fn read(
     mut k: ResMut<Keys>,
     mut acts: MessageWriter<Act>,
     mut held: Local<f32>,
-    fake: Option<ResMut<Fake>>,
+    (fake, fast): (Option<ResMut<Fake>>, Option<ResMut<Fast>>),
 ) {
+    let fast = fast.and_then(|mut f| f.take(time.last_update()?));
     let moves: Vec<Vec2> = moved.read().map(|m| m.position).collect();
     let touches: Vec<TouchInput> = touched.read().copied().collect();
     let (Some(mut g), Some(round)) = (game, round) else { return };
@@ -184,7 +185,13 @@ pub fn read(
         g.pointer = Pointer { finger, from: p, last: p, down: true, stick: false };
         g.gesture.begin(Sample { t: now - dt as f64, x: 0.0, y: 0.0 });
     }
-    if g.pointer.down {
+    if let (true, None, Some(spots)) = (g.pointer.down, g.pointer.finger, fast) {
+        let dots = window.single().map_or(1.0, |w| w.scale_factor());
+        for (ago, d) in spots {
+            let d = d / dots * scale;
+            samples.push(Sample { t: now - ago, x: d.x as f64, y: d.y as f64 });
+        }
+    } else if g.pointer.down {
         let n = points.len();
         for (i, p) in points.iter().enumerate() {
             let d = (*p - g.pointer.from) * scale;

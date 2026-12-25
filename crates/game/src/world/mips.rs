@@ -7,7 +7,7 @@ use bevy::{
     render::render_resource::{TextureDimension, TextureFormat, TextureUsages},
 };
 
-pub fn smooth_sampler(clamp: bool) -> ImageSampler {
+pub fn smooth_sampler(clamp: bool, aniso: u16) -> ImageSampler {
     let mode = if clamp { ImageAddressMode::ClampToEdge } else { ImageAddressMode::Repeat };
     ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: mode,
@@ -15,7 +15,7 @@ pub fn smooth_sampler(clamp: bool) -> ImageSampler {
         mag_filter: ImageFilterMode::Linear,
         min_filter: ImageFilterMode::Linear,
         mipmap_filter: ImageFilterMode::Linear,
-        anisotropy_clamp: 8,
+        anisotropy_clamp: aniso,
         ..default()
     })
 }
@@ -96,7 +96,7 @@ pub fn add_mips(mut news: MessageReader<AssetEvent<Image>>, mut images: ResMut<A
         let Some(mut img) = images.get_mut(*id) else { continue };
         img.data = Some(all);
         img.texture_descriptor.mip_level_count = n;
-        img.sampler = smooth_sampler(clamp);
+        img.sampler = smooth_sampler(clamp, 4);
     }
 }
 

@@ -44,9 +44,17 @@ pub struct Quality {
     /// Share of the screen size for water reflections, 0 for none.
     pub mirror: f32,
     pub msaa: u32,
+    /// Millions of pixels drawn in 3D. Bigger screens are stretched to fit, the interface is not.
+    pub pixels: f32,
     /// Distance scale for detailed trees.
     pub trees: f32,
+    /// Metres from the camera where pictures replace tree models.
+    pub models: f32,
     pub crowd: f32,
+    /// Texture samples along a surface seen at a low angle.
+    pub aniso: u16,
+    /// Soft shadow edges.
+    pub soft: bool,
 }
 
 impl Quality {
@@ -65,8 +73,12 @@ impl Quality {
                 bloom: false,
                 mirror: 0.0,
                 msaa: 2,
+                pixels: 0.95,
                 trees: 0.45,
+                models: 55.0,
                 crowd: 0.4,
+                aniso: 2,
+                soft: false,
             },
             Tier::Medium => Self {
                 tier,
@@ -80,9 +92,13 @@ impl Quality {
                 ao: false,
                 bloom: true,
                 mirror: 0.0,
-                msaa: 4,
+                msaa: 2,
+                pixels: 1.5,
                 trees: 0.8,
+                models: 95.0,
                 crowd: 0.8,
+                aniso: 4,
+                soft: false,
             },
             Tier::High => Self {
                 tier,
@@ -97,8 +113,12 @@ impl Quality {
                 bloom: true,
                 mirror: 0.5,
                 msaa: 4,
+                pixels: 4.2,
                 trees: 1.0,
+                models: 170.0,
                 crowd: 1.0,
+                aniso: 8,
+                soft: true,
             },
             Tier::Ultra => Self {
                 tier,
@@ -113,9 +133,31 @@ impl Quality {
                 bloom: true,
                 mirror: 0.75,
                 msaa: 1,
+                pixels: 9.0,
                 trees: 1.6,
+                models: 320.0,
                 crowd: 1.0,
+                aniso: 16,
+                soft: true,
             },
         }
+    }
+    /// Size of the 3D picture for a screen of this size.
+    pub fn picture(&self, screen: UVec2) -> UVec2 {
+        let k = (self.pixels * 1e6 / screen.element_product().max(1) as f32).sqrt();
+        if k > 0.94 { screen.max(UVec2::splat(64)) } else { (screen.as_vec2() * k).round().as_uvec2().max(UVec2::splat(64)) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn big_screens_are_stretched_on_low_only() {
+        let hd = UVec2::new(1920, 1080);
+        assert!(Quality::new(Tier::Low).picture(hd).x < 1400);
+        assert_eq!(Quality::new(Tier::High).picture(hd), hd);
+        assert!(Quality::new(Tier::Low).picture(UVec2::ZERO).x >= 64);
     }
 }

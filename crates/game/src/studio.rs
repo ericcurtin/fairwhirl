@@ -158,6 +158,10 @@ impl Plugin for StudioPlugin {
         app.insert_resource(self.0.clone()).add_systems(Startup, setup);
         if self.0.demo.is_some() {
             app.init_resource::<Fake>().init_resource::<Reel>().add_systems(PreUpdate, run);
+            app.add_plugins((
+                bevy::render::diagnostic::RenderDiagnosticsPlugin,
+                bevy::diagnostic::EntityCountDiagnosticsPlugin::default(),
+            ));
         }
     }
 }
@@ -232,6 +236,24 @@ fn frame(e: On<ReadbackComplete>, mut reel: ResMut<Reel>, args: Res<Args>) {
         if let Err(e) = sent {
             error!("film: {e}");
         }
+    }
+}
+
+fn hide(w: &mut World, what: &str) {
+    fn of<M: Material>(w: &mut World) -> Vec<Entity> {
+        w.query_filtered::<Entity, With<MeshMaterial3d<M>>>().iter(w).collect()
+    }
+    let list = match what {
+        "ground" => of::<world::land::GroundMaterial>(w),
+        "grass" => of::<world::grass::GrassMaterial>(w),
+        "foliage" => of::<world::kit::FoliageMaterial>(w),
+        "water" => of::<world::water::WaterMaterial>(w),
+        "sky" => of::<world::sky::SkyMaterial>(w),
+        _ => of::<StandardMaterial>(w),
+    };
+    info!("hiding {} of {what}", list.len());
+    for e in list {
+        w.entity_mut(e).insert(bevy::camera::visibility::NoFrustumCulling).insert(Visibility::Hidden);
     }
 }
 
@@ -410,6 +432,22 @@ fn run(
             commands.spawn(shot).observe(save_to_disk(file.clone()));
             reel.files.push(file);
             reel.settle = 2;
+        }
+        // Where the time of a frame goes, in milliseconds.
+        "stats" => commands.queue(|w: &mut World| {
+            let mut all: Vec<_> = w
+                .resource::<bevy::diagnostic::DiagnosticsStore>()
+                .iter()
+                .filter_map(|d| Some((d.average()?, d.path().to_string())))
+                .filter(|d| d.0 > 0.15 && (d.1.ends_with("elapsed_gpu") || d.1.ends_with("elapsed_cpu") || d.1.contains("count")))
+                .collect();
+            all.sort_by(|a, b| b.0.total_cmp(&a.0));
+            all.iter().take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
+        }),
+        // Takes one kind of thing away, to see what it costs.
+        "hide" => {
+            let what = words.get(1).unwrap_or(&"").to_string();
+            commands.queue(move |w: &mut World| hide(w, &what));
         }
         "film" => {
             let on = words.get(1) != Some(&"off");

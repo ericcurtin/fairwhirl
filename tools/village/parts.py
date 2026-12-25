@@ -24,7 +24,7 @@ def shutters(g, o, col, ang, d=.045):
         with g.push(T(hx, -.035, o["z"]) @ R(-s * a if s > 0 else a) @ (S(-1, 1, 1) if s > 0 else S(1))):
             # closed leaf spans +x from the hinge; ang swings it outwards to lie on the wall
             if g.far: g.quad((0, -d, 0), (w, -d, 0), (w, -d, h), (0, -d, h), m) if a < 1 else None
-            if g.far and a >= 1: g.box(0, 0, 0, w, d, h, m, skip="fd")
+            if g.far and a >= 1: g.box(0, 0, 0, w, d, h, m, skip="fdlrt" if g.tiny else "fd")
             if not g.far: g.box(0, -d if a < 1 else 0, 0, w, 0 if a < 1 else d, h, "paint:shutter_" + col, .008 if h > 5 else 0)
 
 def railing(g, pts, h=.95, step=.13, mat="paint:iron", r=.009):
@@ -135,7 +135,7 @@ def opening(g, o, mat):
             g.quad((c1[0], -tp, c1[1]), (d1[0], -tp, d1[1]), (b[0], -tp, b[1]), (a[0], -tp, a[1]), t, None if not t.startswith("paint") else [(.1, .1), (.9, .1), (.9, .9), (.1, .9)])
             if not far: g.quad((c1[0], 0, c1[1]), (d1[0], 0, d1[1]), (d1[0], -tp, d1[1]), (c1[0], -tp, c1[1]), t); g.quad((a[0], -tp, a[1]), (b[0], -tp, b[1]), (b[0], 0, b[1]), (a[0], 0, a[1]), t)
         if o.get("key") and not far: g.box(o["x"] - .11, -.08, zt - .02, o["x"] + .11, 0, zt + .3, t, .02, skip="b")
-    if o.get("sill", kind == "win"): e = tw + .04 if t else .08; g.box(x0 - e, -.12, o["z"] - .09, x1 + e, .02 if far else d, o["z"], "paint:trim", .015, skip="b" if not far else "bd")
+    if o.get("sill", kind == "win"): e = tw + .04 if t else .08; g.box(x0 - e, -.12, o["z"] - .09, x1 + e, .02 if far else d, o["z"], "paint:trim", .015, skip="b" if not far else "bdlr" if g.tiny else "bd")
     if o.get("sh"): shutters(g, o, o["sh"], o.get("ang", 2.95))
     if o.get("balc"): balcony(g, o["x"], o["z"], o.get("bw", o["w"] + 1.3), o.get("bd", .95), o.get("rail", "iron"), o["balc"] if isinstance(o["balc"], str) else None)
     if o.get("box"): leafy_box(g, o["x"], -.1, o["z"] - .02, o["w"] * 1.05, o["box"])

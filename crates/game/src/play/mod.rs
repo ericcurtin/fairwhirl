@@ -3,6 +3,7 @@
 
 pub mod input;
 pub mod lesson;
+pub mod pointer;
 mod steps;
 
 use crate::{
@@ -205,6 +206,7 @@ impl Plugin for PlayPlugin {
             .init_resource::<Monitor>()
             .init_resource::<input::Keys>()
             .init_resource::<lesson::Lesson>()
+            .add_systems(Startup, pointer::start)
             .add_systems(OnEnter(Screen::Play), steps::begin)
             .add_systems(OnExit(Screen::Play), steps::leave)
             .add_systems(

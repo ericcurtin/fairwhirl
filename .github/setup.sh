@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Prepares a CI machine: setup.sh linux|windows|mac|android [rust target]
+# Prepares a CI machine: setup.sh linux|windows|mac|android [rust targets]
 set -euo pipefail
 
 case $1 in
@@ -22,4 +22,4 @@ esac
 
 rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
 rustup default "$RUST"
-[ -z "${2:-}" ] || rustup target add "$2"
+[ $# -lt 2 ] || rustup target add "${@:2}"

@@ -3,7 +3,7 @@
 
 use crate::{
     app::{Profile, Screen, Stage},
-    camera::{self, Eye, Mirror},
+    camera::{self, Eye, Front, Mirror, Small},
     pipes::Pipes,
     play::Game,
     quality::{Quality, Tier},
@@ -12,7 +12,7 @@ use crate::{
 };
 use bevy::{
     prelude::*,
-    render::renderer::RenderAdapterInfo,
+    render::{render_resource::Extent3d, renderer::RenderAdapterInfo},
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
 
@@ -20,7 +20,7 @@ pub struct DisplayPlugin;
 
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Gauge>().add_systems(Update, (window, choose, measure, apply).chain());
+        app.init_resource::<Gauge>().add_systems(Update, (window, choose, measure, apply, resize).chain());
     }
 }
 
@@ -126,7 +126,7 @@ fn median(v: &mut [f32]) -> f32 {
 fn apply(
     mut commands: Commands,
     q: Res<Quality>,
-    old: Query<Entity, Or<(With<Eye>, With<Mirror>)>>,
+    old: Query<Entity, Or<(With<Eye>, With<Mirror>, With<Front>)>>,
     target: Option<Res<Target>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
@@ -143,6 +143,23 @@ fn apply(
     camera::spawn(&mut commands, &mut images, &q, target.map(|t| t.0.clone()), size);
     if let Some(mut o) = order {
         o.set_changed();
+    }
+}
+
+/// Keeps the smaller 3D picture in the shape of the window.
+fn resize(
+    q: Res<Quality>,
+    windows: Query<&Window, (With<PrimaryWindow>, Changed<Window>)>,
+    small: Query<&Small>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let (Ok(w), Ok(s)) = (windows.single(), small.single()) else { return };
+    let mut want = q.picture(w.physical_size());
+    want = want.max(UVec2::splat(64));
+    if images.get(&s.0).is_some_and(|i| i.size() != want)
+        && let Some(mut i) = images.get_mut(&s.0)
+    {
+        i.resize(Extent3d { width: want.x, height: want.y, depth_or_array_layers: 1 });
     }
 }
 

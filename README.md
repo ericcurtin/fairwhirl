@@ -4,7 +4,11 @@ Arcade golf in 3D with real ball physics, written in Rust. Play with a mouse, to
 
 No accounts, no ads, no purchases.
 
-**Status: early development.** Nothing is playable yet. This list is kept true to what works.
+![Saige Marinac on the 7th tee of Porto Velara](https://github.com/ericcurtin/fairwhirl/releases/download/progress/2026-12-25-0115-tee.jpg)
+
+More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/progress).
+
+**Status: early development.** All 18 holes can be played on a computer from the source (see [docs/building.md](docs/building.md)), but there is no download yet. This list is kept true to what works.
 
 ## Phase 1: one finished course
 
@@ -13,13 +17,13 @@ No accounts, no ads, no purchases.
 - [x] Rules, scoring and clubs
 - [x] First 18-hole course: a sunny coastal resort (land and layout, checked by a bot)
 - [x] Course rendering: terrain, water, sky, plants, village (first version)
-- [ ] Three golfers and a caddie
-- [ ] Swing with mouse, touch, controller and keyboard
+- [x] Three golfers and a caddie
+- [x] Swing with mouse, touch, controller and keyboard (touch and controller not yet tried on real hardware)
 - [x] Launch monitor drivers (see [docs/sensors.md](docs/sensors.md); not yet tried with a real device)
-- [ ] Launch monitor play inside the game
-- [ ] Putting options, including no putting
-- [ ] Rings, levels, streaks and achievements
-- [ ] Menus, HUD, scorecard and settings
+- [x] Launch monitor play inside the game (tried with a simulated monitor only)
+- [x] Putting options, including no putting
+- [x] Rings, levels, streaks and achievements
+- [x] Menus, HUD, scorecard and settings
 - [ ] Builds for Linux, Windows, macOS, Android and iOS
 
 ## Layout

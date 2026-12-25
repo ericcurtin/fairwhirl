@@ -475,6 +475,7 @@ def village_b(g0):
     return cluster(29, [(5, 14, 0), (7, 4, 10.5), (7, -2, 21), (6, 3, 31.5), (3, 14, 41.5)], lm)
 
 FAR = {"village_a", "village_b"}
+LOD1 = {"clubhouse": 0, "village_a": 1}                  # own files, node lod1, for 150 m and beyond
 def glassy(): return kit.material("lantern_glass", None, (.55, .75, .85, 1), rough=.05)
 def lampy(): return kit.material("lantern_lamp", None, (1, .85, .5, 1), rough=.3, emit=(1, .75, .35, 1))
 kit.CUSTOM.update({"glass": glassy, "lamp": lampy})
@@ -486,8 +487,15 @@ def main():
         if n in FAR: g, cnt = P[n](g); polys = to_atlas(g.p); ob = mesh(n, polys, ao=5, rays=32, ground=False, ao_floor=.3); info[n] = {"houses": cnt}
         else: P[n](g); ob = mesh(n, g.p); info[n] = {}
         export(OUT + n + ".glb", [ob]); d = [round(v, 2) for v in ob.dimensions]; info[n].update(tris=tris(ob), size_kb=os.path.getsize(OUT + n + ".glb") // 1024, dims=[d[0], d[2], d[1]], materials=[m.name for m in ob.data.materials]); print("PIECE", n, json.dumps(info[n]), flush=True)
+    for n, tiny in LOD1.items():
+        f = n + "_lod1"
+        if ONLY and f not in ONLY: continue
+        clear(); setup(TEXD, col, "" if n in FAR else "_s"); Geo.tiny = bool(tiny); g = Geo(sum(map(ord, n)), far=True)
+        if n in FAR: g, _ = P[n](g); ob = mesh("lod1", to_atlas(seen(g.p)), ao=5, rays=32, ground=False, ao_floor=.3)
+        else: P[n](g); ob = mesh("lod1", seen(g.p))
+        Geo.tiny = False; export(OUT + f + ".glb", [ob]); print("PIECE", f, json.dumps({"tris": tris(ob), "materials": [m.name for m in ob.data.materials]}), flush=True)
     if not ONLY or "kit" in ONLY:                       # every near piece in one file so textures are shared
-        clear(); setup(TEXD, col, ""); obs = []
+        clear(); setup(TEXD, col, "_s"); obs = []
         for n in P:
             if n in FAR: continue
             g = Geo(sum(map(ord, n))); P[n](g); obs.append(mesh(n, g.p))

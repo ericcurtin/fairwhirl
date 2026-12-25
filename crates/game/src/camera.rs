@@ -2,7 +2,7 @@
 use crate::{quality::Quality, world::water::MAIN_ONLY};
 use bevy::{
     anti_alias::fxaa::Fxaa,
-    camera::{Exposure, Hdr, RenderTarget, visibility::RenderLayers},
+    camera::{Exposure, Hdr, RenderTarget, ShadowLodOrigin, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     light::ShadowFilteringMethod,
     pbr::ScreenSpaceAmbientOcclusion,
@@ -18,6 +18,15 @@ use bevy::{
 #[derive(Component)]
 pub struct Eye;
 
+/// The camera that draws the interface. It is the eye too, unless the 3D
+/// picture is smaller than the screen.
+#[derive(Component)]
+pub struct Front;
+
+/// The smaller 3D picture.
+#[derive(Component)]
+pub struct Small(pub Handle<Image>);
+
 /// Sees the world from below the sea for reflections.
 #[derive(Component)]
 pub struct Mirror;
@@ -31,32 +40,58 @@ pub const FOV: f32 = 0.82;
 pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, target: Option<Handle<Image>>, size: UVec2) {
     let lens = Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.08, far: 20000.0, ..default() });
     let exposure = Exposure { ev100: 11.35 };
-    let mut eye = commands.spawn((
-        Eye,
-        IsDefaultUiCamera,
-        Camera3d::default(),
-        Hdr,
-        lens.clone(),
-        Transform::from_xyz(0.0, 20.0, 5.0),
-        exposure,
-        Tonemapping::KhronosPbrNeutral,
-        ColorGrading {
-            global: ColorGradingGlobal { exposure: 0.0, post_saturation: 1.04, ..default() },
-            shadows: ColorGradingSection { contrast: 1.0, ..default() },
-            midtones: ColorGradingSection { contrast: 1.04, ..default() },
-            highlights: ColorGradingSection::default(),
-        },
-        ShadowFilteringMethod::Gaussian,
-        RenderLayers::from_layers(&[0, MAIN_ONLY]),
-        match q.msaa {
-            4 => Msaa::Sample4,
-            2 => Msaa::Sample2,
-            _ => Msaa::Off,
-        },
-    ));
-    if let Some(t) = target {
-        eye.insert(RenderTarget::Image(t.into()));
+    let eye_id = commands
+        .spawn((
+            Eye,
+            ShadowLodOrigin,
+            Camera3d::default(),
+            Hdr,
+            lens.clone(),
+            Transform::from_xyz(0.0, 20.0, 5.0),
+            exposure,
+            Tonemapping::KhronosPbrNeutral,
+            ColorGrading {
+                global: ColorGradingGlobal { exposure: 0.0, post_saturation: 1.04, ..default() },
+                shadows: ColorGradingSection { contrast: 1.0, ..default() },
+                midtones: ColorGradingSection { contrast: 1.04, ..default() },
+                highlights: ColorGradingSection::default(),
+            },
+            if q.soft { ShadowFilteringMethod::Gaussian } else { ShadowFilteringMethod::Hardware2x2 },
+            RenderLayers::from_layers(&[0, MAIN_ONLY]),
+            match q.msaa {
+                4 => Msaa::Sample4,
+                2 => Msaa::Sample2,
+                _ => Msaa::Off,
+            },
+        ))
+        .id();
+    let mut eye = commands.entity(eye_id);
+    let picture = q.picture(size);
+    if picture == size {
+        eye.insert((Front, IsDefaultUiCamera));
+        if let Some(t) = target {
+            eye.insert(RenderTarget::Image(t.into()));
+        }
+    } else {
+        let mut img = Image::new_target_texture(picture.x, picture.y, TextureFormat::Rgba8UnormSrgb, None);
+        img.sampler = bevy::image::ImageSampler::linear();
+        let img = images.add(img);
+        eye.insert((RenderTarget::Image(img.clone().into()), Small(img.clone())));
+        let mut front =
+            commands.spawn((Front, IsDefaultUiCamera, Camera2d, Camera { order: 1, ..default() }, Msaa::Off, Tonemapping::None));
+        if let Some(t) = target {
+            front.insert(RenderTarget::Image(t.into()));
+        }
+        let front = front.id();
+        commands.spawn((
+            Front,
+            UiTargetCamera(front),
+            GlobalZIndex(i32::MIN),
+            ImageNode { image: img, image_mode: NodeImageMode::Stretch, ..default() },
+            Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+        ));
     }
+    let mut eye = commands.entity(eye_id);
     if q.bloom {
         eye.insert(Bloom { intensity: 0.07, ..Bloom::NATURAL });
     }
