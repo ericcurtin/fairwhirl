@@ -4,7 +4,7 @@ Arcade golf in 3D with real ball physics, written in Rust. Play with a mouse, to
 
 No accounts, no ads, no purchases.
 
-![Saige Marinac on the 7th tee of Porto Velara](https://github.com/ericcurtin/fairwhirl/releases/download/progress/2026-12-25-0115-tee.jpg)
+![Juno Abara on the 7th tee of Porto Velara](https://github.com/ericcurtin/fairwhirl/releases/download/progress/2026-12-25-0400-tee.jpg)
 
 More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/progress).
 
