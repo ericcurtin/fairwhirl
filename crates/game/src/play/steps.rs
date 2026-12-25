@@ -81,7 +81,7 @@ pub fn open_hole(
     game: Option<Res<Game>>,
     loaded: Option<Res<Loaded>>,
     want: Option<Res<Order>>,
-    pipes: Res<Pipes>,
+    (pipes, crew): (Res<Pipes>, Option<Res<crate::people::Crew>>),
     book: Res<Book>,
     (profile, roster): (Res<Profile>, Res<Roster>),
     mut hud: ResMut<Hud>,
@@ -97,7 +97,8 @@ pub fn open_hole(
     hud.hole_name = hole.name.clone();
     hud.par = hole.par;
     hud.length = loaded.map.length_from(round.players[round.turn].tees as usize);
-    *calm = if loaded.order == *want && want.hole == round.hole && pipes.waiting() == 0 { *calm + 1 } else { 0 };
+    let ready = pipes.waiting() == 0 && crew.is_none_or(|c| c.here);
+    *calm = if loaded.order == *want && want.hole == round.hole && ready { *calm + 1 } else { 0 };
     if *calm < 4 {
         return;
     }

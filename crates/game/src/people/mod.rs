@@ -7,6 +7,7 @@ mod gallery;
 pub mod moves;
 pub mod rig;
 mod show;
+mod skin;
 
 use crate::{
     app::{Book, Profile, Round, Screen, Stage},
@@ -32,10 +33,11 @@ pub struct PeoplePlugin;
 
 impl Plugin for PeoplePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(act::ActPlugin)
+        app.add_plugins((act::ActPlugin, MaterialPlugin::<skin::SkinMaterial>::default()))
             .init_resource::<Mood>()
+            .init_resource::<Crew>()
             .add_systems(Startup, fetch)
-            .add_systems(Update, (cast, wake, react).chain())
+            .add_systems(Update, (cast, wake, skin::dress, react).chain())
             .add_systems(PostUpdate, act.after(crate::director::direct).before(TransformSystems::Propagate));
     }
 }
@@ -120,6 +122,13 @@ struct Mood {
     left: f32,
 }
 
+/// Whether everybody on the hole is there and can move.
+#[derive(Resource, Default)]
+pub struct Crew {
+    pub here: bool,
+    called: bool,
+}
+
 fn fetch(server: Res<AssetServer>, mut kit: ResMut<Kit>) {
     kit.load_crowd(&server);
 }
@@ -136,6 +145,7 @@ fn cast(
     q: Res<Quality>,
     old: Query<(Entity, &Actor)>,
     mut done: Local<Option<(Entity, u64)>>,
+    mut crew: ResMut<Crew>,
 ) {
     let playing = *screen.get() == Screen::Play;
     let Some(l) = loaded else { return };
@@ -143,6 +153,7 @@ fn cast(
     if *done == Some(key) {
         return;
     }
+    *crew = Crew::default();
     let scene = |id: &str| kit.person(&server, &gltfs, id);
     // Nobody comes before all are here.
     if playing && let Some(round) = &round {
@@ -153,6 +164,7 @@ fn cast(
         }
     }
     *done = Some(key);
+    crew.called = playing;
     for (e, a) in &old {
         if a.who != Who::Model {
             commands.entity(e).try_despawn();
@@ -215,7 +227,11 @@ fn wake(
     names: Query<(&Name, &Transform)>,
     morphs: Query<&MorphWeights>,
     skins: Query<&Mesh3d>,
+    mut crew: ResMut<Crew>,
 ) {
+    if crew.called && !crew.here && actors.iter().all(|(_, a)| a.skel.is_some()) {
+        crew.here = true;
+    }
     for (root, mut a) in &mut actors {
         if a.skel.is_some() {
             continue;
