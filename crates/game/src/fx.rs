@@ -12,7 +12,7 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::{NoFrustumCulling, RenderLayers},
     light::{NotShadowCaster, NotShadowReceiver},
-    mesh::{Indices, PrimitiveTopology},
+    mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -445,31 +445,65 @@ fn marks(
     }
 }
 
+/// Where a point of the flag is in the wind. `x` runs from the pole outwards.
+/// The edge at the pole stays where it is, the rest hangs and flutters.
+fn blown(p: Vec3, speed: f32, t: f32) -> Vec3 {
+    let air = (speed / 6.0).clamp(0.0, 1.0).sqrt();
+    let hang = 0.95 - 0.87 * air + 0.05 * (t * 0.9).sin();
+    let (mut x, mut fall) = (0.0, 0.0);
+    let n = 8;
+    for i in 0..n {
+        let k = ((i as f32 + 0.5) / n as f32 * p.x / 0.16).min(1.0);
+        let a = hang * k * k * (3.0 - 2.0 * k);
+        x += a.cos() * p.x / n as f32;
+        fall += a.sin() * p.x / n as f32;
+    }
+    let far = (p.x / 0.52).clamp(0.0, 1.0);
+    let wave =
+        (far * 7.5 + p.y * 2.2 - t * (3.0 + speed * 1.5)).sin() + 0.35 * (far * 13.0 - p.y * 4.0 - t * (4.6 + speed * 2.1)).sin();
+    Vec3::new(x, p.y - fall, p.z + wave * far * (0.045 - 0.015 * air))
+}
+
 fn flag(
     mut q: Query<(&mut Transform, &Children), With<Flag>>,
-    mut parts: Query<&mut Transform, (Without<Flag>, Without<Eye>)>,
+    parts: Query<(&Mesh3d, &Transform), Without<Flag>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut flat: Local<Option<(AssetId<Mesh>, Vec<Vec3>)>>,
     time: Res<Time>,
     eye: Query<&Transform, (With<Eye>, Without<Flag>)>,
     loaded: Option<Res<Loaded>>,
-    game: Option<Res<Game>>,
+    d: Res<director::Director>,
 ) {
     let (Ok(eye), Some(l)) = (eye.single(), loaded) else { return };
     let t = time.elapsed_secs();
-    let portrait = game.is_some_and(|g| matches!(g.stage, Stage::Rest | Stage::HoleOver));
     let speed = l.order.wind.length();
     for (mut root, kids) in &mut q {
         // The flag stays readable from the tee.
         let far = root.translation.distance(eye.translation);
         // Somebody has pulled it out when it would stand before a golfer's face.
-        let there = !(portrait && far < 7.0);
+        let there = !(d.on_golfer() && far < 7.0);
         root.scale = Vec3::splat((far / 95.0).clamp(1.0, 2.6) * there as u32 as f32);
-        for k in kids {
-            if let Ok(mut p) = parts.get_mut(*k)
-                && p.translation.y > 1.0
-            {
-                let a = (t * (2.0 + speed)).sin() * 0.10 + (t * 5.3).sin() * 0.05;
-                p.rotation = Quat::from_rotation_y(a) * Quat::from_rotation_z(-(0.55 - speed * 0.12).clamp(0.0, 0.55));
+        if !there || far > 90.0 {
+            continue;
+        }
+        for (mesh, at) in kids.iter().filter_map(|k| parts.get(k).ok()) {
+            if at.translation.y < 1.0 {
+                continue;
             }
+            let Some(mut m) = meshes.get_mut(&mesh.0) else { continue };
+            if flat.as_ref().is_none_or(|f| f.0 != mesh.0.id()) {
+                let Some(VertexAttributeValues::Float32x3(v)) = m.attribute(Mesh::ATTRIBUTE_POSITION) else { continue };
+                *flat = Some((mesh.0.id(), v.iter().map(|p| Vec3::from(*p)).collect()));
+            }
+            let Some((_, rest)) = &*flat else { continue };
+            let (mut pos, mut up) = (vec![], vec![]);
+            for p in rest {
+                let b = |x: f32, y: f32| blown(*p + Vec3::new(x, y, 0.0), speed, t);
+                pos.push(b(0.0, 0.0).to_array());
+                up.push((b(0.01, 0.0) - b(0.0, 0.0)).cross(b(0.0, 0.01) - b(0.0, 0.0)).normalize_or(Vec3::Z).to_array());
+            }
+            m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+            m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, up);
         }
     }
 }

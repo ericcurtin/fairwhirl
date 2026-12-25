@@ -177,7 +177,7 @@ fn open(
         Act::Settle => {
             o.times.push(dt);
             let even = o.times.len() > 5 && o.times.iter().rev().take(5).all(|t| *t < 0.04);
-            if even || o.time > 1.5 {
+            if (even && o.time > 0.3) || o.time > 1.5 {
                 limit.max_bytes = Some(bytes(false));
                 next.set(Screen::Title);
             }
@@ -202,7 +202,8 @@ fn fill(
     mut notes: Query<&mut Text, With<Note>>,
     mut shown: Local<f32>,
 ) {
-    let step = time.delta_secs() * 4.0;
+    // Full before the title comes.
+    let step = time.delta_secs() * if o.act == Act::Settle { 14.0 } else { 4.0 };
     *shown += (o.share - *shown).max(0.0) * step.min(1.0);
     bars.iter_mut().for_each(|mut n| n.width = percent(*shown * 100.0));
     let word = match o.act {

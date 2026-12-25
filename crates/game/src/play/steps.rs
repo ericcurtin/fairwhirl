@@ -949,6 +949,19 @@ pub fn report(
     let ground = |x: f64, z: f64| g.map.height(x, z).max(if g.map.land.has_sea() { 0.0 } else { f64::MIN }) as f32;
     let pin = g.map.pin;
     h.flag = spot(Vec3::new(pin.x as f32, ground(pin.x, pin.y) + 2.5, pin.y as f32));
+    // Its tag goes over the golfer's head, not across the face.
+    if g.stage == Stage::Aim
+        && let (Some(tag), Some(s)) = (&mut h.flag, screen)
+    {
+        let tall = book.golfer(&round.players[round.turn].golfer).height as f32;
+        let side = Vec3::Y.cross(g.aim_dir()) * if profile.settings.left_handed { -0.7 } else { 0.7 };
+        if let Some(top) = spot(play.ball.as_vec3() + side + Vec3::Y * (tall + 0.06))
+            && (top.x - tag.x).abs() < s.y * 0.15
+            && tag.y < s.y * 0.6
+        {
+            tag.y = tag.y.min(top.y);
+        }
+    }
     h.mark = g.reach.filter(|_| g.stage == Stage::Aim && !h.putting).and_then(|r| {
         let p = Vec3::new(r.land.x as f32, ground(r.land.x, r.land.z) + 0.6, r.land.z as f32);
         Some((spot(p)?, r.carry))

@@ -65,6 +65,13 @@ enum Kind {
     Card,
 }
 
+impl Director {
+    /// Whether the camera is close to a golfer after a shot.
+    pub fn on_golfer(&self) -> bool {
+        matches!(self.kind, Kind::Rest | Kind::Card)
+    }
+}
+
 pub struct DirectorPlugin;
 
 impl Plugin for DirectorPlugin {
@@ -342,7 +349,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
                 let air = l.land_time as f32;
                 if putt {
                     if t < 0.35 { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(&g.map, l, left), 3.2) }
-                } else if t < 1.15 || air < 1.4 {
+                } else if t < 1.15 || air < 1.4 || (air < 3.9 && t < air - 1.5) {
                     // Stay with the golfer and lift the eyes after the ball.
                     let p = l.pos();
                     let away = (p - base.eye).length();
