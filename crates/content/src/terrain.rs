@@ -276,7 +276,8 @@ impl Land {
             if name == "harbour_small" {
                 // Its middle is in the water; the land comes down to the quay behind it.
                 let ahead = DVec2::new(libm::sin(turn.to_radians()), -libm::cos(turn.to_radians()));
-                let quay = TeeBox { at: world((*x, *y)) - ahead * 9.0 * *k, ahead, half: DVec2::new(25.0, 5.0) * *k, height: 1.6 * *k };
+                let quay =
+                    TeeBox { at: world((*x, *y)) - ahead * 9.0 * *k, ahead, half: DVec2::new(25.0, 5.0) * *k, height: 1.6 * *k };
                 land.pads.push((quay, 34.0));
                 continue;
             }
