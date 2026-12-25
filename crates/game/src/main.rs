@@ -24,6 +24,7 @@ mod roster;
 mod sensor;
 mod store;
 mod studio;
+mod threads;
 mod ui;
 mod world;
 
@@ -97,5 +98,6 @@ fn main() -> AppExit {
     if watch {
         app.add_plugins(people::watch::WatchPlugin);
     }
+    threads::calm(&mut app);
     app.run()
 }
