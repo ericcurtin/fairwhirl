@@ -5,6 +5,7 @@
 mod app;
 mod audio;
 mod away;
+mod beat;
 mod bundle;
 mod camera;
 mod cheap;
@@ -60,7 +61,7 @@ fn main() -> AppExit {
     if args.help {
         return AppExit::Success;
     }
-    let (pace, watch, sort) = (args.pace, args.watch, args.sort);
+    let (pace, watch, sort, many) = (args.pace, args.watch, args.sort, args.many);
     if let Some(dir) = store::cache() {
         bevy::shader::keep_composed_in(dir);
     }
@@ -103,7 +104,7 @@ fn main() -> AppExit {
         ))
         .add_systems(Update, play::input::rumble)
         .add_systems(PostUpdate, camera::reflect.after(director::direct).before(TransformSystems::Propagate))
-        .add_plugins(studio::StudioPlugin(args));
+        .add_plugins((studio::StudioPlugin(args), beat::BeatPlugin));
     if pace {
         app.add_plugins(pace::PacePlugin);
     }
@@ -111,6 +112,6 @@ fn main() -> AppExit {
         app.add_plugins(people::watch::WatchPlugin);
     }
     cheap::lean(&mut app, sort);
-    threads::calm(&mut app);
+    threads::calm(&mut app, many);
     app.run()
 }

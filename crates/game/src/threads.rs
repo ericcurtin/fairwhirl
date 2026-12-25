@@ -9,11 +9,12 @@ use bevy::{
     render::RenderApp,
 };
 
-/// Call this when everything has been added.
-pub fn calm(app: &mut App) {
+/// Call this when everything has been added. `many` leaves the drawing as the engine has it.
+pub fn calm(app: &mut App, many: bool) {
     in_line(app.world_mut());
     // There the window may only be touched from the main thread, which this way it would not be.
-    if !cfg!(any(target_os = "macos", target_os = "ios"))
+    if !many
+        && !cfg!(any(target_os = "macos", target_os = "ios"))
         && let Some(r) = app.get_sub_app_mut(RenderApp)
     {
         in_line(r.world_mut());

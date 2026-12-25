@@ -3,6 +3,7 @@
 
 use crate::{
     app::{Profile, Screen, Stage},
+    beat::{self, Beat},
     camera::{self, Eye, Front, Mirror, Small},
     pipes::Pipes,
     play::Game,
@@ -47,6 +48,8 @@ impl Plugin for DisplayPlugin {
 struct Gauge {
     pick: Option<Tier>,
     times: Vec<f32>,
+    /// Work in each of them, where the graphics card tells.
+    work: Vec<f32>,
     /// Seconds to wait before measuring again.
     rest: f32,
 }
@@ -194,6 +197,7 @@ fn measure(
     q: Res<Quality>,
     mut g: ResMut<Gauge>,
     mut pace: ResMut<Pace>,
+    beat: Option<Res<Beat>>,
 ) {
     let calm = match screen.get() {
         Screen::Loading => false,
@@ -205,6 +209,7 @@ fn measure(
     let fixed = args.tier.is_some() || me.settings.quality.is_some();
     if args.headless || (fixed && !phone) || g.pick.is_some() || !calm || !seen || pipes.waiting() > 0 {
         g.times.clear();
+        g.work.clear();
         return;
     }
     let dt = time.delta_secs();
@@ -213,11 +218,14 @@ fn measure(
         return;
     }
     g.times.push(dt);
+    g.work.extend(beat::work());
     if g.times.iter().sum::<f32>() < 4.0 {
         return;
     }
     let typical = median(&mut g.times);
+    let work = (!g.work.is_empty()).then(|| median(&mut g.work));
     g.times.clear();
+    g.work.clear();
     if phone && pace.most > EVEN {
         if typical > 1.0 / 55.0 {
             info!("{:.0} ms a frame, so 30 frames a second from here on", typical * 1000.0);
@@ -226,7 +234,7 @@ fn measure(
         g.rest = 3.0;
         return;
     }
-    let slow = typical > slow() && !fixed;
+    let slow = beat::slow(typical, work, kept(beat.as_deref(), &me), slow()) && !fixed;
     let lower = Tier::ALL.iter().rev().find(|t| **t < q.tier).copied();
     if let (true, Some(t)) = (slow, lower) {
         info!("this computer is slow at {}, trying {}", q.tier.label(), t.label());
@@ -234,6 +242,11 @@ fn measure(
         me.settings.measured = Some(t);
     }
     g.rest = 6.0;
+}
+
+/// The beat of the screen that frames wait for. Phones keep to a pace of their own.
+pub fn kept(beat: Option<&Beat>, me: &Profile) -> Option<f32> {
+    beat.filter(|_| !crate::bundle::phone()).and_then(|b| b.kept(me.settings.vsync))
 }
 
 pub fn median(v: &mut [f32]) -> f32 {
