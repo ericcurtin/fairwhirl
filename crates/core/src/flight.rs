@@ -385,9 +385,14 @@ impl Sim {
         let s = v.length();
         // Grass holds a fast ball harder: it keeps hopping through the blades.
         let slow = feel.roll * (1.0 + (s / 9.0).powi(2)) * G * STEP;
-        if s <= slow && !sliding {
+        // A ball that comes to a stop sinks between the blades, and a slope must be steep to start it again.
+        let hold = match ground.surface(p.x, p.z) {
+            Surface::Tee | Surface::Fairway | Surface::FirstCut => feel.roll * 2.0,
+            _ => feel.roll,
+        };
+        if s <= slow.max(hold * G * STEP) && !sliding {
             // Stays put unless the slope beats the grass.
-            if pull.length() * 5.0 / 7.0 < feel.roll * G * 1.05 || s < 1e-9 {
+            if pull.length() * 5.0 / 7.0 < hold * G * 1.05 || s < 1e-9 {
                 self.settle(ground, event);
                 return;
             }
@@ -518,6 +523,35 @@ mod tests {
         let w = shot(102.0, 24.2, 9304.0);
         let roll = (w.total() - w.carry()) / YARD;
         assert!((-6.0..8.0).contains(&roll), "wedge rolled {roll:.1} yd");
+    }
+
+    #[test]
+    fn grass_holds_a_ball_that_stops_uphill() {
+        // Rises away from the player.
+        struct Hill(Surface, f64);
+        impl Ground for Hill {
+            fn height(&self, _: f64, z: f64) -> f64 {
+                -z * self.1
+            }
+            fn surface(&self, _: f64, _: f64) -> Surface {
+                self.0
+            }
+        }
+        // How far it comes back from the highest place it reached.
+        let back = |on, steep| {
+            let l = Launch { speed: 5.0, ..Default::default() };
+            let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+            let mut far = 0.0f64;
+            for _ in 0..(20.0 / STEP) as usize {
+                s.step(&Hill(on, steep), &mut |_| {});
+                far = far.max(-s.ball.pos.z);
+            }
+            assert!(far > 0.5, "it never went up: {far:.2} m");
+            far + s.ball.pos.z
+        };
+        assert!(back(Surface::Fairway, 0.22) < 0.05, "a fairway lets it roll back");
+        assert!(back(Surface::Fairway, 0.50) > 2.0, "nothing holds on a bank");
+        assert!(back(Surface::Green, 0.10) > 0.5, "a steep green does not hold it");
     }
 
     #[test]
