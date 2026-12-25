@@ -12,6 +12,7 @@
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
 //! safe 110,0,30,0 | safe off
 //! set text=1.3 units=metres calm=1 | quit
+//! tap Play golf | monkey 60 seed=3
 //! ```
 
 use crate::{
@@ -23,7 +24,7 @@ use crate::{
     play::{Feeling, Game, Moment, Motion, input::Fake},
     quality::{Quality, Tier},
     roster::Roster,
-    world,
+    ui, world,
 };
 use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
@@ -51,7 +52,10 @@ use std::{
     io::Write,
     ops::Not,
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
     time::Duration,
 };
 
@@ -71,6 +75,8 @@ pub struct Args {
     pub pace: bool,
     /// Log the memory in use.
     pub memory: bool,
+    /// Log clubs in bodies, feet in the ground and words on words.
+    pub watch: bool,
     pub help: bool,
 }
 
@@ -83,6 +89,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --pace        log every late frame and why
   --memory      log the memory in use every ten seconds
+  --watch       log what must never be seen, such as a club in somebody
 Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
 
 /// What stands behind the program's name. A phone has a file for it instead, which
@@ -112,6 +119,7 @@ impl Args {
             tier: None,
             pace: false,
             memory: false,
+            watch: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -142,6 +150,7 @@ impl Args {
                 "--quality" => a.tier = Tier::named(&v()),
                 "--pace" => a.pace = true,
                 "--memory" => a.memory = true,
+                "--watch" => a.watch = true,
                 "--help" | "-h" => a.help = true,
                 _ => eprintln!("unknown option {k}, see --help"),
             }
@@ -265,6 +274,8 @@ struct Reel {
     /// Plays the holes by itself. Seconds in this stage, and what was done.
     auto: Option<(f32, u8, Stage)>,
     result: bool,
+    /// Presses anything: seconds left, seconds to the next press.
+    monkey: Option<(f32, f32, fairwhirl_core::Rng)>,
 }
 
 fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, args: Res<Args>, q: Res<Quality>) {
@@ -281,6 +292,14 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, args: Res<Ar
     } else {
         camera::spawn(&mut commands, &mut images, &q, None, UVec2::new(1600, 1000));
     }
+}
+
+static FILMED: AtomicU32 = AtomicU32::new(0);
+static FPS: AtomicU32 = AtomicU32::new(60);
+
+/// Seconds of film so far.
+pub fn filmed() -> f32 {
+    FILMED.load(Ordering::Relaxed) as f32 / FPS.load(Ordering::Relaxed) as f32
 }
 
 /// Sends a finished frame to ffmpeg.
@@ -317,6 +336,8 @@ fn frame(e: On<ReadbackComplete>, mut reel: ResMut<Reel>, args: Res<Args>) {
     {
         // Rows are padded to a round number of bytes.
         let (row, rows) = (args.size.0 as usize * 4, args.size.1 as usize);
+        FILMED.fetch_add(1, Ordering::Relaxed);
+        FPS.store(args.fps, Ordering::Relaxed);
         let sent = e.data.chunks(e.data.len() / rows).take(rows).try_for_each(|r| i.write_all(&r[..row]));
         if let Err(e) = sent {
             error!("film: {e}");
@@ -370,6 +391,11 @@ fn run(
 ) {
     let took = clock.replace(std::time::Instant::now()).map_or(0.0, |t| t.elapsed().as_secs_f32());
     if *screen.get() == Screen::Loading {
+        // A film may start with the loading picture.
+        if let Some(d) = args.demo.as_mut().filter(|d| d.front().is_some_and(|l| l == "film on")) {
+            d.pop_front();
+            reel.film = true;
+        }
         return;
     }
     reel.spent.push(took);
@@ -411,6 +437,18 @@ fn run(
         }
         reel.result = false;
         reel.settle = 6;
+    }
+    if let Some((left, pause, rng)) = &mut reel.monkey {
+        (*left, *pause) = (*left - time.delta_secs(), *pause - time.delta_secs());
+        if *pause <= 0.0 {
+            *pause = rng.range(0.05, 0.9) as f32;
+            let pick = rng.unit();
+            commands.queue(move |w: &mut World| monkey(w, pick));
+        }
+        if *left <= 0.0 {
+            reel.monkey = None;
+        }
+        return;
     }
     if reel.wait > 0.0 {
         reel.wait -= time.delta_secs();
@@ -491,6 +529,16 @@ fn run(
             };
             next.set(to);
             reel.settle = 6;
+        }
+        // Presses the button with these words on it, as a player would.
+        "tap" => {
+            let said = words[1..].join(" ");
+            commands.queue(move |w: &mut World| tap(w, &said));
+        }
+        // Presses anything for so many seconds.
+        "monkey" => {
+            let seed = knum("seed").map_or(1, |s| s as u64);
+            reel.monkey = Some((num(1).unwrap_or(20.0) as f32, 0.0, fairwhirl_core::Rng::new(seed)));
         }
         // A shot from the simulated monitor.
         "fire" => commands.queue(|w: &mut World| _ = w.write_message(crate::sensor::Fire)),
@@ -790,10 +838,50 @@ fn run(
                 (reel.film, reel.settle, reel.tries) = (false, 2, reel.tries + 1);
                 return;
             }
+            // A frame after this would start the film again.
+            reel.film = false;
             close(&mut reel);
             exit.write(AppExit::Success);
         }
         w => warn!("unknown command {w}"),
+    }
+}
+
+/// Every button that can be seen, with the words on it.
+fn buttons(w: &mut World) -> Vec<(ui::Tap, String)> {
+    let all: Vec<_> = w
+        .query::<(Entity, &ui::kit::Press, &InheritedVisibility, &ComputedNode)>()
+        .iter(w)
+        .filter(|x| x.2.get() && x.3.size.x > 1.0)
+        .map(|x| (x.0, x.1.tap))
+        .collect();
+    let words = |e: Entity| {
+        let (mut out, mut todo) = (Vec::new(), vec![e]);
+        while let Some(e) = todo.pop() {
+            out.extend(w.get::<Text>(e).map(|t| t.0.clone()));
+            todo.extend(w.get::<Children>(e).iter().flat_map(|c| c.iter().rev()));
+        }
+        out.join(" ")
+    };
+    all.into_iter().map(|(e, tap)| (tap, words(e))).collect()
+}
+
+fn tap(w: &mut World, said: &str) {
+    let all = buttons(w);
+    let found = all.iter().find(|b| b.1 == said).or_else(|| all.iter().find(|b| b.1.contains(said)));
+    match (found, said) {
+        (Some(b), _) => _ = w.write_message(ui::Tapped(b.0)),
+        (None, "Back") => _ = w.write_message(ui::Tapped(ui::Tap::Back)),
+        _ => warn!("no button says {said}, only {:?}", all.iter().map(|b| &b.1).collect::<Vec<_>>()),
+    }
+}
+
+fn monkey(w: &mut World, pick: f64) {
+    let mut all = buttons(w);
+    all.retain(|b| !matches!(b.0, ui::Tap::Quit | ui::Tap::Export(_) | ui::Tap::Spin));
+    if let Some((tap, said)) = all.get((pick * all.len() as f64) as usize) {
+        info!("monkey: {tap:?} {said}");
+        w.write_message(ui::Tapped(*tap));
     }
 }
 

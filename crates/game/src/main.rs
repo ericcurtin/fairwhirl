@@ -54,7 +54,7 @@ fn main() -> AppExit {
     if args.help {
         return AppExit::Success;
     }
-    let pace = args.pace;
+    let (pace, watch) = (args.pace, args.watch);
     if let Some(dir) = store::cache() {
         bevy::shader::keep_composed_in(dir);
     }
@@ -90,6 +90,9 @@ fn main() -> AppExit {
         .add_plugins(studio::StudioPlugin(args));
     if pace {
         app.add_plugins(pace::PacePlugin);
+    }
+    if watch {
+        app.add_plugins(people::watch::WatchPlugin);
     }
     app.run()
 }

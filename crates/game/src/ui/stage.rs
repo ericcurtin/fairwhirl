@@ -7,7 +7,7 @@ use crate::{
     camera::{Eye, FOV},
     director::{Director, View},
     opening::{Act, Opening},
-    people::{Actor, Leaving, Who},
+    people::{Actor, Arriving, Leaving, Who},
     world::{Loaded, Order, Ready, Soon, kit::Kit},
 };
 use bevy::{
@@ -24,7 +24,7 @@ pub struct StagePlugin;
 
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (scene, portraits)).add_systems(PostUpdate, look.before(crate::director::direct));
+        app.add_systems(Update, (scene, arrive, portraits)).add_systems(PostUpdate, look.before(crate::director::direct));
     }
 }
 
@@ -77,7 +77,7 @@ fn scene(
     }
     if let Some((_, was, at, e)) = shown.take() {
         // On the same menu somebody stands there until the next one is ready.
-        if at == s || want.as_ref().is_some_and(|w| w.0 == was) {
+        if (at == s && want.is_some()) || want.as_ref().is_some_and(|w| w.0 == was) {
             commands.entity(e).try_insert(Leaving);
         } else {
             commands.entity(e).try_despawn();
@@ -91,8 +91,30 @@ fn scene(
     let y = l.map.height(x as f64, 0.0) as f32;
     let at = Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_y(-x * 0.16 + 0.12));
     let actor = Actor::new(Who::Model, &id, book.golfer(&id).style);
-    let e = commands.spawn((actor, WorldAssetRoot(model), at, Visibility::Hidden, ChildOf(l.root))).id();
+    let at = at.with_translation(Vec3::new(x, y - DEEP, 0.0));
+    let e = commands.spawn((actor, Arriving::default(), WorldAssetRoot(model), at, Visibility::Hidden, ChildOf(l.root))).id();
     *shown = Some((l.root, worn, s, e));
+}
+
+/// Somebody new is drawn this far under the ground first.
+const DEEP: f32 = 200.0;
+
+/// Brings somebody new up once no part of them is missing.
+fn arrive(
+    mut commands: Commands,
+    pipes: Res<crate::pipes::Pipes>,
+    mut all: Query<(Entity, &mut Arriving, &mut Actor, &mut Transform)>,
+    mut frames: Local<u32>,
+) {
+    *frames = if all.is_empty() { 0 } else { *frames + 1 };
+    for (e, mut n, mut a, mut t) in &mut all {
+        n.0 = if a.stands() && pipes.waiting() == 0 { n.0 + 1 } else { 0 };
+        if n.0 > 4 || (a.stands() && *frames > 240) {
+            t.translation.y += DEEP;
+            a.afresh();
+            commands.entity(e).remove::<Arriving>();
+        }
+    }
 }
 
 fn look(

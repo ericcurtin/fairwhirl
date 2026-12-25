@@ -14,6 +14,10 @@ use std::{
 static ON: AtomicBool = AtomicBool::new(false);
 static WORK: Mutex<Vec<(&str, f32)>> = Mutex::new(Vec::new());
 
+pub fn on() -> bool {
+    ON.load(Ordering::Relaxed)
+}
+
 /// Notes the time from here to the end of the block.
 pub struct Took(&'static str, Instant);
 

@@ -1201,6 +1201,14 @@ struct Note(f32);
 #[derive(Component)]
 struct Notes;
 
+/// Bronze, silver and gold won with one shot are one notice, for the best of them.
+fn add_toast(queue: &mut Vec<Toast>, n: Toast) {
+    match queue.iter_mut().find(|q| n.kind == ToastKind::Award && q.kind == n.kind && q.title == n.title) {
+        Some(q) => *q = n,
+        None => queue.push(n),
+    }
+}
+
 /// Short notices that slide in at the side.
 fn toasts(
     mut commands: Commands,
@@ -1214,7 +1222,7 @@ fn toasts(
     mut queue: Local<Vec<Toast>>,
     game: Option<Res<Game>>,
 ) {
-    queue.extend(news.read().cloned());
+    news.read().for_each(|n| add_toast(&mut queue, n.clone()));
     let Ok((root, mut place)) = stack.single_mut() else {
         commands.spawn((Notes, GlobalZIndex(30), pinned(col(10.0))));
         return;
@@ -1249,17 +1257,13 @@ fn toasts(
     }
     // A record has the screen to itself.
     let party = game.is_some_and(|g| g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short));
-    if party
-        || notes.iter().count()
-            >= if !play {
-                1
-            } else if t.small {
-                2
-            } else {
-                3
-            }
-        || queue.is_empty()
-    {
+    // Lower left is also where people write to a golfer who films herself.
+    let most = match (play, t.small, over) {
+        (false, ..) | (_, true, _) => 1,
+        (.., true) => 2,
+        _ => 3,
+    };
+    if party || notes.iter().count() >= most || queue.is_empty() {
         return;
     }
     let n = queue.remove(0);
@@ -1310,6 +1314,19 @@ fn toasts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_medal_is_one_notice() {
+        let n = |title: &str, text: &str| Toast { kind: ToastKind::Award, title: title.into(), text: text.into() };
+        let mut q = vec![];
+        [n("Big Stick", "Bronze"), n("Clang!", "Bronze"), n("Big Stick", "Silver"), n("Big Stick", "Gold")]
+            .into_iter()
+            .for_each(|t| add_toast(&mut q, t));
+        assert_eq!(
+            q.iter().map(|t| (t.title.as_str(), t.text.as_str())).collect::<Vec<_>>(),
+            [("Big Stick", "Gold"), ("Clang!", "Bronze")]
+        );
+    }
 
     #[test]
     fn slides_follow_the_clock() {

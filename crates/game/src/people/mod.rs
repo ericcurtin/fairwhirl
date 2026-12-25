@@ -12,6 +12,7 @@ pub mod moves;
 pub mod rig;
 mod show;
 mod skin;
+pub mod watch;
 
 use crate::{
     app::{Book, Profile, Round, Screen, Stage},
@@ -66,6 +67,10 @@ pub enum Who {
 #[derive(Component)]
 pub struct Leaving;
 
+/// Somebody who waits out of sight until all of them can be drawn, and for how many frames that was so.
+#[derive(Component, Default)]
+pub struct Arriving(pub u32);
+
 #[derive(Component)]
 pub struct Actor {
     pub who: Who,
@@ -97,6 +102,10 @@ impl Actor {
     /// Built, and can move.
     pub fn stands(&self) -> bool {
         self.skel.is_some()
+    }
+    /// Starts from a calm stance at a new place.
+    pub fn afresh(&mut self) {
+        (self.pose, self.since, self.cloth) = (None, None, default());
     }
     pub fn new(who: Who, id: &str, style: SwingStyle) -> Self {
         Self {
@@ -192,9 +201,8 @@ fn cast(
     }
     let mut put = |who: Who, id: &str, model: &str, style: SwingStyle, at: Transform| {
         let s = scene(model).here()?;
-        // Players are seen once they stand as they should.
-        let vis = if matches!(who, Who::Golfer(_)) { Visibility::Hidden } else { Visibility::default() };
-        let e = commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, vis, ChildOf(l.root))).id();
+        // Behind the loading picture players are drawn too, so their shaders are ready.
+        let e = commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root))).id();
         // The slap shot keeps his own bag at hand, to kick.
         if who == Who::Caddie
             && id != "moss"
@@ -320,7 +328,7 @@ fn points(mesh: &Mesh, skin: &SkinnedMesh, bones: &[Entity]) -> Vec<(Vec3, usize
 }
 
 /// The one before leaves when the next one is there.
-fn relieve(mut commands: Commands, all: Query<(Entity, &Actor, &Transform, &Visibility, Has<Leaving>)>) {
+fn relieve(mut commands: Commands, all: Query<(Entity, &Actor, &Transform, &Visibility, Has<Leaving>), Without<Arriving>>) {
     let there =
         all.iter().any(|(_, a, t, v, gone)| !gone && a.who == Who::Model && *v != Visibility::Hidden && t.translation.y < BOOTH);
     for (e, _, _, v, gone) in &all {

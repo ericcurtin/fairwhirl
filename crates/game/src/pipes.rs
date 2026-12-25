@@ -4,7 +4,10 @@
 
 use bevy::{
     prelude::*,
-    render::{Render, RenderApp, RenderSystems, render_resource::PipelineCache},
+    render::{
+        Render, RenderApp, RenderSystems,
+        render_resource::{PipelineCache, PipelineDescriptor},
+    },
 };
 use std::sync::{
     Arc,
@@ -32,6 +35,43 @@ impl Plugin for PipesPlugin {
     }
 }
 
-fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>) {
+fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>, mut told: Local<usize>) {
     pipes.0.store(cache.waiting_pipelines().count(), Ordering::Relaxed);
+    if crate::pace::on() {
+        tell(&cache, &mut told);
+    }
+}
+
+/// Names every new shader with what sets it apart from the one most like it.
+fn tell(cache: &PipelineCache, told: &mut usize) {
+    let list = || {
+        cache.pipelines().filter_map(|p| match &p.descriptor {
+            PipelineDescriptor::RenderPipelineDescriptor(d) => {
+                let mut all: Vec<String> = d.vertex.shader_defs.iter().map(|x| format!("v:{x:?}")).collect();
+                if let Some(f) = &d.fragment {
+                    all.extend(f.shader_defs.iter().map(|x| format!("f:{x:?}")));
+                    all.push(format!("{:?}", f.shader.path()));
+                    all.push(format!(
+                        "{:?}",
+                        f.targets.iter().flatten().map(|t| (t.format, t.blend.is_some())).collect::<Vec<_>>()
+                    ));
+                }
+                all.push(format!("{:?} {:?} {:?}", d.multisample, d.primitive, d.depth_stencil));
+                all.push(format!("{:?}", d.vertex.buffers));
+                Some((d.label.clone().unwrap_or_default(), all))
+            }
+            _ => None,
+        })
+    };
+    let all: Vec<_> = list().collect();
+    for i in *told..all.len() {
+        let (name, mine) = &all[i];
+        let odd = |other: &Vec<String>| {
+            let less = other.iter().filter(|x| !mine.contains(x)).map(|x| format!("-{x}"));
+            mine.iter().filter(|x| !other.contains(x)).map(|x| format!("+{x}")).chain(less).collect::<Vec<_>>()
+        };
+        let near = all[..i].iter().filter(|x| x.0 == *name).map(|x| odd(&x.1)).min_by_key(|x| x.len());
+        info!("new shader {name}: {}", near.map_or("first of its kind".into(), |x| x.join(" ")));
+    }
+    *told = all.len();
 }

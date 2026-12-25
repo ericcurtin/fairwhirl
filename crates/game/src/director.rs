@@ -215,12 +215,17 @@ fn flyover(map: &HoleMap, k: f32, end: View) -> View {
         let p = axis.at(along.clamp(0.0, len));
         Vec3::new(p.x as f32, (map.height(p.x, p.y) as f32).max(0.0) + up, p.y as f32)
     };
+    // As high as the highest ground ahead, so that no cliff stands in the way, and no steps in it.
+    let over = |along: f64| {
+        let top = |from: f64| (0..13).map(|i| at(from + i as f64 * 5.0, 0.0).y).fold(0.0, f32::max);
+        (-4..=4).map(|i| top(along + i as f64 * 5.0)).sum::<f32>() / 9.0
+    };
     let ease = |x: f32| x * x * (3.0 - 2.0 * x);
     // First a look at the green, then a long glide home, always facing the green.
     let s = ease((k / 0.92).min(1.0)) as f64;
     let along = (len - 48.0) * (1.0 - s);
     let up = 13.0 + 15.0 * (s as f32 * std::f32::consts::PI).sin();
-    let fly = View { eye: at(along, up), look: at(along + 60.0 + 60.0 * s, 1.0), fov: 0.88 };
+    let fly = View { eye: at(along, 0.0).with_y(over(along) + up), look: at(along + 60.0 + 60.0 * s, 1.0), fov: 0.88 };
     if k > 0.74 { mix(fly, end, ease((k - 0.74) / 0.26)) } else { fly }
 }
 
@@ -503,6 +508,33 @@ mod tests {
                 hidden.len(),
                 &hidden[..hidden.len().min(8)]
             );
+        }
+    }
+
+    /// The pass over a hole looks over the land, not at a wall of it, and never jumps.
+    #[test]
+    fn nothing_stands_before_the_flyover() {
+        for course in fairwhirl_content::courses() {
+            for (i, hole) in course.holes.iter().enumerate() {
+                let map = HoleMap::new(hole, fairwhirl_content::hole_seed(&course, i), 0);
+                let tee = map.land.axis().at(0.0);
+                let eye = Vec3::new(tee.x as f32, map.height(tee.x, tee.y) as f32 + 1.5, tee.y as f32 + 3.75);
+                let end = View { eye, look: eye - Vec3::Z * 30.0, fov: FOV };
+                let mut last: Option<View> = None;
+                for f in 0..=444 {
+                    let v = flyover(&map, f as f32 / 444.0, end);
+                    let what = format!("hole {} at {:.2} s", i + 1, f as f32 / 60.0);
+                    for k in 0..18 {
+                        let p = v.eye.lerp(v.look, k as f32 / 20.0);
+                        let ground = map.height(p.x as f64, p.z as f64) as f32;
+                        assert!(f > 330 || p.y > ground, "{what}: {:.1} m of land in the way", ground - p.y);
+                    }
+                    if let Some(l) = last {
+                        assert!(v.eye.distance(l.eye) < 3.5, "{what}: jumps {:.1} m", v.eye.distance(l.eye));
+                    }
+                    last = Some(v);
+                }
+            }
         }
     }
 }
