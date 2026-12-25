@@ -400,16 +400,18 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
                 let t = l.sim.time as f32;
                 let putt = l.club == Club::Putter;
                 let air = l.land_time as f32;
+                let run = l.end.distance(l.before) as f32;
                 if putt {
                     if t < 0.35 { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(&g.map, l, left), 3.2) }
-                } else if t < 1.15 || air < 1.4 || (air < 3.9 && t < air - 1.5) {
+                } else if t < 1.15 || (air < 1.4 && run < 12.0) || (air < 3.9 && t < air - 1.5) {
                     // Stay with the golfer and lift the eyes after the ball.
                     let p = l.pos();
                     let away = (p - base.eye).length();
                     let look = base.look.lerp(p, (t * 1.6).min(0.85));
                     let v = View { eye: base.eye + Vec3::Y * 0.1, look, fov: base.fov - (away * 0.0008).min(0.12) };
                     (Kind::Address, v, 8.0)
-                } else if t < air - 1.5 {
+                } else if t < air - 1.5 || air < 1.4 {
+                    // A thin shot that runs along the ground too: from the tee it would be too small to see.
                     (Kind::Follow, follow(&g.map, l, left), 5.0)
                 } else {
                     let v = *d.land.get_or_insert_with(|| landing(&g.map, l));
