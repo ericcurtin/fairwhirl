@@ -1,0 +1,506 @@
+# SPDX-License-Identifier: Apache-2.0
+# Models and most surfaces are made by our scripts; the listed CC0 photos are the ground of some shared pictures.
+
+[[file]]
+path = "props/canoe.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/pony_a.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/sheep_a.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/sheep_b.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/coat_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/coat_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/country_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/country_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/country_r.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/fleece_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "props/tex/fleece_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/barn_red.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/beacon.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/boathouse.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/burn_bridge.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/castle_ruin.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/castle_ruin_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/chapel_spire.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/chapel_spire_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_brick.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_brick_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_links.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_links_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_lodge.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_lodge_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_manor.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/clubhouse_manor_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/cottages_a.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/cottages_b.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/covered_bridge.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/drystone_4m.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/fence_4m.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/fountain.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/gatehouse.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/halt.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/harbour_small.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/harbour_small_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/lighthouse_striped.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/lighthouse_striped_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/mill.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/pumpkin_cart.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/shepherd_hut.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/signal_post.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/stone_bridge.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/temple.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/clapboard_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/clapboard_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/country_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/country_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/country_r.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/fieldstone_c.jpg"
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/castle_wall_varriation"]
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/fieldstone_n.jpg"
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/castle_wall_varriation"]
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/greyslate_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/greyslate_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/planking_c.jpg"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva, Rico Cilliers (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/weathered_brown_planks"]
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/planking_n.jpg"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva, Rico Cilliers (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/weathered_brown_planks"]
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/redbrick_c.jpg"
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/church_bricks_03"]
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/redbrick_n.jpg"
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/church_bricks_03"]
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/rustplate_c.jpg"
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rusty_metal_02"]
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/rustplate_n.jpg"
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/rusty_metal_02"]
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/shakes_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/shakes_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/upright_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/tex/upright_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/viaduct.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/viaduct_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/walled_garden.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/white_church.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/white_church_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/windmill.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/windmill_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
+path = "village/wreck.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"

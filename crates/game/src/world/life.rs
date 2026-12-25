@@ -17,6 +17,8 @@ pub struct Afloat {
     speed: f32,
     phase: f32,
     sky: bool,
+    /// How much it leans in the swell.
+    rolls: f32,
 }
 
 #[derive(Component)]
@@ -32,21 +34,29 @@ pub struct Wing(f32, Transform);
 
 /// How a set piece moves, if it does.
 pub fn afloat(name: &str, home: Transform, map: &HoleMap) -> Option<Afloat> {
-    let (sails, speed) = match name {
-        "sailboat_a" => (30.0, 1.9),
-        "sailboat_b" => (18.0, 1.3),
-        "yacht" => (46.0, 2.6),
-        "fishing_boat" | "balloon" => (0.0, 0.0),
+    // Size of the round, speed, and the room it keeps to the land.
+    let (sails, speed, room) = match name {
+        "sailboat_a" => (30.0, 1.9, 14.0),
+        "sailboat_b" => (18.0, 1.3, 14.0),
+        "yacht" => (46.0, 2.6, 14.0),
+        "paddle_steamer" => (58.0, 2.2, 20.0),
+        "swan_a" => (7.0, 0.45, 2.0),
+        "fishing_boat" | "balloon" | "rowing_boat" | "canoe" => (0.0, 0.0, 0.0),
         _ => return None,
     };
     let at = home.translation;
     let wet = |p: Vec3| map.surface(p.x as f64, p.z as f64) == Surface::Water;
     // It leaves to the front, so the middle of its round is beside it. Boats near the land stay put.
     let side = home.rotation * Vec3::X;
-    let clear = |c: &Vec3| (0..16).all(|i| wet(*c + Quat::from_rotation_y(i as f32 * TAU / 16.0) * Vec3::X * (sails + 14.0)));
+    let clear = |c: &Vec3| (0..16).all(|i| wet(*c + Quat::from_rotation_y(i as f32 * TAU / 16.0) * Vec3::X * (sails + room)));
     let round = (sails > 0.0).then(|| [1.0, -1.0].map(|k| at + side * sails * k).into_iter().find(clear)).flatten();
     let phase = (at.x * 0.37 + at.z * 0.11).rem_euclid(TAU);
-    Some(Afloat { home, round: round.map(|c| (c, sails)), speed, phase, sky: name == "balloon" })
+    let rolls = match name {
+        "paddle_steamer" => 0.25,
+        "swan_a" | "canoe" | "rowing_boat" => 0.4,
+        _ => 1.0,
+    };
+    Some(Afloat { home, round: round.map(|c| (c, sails)), speed, phase, sky: name == "balloon", rolls })
 }
 
 pub fn gulls(commands: &mut Commands, root: Entity, map: &HoleMap, yard: &Yard) {
@@ -92,8 +102,9 @@ fn sail(a: &Afloat, t: f32) -> Transform {
         p.rotation = turn * a.home.rotation;
     }
     let swell = |rate: f32, k: f32| (t * rate + a.phase * k).sin();
-    p.translation.y += 0.07 * swell(0.9, 1.0) + 0.04 * swell(1.7, 2.3);
-    p.rotation *= Quat::from_rotation_z(0.045 * swell(0.75, 1.4)) * Quat::from_rotation_x(0.025 * swell(1.05, 0.7));
+    p.translation.y += a.rolls * (0.07 * swell(0.9, 1.0) + 0.04 * swell(1.7, 2.3));
+    p.rotation *=
+        Quat::from_rotation_z(a.rolls * 0.045 * swell(0.75, 1.4)) * Quat::from_rotation_x(a.rolls * 0.025 * swell(1.05, 0.7));
     p
 }
 
@@ -145,7 +156,7 @@ mod tests {
         for side in [1.0f32, -1.0] {
             let home = Transform::from_xyz(40.0, 0.0, -20.0).with_rotation(Quat::from_rotation_y(0.8));
             let c = home.translation + home.rotation * Vec3::X * 30.0 * side;
-            let a = Afloat { home, round: Some((c, 30.0)), speed: 2.0, phase: 0.0, sky: false };
+            let a = Afloat { home, round: Some((c, 30.0)), speed: 2.0, phase: 0.0, sky: false, rolls: 1.0 };
             for t in [0.0, 11.0, 63.0] {
                 let (p, q) = (sail(&a, t), sail(&a, t + 0.5));
                 let went = (q.translation - p.translation).with_y(0.0).normalize();

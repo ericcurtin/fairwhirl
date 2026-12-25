@@ -439,4 +439,4 @@ def main():
         root = bpy.data.objects.new(n + "_root", None); bpy.context.scene.collection.objects.link(root); obs = [ob] + list(extra)
         for o in obs: o.parent = root
         bpy.context.view_layer.update(); export(OUT + n + ".glb", [root] + obs); d = ob.dimensions; print("PIECE", n, json.dumps({"tris": sum(tris(o) for o in obs if o.type == "MESH"), "size_kb": os.path.getsize(OUT + n + ".glb") // 1024, "dims": [round(d[0], 3), round(d[2], 3), round(d[1], 3)], "nodes": [o.name for o in obs], "materials": sorted({m.name for o in obs if o.type == "MESH" for m in o.data.materials})}), flush=True)
-main()
+if __name__ == "__main__": main()

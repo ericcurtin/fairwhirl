@@ -501,4 +501,4 @@ def main():
             if n in FAR: continue
             g = Geo(sum(map(ord, n))); P[n](g); obs.append(mesh(n, g.p))
         export(OUT + "village_kit.glb", obs); print("PIECE village_kit", json.dumps({"tris": sum(map(tris, obs)), "size_kb": os.path.getsize(OUT + "village_kit.glb") // 1024, "nodes": len(obs)}))
-main()
+if __name__ == "__main__": main()
