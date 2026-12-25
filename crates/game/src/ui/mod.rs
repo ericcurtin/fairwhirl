@@ -1258,11 +1258,7 @@ fn toasts(
     // A record has the screen to itself.
     let party = game.is_some_and(|g| g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short));
     // Lower left is also where people write to a golfer who films herself.
-    let most = match (play, t.small, over) {
-        (false, ..) | (_, true, _) => 1,
-        (.., true) => 2,
-        _ => 3,
-    };
+    let most = if play && !t.small { 2 } else { 1 };
     if party || notes.iter().count() >= most || queue.is_empty() {
         return;
     }
