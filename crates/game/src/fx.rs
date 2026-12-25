@@ -190,13 +190,9 @@ fn furnish(
         }
     }
     let ball = commands.spawn((BallModel, Transform::default(), Visibility::default(), ChildOf(l.root))).id();
-    if yard.put(&mut commands, ball, "ball", Transform::from_xyz(0.0, 0.0, 0.0)).is_none() {
-        commands.spawn((
-            Mesh3d(meshes.add(Sphere::new(0.02135))),
-            MeshMaterial3d(mats.add(Color::WHITE)),
-            Transform::from_xyz(0.0, 0.02135, 0.0),
-            ChildOf(ball),
-        ));
+    // The model has its origin in the middle, like the sphere that stands in for it.
+    if yard.put(&mut commands, ball, "ball", Transform::default()).is_none() {
+        commands.spawn((Mesh3d(meshes.add(Sphere::new(BALL))), MeshMaterial3d(mats.add(Color::WHITE)), ChildOf(ball)));
     }
     if let Some(e) = yard.put(&mut commands, l.root, "tee", Transform::from_translation(at(0.0, 0.0))) {
         commands.entity(e).insert(Peg);
@@ -211,7 +207,14 @@ fn ball(
     mut peg: Query<(&mut Transform, &mut Visibility), (With<Peg>, Without<BallModel>)>,
     mut spin: Local<f32>,
     time: Res<Time>,
+    screen: Res<State<Screen>>,
 ) {
+    // Nothing lies about in the menus.
+    if *screen.get() != Screen::Play {
+        ball.iter_mut().for_each(|(_, mut v)| *v = Visibility::Hidden);
+        peg.iter_mut().for_each(|(_, mut v)| *v = Visibility::Hidden);
+        return;
+    }
     let (Some(g), Some(round), Ok(eye)) = (game, round, eye.single()) else { return };
     let on_tee = g.play(round.turn).lie == Surface::Tee && g.play(round.turn).strokes == 0;
     let lift = crate::play::tee_lift(g.club) as f32;
@@ -226,20 +229,17 @@ fn ball(
             p = director::at_time(&tape.live, g.clock - 0.8);
         }
         if let Some(l) = &g.live {
+            // A real ball turns too fast to be seen. This one never flickers.
             let v = l.sim.ball.vel.length() as f32;
-            *spin += v / 0.0213 * time.delta_secs() * 0.25;
+            *spin += (v / BALL * 0.25).min(SPIN) * time.delta_secs();
             let side = Vec3::new(l.heading.cos() as f32, 0.0, l.heading.sin() as f32);
             t.rotation = Quat::from_axis_angle(-side, *spin % std::f32::consts::TAU);
         } else {
             t.rotation = Quat::IDENTITY;
         }
         // Far away the ball is drawn larger, so it never gets lost.
-        let far = p.distance(eye.translation);
-        let size = (far * 0.115).clamp(1.0, 22.0).max(1.0);
-        t.scale = Vec3::splat(size);
-        let r = 0.02135;
-        // Turns about its middle, rests on its bottom.
-        t.translation = p + Vec3::Y * r * size - t.rotation * Vec3::Y * r * size;
+        let size = (p.distance(eye.translation) * 0.115).clamp(1.0, 22.0);
+        *t = resting(p, t.rotation, size);
         let sunk = g.live.as_ref().is_some_and(|l| {
             matches!(l.sim.ball.phase, fairwhirl_core::Phase::Holed | fairwhirl_core::Phase::Water) && g.stage != Stage::Replay
         });
@@ -250,6 +250,15 @@ fn ball(
         *v = if struck || !on_tee { Visibility::Hidden } else { Visibility::Inherited };
         t.translation.y = g.play(round.turn).ball.y as f32 + lift - TEE_TOP;
     }
+}
+
+/// Radius of the ball, and the most it seems to turn in a second.
+const BALL: f32 = 0.02135;
+const SPIN: f32 = 16.0;
+
+/// A ball that touches the ground at `p` and turns about its middle.
+fn resting(p: Vec3, turn: Quat, size: f32) -> Transform {
+    Transform { translation: p + Vec3::Y * BALL * size, rotation: turn, scale: Vec3::splat(size) }
 }
 
 /// Height of the cup of the tee model above its origin.
@@ -685,5 +694,71 @@ fn bits(
     }
     if let Some(mut m) = meshes.get_mut(&mesh.0) {
         s.fill(&mut m);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fairwhirl_content::{HoleMap, hole_seed};
+    use fairwhirl_core::{Air, Launch, Phase, STEP, Sim};
+
+    /// The middle of the model must be its origin, or the ball bobs as it turns.
+    #[test]
+    fn the_ball_turns_about_its_middle() {
+        let file = std::path::Path::new(&crate::bundle::folder()).join("props/ball.glb");
+        // The bundle is not everywhere.
+        if let Ok(b) = std::fs::read(file) {
+            let n = u32::from_le_bytes([b[12], b[13], b[14], b[15]]) as usize;
+            let text = String::from_utf8_lossy(&b[20..20 + n]).into_owned();
+            let ends = |key: &str| -> Vec<f32> {
+                let from = text.find(&format!("\"{key}\":[")).unwrap() + key.len() + 4;
+                text[from..].split(']').next().unwrap().split(',').map(|v| v.trim().parse().unwrap()).collect()
+            };
+            assert!(ends("min").iter().zip(ends("max")).all(|(a, b)| (a + b).abs() < 1e-3 && (b - BALL).abs() < 1e-3));
+        }
+        let p = Vec3::new(3.0, 1.5, -40.0);
+        for i in 0..64 {
+            let turn = Quat::from_axis_angle(Vec3::new(0.6, 0.0, 0.8), i as f32 * 0.31);
+            for size in [1.0, 4.0, 22.0] {
+                let middle = resting(p, turn, size).transform_point(Vec3::ZERO);
+                assert!(middle.distance(p + Vec3::Y * BALL * size) < 1e-3);
+            }
+        }
+    }
+
+    /// From tee to rest: no jumps up and down, and a rolling ball stays on the ground.
+    #[test]
+    fn a_ball_flies_and_rolls_smoothly() {
+        let c = &fairwhirl_content::courses()[0];
+        for (i, speed, up) in [(0, 62.0, 13.0), (6, 40.0, 30.0), (8, 1.9, 0.0), (10, 2.6, 0.0)] {
+            let m = HoleMap::new(&c.holes[i], hole_seed(c, i), 0);
+            let putt = up == 0.0;
+            let from = if putt { m.pin + glam::DVec2::new(0.8, 5.0) } else { glam::DVec2::ZERO };
+            let start = glam::DVec3::new(from.x, m.height(from.x, from.y), from.y);
+            let launch = if putt {
+                Launch { speed, angle: 0.0, direction: 0.0, spin: 0.0, axis: 0.0 }
+            } else {
+                Launch { speed, angle: up, direction: 0.0, spin: 4000.0, axis: 0.0 }
+            };
+            let mut s = Sim::new(start, launch, 0.0, Air::default(), None);
+            let (mut last, mut landed) = (s.ball.pos, false);
+            for _ in 0..(40.0 / STEP) as usize {
+                if s.ball.phase.done() {
+                    break;
+                }
+                let before = s.ball.phase;
+                s.step(&m, &mut |_| {});
+                let p = s.ball.pos;
+                assert!((p.y - last.y).abs() <= (s.ball.vel.length() + 0.5) * STEP * 1.5 + 0.004, "hole {i}: jumps at {p}");
+                if s.ball.phase == Phase::Rolling {
+                    assert!((p.y - m.height(p.x, p.z)).abs() < 1e-3, "hole {i}: off the ground at {p}");
+                    landed = true;
+                } else if landed && before == Phase::Rolling && s.ball.phase == Phase::Flying {
+                    panic!("hole {i}: a rolling ball hops at {p}");
+                }
+                last = p;
+            }
+        }
     }
 }
