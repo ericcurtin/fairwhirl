@@ -6,6 +6,11 @@ url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v1/fairw
 sha256 = "0e502b8e231ec179fad46a20d387d70b95e6fa7b6d9061a71ae52fa138383792"
 bytes = 140241632
 
+[[bundle]]
+url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v2/fairwhirl-assets-v2.tar.gz"
+sha256 = "a38808eeffb550775dc544c9f4703602247152c4b1b393b9aaec1465e04778b8"
+bytes = 223165
+
 [[file]]
 path = "fonts/Aileron-Black.otf"
 sha256 = "d1ca93a2798f3beffbc99c08c75f63dbbce52effebb37ae352b6dc27047870a6"
@@ -1629,60 +1634,60 @@ source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_driver.glb"
-sha256 = "5333e46d155e32b77c7d751c0a8ab2e9b4089bd9314be894e72108f4b07fc283"
-bytes = 199148
-pack = 1
-author = "Fairwhirl project (model or synthesis)"
-licence = "CC0-1.0"
-source = []
-made_by = "tools/props/build.sh"
-
-[[file]]
-path = "props/club_hybrid.glb"
-sha256 = "b1958f400fce99c897052a74506a8d6e868d5bd9fe566e6da20430d6eebb018b"
+path = "props/club_driver_v2.glb"
+sha256 = "2c1f39a4d0942326cb6f78c783f49d4dd3761a3e2423320104f83dd0892ddfca"
 bytes = 199152
-pack = 1
+pack = 2
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_iron.glb"
-sha256 = "a25ca5726e0820fec0fa3b345f562956ca0d7e412b4b566de2bf9abe032f1fbf"
-bytes = 137020
-pack = 1
+path = "props/club_hybrid_v2.glb"
+sha256 = "7a83897b4d895d6bc1f8a23c34b69f76197a2e539a1402ff5cc1f313cc9362f2"
+bytes = 199160
+pack = 2
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_putter.glb"
-sha256 = "4b237068b77159d2de4154122342871b1ca9ebcb6b7f4ec059f4d079ffebf5a5"
-bytes = 155348
-pack = 1
+path = "props/club_iron_v2.glb"
+sha256 = "351587ef797aedd3d676f174495fcec9284e999696aceb11a55886553ba643a4"
+bytes = 137024
+pack = 2
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_wedge.glb"
-sha256 = "7a73e32b6048faca072234958973a03cf926a290afe4f8aad3a5307ec3571377"
-bytes = 135596
-pack = 1
+path = "props/club_putter_v2.glb"
+sha256 = "add51cc347886c5abb2c18a95f8e8bbfa89476513d47391460aac53168167dab"
+bytes = 155356
+pack = 2
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_wood.glb"
-sha256 = "cce52b05fc2a16c36055ad154b5871482177ab0eb92159ca147568d7c2b97542"
-bytes = 198976
-pack = 1
+path = "props/club_wedge_v2.glb"
+sha256 = "dbb0e9d2d8512549aac6d01638e1c582c8ed44ffa3211cfd30520f7305594faa"
+bytes = 135608
+pack = 2
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/club_wood_v2.glb"
+sha256 = "bbf03956c8db256bdcf30a63d6e78463204d94c0a86cf8c435f718e41c353e66"
+bytes = 199000
+pack = 2
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
