@@ -130,6 +130,10 @@ pub struct Line {
     pub long: f32,
     /// How far the head reaches out to the toe.
     pub toe: f32,
+    /// How far it goes on above the grip.
+    pub over: f32,
+    /// How far down each hand holds it, if it does.
+    pub held: [Option<f32>; 2],
 }
 
 /// The deepest place of a club inside somebody.
@@ -148,16 +152,19 @@ pub type Placed = (Vec3, Quat);
 
 /// Where the club is deepest inside the body.
 pub fn touch(tubes: &[Tube], at: &[Option<Placed>], c: &Line) -> Option<Touch> {
-    let n = (c.long / 0.03).ceil().max(1.0) as usize;
+    let whole = c.long + c.over;
+    let n = (whole / 0.03).ceil().max(1.0) as usize;
     let points = (0..=n)
-        .map(|i| (c.long * i as f32 / n as f32, 0.0, SHAFT))
+        .map(|i| (whole * i as f32 / n as f32 - c.over, 0.0, SHAFT))
         .chain([(c.long, c.toe * 0.5, HEAD), (c.long, c.toe, HEAD)])
         .map(|(d, z, thick)| (d, c.grip + c.turn * Vec3::new(0.0, -d, z), thick));
     let mut worst: Option<Touch> = None;
     for (down, p, thick) in points {
         for (i, (t, at)) in tubes.iter().zip(at).enumerate() {
-            // Arms may touch the hands that hold it.
-            if matches!(t.part, Part::Arm(..)) && down < 0.16 {
+            // An arm may touch the club where its own hand holds it.
+            if let Part::Arm(s, _) = t.part
+                && c.held[s].is_some_and(|h| (down - h).abs() < 0.10)
+            {
                 continue;
             }
             let Some((pos, turn)) = at else { continue };
@@ -179,14 +186,39 @@ pub fn clear(tubes: &[Tube], at: &[Option<Placed>], c: &mut Line, hold: f32) -> 
         let out = t.out.reject_from(shaft).try_normalize().unwrap_or(shaft.any_orthonormal_vector());
         let deep = t.deep / t.out.dot(out).max(0.35);
         let arm = t.down - hold;
-        let k = ((arm - 0.10) / 0.40).clamp(0.0, 1.0);
+        let k = ((arm.abs() - 0.10) / 0.40).clamp(0.0, 1.0);
         let hand = c.grip + shaft * hold;
         if k > 0.0 {
-            let q = Quat::from_axis_angle(shaft.cross(out), (deep * k / arm).min(0.3));
+            let q = Quat::from_axis_angle(shaft.cross(out), (deep * k / arm).clamp(-0.3, 0.3));
             c.turn = (q * c.turn).normalize();
         }
         c.grip = hand + out * deep * (1.0 - k) - c.turn * Vec3::NEG_Y * hold;
         moved = true;
+    }
+    // Caught between two parts: the nearest way that is free.
+    if let Some(t) = touch(tubes, at, c).filter(|t| t.deep > 0.003) {
+        let shaft = c.turn * Vec3::NEG_Y;
+        let hand = c.grip + shaft * hold;
+        let (a, b) = shaft.any_orthonormal_pair();
+        let mut best = (t.deep, *c);
+        'free: for far in 1..=10 {
+            for i in 0..12 {
+                let (y, x) = (i as f32 / 12.0 * TAU).sin_cos();
+                for out in [0.0, 0.02, 0.05] {
+                    let turn = (Quat::from_axis_angle(a * x + b * y, far as f32 * 0.08) * c.turn).normalize();
+                    let grip = hand + t.out * out - turn * Vec3::NEG_Y * hold;
+                    let line = Line { grip, turn, ..*c };
+                    let deep = touch(tubes, at, &line).map_or(0.0, |t| t.deep);
+                    if deep < best.0 {
+                        best = (deep, line);
+                    }
+                    if deep < 0.001 {
+                        break 'free;
+                    }
+                }
+            }
+        }
+        *c = best.1;
     }
     moved
 }

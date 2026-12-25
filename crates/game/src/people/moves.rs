@@ -617,7 +617,7 @@ impl Stance {
         // The last skip carries through the ball.
         let far = Self::far(power) * (1.0 - run.powf(1.18));
         let start = self.wind_up(power.max(0.35)).with(|p| p.root = Vec3::ZERO);
-        let wide = 0.36;
+        let wide = 0.28;
         let high = start.with(|p| {
             p.chest = v(-98.0, 20.0, 10.0);
             p.hip = v(-36.0, 14.0, 2.0);
@@ -650,7 +650,7 @@ impl Stance {
                     p.face[JAW] = 0.8;
                 }),
             ),
-            (0.93, self.key(6).with(|p| p.spread = wide)),
+            (0.93, self.key(6).with(|p| p.spread = 0.24)),
             (1.0, hit),
         ];
         let mut p = play(&keys, run);
@@ -678,7 +678,7 @@ impl Stance {
         let hit = self.slap_down(1.0, power);
         let q = 0.55 + 0.45 * power.clamp(0.0, 1.0);
         let a = self.key(8).with(|p| {
-            p.spread = 0.40;
+            p.spread = 0.20;
             p.root.x = 0.20 * q;
             p.feet = hit.feet;
             p.feet[1].at = v(-0.24, 0.08, 0.06);
@@ -690,7 +690,7 @@ impl Stance {
             p.face[ANGRY] = 0.9;
         });
         let b = self.key(9).with(|p| {
-            p.spread = 0.36;
+            p.spread = 0.10;
             p.root.x = 0.45 * q;
             p.root_yaw = 24.0;
             p.hips = v(0.20, -0.10, 0.0);

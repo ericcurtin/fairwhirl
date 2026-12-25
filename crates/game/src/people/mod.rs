@@ -660,13 +660,19 @@ fn act(
             a.blink = 2.2 + (t * 7.7).sin().abs() * 2.6;
         }
         let shut = (1.0 - ((a.blink - 0.07).abs() / 0.07)).clamp(0.0, 1.0);
+        // The flag is in his hands from the start.
+        if wrestles && a.club.as_ref().is_none_or(|c| c.0 != "flagstick") {
+            a.pose = None;
+        }
         let fresh = a.pose.is_none();
         let mut pose = match &a.pose {
             Some(old) if rate < 90.0 => old.follow(&want, rate, dt),
             _ => want,
         };
         let mut whole = pose;
-        if let Some(c) = club.filter(|_| thrown.is_none() && !wrestles) {
+        if wrestles {
+            (whole.long, whole.toe, whole.over) = (POLE, 0.05, POLE);
+        } else if let Some(c) = club.filter(|_| thrown.is_none()) {
             let make = Make::of(c, &book.golfer(&a.id).putter).sized(skel.fit);
             (whole.long, whole.toe) = (make.len, if left { -make.toe } else { make.toe });
         }
@@ -725,7 +731,7 @@ fn act(
             let name = if wrestles { "flagstick".into() } else { club_model(c, &book.golfer(&a.id).putter) };
             let mut held = base * club_place(&s, left);
             if wrestles {
-                held = held * Transform::from_xyz(0.0, -1.05, 0.0);
+                held = held * Transform::from_xyz(0.0, -POLE, 0.0);
             }
             if a.club.as_ref().is_none_or(|x| x.0 != name) {
                 if let Some((_, e)) = a.club.take() {
@@ -790,6 +796,9 @@ fn act(
         a.skel = Some(skel);
     }
 }
+
+/// Half the flagstick: he holds it in the middle.
+const POLE: f32 = 1.05;
 
 /// Where the bag stands beside the caddie.
 const BAG: Transform = Transform {

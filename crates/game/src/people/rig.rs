@@ -75,6 +75,8 @@ pub struct Pose {
     /// Length of the club and how far its head sticks out, metres. No length: nothing keeps it out of the body.
     pub long: f32,
     pub toe: f32,
+    /// How far it goes on above the hands, for a pole.
+    pub over: f32,
     /// The whole person moved and turned (degrees) from the usual place.
     pub root: Vec3,
     pub root_yaw: f32,
@@ -112,6 +114,7 @@ impl Pose {
         self.flat += o.flat * w;
         self.long += o.long * w;
         self.toe += o.toe * w;
+        self.over += o.over * w;
         self.root += o.root * w;
         self.root_yaw += o.root_yaw * w;
         for (a, b) in self.face.iter_mut().zip(&o.face) {
@@ -181,6 +184,7 @@ impl Pose {
             flat: self.flat,
             long: self.long,
             toe: -self.toe,
+            over: self.over,
             root: x(self.root),
             root_yaw: -self.root_yaw,
             face,
@@ -644,24 +648,28 @@ impl Skeleton {
         }
         let blades = shoulder;
         let mut wrists = shoulder;
-        // The body the club has to keep out of, without the arms that hold it.
-        let free = [0, 1].map(|s| {
-            let h = &pose.hands[s];
-            let wrist = h.at * k - h.fingers.normalize_or(Vec3::NEG_Y) * palm[s].3 * 0.74;
-            (h.lock < 0.15).then(|| self.arm_to(s, shoulder[s], wrist, chest, h))
-        });
-        let placed: Vec<Option<Placed>> = self
-            .body
-            .iter()
-            .map(|t| match t.part {
-                Part::Bone(i) => Some((at[i], d[i].unwrap_or_default())),
-                Part::Arm(s, l) => free[s].map(|(elbow, wrist, _)| {
+        // The body the club has to keep out of.
+        let around = |at: &[Vec3], d: &[Option<Quat>], shoulder: &[Vec3; 2], grip: Vec3, club: Quat| -> Vec<Option<Placed>> {
+            let arms = [0, 1].map(|s| {
+                let h = &pose.hands[s];
+                let mut wrist = h.at * k - h.fingers.normalize_or(Vec3::NEG_Y) * palm[s].3 * 0.74;
+                if let Some(hold) = &holds[s] {
+                    wrist = wrist.lerp(grip + club * hold.wrist, h.lock.clamp(0.0, 1.0));
+                }
+                self.arm_to(s, shoulder[s], wrist, chest, h)
+            });
+            let place = |t: &Tube| match t.part {
+                Part::Bone(i) => (at[i], d[i].unwrap_or_default()),
+                Part::Arm(s, l) => {
+                    let (elbow, wrist, _) = arms[s];
                     let line = [(shoulder[s], elbow, id.upper[s], id.lower[s]), (elbow, wrist, id.lower[s], id.hand[s])][l];
                     let rest = (b[line.3].pos - b[line.2].pos).normalize();
                     (line.0, Quat::from_rotation_arc(rest, (line.1 - line.0).normalize_or(rest)))
-                }),
-            })
-            .collect();
+                }
+            };
+            self.body.iter().map(|t| Some(place(t))).collect()
+        };
+        let held = [0, 1].map(|s| holds[s].as_ref().map(|h| h.down));
         let mut pushed = false;
         let mut need = [0.0; 2];
         let mut give = 1.0;
@@ -698,8 +706,9 @@ impl Skeleton {
                     }
                 }
             }
-            // A wrist bends only so far: off the ground the club follows the lead arm.
+            // A wrist bends only so far: off the ground the club follows the lead arm. A pole turns in the hands.
             if round < 3
+                && pose.over <= 0.0
                 && let (Some(hold), Some(hands), true) = (holds[lead], &self.hands, locked(lead))
             {
                 let head = (grip + shaft * 0.95).y;
@@ -747,7 +756,8 @@ impl Skeleton {
                 grip = wrist - club * hold.wrist;
             }
             if pose.long > 0.0 && locked(lead) {
-                let mut line = Line { grip, turn: club, long: pose.long, toe: pose.toe };
+                let mut line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held };
+                let placed = around(&at, &d, &shoulder, grip, club);
                 pushed |= body::clear(&self.body, &placed, &mut line, holds[lead].map_or(0.06, |h| h.down));
                 (grip, club) = (line.grip, line.turn);
             }
@@ -851,6 +861,7 @@ impl Skeleton {
             }
         }
 
+        let placed = around(&at, &d, &shoulder, grip, club);
         // From model space back to each parent.
         let mut out = Vec::with_capacity(n);
         for i in 0..n {
@@ -885,7 +896,8 @@ impl Skeleton {
             need,
             pushed,
             touch: if pose.long > 0.0 {
-                body::touch(&self.body, &placed, &Line { grip, turn: club, long: pose.long, toe: pose.toe })
+                let line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held };
+                body::touch(&self.body, &placed, &line)
             } else {
                 None
             },

@@ -793,8 +793,8 @@ pub fn wrestle(t: f32) -> Pose {
         p.feet =
             [Foot { at: v(0.26, 0.0, 0.10), yaw: 22.0, heel: 0.0 }, Foot { at: v(-0.26, 0.0, -0.10), yaw: -22.0, heel: 0.0 }];
         p.hips.y = -0.07;
-        p.grip = v(0.05, 1.22, 0.30);
-        p.shaft = v(0.10, -0.99, 0.05);
+        p.grip = v(0.05, 1.22, 0.42);
+        p.shaft = v(0.10, -0.99, -0.06);
         p.hands[1].lock = 1.0;
         p.face = face(&[(ANGRY, 1.0), (JAW, 0.5)]);
     });
@@ -803,8 +803,9 @@ pub fn wrestle(t: f32) -> Pose {
             p.hips = v(0.07 * side, -0.10 - 0.10 * down, 0.0);
             p.chest = v(-24.0 * side, 12.0 + 18.0 * down, 16.0 * side);
             p.hip = v(-10.0 * side, 4.0, 5.0 * side);
-            p.grip = v(0.10 * side, 1.18 - 0.12 * down, 0.32);
-            p.shaft = v(0.62 * side, -0.76, 0.22 * side).normalize();
+            // The top goes past the face, not into it.
+            p.grip = v(0.10 * side, 1.18 - 0.12 * down, 0.44);
+            p.shaft = v(if side > 0.0 { 0.62 } else { -0.45 }, -0.80, -0.20).normalize();
             p.tilt = 18.0 * side;
             p.root_yaw = 26.0 * side;
             p.feet[if side > 0.0 { 1 } else { 0 }].heel = 32.0;
@@ -818,7 +819,7 @@ pub fn wrestle(t: f32) -> Pose {
         p.face = face(&[(SURPRISE, 0.9), (JAW, 0.7)]);
     });
     let pats = base.with(|p| {
-        p.shaft = v(0.03, -1.0, 0.0);
+        p.shaft = v(0.03, -1.0, -0.03);
         p.hands[1].lock = 0.0;
         p.hands[1] = open(v(-0.10, 1.38, 0.38), v(0.6, 0.0, 0.6), v(0.3, 0.9, 0.2));
         p.look = v(0.25, 0.1, 1.0);
