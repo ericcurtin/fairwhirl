@@ -29,7 +29,7 @@ cargo xtask assets
 cargo run --release
 ```
 
-`cargo run --release -- --help` lists the options. Tests need no assets and no graphics card: `cargo test --workspace`.
+`cargo run --release -- --help` lists the options. Tests need the assets, but no graphics card: `cargo test --workspace`. Without the assets, `FAIRWHIRL_NO_ASSETS=1 cargo test --workspace` leaves out the tests that need the models of the golfers.
 
 ## Packages
 

@@ -996,7 +996,7 @@ pub struct Solved {
     #[cfg_attr(not(test), allow(dead_code))]
     pub touch: Option<body::Touch>,
     pub hem: Vec<Hem>,
-    placed: Vec<Option<Placed>>,
+    pub placed: Vec<Option<Placed>>,
     seat: (Vec3, Quat),
 }
 

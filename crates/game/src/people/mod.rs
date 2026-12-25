@@ -402,7 +402,6 @@ fn act(
         let mut rate = 8.0;
         let mut club: Option<Club> = None;
         let was = place.translation;
-        let mut feet = [0.0f32; 2];
         let mut show_phone = false;
         let mut thrown: Option<f32> = None;
         let mut spare: Option<act::Spare> = None;
@@ -508,11 +507,6 @@ fn act(
                 if at.distance(was) > 1.0 {
                     a.pose = None;
                 }
-                let spread = |s: usize| {
-                    let p = at + turn * (want.root + Quat::from_rotation_y(want.root_yaw.to_radians()) * want.feet[s].at) * k;
-                    (ground(p) - at.y).clamp(-0.4, 0.4)
-                };
-                feet = [spread(0), spread(1)];
             }
             Who::Caddie => {
                 let (Some(g), Some(round)) = (&game, &round) else {
@@ -568,19 +562,7 @@ fn act(
                 let away = away.filter(|_| director.friend.is_none());
                 let face = away.unwrap_or(ball - r * 0.8 + Vec3::Y * 1.3);
                 let look = place.rotation.inverse() * (face - at - Vec3::Y * 1.45).normalize_or(Vec3::Z);
-                want = moves::bystander(watch, t, if watch == Watch::Cheer { 0.55 } else { 0.31 }, look);
-                if watch == Watch::Point {
-                    let down = place.rotation.inverse() * f;
-                    want.hands[1].at = Vec3::new(-0.2, 1.38, 0.05) + down * 0.52;
-                    want.hands[1].fingers = down;
-                    want.look = down.lerp(look, 0.3);
-                }
-                if watch == Watch::Idle {
-                    // One hand rests on the bag.
-                    want.hands[0].at = Vec3::new(0.40, 1.04, 0.10);
-                    want.hands[0].palm = Vec3::new(0.1, -1.0, 0.0);
-                    want.hands[0].fingers = Vec3::new(0.6, -0.1, 0.7);
-                }
+                want = beside_bag(watch, t, look, place.rotation.inverse() * f);
             }
             Who::Fan { seed } => {
                 if far > 260.0 {
@@ -674,6 +656,14 @@ fn act(
             Some(old) if rate < 90.0 => old.follow(&want, rate, dt),
             _ => want,
         };
+        // The ground under the feet where they are now, not where they are going.
+        let feet = pose.feet.map(|f| {
+            if !matches!(a.who, Who::Golfer(_)) {
+                return 0.0;
+            }
+            let p = pose.root + Quat::from_rotation_y(pose.root_yaw.to_radians()) * f.at;
+            (ground(place.translation + place.rotation * p * k) - place.translation.y).clamp(-0.4, 0.4)
+        });
         let mut whole = pose;
         if wrestles {
             (whole.long, whole.toe, whole.over) = (POLE, 0.05, POLE);
@@ -811,6 +801,23 @@ const BAG: Transform = Transform {
     rotation: Quat::from_xyzw(0.0, 0.342_898, 0.0, 0.939_373),
     scale: Vec3::ONE,
 };
+
+/// A caddie with his bag. `ahead` is the way to the hole.
+fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3) -> Pose {
+    let mut p = moves::bystander(watch, t, if watch == Watch::Cheer { 0.55 } else { 0.31 }, look);
+    if watch == Watch::Point {
+        p.hands[1].at = Vec3::new(-0.2, 1.38, 0.05) + ahead * 0.52;
+        p.hands[1].fingers = ahead;
+        p.look = ahead.lerp(look, 0.3);
+    }
+    if watch == Watch::Idle {
+        // One hand rests on the bag.
+        p.hands[0].at = Vec3::new(0.40, 1.04, 0.10);
+        p.hands[0].palm = Vec3::new(0.1, -1.0, 0.0);
+        p.hands[0].fingers = Vec3::new(0.6, -0.1, 0.7);
+    }
+    p
+}
 
 /// Pose and how fast to reach it.
 fn swing_pose(st: &Stance, style: SwingStyle, m: Motion, t: f32) -> (Pose, f32) {

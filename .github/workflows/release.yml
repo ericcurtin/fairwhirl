@@ -39,6 +39,11 @@ jobs:
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: .github/setup.sh ${{ matrix.setup }} ${{ matrix.target }}
       - run: cargo xtask assets
+      - name: No club goes through anybody
+        if: matrix.name == 'linux-x86_64'
+        run: cargo test --locked -p fairwhirl -- people::drill
+        env:
+          FAIRWHIRL_ASSETS: ${{ github.workspace }}/assets
       # Without this secret the APK gets a throwaway test key, and phones will not update from one release to the next.
       - name: Android key
         if: matrix.name == 'android'

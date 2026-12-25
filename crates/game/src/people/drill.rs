@@ -2,10 +2,10 @@
 //! Every golfer in every outfit goes through every move, frame by frame, with the real models.
 
 use super::{
-    POLE,
-    body::Part,
+    BAG, POLE, beside_bag,
+    body::{Part, air},
     grip,
-    moves::{self, Stance, THROW},
+    moves::{self, Stance, THROW, Watch},
     rig::{Limb, Pose, Skeleton, Solved},
     show, swing_pose,
 };
@@ -158,6 +158,15 @@ fn run(skel: &Skeleton, st: &Stance, script: &Script, dt: f32, left: bool, mut s
     }
 }
 
+/// Only a copy of the code without the models may skip a test.
+fn missing(name: &str) {
+    assert!(
+        std::env::var_os("FAIRWHIRL_NO_ASSETS").is_some(),
+        "no model of {name} in {}: fetch them with `cargo xtask assets`, or set FAIRWHIRL_NO_ASSETS=1",
+        crate::bundle::folder()
+    );
+}
+
 fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
     let all = golfers();
     std::thread::scope(|s| {
@@ -171,12 +180,7 @@ fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
                 for name in worn {
                     match model(name) {
                         Some(skel) => check(g, name, &skel),
-                        // Only a copy of the code without the models may skip this.
-                        None if std::env::var_os("FAIRWHIRL_NO_ASSETS").is_some() => {}
-                        None => panic!(
-                            "no model of {name} in {}: fetch them with `cargo xtask assets`, or set FAIRWHIRL_NO_ASSETS=1",
-                            crate::bundle::folder()
-                        ),
+                        None => missing(name),
                     }
                 }
             });
@@ -338,6 +342,39 @@ fn clubs_stay_outside_when_cut_short() {
         }
     });
     bad.none();
+}
+
+/// The bag stands beside the caddie, whatever he does.
+#[test]
+fn bags_stand_beside_caddies() {
+    let mut caddies: Vec<String> = golfers().into_iter().map(|g| g.caddie).filter(|c| c != "moss").collect();
+    caddies.sort();
+    caddies.dedup();
+    let moods = [Watch::Idle, Watch::Point, Watch::Track, Watch::Clap, Watch::Cheer, Watch::Groan];
+    for name in caddies {
+        let Some(skel) = model(&name) else {
+            missing(&name);
+            continue;
+        };
+        let parts: Vec<_> = skel.tubes().iter().map(|t| t.name.as_str()).collect();
+        let mut now = None;
+        for (i, watch) in moods.into_iter().chain(moods.into_iter().rev()).enumerate() {
+            for n in 0..240 {
+                let t = i as f32 * 4.0 + n as f32 * DT;
+                // Half towards the golfer, half towards the camera, as `act` turns him.
+                let want = beside_bag(watch, t, Vec3::new(0.3, -0.1, 0.95).normalize(), Vec3::new(0.79, 0.0, -0.61));
+                let pose = now.map_or(want, |old: Pose| old.follow(&want, 8.0, DT));
+                now = Some(pose);
+                let s = skel.solve(&pose, [0.0; 2], [Vec2::ZERO; 2]);
+                let turn = Quat::from_rotation_y(pose.root_yaw.to_radians());
+                let ring = (0..8).map(|a| Quat::from_rotation_y(a as f32 * 0.785) * Vec3::X * 0.12);
+                let bag = ring.flat_map(|p| (1..10).map(move |h| p + Vec3::Y * h as f32 * 0.09));
+                let bag = bag.map(|p| (turn.inverse() * (BAG.transform_point(p) - pose.root * skel.size), 0.01));
+                let air = air(skel.tubes(), &s.placed, &parts, bag) * 1000.0;
+                assert!(air > -12.0, "{name}, {watch:?} {t:.2}: {:.0} mm in the bag", -air);
+            }
+        }
+    }
 }
 
 /// Metres the club may press into cloth, and degrees it may turn in one frame between swings.
