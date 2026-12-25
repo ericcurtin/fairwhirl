@@ -69,5 +69,17 @@ impl Yard {
                 debug!("no model for {name}");
             }
         }
+        for rope in &map.ropes {
+            for p in rope {
+                self.put(commands, root, "rope_post", Transform::from_translation(p.as_vec3()));
+            }
+            for w in rope.windows(2) {
+                let (a, b) = (w[0].as_vec3(), w[1].as_vec3());
+                let d = b - a;
+                let turn = Quat::from_rotation_arc(Vec3::X, d.normalize_or(Vec3::X));
+                let at = Transform { translation: a + d * 0.5, rotation: turn, scale: Vec3::new(d.length() / 4.0, 1.0, 1.0) };
+                self.put(commands, root, "rope_4m", at);
+            }
+        }
     }
 }

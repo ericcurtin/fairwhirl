@@ -366,12 +366,27 @@ pub struct HoleMap {
     pub grid: Vec<Spot>,
     pub plants: Vec<Plant>,
     pub people: Vec<Person>,
+    /// Posts with a rope between them, in front of large galleries.
+    pub ropes: Vec<Vec<DVec3>>,
     pub sites: Vec<(String, DVec3, f64, f64)>,
     pub pin: DVec2,
     near: HashMap<(i32, i32), Vec<u32>>,
 }
 
 const HASH_CELL: f64 = 8.0;
+
+/// Set pieces somebody put down, not buildings or land.
+const SMALL: [&str; 5] = ["bench", "parasol", "wall", "cart", "jetty"];
+
+/// Whether `p` is in the way of a ball played from `from` to `to`. The lane is `room` wide on
+/// each side and grows by `wild` for every metre, as bad shots do.
+pub fn in_way(from: DVec2, to: DVec2, p: DVec2, room: f64, wild: f64) -> bool {
+    let line = to - from;
+    let long = line.length().max(1e-6);
+    let q = p - from;
+    let (along, side) = (q.dot(line) / long, q.perp_dot(line).abs() / long);
+    along > 0.0 && along < long && side < room + wild * along
+}
 
 impl HoleMap {
     /// `pin` chooses one of the hole's pin positions.
@@ -412,6 +427,7 @@ impl HoleMap {
             grid,
             plants: Vec::new(),
             people: Vec::new(),
+            ropes: Vec::new(),
             sites: Vec::new(),
             pin,
             near: HashMap::new(),
@@ -584,41 +600,134 @@ impl HoleMap {
         }
     }
 
+    /// Where a player may sensibly aim from the tee.
+    pub fn tee_targets(&self) -> Vec<DVec2> {
+        let mut out: Vec<DVec2> = Vec::new();
+        if self.hole.par > 3 {
+            let far = (self.length() - 40.0).min(280.0);
+            out.extend((0..).map(|i| 120.0 + i as f64 * 20.0).take_while(|d| *d <= far).map(|d| self.land.axis.at(d)));
+        }
+        // The pin itself when it can be reached, over the corner too.
+        out.extend(
+            self.hole
+                .green
+                .pins
+                .iter()
+                .map(|p| self.land.green_at() + world(*p))
+                .filter(|p| self.hole.par == 3 || p.length() < 290.0),
+        );
+        out
+    }
+    /// Somebody here could be hit from the tee, or would stand before the player's eyes.
+    pub fn in_tee_lane(&self, p: DVec2) -> bool {
+        // Level with the tee or ahead of it, close by: only well to the side.
+        let ahead = -p.y;
+        let near = ahead > 0.5 && ahead < 60.0 && p.x.abs() < 14.0 + ahead * 0.7;
+        near || self.tee_targets().iter().any(|t| in_way(DVec2::ZERO, *t, p, 8.0, 0.13))
+    }
+    /// Somebody here would stand between the fairway and the green.
+    pub fn on_approach(&self, p: DVec2) -> bool {
+        if self.hole.par == 3 {
+            return false;
+        }
+        let pins = &self.hole.green.pins;
+        [160.0, 120.0, 85.0, 55.0, 30.0].iter().any(|back| {
+            let from = self.land.axis.at((self.length() - back).max(0.0));
+            pins.iter().any(|t| in_way(from, self.land.green_at() + world(*t), p, 8.0, 0.06))
+        })
+    }
+
+    /// Galleries stand in rows, on arcs around the tee or the green or along the fairway,
+    /// always out of the line of play. Large ones have a rope in front.
     fn gather(&mut self, seed: u64) {
         let mut r = Rng::new(seed).fork(0xC20D);
         for (x, d, n) in self.hole.crowd.clone() {
-            let n = n * 3 / 2;
-            let c = world((x, d));
-            let spread = 1.4 * (n as f64).sqrt();
-            let mut placed: Vec<DVec2> = Vec::new();
-            for _ in 0..n * 14 {
-                if placed.len() >= n as usize {
+            let start = world((x, d));
+            let near = self.land.axis.near(start);
+            let (tee, green) = (start.length() < 30.0, start.distance(self.land.green_at()) < 60.0);
+            let focus = match (tee, green) {
+                (true, _) => DVec2::ZERO,
+                (_, true) => self.land.green_at(),
+                _ => self.land.axis.at(near.along - 10.0),
+            };
+            let out = (start - focus).normalize_or(DVec2::Y);
+            let base = libm::atan2(out.y, out.x);
+            let row = (n as f64 / 2.4).ceil().clamp(4.0, 16.0);
+            // Step back until the middle and both ends of the front row are clear.
+            let mut radius = start.distance(focus);
+            for _ in 0..24 {
+                let ok = (-2..=2)
+                    .filter(|i| self.stands(focus + DVec2::from_angle(base + *i as f64 * row * 0.2 / radius) * radius))
+                    .count();
+                if ok >= 4 {
                     break;
                 }
-                let q = c + DVec2::new(r.normal() * spread, r.normal() * spread * 0.7);
-                let s = self.spot(q.x, q.y);
-                let ok = s.fairway > 1.5
-                    && s.green > 4.5
-                    && s.bunker > 0.8
-                    && s.tee > 2.5
-                    && s.shore > 3.0
-                    && self.normal(q.x, q.y).y > 0.86
-                    && placed.iter().all(|p| p.distance(q) > 0.75)
-                    && self.post(DVec3::new(q.x, self.height(q.x, q.y) + 0.5, q.y)).is_none();
-                if !ok {
-                    continue;
+                radius += 1.5;
+            }
+            let mut placed: Vec<DVec2> = Vec::new();
+            for line in 0..6 {
+                let far = radius + line as f64 * 0.95;
+                for i in 0..row as i32 {
+                    if placed.len() >= n as usize {
+                        break;
+                    }
+                    let step = i as f64 - (row - 1.0) * 0.5 + (line % 2) as f64 * 0.5;
+                    let at = focus + DVec2::from_angle(base + step * 0.84 / radius) * far;
+                    let q = at + DVec2::new(r.normal(), r.normal()) * 0.10;
+                    // Gaps look natural.
+                    if r.unit() < 0.10 || !self.stands(q) {
+                        continue;
+                    }
+                    placed.push(q);
+                    let look = if tee { focus } else { focus.lerp(self.land.axis.at((near.along - 25.0).max(0.0)), 0.3) } - q;
+                    self.people.push(Person {
+                        pos: DVec3::new(q.x, self.height(q.x, q.y), q.y),
+                        turn: libm::atan2(look.x, -look.y) + r.normal() * 0.16,
+                        seed: r.next_u64() as u32,
+                    });
                 }
-                placed.push(q);
-                // Look at the nearest part of the hole.
-                let near = self.land.axis.near(q);
-                let look = self.land.axis.at((near.along - 12.0).max(0.0)) - q;
-                self.people.push(Person {
-                    pos: DVec3::new(q.x, self.height(q.x, q.y), q.y),
-                    turn: libm::atan2(look.x, -look.y) + r.normal() * 0.2,
-                    seed: r.next_u64() as u32,
-                });
+            }
+            if n >= 14 && placed.len() >= 8 {
+                let half = row * 0.5 * 0.84 + 0.8;
+                let posts = (half * 2.0 / 3.6).round().max(1.0);
+                let mut rope: Vec<DVec3> = Vec::new();
+                for i in 0..=posts as i32 {
+                    let a = base + (i as f64 / posts * 2.0 - 1.0) * half / radius;
+                    let q = focus + DVec2::from_angle(a) * (radius - 1.1);
+                    if self.stands(q) {
+                        rope.push(DVec3::new(q.x, self.height(q.x, q.y), q.y));
+                    } else if rope.len() > 1 {
+                        self.ropes.push(std::mem::take(&mut rope));
+                    } else {
+                        rope.clear();
+                    }
+                }
+                if rope.len() > 1 {
+                    self.ropes.push(rope);
+                }
             }
         }
+    }
+
+    /// Whether a spectator may stand here.
+    fn stands(&self, q: DVec2) -> bool {
+        let s = self.spot(q.x, q.y);
+        let up = DVec3::new(q.x, self.height(q.x, q.y) + 0.6, q.y);
+        s.fairway > 2.5
+            && s.green > 4.5
+            && s.bunker > 0.8
+            && s.tee > 3.0
+            && s.shore > 3.0
+            && self.normal(q.x, q.y).y > 0.86
+            && self.water(q.x, q.y).is_none()
+            && self.post(up).is_none()
+            && self.leaves(up) <= 0.0
+            && !self.in_tee_lane(q)
+            && !self.on_approach(q)
+            && self.sites.iter().all(|(name, at, _, k)| {
+                let room = if SMALL.contains(&name.as_str()) { 2.0 } else { 9.0 * k };
+                DVec2::new(at.x, at.z).distance(q) > room
+            })
     }
 
     /// Plants outside the playing grid, for the view only.
@@ -779,5 +888,41 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// Nobody and nothing movable stands where a ball may come, on any hole with any pin.
+    #[test]
+    fn nobody_stands_in_the_line_of_play() {
+        let (mut bad, mut seen) = (Vec::new(), Vec::new());
+        for c in crate::courses() {
+            for (i, hole) in c.holes.iter().enumerate() {
+                for pin in 0..hole.green.pins.len() {
+                    let map = HoleMap::new(hole, crate::hole_seed(&c, i), pin);
+                    let at = |p: DVec3| DVec2::new(p.x, p.z);
+                    let props = map
+                        .sites
+                        .iter()
+                        .filter(|s| ["bench", "parasol", "cart"].contains(&s.0.as_str()))
+                        .map(|s| (s.0.as_str(), at(s.1)));
+                    let people = map.people.iter().map(|p| ("person", at(p.pos)));
+                    let posts = map.ropes.iter().flatten().map(|p| ("rope", at(*p)));
+                    for (what, p) in people.chain(posts).chain(props) {
+                        // Straight at the pin of the day as well.
+                        let line = hole.par == 3 && in_way(DVec2::ZERO, map.pin, p, 8.0, 0.13);
+                        if line || map.in_tee_lane(p) || map.on_approach(p) {
+                            bad.push(format!("hole {} pin {pin}: {what} at {:.0}, {:.0}", i + 1, p.x, -p.y));
+                        }
+                    }
+                    // The rows are still there, near the tee and near the green.
+                    let count = |c: DVec2, r: f64| map.people.iter().filter(|p| at(p.pos).distance(c) < r).count();
+                    if pin == 0 {
+                        seen.push((i + 1, count(DVec2::ZERO, 32.0), count(map.pin, 75.0), map.people.len(), map.ropes.len()));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(seen.iter().all(|s| s.1 >= 6 && s.2 >= 12), "hole, at the tee, at the green, all, ropes: {seen:?}");
+        eprintln!("{seen:?}");
     }
 }

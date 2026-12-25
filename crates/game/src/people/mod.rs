@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Golfers, the caddie and the crowd: who is on screen and what they do.
 
+mod gallery;
 pub mod moves;
 pub mod rig;
 
@@ -59,6 +60,7 @@ pub struct Actor {
     last: Vec3,
     blink: f32,
     skip: u8,
+    spot: Option<gallery::Spot>,
 }
 
 impl Actor {
@@ -78,6 +80,7 @@ impl Actor {
             last: Vec3::ZERO,
             blink: 1.0,
             skip: 0,
+            spot: None,
         }
     }
 }
@@ -355,7 +358,11 @@ fn act(
                 };
                 let f = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
                 let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
-                let mut at = director.friend.unwrap_or(ball + r * 2.15 + f * 1.55);
+                // He steps in to point, then back out of the way. Never ahead of the ball.
+                let points = g.stage == Stage::Aim && g.club != Club::Putter;
+                let near = if points { 1.0 - ((g.clock - 2.6) / 0.7).clamp(0.0, 1.0) } else { 0.0 };
+                let near = near * near * (3.0 - 2.0 * near);
+                let mut at = director.friend.unwrap_or(ball + r * (3.3 - 1.35 * near) - f * (0.8 - 0.5 * near));
                 at.y = ground(at);
                 let ok = matches!(l.map.surface(at.x as f64, at.z as f64), s if s != Surface::Water && s != Surface::Sand)
                     && (at.y - ball.y).abs() < 1.2
@@ -374,7 +381,7 @@ fn act(
                     (Motion::Feel(Feeling::Pleased, _), _) => Watch::Clap,
                     (Motion::Feel(Feeling::Furious, _), _) => Watch::Groan,
                     (_, Stage::Flight) => Watch::Track,
-                    (_, Stage::Aim) if g.clock < 2.6 && g.play(round.turn).strokes == 0 => Watch::Point,
+                    (_, Stage::Aim) if points && g.clock < 2.6 => Watch::Point,
                     _ => Watch::Idle,
                 };
                 let away = away.filter(|_| director.friend.is_none());
@@ -406,6 +413,15 @@ fn act(
                 } else {
                     1
                 };
+                if a.spot.is_none() {
+                    a.spot = Some(gallery::Spot::new(&place));
+                }
+                let turn = round.as_ref().map_or(0, |r| r.turn);
+                let mut walks = None;
+                if let Some(s) = &mut a.spot {
+                    walks = s.follow(game.as_deref(), turn, seed, dt);
+                    s.place(&mut place, ground);
+                }
                 a.skip = (a.skip + 1) % every;
                 if a.skip != 0 {
                     a.skel = Some(skel);
@@ -418,8 +434,16 @@ fn act(
                     (place.rotation.inverse() * (b - place.translation - Vec3::Y * 1.5)).normalize_or(Vec3::Z)
                 });
                 // Not everyone reacts, and not at once.
-                let watch = if (r * 7.3).fract() < 0.12 { Watch::Track } else { mood.watch };
-                want = moves::bystander(watch, t, r, look);
+                let still = game.as_ref().is_some_and(|g| g.stage == Stage::Swing);
+                let watch = match mood.watch {
+                    _ if still => Watch::Idle,
+                    _ if (r * 7.3).fract() < 0.12 => Watch::Track,
+                    w => w,
+                };
+                want = moves::bystander(watch, if still { r } else { t }, r, look);
+                if let Some(s) = walks {
+                    gallery::walk(&mut want, s);
+                }
             }
             Who::Model => {
                 want = match (t * 0.11 + a.id.len() as f32 * 0.3).fract() {

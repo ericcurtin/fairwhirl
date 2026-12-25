@@ -306,6 +306,7 @@ fn ambience(
     screen: Res<State<Screen>>,
     eye: Query<&GlobalTransform, With<Eye>>,
     mut all: Query<&mut Channel>,
+    game: Option<Res<Game>>,
     mut started: Local<bool>,
 ) {
     let (Some(l), Ok(eye), false) = (loaded, eye.single(), sounds.0.is_empty()) else { return };
@@ -320,13 +321,15 @@ fn ambience(
     let high = (at.y - l.map.height(at.x as f64, at.z as f64) as f32).max(0.0);
     let people = l.map.people.iter().map(|p| p.pos.as_vec3().distance(at)).fold(500.0, f32::min);
     let play = *screen.get() == Screen::Play;
+    let hush = game.is_some_and(|g| g.stage == Stage::Swing || g.gesture.active());
     for mut c in all.iter_mut().filter(|c| !c.music) {
         c.want = match c.name {
             "amb_sea" => 1.0 / (1.0 + shore / 55.0),
             "amb_breeze" => 0.35 + (wind / 9.0).min(0.6),
             "amb_wind" => ((wind - 3.0) / 8.0).clamp(0.0, 0.7) + (high / 60.0).min(0.3),
             "amb_birds" => 0.75 - (high / 60.0).min(0.5),
-            _ if play => 0.9 / (1.0 + people / 22.0),
+            // Hushed while somebody swings.
+            _ if play => 0.9 / (1.0 + people / 22.0) * if hush { 0.12 } else { 1.0 },
             _ => 0.0,
         };
     }
