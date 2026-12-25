@@ -68,20 +68,34 @@ impl Shot {
     }
 }
 
+/// Where somebody would like to stand.
+#[derive(Clone, Copy, Debug)]
+pub struct Home {
+    at: Vec3,
+    seed: u32,
+    /// Which model: twins do not stand side by side.
+    looks: u32,
+}
+
 /// A place for everybody. Who is in the way or behind the golfer moves to the nearest free one.
-pub fn places(shot: &Shot, homes: &[(Vec3, u32)], free: impl Fn(usize, Vec3) -> bool) -> Vec<Vec3> {
+pub fn places(shot: &Shot, homes: &[Home], free: impl Fn(usize, Vec3) -> bool) -> Vec<Vec3> {
     let clear = |p: Vec3, seed| aside(p, shot.ball, shot.ahead, seed) == p && !shot.hides(p);
-    let mut out: Vec<Option<Vec3>> = homes.iter().map(|(p, seed)| clear(*p, *seed).then_some(*p)).collect();
+    let mut out: Vec<Option<Vec3>> = homes.iter().map(|h| clear(h.at, h.seed).then_some(h.at)).collect();
     let mut rest: Vec<usize> = (0..homes.len()).filter(|i| out[*i].is_none()).collect();
-    rest.sort_by(|a, b| homes[*a].0.distance_squared(shot.ball).total_cmp(&homes[*b].0.distance_squared(shot.ball)));
+    rest.sort_by(|a, b| homes[*a].at.distance_squared(shot.ball).total_cmp(&homes[*b].at.distance_squared(shot.ball)));
     for i in rest {
-        let (home, seed) = homes[i];
-        let from = aside(home, shot.ball, shot.ahead, seed);
+        let Home { at, seed, looks } = homes[i];
+        let from = aside(at, shot.ball, shot.ahead, seed);
         let round = (0..1300).map(|n| {
             let a = n as f32 * 2.399_963 + (seed % 628) as f32 * 0.01;
             from + Vec3::new(a.sin(), 0.0, a.cos()) * (n as f32).sqrt() * 0.5
         });
-        let lonely = |p: Vec3| out.iter().flatten().all(|q| q.xz().distance_squared(p.xz()) > APART * APART);
+        let lonely = |p: Vec3| {
+            out.iter().zip(homes).filter_map(|(q, h)| Some((q.as_ref()?, h))).all(|(q, h)| {
+                let room = if h.looks == looks { APART * 3.0 } else { APART };
+                q.xz().distance_squared(p.xz()) > room * room
+            })
+        };
         let to = round.filter(|p| clear(*p, seed) && lonely(*p)).find(|p| free(i, *p));
         out[i] = Some(to.unwrap_or(from));
     }
@@ -108,11 +122,11 @@ pub fn stand(
     *at = Some((ball, g.heading, putt));
     let mut fans: Vec<_> =
         fans.iter_mut().filter(|a| matches!(a.who, Who::Fan { .. }) && a.spot.is_some_and(|s| s.home.y > -40.0)).collect();
-    let homes: Vec<(Vec3, u32)> = fans
+    let homes: Vec<Home> = fans
         .iter()
         .filter_map(|a| {
             let Who::Fan { seed } = a.who else { return None };
-            Some((a.spot?.home, seed))
+            Some(Home { at: a.spot?.home, seed, looks: a.id.bytes().fold(0, |n, b| n * 31 % 9973 + b as u32) })
         })
         .collect();
     let shot = Shot { ball, ahead: g.aim_dir(), left: profile.settings.left_handed, putt };
@@ -206,6 +220,9 @@ pub fn walk(p: &mut Pose, s: f32) {
         foot.at.y += (-a.sin()).max(0.0) * 0.09;
         foot.heel += (-a.cos()).max(0.0) * 26.0;
     }
+    for (i, hand) in p.hands.iter_mut().enumerate() {
+        hand.at.z += ((s + i as f32) * PI).cos() * -0.10;
+    }
     p.hips.y -= 0.02 + 0.015 * (s * TAU).cos();
     p.look = Vec3::Z;
 }
@@ -240,7 +257,12 @@ mod tests {
         for course in fairwhirl_content::courses() {
             for (i, hole) in course.holes.iter().enumerate() {
                 let map = fairwhirl_content::HoleMap::new(hole, fairwhirl_content::hole_seed(&course, i), 0);
-                let homes: Vec<_> = map.people.iter().map(|p| (p.pos.as_vec3(), p.seed)).collect();
+                let homes: Vec<_> = map
+                    .people
+                    .iter()
+                    .enumerate()
+                    .map(|(n, p)| Home { at: p.pos.as_vec3(), seed: p.seed, looks: n as u32 % 12 })
+                    .collect();
                 let mut shots: Vec<_> =
                     map.land.tees().iter().flat_map(|t| map.tee_targets().into_iter().map(|to| (t.at, to, false))).collect();
                 for left in [150.0, 60.0, 25.0] {
@@ -257,12 +279,11 @@ mod tests {
                         all += now.len();
                         for (n, p) in now.iter().enumerate() {
                             let what = format!("hole {} from {from}, left {left}: {p}", i + 1);
-                            assert_eq!(aside(*p, ball, shot.ahead, homes[n].1), *p, "in the way: {what}");
+                            assert_eq!(aside(*p, ball, shot.ahead, homes[n].seed), *p, "in the way: {what}");
                             lost += shot.hides(*p) as usize;
-                            let near = now[..n]
-                                .iter()
-                                .enumerate()
-                                .find(|(m, q)| q.xz().distance(p.xz()) < 0.5 && homes[*m].0.xz().distance(homes[n].0.xz()) > 0.5);
+                            let near = now[..n].iter().enumerate().find(|(m, q)| {
+                                q.xz().distance(p.xz()) < 0.5 && homes[*m].at.xz().distance(homes[n].at.xz()) > 0.5
+                            });
                             assert!(near.is_none(), "in somebody else: {what}");
                         }
                     }

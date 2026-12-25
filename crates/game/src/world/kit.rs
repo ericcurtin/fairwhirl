@@ -45,6 +45,9 @@ pub struct Piece {
     pub place: Mat4,
 }
 
+/// Models that look too young: only grown-ups come to watch.
+pub const YOUNG: [&str; 4] = ["crowd_03", "crowd_06", "crowd_09", "extra_fan2"];
+
 impl Kit {
     /// The model of a person, loaded on the first call.
     pub fn person(&self, server: &AssetServer, gltfs: &Assets<Gltf>, id: &str) -> Person {
@@ -70,6 +73,9 @@ impl Kit {
     }
     pub fn load_crowd(&mut self, server: &AssetServer) {
         for f in crate::bundle::list("people", ".glb").into_iter().filter(|f| f.contains("/crowd_") || f.contains("/extra_")) {
+            if YOUNG.iter().any(|y| f.contains(y)) {
+                continue;
+            }
             let name = f.trim_end_matches(".glb").to_string();
             self.models.entry(name).or_insert_with(|| server.load(f));
         }

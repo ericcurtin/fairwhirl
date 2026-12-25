@@ -4,6 +4,7 @@
 
 use super::{
     Actor, Who,
+    girth::Girth,
     moves::*,
     rig::{Hand, Pose},
     show,
@@ -44,8 +45,6 @@ pub enum Manner {
     Rowdy,
     /// Not used to this.
     Shocked,
-    /// Films everything.
-    Filming,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,8 +64,8 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
     match g.style {
         SwingStyle::SlapShot => {
             v.push((Boards, -6.7, -1.3));
-            for (i, id) in ["extra_fan1", "extra_fan2", "extra_fan3", "extra_fan2", "extra_fan1"].into_iter().enumerate() {
-                v.push((Fan(id, Rowdy), -7.3 - (i % 2) as f32 * 0.8, -0.1 - i as f32 * 0.62));
+            for (i, id) in ["extra_fan3", "extra_fan1", "crowd_12", "crowd_05"].into_iter().enumerate() {
+                v.push((Fan(id, Rowdy), -7.3 - (i % 2) as f32 * 0.8, -0.1 - i as f32 * 0.8));
             }
             let guest = ["extra_gran", "extra_lapp", "extra_duffy", "extra_vane"][hole % 4];
             v.push((
@@ -79,8 +78,8 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
             v.push((Bag, -2.25, -0.45));
         }
         SwingStyle::Elegant => {
-            for (i, id) in ["crowd_05", "crowd_11", "crowd_12", "crowd_08", "crowd_06"].into_iter().enumerate() {
-                v.push((Fan(id, Filming), -6.2 - (i % 2) as f32 * 0.9, -0.1 - i as f32 * 0.52));
+            for (i, id) in ["crowd_05", "crowd_11", "crowd_12", "crowd_08", "crowd_07"].into_iter().enumerate() {
+                v.push((Fan(id, Polite), -6.2 - (i % 2) as f32 * 0.9, -0.1 - i as f32 * 0.52));
             }
             if hole % 3 == 1 {
                 v.push((Fan("extra_pomfret", Shocked), 6.3, -3.0));
@@ -187,12 +186,18 @@ fn gather(
                     };
                     let who = Who::Fan { seed: 137 * (i as u32 + 1) + round.hole as u32 };
                     let e = commands.spawn((me, WorldAssetRoot(s))).id();
+                    // Two of her people film.
+                    let habit = match i {
+                        _ if manner != Manner::Polite => Habit::HANDS_FREE[(i * 3 + round.hole) % 8],
+                        1 => Habit::Phones,
+                        3 => Habit::Phone,
+                        i => Habit::HANDS_FREE[(i + round.hole) % 8],
+                    };
                     let holds = match manner {
-                        Manner::Filming => yard.put(&mut commands, e, "phone", Transform::default()),
                         Manner::Rowdy if i % 2 == 1 => Some(foam_hand(&mut commands, e, i, &mut meshes, &mut mats)),
                         _ => None,
                     };
-                    commands.entity(e).try_insert(Actor::new(who, id, SwingStyle::Smooth).acting(manner, holds));
+                    commands.entity(e).try_insert(Actor::new(who, id, SwingStyle::Smooth).with(habit).acting(manner, holds));
                 }
                 Thing::Boards => boards(&mut commands.spawn(me), &mut meshes, &mut mats),
                 Thing::Light => {
@@ -450,23 +455,33 @@ pub fn before(style: SwingStyle, g: &Game, round: &Round, ball: Vec3, p: Pose) -
 }
 
 /// What a spectator with a part to play does. `t` stops while somebody swings.
-pub fn join(p: &mut Pose, m: Manner, w: Watch, t: Option<f32>, r: f32) {
-    let s = t.map(|t| t + r * 9.0);
+pub fn join(p: &mut Pose, m: Manner, w: Watch, foam: bool, g: &Girth, t: f32) {
     match m {
         Manner::Polite => {}
         Manner::Rowdy => {
-            p.hands[1] =
-                Hand { at: v(-0.30, 1.62, 0.16), palm: v(0.0, 0.0, 1.0), fingers: v(-0.12, 1.0, 0.0), curl: 0.1, ..default() };
-            p.face = face(&[(LAUGH, 0.7), (SMILE, 0.5)]);
-            let Some(s) = s else { return };
             let loud = matches!(w, Watch::Cheer | Watch::Clap | Watch::Track);
-            // The foam hand waves, the other bangs on the boards.
-            let beat = if loud { 11.0 } else { 5.0 };
-            p.hands[1].at += v((s * beat * 0.5).sin() * 0.13, (s * beat).sin().abs() * 0.10, 0.0);
-            let bang = (s * beat).sin().max(0.0);
+            let beat = if loud { 11.0 } else { 3.0 };
+            if foam {
+                p.hands[1] = Hand {
+                    at: v(-0.47, 1.70, 0.14) + v((t * beat * 0.5).sin() * 0.08, (t * beat).sin().abs() * 0.10, 0.0),
+                    palm: v(0.0, 0.0, 1.0),
+                    fingers: v(-0.12, 1.0, 0.0),
+                    curl: 0.1,
+                    ..default()
+                };
+            }
+            p.face = face(&[(LAUGH, 0.7), (SMILE, 0.5)]);
+            if !loud && !matches!(w, Watch::Groan | Watch::Gasp) {
+                return;
+            }
+            // The free hand bangs on the boards.
+            let bang = (t * beat).sin().max(0.0);
             p.hands[0] = fist(v(0.24, 0.98 + 0.30 * bang, 0.46), v(0.0, 0.2, 1.0));
+            if !foam {
+                p.hands[1] = fist(v(-0.24, 0.98 + 0.30 * (-t * beat).sin().max(0.0), 0.46), v(0.0, 0.2, 1.0));
+            }
             p.chest.y += 10.0;
-            p.root.y = if loud { (s * beat * 0.5).sin().max(0.0) * 0.10 } else { 0.0 };
+            p.root.y = if loud { (t * beat * 0.5).sin().max(0.0) * 0.10 } else { 0.0 };
             p.face = match w {
                 Watch::Groan | Watch::Gasp => face(&[(ANGRY, 0.9), (JAW, 0.9)]),
                 _ => face(&[(LAUGH, 0.9), (JAW, 0.3 + 0.5 * bang)]),
@@ -478,7 +493,7 @@ pub fn join(p: &mut Pose, m: Manner, w: Watch, t: Option<f32>, r: f32) {
             }
             // One hand to the chest, the other to the mouth.
             p.hands[0] = Hand {
-                at: v(0.03, 1.28, 0.20),
+                at: v(0.03, 1.26, g.front + 0.04),
                 palm: v(0.0, 0.1, -1.0),
                 fingers: v(-0.9, 0.3, 0.0),
                 curl: 0.2,
@@ -486,7 +501,7 @@ pub fn join(p: &mut Pose, m: Manner, w: Watch, t: Option<f32>, r: f32) {
                 ..default()
             };
             p.hands[1] = Hand {
-                at: v(-0.06, 1.47, 0.20),
+                at: v(-0.05, g.brow - 0.18, g.brim),
                 palm: v(0.3, 0.1, -1.0),
                 fingers: v(0.5, 0.8, 0.0),
                 curl: 0.2,
@@ -496,19 +511,6 @@ pub fn join(p: &mut Pose, m: Manner, w: Watch, t: Option<f32>, r: f32) {
             p.root.y = 0.0;
             p.chest.y = -7.0;
             p.face = face(&[(SURPRISE, 1.0), (BROWS, 1.0), (JAW, 0.35)]);
-        }
-        Manner::Filming => {
-            // The phone stays up, whatever happens.
-            let sway = s.map_or(0.0, |s| (s * 0.8).sin() * 0.02);
-            p.hands[1] = Hand {
-                at: v(-0.12 + sway, 1.44, 0.42),
-                palm: v(0.0, 0.05, -1.0),
-                fingers: v(0.1, 1.0, 0.1),
-                curl: 0.35,
-                elbow: v(-0.6, -0.4, 0.0),
-                ..default()
-            };
-            p.face = face(&[(SMILE, 0.8)]);
         }
     }
 }

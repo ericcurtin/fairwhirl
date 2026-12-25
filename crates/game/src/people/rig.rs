@@ -260,6 +260,8 @@ pub struct Skeleton {
     body: Vec<Tube>,
     /// The underside of each shoe from the ball of the foot, and what goes with the toes.
     soles: [Vec<(Vec3, bool)>; 2],
+    /// How far open fingers close up side by side, 0 to 1.
+    pub closed: f32,
 }
 
 /// Both hands at rest, and on the club: lead and trail hand for right and left
@@ -401,7 +403,7 @@ impl Skeleton {
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
         let fit = (1.0 - (0.885 - (bones[ids.upper[0]].pos.y - arm)) / 0.8).clamp(0.86, 1.0);
-        let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![], soles: default() };
+        let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![], soles: default(), closed: 0.0 };
         me.hands = me.ids.fingers.map(|all| {
             Hands::new([0, 1].map(|s| {
                 let (f, a, n, long) = me.palm(s);
@@ -958,6 +960,11 @@ impl Skeleton {
                         Quat::from_axis_angle(f0.cross(n0), [1.02, 1.42, 0.86][j] * h.curl * if fi == 1 { 0.86 } else { 1.0 })
                     };
                     q *= step;
+                    if self.closed > 0.0 && fi > 0 && j == 0 {
+                        let now = (b[joints[2]].pos - b[*bone].pos).reject_from(n0).normalize_or(f0);
+                        let to = f0.reject_from(n0).normalize_or(f0);
+                        q *= Quat::from_rotation_arc(now, now.lerp(to, self.closed).normalize_or(now));
+                    }
                     d[*bone] = Some(holds[s].map_or(q, |hold| q.slerp(club * hold.fingers[fi][j], lock)));
                 }
             }

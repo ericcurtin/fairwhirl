@@ -71,7 +71,7 @@ impl Tube {
     }
 
     /// How deep a point `thick` in size is inside, and the way out, both from the resting bone.
-    fn depth(&self, p: Vec3, thick: f32) -> Option<(f32, Vec3)> {
+    pub fn depth(&self, p: Vec3, thick: f32) -> Option<(f32, Vec3)> {
         let q = p - self.from;
         let h = q.dot(self.axes[0]) - self.low;
         if h < -thick || h > self.rings.len() as f32 * RING + thick {

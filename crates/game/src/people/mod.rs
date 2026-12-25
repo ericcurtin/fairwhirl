@@ -6,7 +6,10 @@ mod body;
 mod cloth;
 #[cfg(test)]
 mod drill;
+#[cfg(test)]
+mod flesh;
 mod gallery;
+mod girth;
 pub mod grip;
 #[cfg(test)]
 mod joints;
@@ -38,7 +41,7 @@ use bevy::{
 };
 use fairwhirl_content::golfers::SwingStyle;
 use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
-use moves::{Make, PHONE, Stance, THROW, Watch};
+use moves::{Habit, Make, PHONE, Stance, THROW, Watch};
 use rig::{FACE, Pose, Skeleton, Solved};
 
 pub struct PeoplePlugin;
@@ -102,6 +105,10 @@ pub struct Actor {
     skip: u8,
     spot: Option<gallery::Spot>,
     manner: act::Manner,
+    habit: Habit,
+    girth: girth::Girth,
+    /// Their own clock, so that no two keep step. It stops while somebody swings.
+    clock: f32,
     /// Came with the golfer.
     own: bool,
     /// A ball to play with.
@@ -139,9 +146,17 @@ impl Actor {
             skip: 0,
             spot: None,
             manner: default(),
+            habit: default(),
+            girth: default(),
+            clock: if let Who::Fan { seed } = who { (seed % 1000) as f32 * 0.031 } else { 0.0 },
             own: false,
             spare: None,
         }
+    }
+
+    fn with(mut self, habit: Habit) -> Self {
+        self.habit = habit;
+        self
     }
 
     /// A spectator with a part to play, and something in the hand.
@@ -160,6 +175,24 @@ impl Actor {
 struct Mood {
     watch: Watch,
     left: f32,
+    /// What it was before, and for how long it has been over.
+    was: Watch,
+    since: f32,
+    /// What comes after this, and for how long.
+    then: Option<(Watch, f32)>,
+}
+
+impl Mood {
+    fn turn(&mut self, w: Watch, long: f32) {
+        if w != self.watch {
+            (self.was, self.since) = (self.watch, 0.0);
+        }
+        (self.watch, self.left) = (w, long);
+    }
+    /// Nobody claps or looks up at the same moment as everybody else.
+    fn of(&self, r: f32) -> Watch {
+        if self.since < (r * 5.3).fract() * 0.7 { self.was } else { self.watch }
+    }
 }
 
 /// Whether everybody on the hole is there and can move.
@@ -211,10 +244,12 @@ fn cast(
             commands.entity(e).try_despawn();
         }
     }
-    let mut put = |who: Who, id: &str, model: &str, style: SwingStyle, at: Transform| {
+    let mut put = |who: Who, id: &str, model: &str, style: SwingStyle, at: Transform, habit: Habit| {
         let s = scene(model).here()?;
         // Behind the loading picture players are drawn too, so their shaders are ready.
-        let e = commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root))).id();
+        let e = commands
+            .spawn((Actor::new(who, id, style).with(habit), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root)))
+            .id();
         // The slap shot keeps his own bag at hand, to kick.
         if who == Who::Caddie
             && id != "moss"
@@ -231,13 +266,13 @@ fn cast(
         let mut caddies = vec![];
         for (i, p) in round.players.iter().enumerate() {
             let g = book.golfer(&p.golfer);
-            put(Who::Golfer(i), &g.id, profile.settings.worn(g), g.style, Transform::default());
+            put(Who::Golfer(i), &g.id, profile.settings.worn(g), g.style, Transform::default(), default());
             if !caddies.contains(&g.caddie) {
                 caddies.push(g.caddie.clone());
             }
         }
         for c in &caddies {
-            put(Who::Caddie, c, c, SwingStyle::Smooth, Transform::default());
+            put(Who::Caddie, c, c, SwingStyle::Smooth, Transform::default(), default());
         }
     }
     let crowd: Vec<String> = {
@@ -247,6 +282,7 @@ fn cast(
         v
     };
     if !crowd.is_empty() {
+        let mut there: Vec<(glam::DVec3, usize, Habit)> = vec![];
         for (i, p) in l.map.people.iter().enumerate() {
             if (i as f32 * 0.618).fract() > q.crowd {
                 continue;
@@ -254,9 +290,14 @@ fn cast(
             let at = Transform::from_translation(p.pos.as_vec3())
                 .with_rotation(Quat::from_rotation_y(std::f32::consts::PI - p.turn as f32 + (p.seed % 97) as f32 * 0.008 - 0.4))
                 .with_scale(Vec3::splat(0.96 + (p.seed % 13) as f32 * 0.007));
-            // Neighbours never look the same.
-            let id = &crowd[(i * 5 + i / 12) % crowd.len()];
-            put(Who::Fan { seed: p.seed }, id, id, SwingStyle::Smooth, at);
+            // Neighbours never look the same, nor stand alike.
+            let near: Vec<_> = there.iter().filter(|o| o.0.distance(p.pos) < 2.6).collect();
+            let looks = (0..crowd.len()).map(|n| (i * 5 + n) % crowd.len());
+            let looks = looks.clone().find(|l| near.iter().all(|o| o.1 != *l)).unwrap_or(i % crowd.len());
+            let habit = Habit::of(i, p.seed, |h| near.iter().all(|o| o.2 != h));
+            there.push((p.pos, looks, habit));
+            let id = &crowd[looks];
+            put(Who::Fan { seed: p.seed }, id, id, SwingStyle::Smooth, at, habit);
         }
     }
 }
@@ -271,6 +312,7 @@ fn wake(
     skins: Query<(&Mesh3d, &SkinnedMesh)>,
     meshes: Res<Assets<Mesh>>,
     mut crew: ResMut<Crew>,
+    mut girths: Local<HashMap<String, (Skeleton, girth::Girth)>>,
 ) {
     let _t = crate::pace::took("wake");
     if crew.called && !crew.here && actors.iter().all(|(_, a)| a.skel.is_some()) {
@@ -300,13 +342,37 @@ fn wake(
             commands.entity(root).try_despawn();
             continue;
         };
-        if matches!(a.who, Who::Golfer(_) | Who::Model) {
+        let skin = || -> Vec<_> {
             let parts = kids.iter_descendants(root).filter_map(|e| skins.get(e).ok());
-            let skin: Vec<_> = parts.flat_map(|(m, s)| meshes.get(&m.0).map(|m| points(m, s, &bones))).flatten().collect();
-            if skin.is_empty() {
-                warn!("{} cannot be measured, the club may touch the body", a.id);
+            parts.flat_map(|(m, s)| meshes.get(&m.0).map(|m| points(m, s, &bones, 5000))).flatten().collect()
+        };
+        match a.who {
+            Who::Golfer(_) | Who::Model => {
+                let skin = skin();
+                if skin.is_empty() {
+                    warn!("{} cannot be measured, the club may touch the body", a.id);
+                }
+                skel.wear(&skin);
             }
-            skel.wear(&skin);
+            // The same people stand in many places.
+            Who::Fan { .. } => {
+                let (worn, girth) = girths.entry(a.id.clone()).or_insert_with(|| {
+                    let parts = kids.iter_descendants(root).filter_map(|e| skins.get(e).ok());
+                    let dense = parts.filter_map(|(m, s)| {
+                        let m = meshes.get(&m.0)?;
+                        let index: Vec<usize> = m.indices()?.iter().collect();
+                        let faces = index.chunks_exact(3).map(|c| [c[0], c[1], c[2]]);
+                        Some(girth::fill(&points(m, s, &bones, usize::MAX), faces))
+                    });
+                    let dense: Vec<_> = dense.flatten().collect();
+                    skel.wear(&dense);
+                    skel.closed = 0.8;
+                    let g = girth::Girth::new(&skel, &dense, &list);
+                    (skel.clone(), g)
+                });
+                (skel, a.girth) = (worn.clone(), *girth);
+            }
+            Who::Caddie => {}
         }
         a.skel = Some(skel);
         a.bones = bones;
@@ -319,8 +385,8 @@ fn wake(
     }
 }
 
-/// Some points of the skin at rest, each with the bone it follows most.
-fn points(mesh: &Mesh, skin: &SkinnedMesh, bones: &[Entity]) -> Vec<(Vec3, usize)> {
+/// About `many` points of the skin at rest, each with the bone it follows most.
+fn points(mesh: &Mesh, skin: &SkinnedMesh, bones: &[Entity], many: usize) -> Vec<(Vec3, usize)> {
     let (Some(at), Some(VertexAttributeValues::Uint16x4(joints)), Some(VertexAttributeValues::Float32x4(weights))) = (
         mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3()),
         mesh.attribute(Mesh::ATTRIBUTE_JOINT_INDEX),
@@ -329,7 +395,7 @@ fn points(mesh: &Mesh, skin: &SkinnedMesh, bones: &[Entity]) -> Vec<(Vec3, usize
         return vec![];
     };
     let ids: Vec<Option<usize>> = skin.joints.iter().map(|e| bones.iter().position(|b| b == e)).collect();
-    let step = at.len() / 5000 + 1;
+    let step = at.len() / many + 1;
     (0..at.len())
         .step_by(step)
         .filter_map(|i| {
@@ -355,13 +421,19 @@ const BOOTH: f32 = 4000.0;
 
 /// The crowd follows the play.
 fn react(mut moments: MessageReader<Moment>, mut mood: ResMut<Mood>, time: Res<Time>) {
-    mood.left -= time.delta_secs();
+    let dt = time.delta_secs();
+    (mood.left, mood.since) = (mood.left - dt, mood.since + dt);
     if mood.left <= 0.0 {
-        mood.watch = Watch::Idle;
+        let (w, long) = mood.then.take().unwrap_or((Watch::Idle, 0.0));
+        mood.turn(w, long);
     }
     for m in moments.read() {
         let (w, t) = match m {
-            Moment::Strike { club, .. } if *club != Club::Putter => (Watch::Track, 8.0),
+            Moment::Strike { club, contact, .. } if *club != Club::Putter => {
+                mood.turn(Watch::Track, 0.35);
+                mood.then = Some((if contact.is_good() { Watch::Clap } else { Watch::Track }, 2.8));
+                continue;
+            }
             Moment::Ball { event: BallEvent::Splash, .. } => (Watch::Gasp, 2.2),
             Moment::Ball { event: BallEvent::Holed, .. } => (Watch::Cheer, 4.5),
             Moment::Rest { outcome: Outcome::Water | Outcome::OutOfBounds, .. } => (Watch::Groan, 2.6),
@@ -372,7 +444,8 @@ fn react(mut moments: MessageReader<Moment>, mut mood: ResMut<Mood>, time: Res<T
             Moment::Setup => (Watch::Idle, 0.1),
             _ => continue,
         };
-        (mood.watch, mood.left) = (w, t);
+        mood.turn(w, t);
+        mood.then = None;
     }
 }
 
@@ -651,19 +724,14 @@ fn act(
                 });
                 // Not everyone reacts, and not at once.
                 let still = game.as_ref().is_some_and(|g| g.stage == Stage::Swing);
-                let watch = match mood.watch {
-                    _ if still => Watch::Idle,
-                    _ if (r * 7.3).fract() < 0.12 => Watch::Track,
-                    w => w,
-                };
-                want = moves::bystander(watch, if still { r } else { t }, r, look);
-                act::join(
-                    &mut want,
-                    a.manner,
-                    if still { Watch::Idle } else { mood.watch },
-                    if still { None } else { Some(t) },
-                    r,
-                );
+                if !still {
+                    a.clock += dt * every as f32;
+                }
+                let mood = if still { Watch::Idle } else { mood.of(r) };
+                let watch = if !still && (r * 7.3).fract() < 0.12 { Watch::Track } else { mood };
+                let habit = if walks.is_some() && !a.habit.films() { Habit::Loose } else { a.habit };
+                want = moves::bystander(watch, a.clock, r, habit, &a.girth, look);
+                act::join(&mut want, a.manner, mood, a.phone.is_some(), &a.girth, a.clock);
                 show_phone = true;
                 if let Some(s) = walks {
                     gallery::walk(&mut want, s);
@@ -706,6 +774,7 @@ fn act(
         a.without = without;
         let fresh = a.pose.is_none();
         let mut pose = match &a.pose {
+            old if matches!(a.who, Who::Fan { .. }) => a.girth.step(&skel, old.as_ref(), &want, rate, dt),
             Some(old) if rate < 90.0 => old.follow(&want, rate, dt),
             _ => want,
         };
@@ -822,21 +891,33 @@ fn act(
                 None => Vec3::Y * -9.0,
             };
         }
+        let phone = phone || a.habit.films();
         if phone || a.phone.is_some() {
             if a.phone.is_none() {
                 a.phone = yard.put(&mut commands, root, "phone", Transform::default());
             }
             if let Some(e) = a.phone {
                 if let Ok(mut b) = parts.get_mut(e) {
-                    let (f, n, long) = skel.palm_rest(if left { 0 } else { 1 });
-                    let hand = s.palms[if left { 0 } else { 1 }];
-                    let p = hand.transform_point3(f * long * 0.95 + n * 0.035);
-                    let up = hand.transform_vector3(f);
-                    let out = -hand.transform_vector3(n);
+                    let held = |s: &Solved, i: usize| {
+                        let (f, n, long) = skel.palm_rest(i);
+                        let hand = s.palms[i];
+                        (hand.transform_vector3(f), hand.transform_vector3(n), hand.translation.into(), long)
+                    };
+                    let fan = matches!(a.who, Who::Fan { .. });
+                    let (f, n, wrist, long): (Vec3, Vec3, Vec3, f32) = held(&s, if left && !fan { 0 } else { 1 });
+                    let (p, up, out) = if a.habit.films() {
+                        // Between the hands, or in one. The screen is on their side.
+                        let mine = wrist + f * long * 0.95;
+                        let (f2, _, wrist2, long2) = held(&s, 0);
+                        match a.habit {
+                            Habit::Phones => ((mine + wrist2 + f2 * long2 * 0.95) * 0.5, Vec3::X, Vec3::NEG_Z),
+                            _ => (mine + n * 0.045 + Vec3::Y * 0.02, Vec3::Y, Vec3::NEG_Z),
+                        }
+                    } else {
+                        (wrist + f * (long * 0.95 - 0.07) + n * 0.035, f, -n)
+                    };
                     let q = Quat::from_mat3(&Mat3::from_cols(up.cross(out).normalize_or(Vec3::X), up, out));
-                    // Spectators hold theirs up over the fingers.
-                    let low = if a.manner == act::Manner::Filming { -0.02 } else { 0.07 };
-                    *b = base * Transform { translation: p - up * low, rotation: q, ..default() };
+                    *b = base * Transform { translation: p, rotation: q, ..default() };
                 }
                 if shown.get(&e) != Some(&show_phone) {
                     shown.insert(e, show_phone);
@@ -871,7 +952,7 @@ const BAG: Transform = Transform {
 
 /// A caddie with his bag. `ahead` is the way to the hole.
 fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3) -> Pose {
-    let mut p = moves::bystander(watch, t, if watch == Watch::Cheer { 0.55 } else { 0.31 }, look);
+    let mut p = moves::bystander(watch, t, if watch == Watch::Cheer { 0.55 } else { 0.31 }, Habit::Loose, &default(), look);
     if watch == Watch::Point {
         p.hands[1].at = Vec3::new(-0.2, 1.38, 0.05) + ahead * 0.52;
         p.hands[1].fingers = ahead;
