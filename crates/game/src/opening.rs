@@ -138,7 +138,8 @@ fn open(
             0.6 + shaders * 0.2
         }
         Act::View => {
-            if calm && g.full() {
+            // Medals are for later pages. On a slow computer nobody waits for them.
+            if calm && (g.full() || o.time > 2.0) {
                 let known =
                     args.headless || args.tier.is_some() || me.settings.quality.is_some() || me.settings.measured.is_some();
                 o.turn(if known { Act::Settle } else { Act::Measure }, card);
