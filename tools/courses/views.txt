@@ -1,0 +1,26 @@
+# Course, hole, and where the camera stands and looks: metres right of the ball, above the ground there,
+# back from the ball, the same three for the point in the middle, and how wide it sees (radians).
+porto-velara 7 6,9,14,10,16,-300,0.72
+isola-sirena 14 34,16,-10,-90,34,-520,0.62
+valle-dei-limoni 1 -14,10,-24,4,14,-160,0.72
+skerrie-links 9 -34,15,-190,14,16,-400,0.60
+castle-dunmarrow 9 -30,15,-215,20,16,-398,0.60
+viaduct-bay 17 14,20,-30,-70,8,-330,0.75
+ashcombe-park 3 16,8,-34,-24,8,-196,0.44
+rosewater 2 10,8,-18,4,6,-130,0.72
+red-mesa 18 14,14,-330,-20,22,-552,0.70
+cactus-junction 4 -22,10,-170,4,12,-318,0.70
+salt-moon 9 46,18,-120,-60,18,-500,0.62
+hornspitz 2 -10,9,-14,20,34,-215,0.80
+glacier-water 9 16,14,-60,-60,40,-420,0.90
+coral-key 18 40,16,-250,-60,4,-440,0.75
+mount-kaloma 5 -34,14,-90,44,40,-420,0.80
+lantern-bay 11 24,14,-20,-30,2,-160,0.75
+maple-hollow 17 -10,12,-230,6,8,-400,0.75
+copper-ridge 18 0,10,-40,0,20,-330,0.75
+larkmoor 2 -14,9,-50,50,16,-290,0.60
+halt-end 15 -16,7,0,24,6,-128,0.62
+black-harbour 2 14,10,-270,-62,10,-396,0.70
+ember-bay 15 26,14,-110,10,34,-520,0.75
+steamer-lake 4 24,10,-270,-2,10,-500,0.70
+lily-mere 11 -24,8,-10,6,3,-160,0.75

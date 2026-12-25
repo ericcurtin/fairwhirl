@@ -53,7 +53,7 @@ impl Sitting {
             all.extend(own.cloned().chain(book.golfers.iter().map(|g| g.id.clone())));
             let models = crate::bundle::list("people", ".glb");
             let models = models.iter().map(|f| f.trim_start_matches("people/").trim_end_matches(".glb"));
-            all.extend(models.filter(|m| !m.starts_with("crowd") && !m.ends_with("_v2")).map(String::from));
+            all.extend(models.filter(|m| !m.ends_with("_v2")).map(String::from));
         }
         let style = |m: &str| book.golfers.iter().find(|g| m.starts_with(&g.id)).map_or(SwingStyle::Smooth, |g| g.style);
         all.into_iter().rev().map(|m| (m.clone(), style(&m))).collect()

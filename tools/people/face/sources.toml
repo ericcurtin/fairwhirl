@@ -1,0 +1,282 @@
+# SPDX-License-Identifier: Apache-2.0
+# Pictures of our people, taken by the game. Written by portraits.py --list.
+
+[[file]]
+path = "people/face/baz.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/baz_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/bruno.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crappy.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crappy_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_01.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_02.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_03.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_04.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_05.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_06.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_07.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_08.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_09.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_10.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_11.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/crowd_12.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/extra_duffy.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/extra_fan1.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/extra_fan2.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/extra_fan3.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/extra_gran.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/extra_lapp.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/extra_pomfret.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/extra_vane.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/ignatius.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/ignatius_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/juno.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/marisol.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/marisol_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/moss.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/odalys.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/odalys_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/pim.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/pim_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/saige.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/saige_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/saige_c.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/xiulan.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/xiulan_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"

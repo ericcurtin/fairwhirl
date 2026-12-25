@@ -118,12 +118,7 @@ fn hue(c: vec3<f32>, warm: f32, light: f32) -> vec3<f32> {
     return c * light * vec3(1.0 + warm, 1.0 + warm * 0.25, 1.0 - warm * 0.9);
 }
 
-fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32) -> Layer {
-    let w = max(pow(abs(n), vec3(4.0)) - 0.02, vec3(0.0));
-    let k = w / (w.x + w.y + w.z);
-    let s = 9.0;
-    let dpx = dpdx(p);
-    let dpy = dpdy(p);
+fn rock_at(p: vec3<f32>, k: vec3<f32>, s: f32, dpx: vec3<f32>, dpy: vec3<f32>) -> Layer {
     var a = Layer(vec3(0.0), vec2(0.0), 0.0, 0.0);
     var b = a;
     var c = a;
@@ -136,12 +131,28 @@ fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32) -> Layer {
     if k.z > 0.02 {
         c = layer(ROCK, p.xy * vec2(1.0, -1.0), s, Slopes(dpx.xy, dpy.xy));
     }
-    var o = Layer(
+    return Layer(
         a.colour * k.x + b.colour * k.y + c.colour * k.z,
         vec2(a.tilt.x * k.x * 0.4 + b.tilt.x * k.y + c.tilt.x * k.z, b.tilt.y * k.y + a.tilt.x * k.x + c.tilt.x * k.z * 0.4),
         0.9,
         a.ao * k.x + b.ao * k.y + c.ao * k.z,
     );
+}
+
+fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32, away: f32) -> Layer {
+    let w = max(pow(abs(n), vec3(4.0)) - 0.02, vec3(0.0));
+    let k = w / (w.x + w.y + w.z);
+    let dpx = dpdx(p);
+    let dpy = dpdy(p);
+    // Seen from far the picture is larger, or a cliff would show its repeats.
+    let wide = smoothstep(60.0, 170.0, away);
+    var o = Layer(vec3(0.0), vec2(0.0), 0.0, 0.0);
+    if wide < 1.0 {
+        o = rock_at(p, k, 9.0, dpx, dpy);
+    }
+    if wide > 0.0 {
+        o = blend(o, rock_at(p, k, 31.0, dpx, dpy), wide);
+    }
     // Beds of warmer and paler stone.
     let band = sin(p.y * 1.15 + macro_n * 6.0) * 0.5 + 0.5;
     o.colour *= mix(vec3(1.0), mix(vec3(0.94, 0.84, 0.72), vec3(1.08, 1.04, 0.98), band), g.bands);
@@ -248,7 +259,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let spots = clamp(0.25 + n1.x * 0.9, 0.0, 0.85) * smoothstep(0.42, 0.62, n1.x + n2.x * 0.25);
         let dry = deep * g.reach.z * mix(1.0, spots, g.reach.w);
         if dry > 0.01 {
-            o = blend(o, layer(SCRUB, xz, 4.0, d), dry);
+            var bare = layer(SCRUB, xz, 4.0, d);
+            let wide = smoothstep(10.0, 60.0, away) * 0.62;
+            if wide > 0.0 {
+                bare = blend(bare, layer(SCRUB, xz.yx, 17.0, Slopes(d.dx.yx, d.dy.yx)), wide);
+            }
+            bare.colour *= 0.86 + n2.x * 0.10 + n3.x * 0.18;
+            o = blend(o, bare, dry);
         }
     }
 
@@ -314,7 +331,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let sheer = (1.0 - smoothstep(0.50, 0.62, normal.y)) * edge(-bunker + 1.0, 0.4);
         let stone = max(sheer, steep * (1.0 - mown) * edge(-green + 2.0, 0.6) * edge(-bunker + 1.0, 0.4) * (1.0 - sandy * 0.6));
         if stone > 0.0 {
-            o = blend(o, rock_layer(p, normal, n1.x), stone);
+            o = blend(o, rock_layer(p, normal, n1.x, away), stone);
         }
         let white = smoothstep(g.fair.w - 40.0, g.fair.w + 40.0, p.y + (n3.x - 0.5) * 160.0 + (n1.x - 0.5) * 30.0) * smoothstep(0.42, 0.66, normal.y);
         if white > 0.0 {

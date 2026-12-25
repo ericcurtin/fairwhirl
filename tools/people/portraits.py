@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Cuts the photographs of the studio word `portraits` to head and shoulders on a clear ground.
-portraits.py in-dir master-dir out-dir   512 pixels for the masters, 256 for the game (it makes the smaller levels itself)"""
+portraits.py in-dir master-dir out-dir   512 pixels for the masters, 256 for the game (it makes the smaller levels itself)
+portraits.py --list out-dir   writes face/sources.toml for the portraits there"""
 import glob, os, sys
 import numpy as np
 from PIL import Image
@@ -50,4 +51,18 @@ def main(src, masters, out):
         print(name, f"{side:.2f} m", os.path.getsize(f"{out}/{name}") // 1024, "KB")
 
 
-main(*sys.argv[1:])
+def listing(out):
+    who = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+    t = "# SPDX-License-Identifier: Apache-2.0\n# Pictures of our people, taken by the game. Written by portraits.py --list.\n"
+    for f in sorted(glob.glob(f"{out}/*.png")):
+        t += f'\n[[file]]\npath = "people/face/{os.path.basename(f)}"\nauthor = "{who}"\n'
+        t += 'licence = "CC0-1.0"\nsource = []\nmade_by = "tools/people/portraits.sh"\n'
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "face")
+    os.makedirs(here, exist_ok=True)
+    open(f"{here}/sources.toml", "w").write(t)
+
+
+if sys.argv[1] == "--list":
+    listing(sys.argv[2])
+else:
+    main(*sys.argv[1:])
