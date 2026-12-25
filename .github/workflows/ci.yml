@@ -51,6 +51,10 @@ jobs:
       - run: cargo xtask check
       - run: cargo xtask notices --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # Rules, ball and courses need no operating system.
+      - run: rustup target add aarch64-unknown-none
+      - run: cargo build --locked -p fairwhirl-core --target aarch64-unknown-none
+      - run: cargo build --locked -p fairwhirl-content --no-default-features --target aarch64-unknown-none
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: assets

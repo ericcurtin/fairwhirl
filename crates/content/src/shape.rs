@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Small geometry and noise helpers for building land.
 
+use alloc::vec::Vec;
 use glam::DVec2;
 
 pub fn smooth(lo: f64, hi: f64, v: f64) -> f64 {
     let t = ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+pub fn sq(v: f64) -> f64 {
+    v * v
 }
 
 pub fn mix(a: f64, b: f64, t: f64) -> f64 {
@@ -31,7 +36,7 @@ pub fn noise(p: DVec2, seed: u64) -> f64 {
     let f = p - c;
     let (cx, cy) = (c.x as i64, c.y as i64);
     let corner = |ox: i64, oy: i64| {
-        let a = hash(cx + ox, cy + oy, seed) * std::f64::consts::TAU;
+        let a = hash(cx + ox, cy + oy, seed) * core::f64::consts::TAU;
         libm::cos(a) * (f.x - ox as f64) + libm::sin(a) * (f.y - oy as f64)
     };
     let fade = |t: f64| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
@@ -71,7 +76,7 @@ pub fn outline(poly: &[DVec2], p: DVec2) -> f64 {
             inside = !inside;
         }
     }
-    best.sqrt() * if inside { -1.0 } else { 1.0 }
+    libm::sqrt(best) * if inside { -1.0 } else { 1.0 }
 }
 
 /// An open smooth line with a value carried along it.
@@ -101,7 +106,7 @@ impl Line {
         for i in 0..n.saturating_sub(1) {
             let k = |j: isize| knots[(i as isize + j).clamp(0, n as isize - 1) as usize];
             let (p0, p1, p2, p3) = (k(-1).0, k(0).0, k(1).0, k(2).0);
-            let steps = (p1.distance(p2) / 6.0).ceil().max(1.0) as usize;
+            let steps = libm::ceil(p1.distance(p2) / 6.0).max(1.0) as usize;
             for s in 0..steps {
                 let t = s as f64 / steps as f64;
                 let q = (p1 * 2.0

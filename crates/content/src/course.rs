@@ -3,6 +3,12 @@
 //! origin, `x` is metres to the right and `d` metres ahead. World z is `-d`.
 //! Heights are metres above the sea.
 
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 use serde::Deserialize;
 
 /// A point seen from the tee: (right, ahead).
@@ -661,6 +667,13 @@ pub fn load(text: &str) -> Result<Course, String> {
 }
 
 /// All courses in the game. The text is checked by tests, so this cannot fail in a release.
+#[cfg(not(feature = "std"))]
+pub fn courses() -> Vec<Course> {
+    COURSES.iter().filter_map(|t| load(t).ok()).collect()
+}
+
+/// The same, read once, with the files of `others`.
+#[cfg(feature = "std")]
 pub fn courses() -> Vec<Course> {
     static ALL: std::sync::OnceLock<Vec<Course>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
@@ -677,6 +690,7 @@ pub fn courses() -> Vec<Course> {
 }
 
 /// Course files in the folder `FAIRWHIRL_COURSES`: a way to work on a course without building the game.
+#[cfg(feature = "std")]
 fn others() -> Vec<Course> {
     let Some(dir) = std::env::var_os("FAIRWHIRL_COURSES") else { return vec![] };
     let mut files: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()).collect();
@@ -684,6 +698,6 @@ fn others() -> Vec<Course> {
     files
         .iter()
         .filter(|f| f.extension().is_some_and(|e| e == "ron"))
-        .filter_map(|f| load(&std::fs::read_to_string(f).ok()?).inspect_err(|e| eprintln!("{}: {e}", f.display())).ok())
+        .filter_map(|f| load(&std::fs::read_to_string(f).ok()?).inspect_err(|e| std::eprintln!("{}: {e}", f.display())).ok())
         .collect()
 }

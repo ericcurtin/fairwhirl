@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+use alloc::{string::String, vec::Vec};
 use fairwhirl_core::{Club, swing::Skill};
 use serde::Deserialize;
 
@@ -164,6 +165,7 @@ pub fn golfers() -> Vec<Golfer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::format;
 
     #[test]
     fn everybody_has_something_to_say() {

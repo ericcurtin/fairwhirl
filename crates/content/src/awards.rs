@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
 use fairwhirl_core::progress::Achievement;
 
 pub fn achievements() -> Vec<Achievement> {

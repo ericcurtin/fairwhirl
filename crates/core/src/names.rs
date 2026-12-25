@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Players' names: any language, tidy, and never two alike.
 
+use alloc::{
+    format,
+    string::{String, ToString},
+};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -92,8 +96,8 @@ pub fn free<'a>(s: &str, others: impl Iterator<Item = &'a str> + Clone) -> Strin
 mod tests {
     use super::*;
 
-    fn no() -> std::iter::Empty<&'static str> {
-        std::iter::empty()
+    fn no() -> core::iter::Empty<&'static str> {
+        core::iter::empty()
     }
 
     #[test]

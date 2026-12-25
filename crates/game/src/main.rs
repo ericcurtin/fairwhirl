@@ -24,6 +24,7 @@ mod play;
 mod portraits;
 mod quality;
 mod roster;
+mod save;
 mod sensor;
 mod store;
 mod studio;

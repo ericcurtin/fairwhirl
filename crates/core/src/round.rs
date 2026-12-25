@@ -2,6 +2,7 @@
 //! Rules and scoring for a round of golf.
 
 use crate::{Club, Ground, Launch, Phase, Sim, Surface, units::Units};
+use alloc::{format, string::String, vec::Vec};
 use glam::{DVec2, DVec3};
 use serde::{Deserialize, Serialize};
 
@@ -394,6 +395,7 @@ pub fn match_status(a: &[u32], b: &[u32], holes: usize) -> (i32, bool) {
 mod tests {
     use super::*;
     use crate::{Air, ground::Flat};
+    use alloc::vec;
 
     struct Pond;
     impl Ground for Pond {

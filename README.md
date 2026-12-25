@@ -44,7 +44,7 @@ More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/p
 
 | Path | What it holds |
 | --- | --- |
-| `crates/core` | Rules, scoring, clubs, ball physics, progress. No engine. |
+| `crates/core` | Rules, scoring, clubs, ball physics, progress. No engine, no operating system. |
 | `crates/content` | Courses, golfers and achievements as data |
 | `crates/sensors` | Launch monitor input. No engine. |
 | `crates/game` | The game, built on Bevy |

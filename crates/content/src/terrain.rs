@@ -4,11 +4,11 @@
 
 use crate::{
     course::{Country, CoverKind, Hole, Kind, Site},
-    shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth},
+    shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth, sq},
 };
+use alloc::{collections::BTreeMap, string::String, vec, vec::Vec};
 use fairwhirl_core::{Ground, Rng, Surface, ground::Post, round::HoleFacts};
 use glam::{DVec2, DVec3};
-use std::collections::HashMap;
 
 /// Cell size of the baked grid, metres.
 pub const CELL: f64 = 1.0;
@@ -148,14 +148,14 @@ fn facing(degrees: f64) -> DVec2 {
 fn ridges(p: DVec2, seed: u64) -> f64 {
     let bend = DVec2::new(noise(p * 0.6, seed + 1), noise(p * 0.6, seed + 2)) * 0.5;
     let crest = 1.0 - noise(p + bend, seed).abs() * 1.7;
-    crest.max(0.0).powi(2) * (0.75 + 0.5 * noise(p * 2.3, seed + 3))
+    sq(crest.max(0.0)) * (0.75 + 0.5 * noise(p * 2.3, seed + 3))
 }
 
 /// Mountain ridges, about 0 to 1.3.
 fn crags(p: DVec2, seed: u64) -> f64 {
     let (mut sum, mut amp, mut q, mut last) = (0.0, 0.62, p, 1.0);
     for i in 0..5 {
-        let n = (1.0 - noise(q, seed + i * 7).abs() * 1.5).max(0.0).powi(2);
+        let n = sq((1.0 - noise(q, seed + i * 7).abs() * 1.5).max(0.0));
         sum += n * amp * last;
         last = (n * 1.6).clamp(0.0, 1.0);
         q = q * 2.1 + DVec2::splat(9.7);
@@ -357,7 +357,7 @@ impl Land {
     fn base(&self, p: DVec2, wild: f64) -> f64 {
         let (mut sum, mut total) = (0.0, 0.0);
         for (q, h) in &self.rise {
-            let w = 1.0 / (p.distance_squared(*q) + 120.0).powi(2);
+            let w = 1.0 / sq(p.distance_squared(*q) + 120.0);
             sum += h * w;
             total += w;
         }
@@ -387,7 +387,7 @@ impl Land {
                 let d = d + 0.22 * fbm(p / (r * 0.5), 3, self.seed + 41);
                 // Steep sides on a skirt of rubble.
                 let wall = 1.0 - smooth(0.86, 1.0, d);
-                let skirt = (1.0 - smooth(0.9, 1.6, d)).powi(2);
+                let skirt = sq(1.0 - smooth(0.9, 1.6, d));
                 h += up * (0.68 * wall + 0.32 * skirt) * (1.0 + 0.04 * noise(p / 23.0, self.seed + 42));
             }
         }
@@ -395,7 +395,7 @@ impl Land {
             let d = p.distance(*at) / r;
             if d < 1.6 {
                 let side = libm::exp(-d * 2.4) - libm::exp(-1.6 * 2.4);
-                let crater = 0.16 * libm::exp(-(d / 0.075).powi(2));
+                let crater = 0.16 * libm::exp(-sq(d / 0.075));
                 h += up * (side * 1.02 - crater) * (1.0 + 0.10 * fbm(p / (r * 0.16), 3, self.seed + 45) * smooth(0.05, 0.3, d));
             }
         }
@@ -449,7 +449,7 @@ impl Land {
             shore = c;
             let width = 8.0 + 0.16 * h.max(0.0);
             let cliff = mix(-7.0 + (c * 0.12).clamp(-20.0, 0.0), h, smooth(-0.5, width, c));
-            let sand = if c < 0.0 { c * 0.11 } else { c * 0.075 + ((c - 9.0).max(0.0) / 9.0).powi(2) };
+            let sand = if c < 0.0 { c * 0.11 } else { c * 0.075 + sq((c - 9.0).max(0.0) / 9.0) };
             let sand = smin(h, sand - 0.15, 1.5);
             h = mix(cliff, sand, beach);
         }
@@ -457,7 +457,7 @@ impl Land {
         for (edge, level) in &self.ponds {
             let d = outline(edge, p) + noise(p / 9.0, self.seed + 81) * 0.8;
             if d < 34.0 {
-                let bank = level + 0.25 + d.max(0.0) * 0.07 + (d.max(0.0) / 13.0).powi(2);
+                let bank = level + 0.25 + d.max(0.0) * 0.07 + sq(d.max(0.0) / 13.0);
                 let bowl = if d < 0.0 { level + 0.25 + d * 0.32 } else { bank };
                 h = mix(bowl.max(level - 3.0), h, smooth(1.0, 34.0, d));
                 pond |= d < shore;
@@ -553,7 +553,7 @@ pub struct HoleMap {
     pub ropes: Vec<Vec<DVec3>>,
     pub sites: Vec<(String, DVec3, f64, f64)>,
     pub pin: DVec2,
-    near: HashMap<(i32, i32), Vec<u32>>,
+    near: BTreeMap<(i32, i32), Vec<u32>>,
 }
 
 const HASH_CELL: f64 = 8.0;
@@ -571,6 +571,26 @@ pub fn in_way(from: DVec2, to: DVec2, p: DVec2, room: f64, wild: f64) -> bool {
     along > 0.0 && along < long && side < room + wild * along
 }
 
+/// Fills a grid from the column and row of each cell.
+fn fill<T: Send>(grid: &mut [T], cols: usize, at: impl Fn(usize, usize) -> T + Sync) {
+    let part = |first: usize, rows: &mut [T]| {
+        for (i, cell) in rows.iter_mut().enumerate() {
+            *cell = at(i % cols, first + i / cols);
+        }
+    };
+    #[cfg(feature = "std")]
+    std::thread::scope(|s| {
+        let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).min(12);
+        let rows = (grid.len() / cols).div_ceil(jobs);
+        let part = &part;
+        for (i, chunk) in grid.chunks_mut(cols * rows).enumerate() {
+            s.spawn(move || part(i * rows, chunk));
+        }
+    });
+    #[cfg(not(feature = "std"))]
+    part(0, grid);
+}
+
 impl HoleMap {
     /// `pin` chooses one of the hole's pin positions.
     pub fn new(hole: &Hole, seed: u64, pin: usize) -> Self {
@@ -583,22 +603,10 @@ impl HoleMap {
         hi.y = hi.y.min(70.0);
         let origin = (lo / 8.0).floor() * 8.0;
         // Whole tiles, so that the drawn land covers all of it.
-        let tiles = |v: f64| (v / CELL / TILE as f64).ceil() as usize * TILE + 1;
+        let tiles = |v: f64| libm::ceil(v / CELL / TILE as f64) as usize * TILE + 1;
         let (cols, rows) = (tiles(hi.x - origin.x), tiles(hi.y - origin.y));
         let mut grid = vec![Spot::default(); cols * rows];
-        let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).min(12);
-        std::thread::scope(|s| {
-            for (part, chunk) in grid.chunks_mut(cols * rows.div_ceil(jobs)).enumerate() {
-                let land = &land;
-                s.spawn(move || {
-                    let first = part * rows.div_ceil(jobs);
-                    for (i, cell) in chunk.iter_mut().enumerate() {
-                        let at = DVec2::new((i % cols) as f64, (first + i / cols) as f64);
-                        *cell = land.spot(origin + at * CELL);
-                    }
-                });
-            }
-        });
+        fill(&mut grid, cols, |i, j| land.spot(origin + DVec2::new(i as f64, j as f64) * CELL));
         let pins = &hole.green.pins;
         let pin = land.green_at() + world(pins[pin % pins.len()]);
         let mut map = Self {
@@ -613,7 +621,7 @@ impl HoleMap {
             ropes: Vec::new(),
             sites: Vec::new(),
             pin,
-            near: HashMap::new(),
+            near: BTreeMap::new(),
         };
         map.sites = hole
             .sites
@@ -635,7 +643,7 @@ impl HoleMap {
     fn settle_pin(&self, want: DVec2) -> DVec2 {
         let slope = |p: DVec2| {
             let n = self.normal(p.x, p.y);
-            n.x.hypot(n.z) / n.y
+            libm::hypot(n.x, n.z) / n.y
         };
         let mut best = (slope(want), want);
         for ring in 1..=10 {
@@ -643,7 +651,7 @@ impl HoleMap {
                 break;
             }
             for i in 0..12 {
-                let p = want + DVec2::from_angle(i as f64 * std::f64::consts::FRAC_PI_6) * ring as f64 * 0.6;
+                let p = want + DVec2::from_angle(i as f64 * core::f64::consts::FRAC_PI_6) * ring as f64 * 0.6;
                 let s = slope(p);
                 if self.spot(p.x, p.y).green < -2.8 && s < best.0 {
                     best = (s, p);
@@ -671,7 +679,8 @@ impl HoleMap {
     fn inside(&self, x: f64, z: f64) -> Option<(usize, usize, f64, f64)> {
         let (u, v) = ((x - self.origin.x) / CELL, (z - self.origin.y) / CELL);
         let ok = u >= 1.0 && v >= 1.0 && u < (self.cols - 3) as f64 && v < (self.rows - 3) as f64;
-        ok.then(|| (u as usize, v as usize, u.fract(), v.fract()))
+        let (i, j) = (u as usize, v as usize);
+        ok.then_some((i, j, u - i as f64, v - j as f64))
     }
     pub fn covers(&self, x: f64, z: f64) -> bool {
         self.inside(x, z).is_some()
@@ -728,7 +737,7 @@ impl HoleMap {
             kind,
             pos: DVec3::new(p.x, self.height(p.x, p.y), p.y),
             scale: r.range(0.8, 1.22),
-            turn: r.range(0.0, std::f64::consts::TAU),
+            turn: r.range(0.0, core::f64::consts::TAU),
             variant: r.next_u64() as u32,
             off: 0.0,
         });
@@ -737,8 +746,8 @@ impl HoleMap {
     fn grow(&mut self, seed: u64) {
         let mut r = Rng::new(seed).fork(0x7EE5);
         let hole = self.hole.clone();
-        let mut taken: HashMap<(i32, i32), Vec<(DVec2, f64)>> = HashMap::new();
-        let cell = |p: DVec2| ((p.x / 6.0).floor() as i32, (p.y / 6.0).floor() as i32);
+        let mut taken: BTreeMap<(i32, i32), Vec<(DVec2, f64)>> = BTreeMap::new();
+        let cell = |p: DVec2| (libm::floor(p.x / 6.0) as i32, libm::floor(p.y / 6.0) as i32);
         let mut fits = |p: DVec2, room: f64| {
             let c = cell(p);
             for i in -2..=2 {
@@ -755,7 +764,7 @@ impl HoleMap {
         };
         for row in &hole.rows {
             let (a, b) = (world(row.from), world(row.to));
-            let n = (a.distance(b) / row.gap.max(0.4)).round().max(1.0) as usize;
+            let n = libm::round(a.distance(b) / row.gap.max(0.4)).max(1.0) as usize;
             for i in 0..=n {
                 let p = a.lerp(b, i as f64 / n as f64) + DVec2::new(r.normal(), r.normal()) * row.gap * 0.04;
                 if self.clear(p, 0.5) && fits(p, 0.2) {
@@ -770,8 +779,8 @@ impl HoleMap {
                 let b = kind.build();
                 let room = if kind.is_tree() { b.crown * 0.62 } else { b.crown * 0.5 };
                 for _ in 0..12 {
-                    let a = r.range(0.0, std::f64::consts::TAU);
-                    let q = DVec2::new(libm::cos(a), libm::sin(a)) * r.unit().sqrt() * DVec2::new(w.size.0, w.size.1);
+                    let a = r.range(0.0, core::f64::consts::TAU);
+                    let q = DVec2::new(libm::cos(a), libm::sin(a)) * libm::sqrt(r.unit()) * DVec2::new(w.size.0, w.size.1);
                     let p = at + turn * q.x + turn.perp() * q.y;
                     if self.clear(p, b.crown * 0.7) && fits(p, room) {
                         self.plant(kind, p, &mut r);
@@ -788,8 +797,8 @@ impl HoleMap {
             let reach = b.crown * p.scale;
             let lo = (DVec2::new(p.pos.x, p.pos.z) - reach) / HASH_CELL;
             let hi = (DVec2::new(p.pos.x, p.pos.z) + reach) / HASH_CELL;
-            for x in lo.x.floor() as i32..=hi.x.floor() as i32 {
-                for z in lo.y.floor() as i32..=hi.y.floor() as i32 {
+            for x in libm::floor(lo.x) as i32..=libm::floor(hi.x) as i32 {
+                for z in libm::floor(lo.y) as i32..=libm::floor(hi.y) as i32 {
                     self.near.entry((x, z)).or_default().push(i as u32);
                 }
             }
@@ -858,7 +867,7 @@ impl HoleMap {
             };
             let out = (start - focus).normalize_or(DVec2::Y);
             let base = libm::atan2(out.y, out.x);
-            let row = (n as f64 / 2.4).ceil().clamp(4.0, 16.0);
+            let row = libm::ceil(n as f64 / 2.4).clamp(4.0, 16.0);
             // Step back until the middle and both ends of the front row are clear.
             let mut radius = start.distance(focus);
             for _ in 0..24 {
@@ -895,7 +904,7 @@ impl HoleMap {
             }
             if n >= 14 && placed.len() >= 8 {
                 let half = row * 0.5 * 0.84 + 0.8;
-                let posts = (half * 2.0 / 3.6).round().max(1.0);
+                let posts = libm::round(half * 2.0 / 3.6).max(1.0);
                 let mut rope: Vec<DVec3> = Vec::new();
                 for i in 0..=posts as i32 {
                     let a = base + (i as f64 / posts * 2.0 - 1.0) * half / radius;
@@ -903,7 +912,7 @@ impl HoleMap {
                     if self.stands(q) {
                         rope.push(DVec3::new(q.x, self.height(q.x, q.y), q.y));
                     } else if rope.len() > 1 {
-                        self.ropes.push(std::mem::take(&mut rope));
+                        self.ropes.push(core::mem::take(&mut rope));
                     } else {
                         rope.clear();
                     }
@@ -946,7 +955,7 @@ impl HoleMap {
             for j in -n..=n {
                 let p = mid + (DVec2::new(i as f64, j as f64) + DVec2::new(r.range(-0.45, 0.45), r.range(-0.45, 0.45))) * step;
                 let (a, b, variant, scale, turn) =
-                    (r.unit(), r.unit(), r.next_u64() as u32, r.range(0.8, 1.35), r.range(0.0, std::f64::consts::TAU));
+                    (r.unit(), r.unit(), r.next_u64() as u32, r.range(0.8, 1.35), r.range(0.0, core::f64::consts::TAU));
                 if p.distance(mid) > reach || self.covers(p.x, p.y) {
                     continue;
                 }
@@ -964,7 +973,7 @@ impl HoleMap {
                 // Nothing grows on cliffs.
                 let up = self.land.spot(p + DVec2::X * 6.0).height - s.height;
                 let across = self.land.spot(p + DVec2::Y * 6.0).height - s.height;
-                if up.hypot(across) > 6.5 {
+                if libm::hypotf(up, across) > 6.5 {
                     continue;
                 }
                 let Some(kind) = pick(&self.hole.scenery, b) else { continue };
@@ -1041,7 +1050,7 @@ impl Ground for HoleMap {
         self.spot(x, z).off as f64 > BOUNDS && self.water(x, z).is_none()
     }
     fn leaves(&self, p: DVec3) -> f64 {
-        let key = ((p.x / HASH_CELL).floor() as i32, (p.z / HASH_CELL).floor() as i32);
+        let key = (libm::floor(p.x / HASH_CELL) as i32, libm::floor(p.z / HASH_CELL) as i32);
         let Some(list) = self.near.get(&key) else { return 0.0 };
         let mut most = 0.0f64;
         for i in list {
@@ -1061,7 +1070,7 @@ impl Ground for HoleMap {
         most
     }
     fn post(&self, p: DVec3) -> Option<Post> {
-        let key = ((p.x / HASH_CELL).floor() as i32, (p.z / HASH_CELL).floor() as i32);
+        let key = (libm::floor(p.x / HASH_CELL) as i32, libm::floor(p.z / HASH_CELL) as i32);
         let at = DVec2::new(p.x, p.z);
         self.near.get(&key)?.iter().find_map(|i| {
             let t = &self.plants[*i as usize];

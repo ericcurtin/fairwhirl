@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Rules, clubs, ball physics and progress. Knows nothing about rendering.
+//! Needs no operating system: dates, seeds and files come in from outside.
+
+#![no_std]
+
+extern crate alloc;
+#[cfg(test)]
+extern crate std;
 
 pub mod bests;
 pub mod club;
