@@ -165,7 +165,11 @@ fn loading(p: &mut Kids, t: &Theme) {
         let e = image(p, t.emblem.clone(), 120.0, 120.0);
         p.commands_mut().entity(e).insert((UiTransform::default(), Turn(|s| if s.t.calm { 0.0 } else { spin_clock() })));
         live(p, t, TITLE, Face::Slant, Color::WHITE, |s| s.h.hole_name.clone());
-        live(p, t, LEAD, Face::Semi, fade(WHITE, 0.8), |s| format!("Hole {}  \u{b7}  Par {}", s.h.hole, s.h.par));
+        // The first frame comes before the hole is known.
+        live(p, t, LEAD, Face::Semi, fade(WHITE, 0.8), |s| match s.h.hole {
+            0 => String::new(),
+            n => format!("Hole {n}  \u{b7}  Par {}", s.h.par),
+        });
     });
 }
 

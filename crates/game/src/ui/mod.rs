@@ -1215,7 +1215,8 @@ fn toasts(
     mut news: MessageReader<Toast>,
     t: Res<Theme>,
     screen: Res<State<Screen>>,
-    mut stack: Query<(Entity, &mut Node), With<Notes>>,
+    mut stack: Query<(Entity, &mut Node, &mut Visibility), With<Notes>>,
+    dream: Query<(), With<crate::people::act::Dream>>,
     mut notes: Query<(Entity, &mut Note, &mut UiTransform)>,
     time: Res<Time<Real>>,
     mut sounds: MessageWriter<Play>,
@@ -1223,10 +1224,16 @@ fn toasts(
     game: Option<Res<Game>>,
 ) {
     news.read().for_each(|n| add_toast(&mut queue, n.clone()));
-    let Ok((root, mut place)) = stack.single_mut() else {
+    let Ok((root, mut place, mut seen)) = stack.single_mut() else {
         commands.spawn((Notes, GlobalZIndex(30), pinned(col(10.0))));
         return;
     };
+    // A golfer's thoughts stand in the same corner: notices wait for the end of them.
+    let want = if dream.is_empty() { Visibility::Inherited } else { Visibility::Hidden };
+    seen.set_if_neq(want);
+    if want == Visibility::Hidden {
+        return;
+    }
     // Under the score in play, clear of the golfer's face after a hole, between title and level in the menus.
     let play = *screen.get() == Screen::Play;
     let over = play && game.as_ref().is_some_and(|g| g.stage == Stage::HoleOver);
@@ -1258,11 +1265,7 @@ fn toasts(
     // A record has the screen to itself.
     let party = game.is_some_and(|g| g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short));
     // Lower left is also where people write to a golfer who films herself.
-    let most = match (play, t.small, over) {
-        (false, ..) | (_, true, _) => 1,
-        (.., true) => 2,
-        _ => 3,
-    };
+    let most = if play && !t.small { 2 } else { 1 };
     if party || notes.iter().count() >= most || queue.is_empty() {
         return;
     }
