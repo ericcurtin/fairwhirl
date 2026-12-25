@@ -292,11 +292,19 @@ fn trace(
         return;
     };
     *vis = Visibility::Visible;
-    let until = if replay { director::replay_index(l, clock - 0.8) as usize + 1 } else { l.path.len() };
-    let mut pts: Vec<Vec3> = l.path[..until.min(l.path.len())].to_vec();
-    pts.push(if replay { director::at_time(l, clock - 0.8) } else { l.pos() });
-    // Stop drawing where it lands, so bounces stay clean.
-    let fade = if stage == Stage::Rest { (1.0 - clock * 0.8).clamp(0.0, 1.0) } else { 1.0 };
+    // It ends where the ball lands and fades, so bounces and the resting ball stay clean.
+    let (now, land) = (if replay { clock - 0.8 } else { l.sim.time as f32 }, l.land_time as f32);
+    let until = l.times.partition_point(|t| *t <= now.min(land));
+    let mut pts: Vec<Vec3> = l.path[..until].to_vec();
+    pts.push(if now > land {
+        l.land.as_vec3()
+    } else if replay {
+        director::at_time(l, now)
+    } else {
+        l.pos()
+    });
+    let rest = if stage == Stage::Rest { clock } else { 0.0 };
+    let fade = (1.0 - (now - land).max(0.0) * 0.7 - rest * 0.8).clamp(0.0, 1.0);
     let n = pts.len();
     let mut s = Strip::default();
     if n > 2 && fade > 0.0 {
