@@ -392,6 +392,17 @@ fn census(w: &mut World) {
     all.sort_by_key(|a| std::cmp::Reverse(a.1));
     info!("{} models on the screen", all.iter().map(|a| a.1.1).sum::<usize>());
     all.iter().take(24).for_each(|(n, (v, k))| info!("{:6} thousand corners in {k} of {n}", v / 1000));
+    type Paint = (Has<ImageNode>, Has<BackgroundGradient>, Has<BoxShadow>, Has<Text>);
+    let mut flat = w.query::<(&ComputedNode, &InheritedVisibility, Option<&BackgroundColor>, Paint)>();
+    let mut flat: Vec<_> = (flat.iter(w).filter(|n| n.1.get()))
+        .map(|(n, _, b, p)| (n.size, b.map_or(0.0, |b| b.0.alpha()), p))
+        .filter(|(_, b, p)| *b > 0.0 || p.0 || p.1 || p.2 || p.3)
+        .collect();
+    flat.sort_by_key(|n| std::cmp::Reverse(n.0.element_product() as u32));
+    info!("{} painted pieces of the interface", flat.len());
+    for (size, back, (image, slope, shadow, text)) in flat.iter().take(16) {
+        info!("{size} back {back:.2} image {image} slope {slope} shadow {shadow} text {text}");
+    }
 }
 
 fn hide(w: &mut World, what: &str) {
