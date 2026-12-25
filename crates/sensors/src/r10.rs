@@ -316,7 +316,8 @@ mod ble {
 
         fn connect(&self, tries: u32, cancel: &AtomicBool) -> Result<BleTransport, Problem> {
             // On Windows and macOS the search takes any Garmin device, a watch
-            // too. Refuse other names at once, and one without a name at first.
+            // too. Refuse other names at once, and one without a name at first:
+            // an R10 that wakes up has none for some seconds.
             let (mut name, mut other) = (String::new(), false);
             let found = BleTransport::auto_connect_with(cancel, &mut |line| {
                 if let Some((_, quoted)) = line.split_once("  \"") {
@@ -326,7 +327,7 @@ mod ble {
                     cancel.store(true, Ordering::SeqCst);
                 }
             });
-            found.map_err(|e| if other { (State::Searching, OTHER.into()) } else { explain(&e) })
+            found.map_err(|e| if other { (State::Searching, refused(&name, tries).into()) } else { explain(&e) })
         }
 
         fn battery(&self, link: &BleTransport) -> Receiver<u8> {
@@ -339,7 +340,14 @@ mod ble {
         }
     }
 
-    const OTHER: &str = "Found another Garmin device, not an R10. Switch off Bluetooth on Garmin watches nearby.";
+    const STILL: &str = "Still looking for the R10. Press its button if it is asleep.";
+    const OTHER: &str = "The R10 does not answer, only another Garmin device. Press the R10's button. If that does not help, switch off Bluetooth on Garmin watches nearby.";
+
+    /// Another device gets the blame only by its name and after a few tries.
+    pub(super) fn refused(name: &str, tries: u32) -> &'static str {
+        if name.is_empty() || tries < 3 { STILL } else { OTHER }
+    }
+
     const NOT_FOUND: &str = "No R10 found. Switch it on, close the Garmin Golf app on your phone, and check that the R10 is paired in this computer's Bluetooth settings.";
     const NO_BLUETOOTH: &str = "Bluetooth is off or missing on this computer. Switch it on.";
     const HALF: &str = "Found the R10 but could not open it. Remove it from the Bluetooth settings and pair it again.";
@@ -707,5 +715,13 @@ mod tests {
         drop(s);
         assert!(start.elapsed() < Duration::from_millis(250));
         assert_eq!(Arc::strong_count(&d.0), 1);
+    }
+
+    #[test]
+    fn another_device_is_blamed_late() {
+        let blamed = |name, tries| ble::refused(name, tries).contains("another");
+        assert!((0..9).all(|n| !blamed("", n)));
+        assert!((0..3).all(|n| !blamed("Forerunner", n)));
+        assert!(blamed("Forerunner", 3));
     }
 }

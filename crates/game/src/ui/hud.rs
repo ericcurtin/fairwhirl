@@ -16,7 +16,7 @@ use fairwhirl_core::{
     swing::Contact,
     units::Units,
 };
-use fairwhirl_sensors::State as Link;
+use fairwhirl_sensors::{State as Link, Status};
 
 pub struct HudPlugin;
 
@@ -984,6 +984,24 @@ pub fn state_ink(t: &Theme, s: Link) -> u32 {
     }
 }
 
+/// What the monitor does, short enough to read on the way to the ball.
+/// Its page has the whole sentence.
+pub fn brief(s: &Status) -> String {
+    if s.message.chars().count() <= 40 {
+        return s.message.clone();
+    }
+    match s.state {
+        Link::Off => "The monitor is off.",
+        Link::Searching => "Looking for the monitor.",
+        Link::Connecting => "Connecting to the monitor.",
+        Link::Connected => "The monitor is getting ready.",
+        Link::Ready => "Ready",
+        Link::Asleep => "The monitor is asleep. Wake it.",
+        Link::Error => "The monitor needs help. See its page.",
+    }
+    .into()
+}
+
 /// The launch monitor is always in view when it is used.
 fn sensor(p: &mut Kids, t: &Theme, low: f32) {
     p.spawn((
@@ -1002,12 +1020,16 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
                 padding: UiRect::axes(px(18), px(9)),
                 border_radius: round(22.0),
                 align_items: AlignItems::Center,
+                // The hole on the left, wind and menu on the right.
+                max_width: px((t.size.x - if t.small { 530.0 } else { 560.0 }).max(300.0)),
                 ..col(2.0)
             },
             glass(),
         ))
         .with_children(|p| {
-            p.spawn(Node { ..row(9.0) }).with_children(|p| {
+            // One of the two at a time, there is little room.
+            let refused = |s: &See| s.m.refused.as_ref().is_some_and(|r| r.1 < 6.0);
+            p.spawn((Node { ..row(9.0) }, When(|s| s.m.refused.as_ref().is_none_or(|r| r.1 >= 6.0)))).with_children(|p| {
                 p.spawn((
                     Node { width: px(14), height: px(14), border_radius: round(7.0), ..default() },
                     BackgroundColor(Color::WHITE),
@@ -1017,14 +1039,14 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
                     let word = match s.m.status.state {
                         Link::Ready if s.h.stage == Stage::Aim => "Ready, hit when you like",
                         Link::Ready => "Ready",
-                        _ => return s.m.status.message.clone(),
+                        _ => return brief(&s.m.status),
                     };
                     let b = s.m.status.battery.map_or(String::new(), |b| format!("   Battery {b}%"));
                     format!("{word}{b}")
                 });
             });
             let e = live(p, t, SMALL, Face::Semi, hue(0xFFD98A), |s| s.m.refused.as_ref().map_or(String::new(), |r| r.0.clone()));
-            p.commands_mut().entity(e).insert(When(|s| s.m.refused.as_ref().is_some_and(|r| r.1 < 6.0)));
+            p.commands_mut().entity(e).insert(When(refused));
         });
     });
 }

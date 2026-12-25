@@ -3,13 +3,13 @@
 
 Fairwhirl can take real shots from a launch monitor. The real shot decides the result: there are no stat boosts.
 
-**Nothing on this page has been tested with a real device yet.** All tests use synthetic data, or frames recorded by the authors of the drivers.
+**No real shot has been measured yet.** The Approach R10 has connected to the game on Windows 11 and reported Ready and its battery. Everything else was tested with synthetic data, or frames recorded by the authors of the drivers.
 
 Fairwhirl is not affiliated with Garmin, GSPro, FlightScope, Square Golf or ExPutt. Their names only say which device or program is meant.
 
 | Sensor | How it connects | Status |
 | --- | --- | --- |
-| Garmin Approach R10 | Bluetooth, directly. Windows, macOS, Linux | Tested on synthetic data |
+| Garmin Approach R10 | Bluetooth, directly. Windows, macOS, Linux | Connects on Windows 11. Shots tested on synthetic data only |
 | Any monitor with a GSPro Open Connect v1 connector | The connector program sends shots over TCP, port 921 | Server tested on synthetic data. Monitors: expected through a connector |
 | FlightScope Xi | Its own Wi-Fi network. All platforms | Tested on recorded data |
 | FlightScope Mevo+, Mevo Gen2 | Its own Wi-Fi network. All platforms | Not tested here. Same driver as the Xi |
@@ -35,7 +35,7 @@ If the R10 falls asleep, press its button. Fairwhirl finds it again without help
 | Message | What to do |
 | --- | --- |
 | No R10 found | Switch it on, close the phone app, check that it is paired |
-| Found another Garmin device | A Garmin watch is nearby. Switch its Bluetooth off |
+| Only another Garmin device answers | Press the R10's button. If that does not help, switch Bluetooth off on Garmin watches nearby |
 | Does not answer | Remove the R10 from the Bluetooth settings and pair it again |
 | Not level | Level it. Fairwhirl wakes it again after ten seconds |
 

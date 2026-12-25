@@ -310,3 +310,58 @@ fn nothing_to_read_or_press_is_under_the_camera_hole() {
     bad.extend(every_screen(UVec2::new(1280, 720), 1.0, Insets::new([60.0, 0.0, 20.0, 0.0])));
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }
+
+/// Whatever the monitor says, the hole, the wind and the menu button stay in view.
+#[test]
+fn the_monitor_covers_nothing() {
+    use fairwhirl_sensors::State;
+    let long = "No R10 found. Switch it on, close the Garmin Golf app on your phone, and check that the R10 is paired in this computer's Bluetooth settings.";
+    let states = [State::Off, State::Searching, State::Connecting, State::Connected, State::Ready, State::Asleep, State::Error];
+    let mut bad = vec![];
+    for (x, y, scale) in [
+        (1280, 800, 1.0),
+        (1920, 1080, 1.0),
+        (1920, 1200, 1.5),
+        (1024, 640, 1.0),
+        (800, 600, 1.0),
+        (640, 900, 1.0),
+        (3440, 1440, 1.0),
+        (2400, 1080, 2.6),
+    ] {
+        let size = UVec2::new(x, y);
+        let mut app = phone(size, scale, Insets::default());
+        go(&mut app, Screen::Play);
+        round(&mut app, 18, 1, true, Mode::Stroke);
+        app.insert_resource(hud(Stage::Aim, size.as_vec2() / scale, false, true));
+        for state in states {
+            for (message, late) in [(long, 9.0), ("The R10 is checking its surroundings.", 9.0), (long, 0.0)] {
+                let mut m = app.world_mut().resource_mut::<Monitor>();
+                (m.kind, m.status.state, m.status.message) = (SensorKind::R10, state, message.into());
+                m.status.battery = Some(100);
+                m.refused =
+                    Some(("That shot had no ball data. Please check where the monitor stands and hit it again.".into(), late));
+                (0..3).for_each(|_| app.update());
+                let w = app.world_mut();
+                let mut all =
+                    w.query::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility, Option<&Text>, Option<&Press>)>();
+                let seen: Vec<_> = all
+                    .iter(w)
+                    .filter(|a| a.2.get() && a.0.size.min_element() > 1.0 && (a.3.is_some() || a.4.is_some()))
+                    .map(|(n, g, _, text, press)| {
+                        let name = text.map_or_else(|| format!("{:?}", press.map(|p| p.tap)), |t| t.0.clone());
+                        (Rect::from_center_size(g.translation, n.size), name)
+                    })
+                    .collect();
+                let w = app.world().resource::<Monitor>();
+                let word = super::hud::brief(&w.status);
+                let mine = |n: &str| n.starts_with("Ready") || n == word || n.starts_with("That shot");
+                assert!(seen.iter().filter(|s| mine(&s.1)).count() == 1, "{state:?} {seen:?}");
+                for a in seen.iter().filter(|s| mine(&s.1)) {
+                    let hit = seen.iter().filter(|b| !mine(&b.1) && !a.0.intersect(b.0).is_empty());
+                    bad.extend(hit.map(|b| format!("{size} {state:?}: {:?} covers {:?}", a.1, b.1)));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}

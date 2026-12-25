@@ -587,7 +587,8 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 });
                 p.commands_mut().entity(e).insert(Begin);
             });
-            if c.monitor.kind != SensorKind::Off {
+            let more = r.plan.mode != Mode::Practice && r.players[0].card.holes.len() < r.plan.holes;
+            if more && c.monitor.kind != SensorKind::Off {
                 text(p, t, "The next hole starts by itself.", SMALL, Face::Semi, hue(MUTED));
             }
         });
