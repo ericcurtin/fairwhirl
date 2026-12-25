@@ -150,6 +150,14 @@ pub struct Found {
     pub keep: bool,
 }
 
+/// What belongs to this device, or how it starts.
+pub fn device(dir: &Path) -> Device {
+    match save::load::<Device>(&dir.join("device.json")) {
+        Loaded::Good(d) | Loaded::Restored(d) => d,
+        _ => Device::default(),
+    }
+}
+
 pub fn read(dir: &Path, today: Day) -> Found {
     let mut notes = Vec::new();
     let mut keep = true;

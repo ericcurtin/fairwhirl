@@ -263,7 +263,7 @@ impl Plugin for UiPlugin {
             .insert_resource(ClearColor(hue(INK)))
             .add_plugins((stage::StagePlugin, hud::HudPlugin))
             .add_systems(Startup, theme)
-            .add_systems(PreUpdate, (fit, point, typing, nav).chain().after(bevy::input::InputSystems))
+            .add_systems(PreUpdate, (fit, point, crate::display::switch, typing, nav).chain().after(bevy::input::InputSystems))
             .add_systems(Update, (dropped, serve, gallery::stock, pages, enter, feel, toasts, players::blink).chain());
     }
 }
@@ -510,11 +510,12 @@ fn nav(
     }
     let seen: Vec<_> = spots.iter().filter(|x| x.5.get() && x.2.size.x > 1.0 && x.1.tap != Tap::Spin).collect();
     let start = || {
-        first
-            .iter()
-            .next()
-            .map(|p| p.tap)
-            .or_else(|| seen.iter().min_by(|a, b| (a.3.translation.y).total_cmp(&b.3.translation.y)).map(|x| x.1.tap))
+        first.iter().next().map(|p| p.tap).or_else(|| {
+            seen.iter()
+                .filter(|x| x.1.tap != Tap::Quit)
+                .min_by(|a, b| (a.3.translation.y).total_cmp(&b.3.translation.y))
+                .map(|x| x.1.tap)
+        })
     };
     let space = !name && keys.just_pressed(KeyCode::Space);
     if space || keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) || pad(GamepadButton::South) {
@@ -1153,7 +1154,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
             let all = [None, Some(Tier::Lowest), Some(Tier::Low), Some(Tier::Medium), Some(Tier::High), Some(Tier::Ultra)];
             s.quality = step(&all, s.quality, by);
         }
-        Opt::Window => s.fullscreen = !s.fullscreen,
+        Opt::Window => s.windowed = !s.windowed,
         Opt::Vsync => s.vsync = !s.vsync,
         Opt::Music => s.music = share(s.music),
         Opt::Effects => s.effects = share(s.effects),

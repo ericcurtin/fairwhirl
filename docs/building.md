@@ -29,6 +29,8 @@ cargo xtask assets
 cargo run --release
 ```
 
+The game fills the screen. F11 or Alt+Enter (Control+Command+F on macOS) switch to a window and back, and `cargo run --release -- --windowed` starts in one.
+
 `cargo run --release -- --help` lists the options. Tests need the assets, but no graphics card: `cargo test --workspace`. Without the assets, `FAIRWHIRL_NO_ASSETS=1 cargo test --workspace` leaves out the tests that need the models of the golfers.
 
 ## Packages

@@ -33,6 +33,13 @@ pub fn shade(p: &mut Kids, t: &Theme, from: f32, a: f32, to: f32) {
     ));
 }
 
+/// Full screen has no frame with a cross, so there is one here.
+fn quit(p: &mut Kids, t: &Theme) {
+    if !cfg!(any(target_os = "ios", target_os = "android")) {
+        knob(p, t, Icon::Close, 46.0, Tap::Quit);
+    }
+}
+
 /// Back button, name of the screen and something on the right.
 pub fn top(p: &mut Kids, t: &Theme, name: &str, right: impl FnOnce(&mut Kids)) {
     p.spawn((
@@ -50,7 +57,10 @@ pub fn top(p: &mut Kids, t: &Theme, name: &str, right: impl FnOnce(&mut Kids)) {
             knob(p, t, Icon::Left, 54.0, Tap::Back);
             over(p, t, name, TITLE, Face::Slant, Color::WHITE);
         });
-        p.spawn(row(12.0)).with_children(right);
+        p.spawn(row(12.0)).with_children(|p| {
+            right(p);
+            quit(p, t);
+        });
     });
 }
 
@@ -79,6 +89,7 @@ pub fn loading(p: &mut Kids, c: &Ctx) {
             BackgroundColor(hue(SUN)),
         ));
     });
+    p.spawn(pinned(Node { right: px(t.edge), top: px(14), ..default() })).with_children(|p| quit(p, t));
 }
 
 pub fn title(p: &mut Kids, c: &Ctx) {
@@ -171,7 +182,10 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                 image(p, t.emblem.clone(), 58.0, 58.0);
                 over(p, t, "Fairwhirl", TITLE, Face::Slant, Color::WHITE);
             });
-            level_chip(p, c);
+            p.spawn(row(12.0)).with_children(|p| {
+                level_chip(p, c);
+                quit(p, t);
+            });
         });
         p.spawn(Node {
             flex_grow: 1.0,
@@ -661,7 +675,7 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         s.quality.map_or("Automatic", |q| q.label()),
                         Opt::Quality,
                     );
-                    one("Full screen", "", yes(s.fullscreen), Opt::Window);
+                    one("Full screen", crate::display::KEYS, yes(!s.windowed), Opt::Window);
                     one("Wait for the screen", "Stops tearing. Off gives the shortest delay.", yes(s.vsync), Opt::Vsync);
                 }
                 2 => {

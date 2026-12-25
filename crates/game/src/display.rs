@@ -69,16 +69,47 @@ fn rest(mut p: ResMut<Pace>) {
     p.next = Some(due + step);
 }
 
-fn window(me: Res<Profile>, mut w: Query<&mut Window, With<PrimaryWindow>>) {
-    let (true, Ok(mut w)) = (me.is_changed(), w.single_mut()) else { return };
+/// Size of the window at first.
+pub const WINDOW: Vec2 = Vec2::new(1600.0, 1000.0);
+
+pub fn mode(windowed: bool) -> WindowMode {
+    if windowed { WindowMode::Windowed } else { WindowMode::BorderlessFullscreen(MonitorSelection::Current) }
+}
+
+pub const KEYS: &str =
+    if cfg!(target_os = "macos") { "Control, Command and F also switch." } else { "F11 or Alt+Enter also switch." };
+
+/// Full screen or a window, by the usual keys of each system.
+pub fn switch(mut keys: ResMut<ButtonInput<KeyCode>>, mut me: ResMut<Profile>, mut args: ResMut<Args>) {
+    let both = |k: &ButtonInput<KeyCode>, a, b| k.any_pressed(a) && k.any_pressed(b);
+    use KeyCode::*;
+    let mac = cfg!(target_os = "macos") && both(&keys, [ControlLeft, ControlRight], [SuperLeft, SuperRight]);
+    let alt = !cfg!(target_os = "macos") && keys.any_pressed([AltLeft, AltRight]);
+    if keys.just_pressed(F11) || (alt && keys.just_pressed(Enter)) || (mac && keys.just_pressed(KeyF)) {
+        // Nothing else may take it for a choice.
+        keys.clear_just_pressed(Enter);
+        me.settings.windowed = !args.windowed.take().unwrap_or(me.settings.windowed);
+    }
+}
+
+fn window(me: Res<Profile>, args: Res<Args>, mut w: Query<&mut Window, With<PrimaryWindow>>, mut size: Local<Option<Vec2>>) {
+    let (true, Ok(mut w)) = (me.is_changed() || args.is_changed(), w.single_mut()) else { return };
     let s = &me.settings;
     let sync = if s.vsync { PresentMode::AutoVsync } else { PresentMode::AutoNoVsync };
     if w.present_mode != sync {
         w.present_mode = sync;
     }
     if !cfg!(any(target_os = "android", target_os = "ios")) {
-        let mode = if s.fullscreen { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed };
+        let mode = mode(args.windowed.unwrap_or(s.windowed));
         if w.mode != mode {
+            // A game that began in full screen has no window to go back to, only a tiny one.
+            let was = w.resolution.size();
+            if mode == WindowMode::Windowed {
+                let back = size.unwrap_or(WINDOW);
+                w.resolution.set(back.x, back.y);
+            } else {
+                *size = Some(was);
+            }
             w.mode = mode;
         }
     }
@@ -239,5 +270,25 @@ mod tests {
         v.extend([0.2; 20]);
         assert!(median(&mut v) < slow());
         assert!(median(&mut [0.03; 50]) > slow());
+    }
+
+    #[test]
+    fn keys_switch_between_window_and_full_screen() {
+        let old: crate::app::Settings = serde_json::from_str(r#"{"fullscreen":false}"#).unwrap();
+        assert!(!old.windowed, "a save from before fills the screen too");
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>().init_resource::<Profile>().insert_resource(Args::read());
+        app.add_systems(Update, switch);
+        let mut press = |held: &[KeyCode], key| {
+            let mut k = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            k.reset_all();
+            held.iter().chain([&key]).for_each(|k2| k.press(*k2));
+            app.update();
+            let w = app.world();
+            (w.resource::<Profile>().settings.windowed, w.resource::<ButtonInput<KeyCode>>().just_pressed(KeyCode::Enter))
+        };
+        assert_eq!(press(&[], KeyCode::F11), (true, false));
+        assert_eq!(press(&[KeyCode::AltLeft], KeyCode::Enter), (false, false));
+        assert_eq!(press(&[], KeyCode::Enter), (false, true));
     }
 }

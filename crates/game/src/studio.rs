@@ -78,6 +78,8 @@ pub struct Args {
     pub memory: bool,
     /// Log clubs in bodies, feet in the ground and words on words.
     pub watch: bool,
+    /// Says no matter what the settings say: in a window, or not.
+    pub windowed: Option<bool>,
     pub help: bool,
 }
 
@@ -87,6 +89,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --out DIR     where pictures go
   --film FILE   record to a video file with ffmpeg (with --headless)
   --size WxH    picture size, --fps N film speed
+  --windowed    start in a window, as scripts do; --fullscreen fills the screen
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --pace        log every late frame and why
   --memory      log the memory in use every ten seconds
@@ -121,6 +124,7 @@ impl Args {
             pace: false,
             memory: false,
             watch: false,
+            windowed: None,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -152,9 +156,14 @@ impl Args {
                 "--pace" => a.pace = true,
                 "--memory" => a.memory = true,
                 "--watch" => a.watch = true,
+                "--windowed" => a.windowed = Some(true),
+                "--fullscreen" => a.windowed = Some(false),
                 "--help" | "-h" => a.help = true,
                 _ => eprintln!("unknown option {k}, see --help"),
             }
+        }
+        if a.demo.is_some() {
+            a.windowed.get_or_insert(true);
         }
         if a.help {
             println!("{HELP}");
@@ -217,7 +226,11 @@ pub fn engine(app: &mut App, args: &Args) {
                 title: "Fairwhirl".into(),
                 name: Some("io.github.ericcurtin.fairwhirl".into()),
                 resolution: (1600, 1000).into(),
-                mode: if phone { WindowMode::BorderlessFullscreen(MonitorSelection::Primary) } else { WindowMode::Windowed },
+                mode: if phone {
+                    WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+                } else {
+                    crate::display::mode(args.windowed.unwrap_or_else(crate::store::windowed))
+                },
                 prefers_home_indicator_hidden: true,
                 prefers_status_bar_hidden: true,
                 // A swing may start at the edge of the screen.

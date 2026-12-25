@@ -155,7 +155,8 @@ pub struct Settings {
     pub quality: Option<Tier>,
     /// What measuring found.
     pub measured: Option<Tier>,
-    pub fullscreen: bool,
+    /// In a window. Otherwise the game fills the screen.
+    pub windowed: bool,
     pub vsync: bool,
     /// 0 to 1.
     pub music: f32,
@@ -227,7 +228,7 @@ impl Default for Settings {
             assist: Assist::Relaxed,
             quality: None,
             measured: None,
-            fullscreen: false,
+            windowed: false,
             vsync: true,
             music: 0.5,
             effects: 0.8,

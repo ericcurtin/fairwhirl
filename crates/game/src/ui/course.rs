@@ -441,6 +441,9 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     }
                     button(p, t, Style::Light, Some(Icon::Flag), "Pick up", Tap::Act(Act::PickUp));
                     button(p, t, Style::Light, Some(Icon::Home), "Leave the round", Tap::Act(Act::Leave));
+                    if !cfg!(any(target_os = "ios", target_os = "android")) {
+                        button(p, t, Style::Light, Some(Icon::Close), "Quit the game", Tap::Quit);
+                    }
                 });
         });
     });

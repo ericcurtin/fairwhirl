@@ -60,6 +60,11 @@ pub fn cache() -> Option<PathBuf> {
     Some(own)
 }
 
+/// The window is made before the players are read.
+pub fn windowed() -> bool {
+    folder().is_some_and(|d| roster::device(&d).settings.windowed)
+}
+
 pub struct StorePlugin {
     pub keep: bool,
 }
