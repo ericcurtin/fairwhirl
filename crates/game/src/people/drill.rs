@@ -406,7 +406,7 @@ fn feet_stand_on_the_ground() {
                             all.push(up.map_or(Affine3A::IDENTITY, |u| all[u]) * t.compute_affine());
                             all
                         });
-                        let when = |side: usize| format!("{:?}, left {left}, slope {slope}, {what} {t:.2}, foot {side}", st.club);
+                        let when = |side: usize| format!("{:?}, left {left}, slope {slope}, {what} {t:.2}, foot {side} {feeling:?} root {} {:?} hips {} ankle {} at {}", st.club, pose.root, pose.feet[side], pose.hips, bones[list.iter().position(|b| b.0 == format!("foot{}", ["_l", "_r"][side])).unwrap()].translation, bones[0].translation);
                         let feet = [0, 1].map(|side| {
                             let at = |(p, b): &(Vec3, usize)| base(bones[*b].transform_point3(*p));
                             let low = shoes[side].iter().map(|p| at(p).y - rise(at(p))).fold(f32::MAX, f32::min);

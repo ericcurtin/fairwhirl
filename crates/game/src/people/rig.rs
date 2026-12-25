@@ -220,6 +220,16 @@ pub fn play(keys: &[(f32, Pose)], t: f32) -> Pose {
         p.add(&d.1, k);
         p.add(&a.1, -k);
     }
+    // The curve swings past its keys, but nobody sinks into the ground, and a foot that stands does not slide.
+    p.root.y = p.root.y.max(a.1.root.y.min(b.1.root.y));
+    for (f, (a, b)) in p.feet.iter_mut().zip(a.1.feet.iter().zip(&b.1.feet)) {
+        f.at.y = f.at.y.max(a.at.y.min(b.at.y));
+        f.heel = f.heel.max(a.heel.min(b.heel));
+        if a.at.y.max(b.at.y) < 0.01 {
+            f.at = f.at.clamp(a.at.min(b.at), a.at.max(b.at));
+            f.yaw = f.yaw.clamp(a.yaw.min(b.yaw), a.yaw.max(b.yaw));
+        }
+    }
     p
 }
 
@@ -635,7 +645,6 @@ impl Skeleton {
 
         // Legs.
         for s in 0..2 {
-            let f = &pose.feet[s];
             let (it, ic, ifo, ib) = (id.thigh[s], id.calf[s], id.foot[s], id.ball[s]);
             place(&mut at, &d, it);
             let (yaw, foot, front, ankle) = shoes[s];
