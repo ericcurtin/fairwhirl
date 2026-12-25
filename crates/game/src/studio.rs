@@ -303,7 +303,13 @@ struct Reel {
     monkey: Option<(f32, f32, fairwhirl_core::Rng)>,
 }
 
-fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut pictures: ResMut<Assets<camera::Picture>>, args: Res<Args>, q: Res<Quality>) {
+fn setup(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut pictures: ResMut<Assets<camera::Picture>>,
+    args: Res<Args>,
+    q: Res<Quality>,
+) {
     let (w, h) = args.size;
     if args.headless {
         let mut img = Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None);

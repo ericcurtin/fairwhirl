@@ -142,8 +142,10 @@ impl Model {
 
     /// Puts the faces of every part in a good order.
     fn sort(&mut self) {
-        let parts = self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
-        let lists: BTreeSet<u64> = parts.filter(|p| p["mode"].as_u64().unwrap_or(4) == 4).filter_map(|p| p["indices"].as_u64()).collect();
+        let parts =
+            self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
+        let lists: BTreeSet<u64> =
+            parts.filter(|p| p["mode"].as_u64().unwrap_or(4) == 4).filter_map(|p| p["indices"].as_u64()).collect();
         for i in lists {
             let a = &self.json["accessors"][i as usize];
             let v = &self.json["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
@@ -154,7 +156,9 @@ impl Model {
                 _ => continue,
             };
             let count = a["count"].as_u64().unwrap_or(0) as usize;
-            let Some(bytes) = self.bin.get_mut(from..from + count / 3 * 3 * wide).filter(|_| a.get("sparse").is_none()) else { continue };
+            let Some(bytes) = self.bin.get_mut(from..from + count / 3 * 3 * wide).filter(|_| a.get("sparse").is_none()) else {
+                continue;
+            };
             let index: Vec<u32> = bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
             for (b, n) in bytes.chunks_exact_mut(wide).zip(order(&index)) {
                 b.copy_from_slice(&n.to_le_bytes()[..wide]);
@@ -329,7 +333,9 @@ fn order(index: &[u32]) -> Vec<u32> {
         let age = |c: usize| if now - time[c] + 2 * left[c] <= KEPT { now - time[c] } else { 0 };
         at = near.iter().copied().filter(|c| left[*c] > 0).max_by_key(|c| age(*c));
         trail.extend(near);
-        while at.is_none() && let Some(c) = trail.pop() {
+        while at.is_none()
+            && let Some(c) = trail.pop()
+        {
             at = (left[c] > 0).then_some(c);
         }
         while at.is_none() && next < count {
