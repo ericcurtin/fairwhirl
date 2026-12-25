@@ -52,6 +52,9 @@ fn main() -> AppExit {
         return AppExit::Success;
     }
     let pace = args.pace;
+    if let Some(dir) = store::cache() {
+        bevy::shader::keep_composed_in(dir);
+    }
     let mut app = App::new();
     studio::engine(&mut app, &args);
     embedded_asset!(app, "shaders/ground.wesl");

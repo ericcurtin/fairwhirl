@@ -280,13 +280,24 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
         Swing, Clock, Bell, Heart,
     ];
     let font = |n: &str| server.load(format!("fonts/Aileron-{n}.otf"));
+    // Drawn side by side, because the window stays empty until they are done.
+    let mut marks = gallery::spread(all.len() + 4, |i| match i {
+        0 => draw::emblem(512),
+        1 => draw::spin_ball(),
+        2 => draw::dial(),
+        3 => draw::needle(),
+        i => draw::icon(all[i - 4]),
+    })
+    .into_iter()
+    .map(|i| images.add(i));
+    let [emblem, ball, dial, needle] = std::array::from_fn(|_| marks.next().unwrap_or_default());
     commands.insert_resource(Theme {
         fonts: ["Regular", "SemiBold", "Bold", "Heavy", "BlackItalic"].map(font),
-        icons: all.into_iter().map(|i| (i, images.add(draw::icon(i)))).collect(),
-        emblem: images.add(draw::emblem(512)),
-        dial: images.add(draw::dial()),
-        needle: images.add(draw::needle()),
-        ball: images.add(draw::spin_ball()),
+        icons: all.into_iter().zip(marks).collect(),
+        emblem,
+        dial,
+        needle,
+        ball,
         size: Vec2::new(1280.0, 800.0),
         unit: 1.0,
         small: false,

@@ -126,7 +126,8 @@ pub fn reflect(
     world: Option<Res<crate::world::Loaded>>,
 ) {
     let (Ok((e, lens)), Ok((mut m, mut l, mut c))) = (eye.single(), mirror.single_mut()) else { return };
-    c.is_active = world.is_some_and(|w| w.map.land.has_sea()) && e.translation.y > 0.0;
+    // It is on before there is a world, so that what it needs is ready early.
+    c.is_active = world.is_none_or(|w| w.map.land.has_sea()) && e.translation.y > 0.0;
     *m = Transform::from_matrix(Mat4::from_scale(Vec3::new(1.0, -1.0, 1.0)) * e.to_matrix());
     *l = lens.clone();
 }

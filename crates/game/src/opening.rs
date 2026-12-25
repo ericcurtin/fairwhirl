@@ -11,7 +11,7 @@ use crate::{
     ui::{self, gallery::Gallery},
     world::{Loaded, Order, Ready, Soon, kit::Kit},
 };
-use bevy::{prelude::*, render::render_asset::RenderAssetBytesPerFrame, ui::UiSystems};
+use bevy::{prelude::*, ui::UiSystems};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
@@ -55,17 +55,12 @@ pub struct OpeningPlugin;
 impl Plugin for OpeningPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Opening>()
-            .insert_resource(RenderAssetBytesPerFrame::new(LOADING))
             .add_systems(Update, open.run_if(in_state(Screen::Loading)))
             .add_systems(OnExit(Screen::Loading), curtain)
             .add_systems(Update, lift)
             .add_systems(PostUpdate, fill.before(UiSystems::Prepare).run_if(in_state(Screen::Loading)));
     }
 }
-
-/// Bytes sent to the graphics card per frame, before the title and after it.
-const LOADING: usize = 64 << 20;
-const PLAYING: usize = 16 << 20;
 
 fn open(
     mut o: ResMut<Opening>,
@@ -78,7 +73,6 @@ fn open(
     mut me: ResMut<Profile>,
     mut order: Option<ResMut<Order>>,
     mut next: ResMut<NextState<Screen>>,
-    mut bytes: ResMut<RenderAssetBytesPerFrame>,
 ) {
     let dt = time.delta_secs();
     o.time += dt;
@@ -144,7 +138,6 @@ fn open(
             o.times.push(dt);
             let even = o.times.len() > 5 && o.times.iter().rev().take(5).all(|t| *t < 0.04);
             if even || o.time > 1.5 {
-                bytes.max_bytes = Some(PLAYING);
                 next.set(Screen::Title);
             }
             1.0

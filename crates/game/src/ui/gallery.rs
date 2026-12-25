@@ -66,7 +66,7 @@ pub fn metric_icon(m: Metric) -> Icon {
 type Drawn = (Vec<((Icon, usize), Image)>, Vec<(Image, [f64; 3])>);
 
 /// Does `n` pieces of work on half of the cores.
-fn spread<T: Send>(n: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub fn spread<T: Send>(n: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let hands = (bevy::tasks::available_parallelism() / 2).max(1);
     let mut out: Vec<(usize, T)> = std::thread::scope(|s| {
         let own = |h: usize| (h..n).step_by(hands);

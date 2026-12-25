@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 [workspace]
+exclude = ["vendor"]
 resolver = "3"
 members = ["crates/*"]
 default-members = ["crates/game"]
@@ -38,3 +39,6 @@ strip = "symbols"
 inherits = "release"
 lto = "thin"
 codegen-units = 1
+
+[patch.crates-io]
+bevy_shader = { path = "vendor/bevy_shader" }
