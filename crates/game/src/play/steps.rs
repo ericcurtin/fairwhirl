@@ -956,7 +956,7 @@ pub fn report(
         let tall = book.golfer(&round.players[round.turn].golfer).height as f32;
         let side = Vec3::Y.cross(g.aim_dir()) * if profile.settings.left_handed { -0.7 } else { 0.7 };
         if let Some(top) = spot(play.ball.as_vec3() + side + Vec3::Y * (tall + 0.06))
-            && (top.x - tag.x).abs() < s.y * 0.15
+            && (top.x - tag.x).abs() < s.y * 0.19
             && tag.y < s.y * 0.6
         {
             tag.y = tag.y.min(top.y);
