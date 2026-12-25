@@ -282,6 +282,8 @@ fn finish(
             ..default()
         });
         if let Some(c) = &cube {
+            // The engine works out new light only where there is none.
+            e.remove::<EnvironmentMapLight>();
             e.insert(GeneratedEnvironmentMapLight { environment_map: c.clone(), intensity: weather.mood.fill, ..default() });
         }
     }
