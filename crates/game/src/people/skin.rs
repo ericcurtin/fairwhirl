@@ -25,10 +25,11 @@ impl MaterialExtension for SkinExt {
     }
 }
 
-const SKIN: Vec4 = Vec4::new(1.1, 0.16, 0.16, 0.0);
-const HAIR: Vec4 = Vec4::new(0.35, 0.14, 0.10, 0.7);
+const SKIN: Vec4 = Vec4::new(0.75, 0.30, 0.09, 0.0);
+const HAIR: Vec4 = Vec4::new(0.35, 0.22, 0.08, 0.6);
+const EYES: Vec4 = Vec4::new(0.0, 0.16, 0.0, 0.0);
 /// Teeth, brows and lashes only get some fill.
-const FACE: Vec4 = Vec4::new(0.0, 0.14, 0.0, 0.0);
+const FACE: Vec4 = Vec4::new(0.0, 0.10, 0.0, 0.0);
 
 /// Swaps the plain materials of new people, once for each picture.
 pub fn dress(
@@ -41,7 +42,8 @@ pub fn dress(
     for (e, m, name) in &new {
         let look = match name.0.as_str() {
             "skin" => SKIN,
-            "hair" => HAIR,
+            "hair" | "hairline" => HAIR,
+            "eyes" => EYES,
             "brows" | "lashes" | "mouth" => FACE,
             _ => continue,
         };
@@ -49,7 +51,19 @@ pub fn dress(
         let skin = done.entry(m.0.id()).or_insert_with(|| {
             let mut base = base.clone();
             if look == SKIN {
-                base.perceptual_roughness = base.perceptual_roughness.max(0.52);
+                base.perceptual_roughness = base.perceptual_roughness.max(0.55);
+                // Little shine at flat angles, so that the sky does not turn cheeks grey.
+                base.reflectance = 0.2;
+            } else if look == HAIR {
+                base.reflectance = 0.28;
+                if name.0 == "hairline" {
+                    base.alpha_mode = AlphaMode::Blend;
+                }
+            } else if look == EYES {
+                // The light in the eye is painted, a second one would veil the pupil.
+                base.reflectance = 0.12;
+            } else if name.0 != "mouth" {
+                base.alpha_mode = AlphaMode::Blend;
             }
             skins.add(SkinMaterial { base, extension: SkinExt { look } })
         });

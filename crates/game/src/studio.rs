@@ -812,6 +812,12 @@ fn run(
                 }
             });
         }
+        // The golfer of the menus holds a face: `pose smile=1 blink_l=1 turn=180 lamp=0`, `pose off`.
+        "pose" => {
+            let face = crate::people::rig::FACE.map(|n| knum(n).unwrap_or(0.0) as f32);
+            director.posed =
+                (words.get(1) != Some(&"off")).then(|| (knum("turn").unwrap_or(0.0) as f32, face, knum("lamp") == Some(0.0)));
+        }
         // A mood without the shot for it: `feel record`, seen from in front.
         "feel" => {
             let f = match words.get(1).copied().unwrap_or("record") {

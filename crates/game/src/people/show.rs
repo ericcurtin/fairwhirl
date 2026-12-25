@@ -895,7 +895,7 @@ pub fn juggle(t: f32) -> (Pose, Option<super::act::Spare>) {
     }
     let u = t - hit;
     let end = hold.with(|p| {
-        p.grip = v(0.20, 1.10, -0.18);
+        p.grip = v(0.25, 1.12, -0.30);
         p.shaft = v(0.95, 0.20, -0.25).normalize();
         p.chest = v(20.0, 0.0, 0.0);
         p.root_yaw = 48.0;
@@ -912,7 +912,17 @@ pub fn juggle(t: f32) -> (Pose, Option<super::act::Spare>) {
                     p.root_yaw = 58.0;
                 }),
             ),
-            (0.12, end),
+            (
+                0.06,
+                hold.with(|p| {
+                    // Wide round her back.
+                    p.grip = v(0.0, 1.10, -0.34);
+                    p.shaft = v(0.80, 0.0, -0.60).normalize();
+                    p.chest = v(-6.0, 3.0, 0.0);
+                    p.root_yaw = 53.0;
+                }),
+            ),
+            (0.13, end),
             (0.9, end),
             (9.0, end),
         ],

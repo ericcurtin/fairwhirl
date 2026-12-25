@@ -73,6 +73,8 @@ def write(parts, bones, path, tmp, info=None):
             o.data.polygons.foreach_set("use_smooth", [False] * len(o.data.polygons))
         if getattr(p, "n", None) is not None:
             o.data.normals_split_custom_set_from_vertices((p.n @ bl.TO_BL.T).tolist())
+        if getattr(p, "tint", None) is not None:
+            c = o.data.color_attributes.new("Color", "FLOAT_COLOR", "POINT"); c.data.foreach_set("color", np.c_[np.repeat(p.tint[:, None], 3, 1), np.ones(len(p.v))].astype(np.float32).ravel())
         W = limit(p.W)
         for j, n in enumerate(names):
             i = np.nonzero(W[:, j])[0]
@@ -87,7 +89,7 @@ def write(parts, bones, path, tmp, info=None):
         o.parent = rig
         x = o.modifiers.new("skin", "ARMATURE"); x.object = rig
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_animations=False,
-                              export_morph=True, export_morph_normal=True, export_skins=True, export_influence_nb=4,
+                              export_vertex_color="ACTIVE", export_morph=True, export_morph_normal=True, export_skins=True, export_influence_nb=4,
                               export_image_format="AUTO", export_apply=False, export_all_influences=False, export_def_bones=False,
                               export_rest_position_armature=True)
     fix(path, {p.mat.get("name", p.name): p.mat for p in parts}, info)

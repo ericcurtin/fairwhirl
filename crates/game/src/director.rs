@@ -35,6 +35,8 @@ pub struct Director {
     clock: f32,
     /// A fixed view for pictures.
     pub hold: Option<View>,
+    /// The golfer of the menus stands still for a picture: degrees turned, the face, and whether the lamp is out.
+    pub posed: Option<(f32, [f32; 11], bool)>,
     /// The view behind the menus.
     pub menu: Option<View>,
     land: Option<View>,
@@ -97,6 +99,7 @@ fn lamp(
     // A party is seen from further away.
     let far = if d.friend.is_some() { 3.0 } else { 1.0 };
     let want = match d.menu {
+        _ if d.posed.is_some_and(|p| p.2) => 0.0,
         Some(_) => 2.6e6 * against.max(0.35),
         None if close => 1.6e6 * against * far,
         None => 0.0,

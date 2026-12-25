@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Skin, eyes, lashes, brows and mouth."""
 import numpy as np
+import scipy.sparse as sp
 from PIL import Image
 from scipy.spatial import cKDTree
 import mh, geo
@@ -28,13 +29,23 @@ MORPHS = {
 CALM = ("frown", "angry", "sad", "surprise", "jaw_open")
 
 
-def thin(p, ratio, keep=None, sym=False):
-    """A lighter copy of a part. Weights and morphs come from the nearest old vertex."""
+def thin(p, ratio, keep=None, sym=False, facing=0.0):
+    """A lighter copy of a part. Weights and morphs come from the nearest old vertices. facing: metres that opposite
+    normals count for, so the upper lip never takes points of the lower one."""
     import bl
     v, F, uv = bl.decimate(p.v, p.F, p.uv, ratio, keep, sym)
-    d, i = cKDTree(p.v).query(v, 3); w = 1 / (d + 1e-5) ** 2; w /= w.sum(1, keepdims=True)
+    a, b = (np.c_[p.v, geo.vnormals(p.v, p.F) * facing], np.c_[v, geo.vnormals(v, F) * facing]) if facing else (p.v, v)
+    d, i = cKDTree(a).query(b, 3); w = 1 / (d + 1e-5) ** 2; w /= w.sum(1, keepdims=True)
     f = lambda a: (a[i] * w[..., None]).sum(1)
     return Part(p.name, v, F, uv, f(p.W), {m: f(x) for m, x in p.morphs.items()}, p.mat)
+
+
+def finer(p):
+    """The same part with every face split in four and rounded."""
+    n = len(p.v); s = geo.Sheet(p.F, sp.identity(n, format="csr"), p.v).subdiv(); U = []
+    for u in p.uv:
+        m = (u + np.roll(u, -1, 0)) / 2; c = u.mean(0); U += [np.array([u[i], m[i], c, m[i - 1]]) for i in range(len(u))]
+    return Part(p.name, s.v, s.F, U, s.M @ p.W, {k: s.M @ d for k, d in p.morphs.items()}, p.mat)
 
 
 class Part:
@@ -119,17 +130,46 @@ def skin(h, hidden, D, size=2048, ao=None):
     col, rough = paint_skin(h, D, B[..., :3].astype(float), B[..., 3:6].astype(float), B[..., 6:8].astype(float), B[..., 8] > .5, B[..., 9].astype(float))
     morphs = {}
     for m, u in MORPHS.items():
-        u = dict(u)
+        u = dict(D.get("moods", {}).get(m, u))
         for k, w in h.spec.get("mood", {}).items():  # the resting face counts towards the full expression
             if k in u and w > 0 and u[k] > 0: u[k] = min(u[k], max(1.05 - w, .2))
         if m in CALM:  # these replace the resting smile instead of adding to it
             for k, w in h.spec.get("mood", {}).items():
                 if k.startswith("mouthSmile"): u[k] = u.get(k, 0) - w
         morphs[m] = h.morph(u)
+        if m in D.get("shape", {}):    # brushes on top of the mix, in face units
+            import head_a
+            morphs[m] = head_a.sculpt(D["shape"][m])(h.v + morphs[m]) - h.v
+        if D.get("soft"): morphs[m] = soften(h, morphs[m], D["soft"])
+        if D.get("mouth_in"): morphs[m] = follow_lips(h, morphs[m], *D["mouth_in"])
     h.md = morphs
     part = Part("skin", h.v[ids], [[mp[i] for i in f] for f in F], uv, h.W[ids], {m: x[ids] for m, x in morphs.items()},
                 dict(color=col, rough=D.get("rough", .5)))
-    return part
+    return finer(part) if D.get("fine") else part
+
+
+def soften(h, d, it):
+    """Evens out how the cheeks move, so a smile lifts them without a crease. Lips, lids and nose stay sharp."""
+    e = (h.J["l-eye"] + h.J["r-eye"]) / 2; s = h.J["l-eye"][0] - h.J["r-eye"][0]; q = (h.v[:13380] - e) / s; x, y = np.abs(q[:, 0]), q[:, 1]
+    m = smooth(.30, .52, x) * smooth(-.22, -.42, y) * smooth(-2.1, -1.8, y) * smooth(-1.2, -.8, q[:, 2])
+    m *= smooth(1.0, 1.30, np.hypot(x / .50, (y + 1.10) / .17))    # the lips
+    m = np.maximum(m, smooth(-1.30, -1.45, y) * smooth(-2.1, -1.8, y) * smooth(-1.2, -.8, q[:, 2]))
+    F = h.bodyF; a = d[:13380].copy(); L = geo.lap(F, 13380); k = (.7 * m)[:, None]
+    for _ in range(it): a += k * (L @ a - a)
+    d = d.copy(); d[:13380] = a
+    return d
+
+
+def follow_lips(h, d, back, it):
+    """The inside of the mouth goes along with the lips smoothly, so no point of it sticks out over the teeth."""
+    if not hasattr(h, "mouth_bag"):
+        e = (h.J["l-eye"] + h.J["r-eye"]) / 2; s = h.J["l-eye"][0] - h.J["r-eye"][0]; v = h.v[:13380]; q = (v - e) / s; b = h.bvh(); used = np.zeros(13380, bool); used[np.unique(np.concatenate(h.bodyF))] = True
+        near = np.where(used & (np.abs(q[:, 0]) < .7) & (q[:, 1] < -.6) & (q[:, 1] > -1.8) & (q[:, 2] > -1.4))[0]
+        h.mouth_bag = np.array([i for i in near if b.ray_cast((v[i] + [0, 0, 5e-4]).tolist(), (0, 0, 1))[0] is not None], int); h.mouth_lap = geo.lap(h.bodyF, 13380)[h.mouth_bag]; h.mouth_k = smooth(.12, .22, np.abs(q[h.mouth_bag, 0]))[:, None]
+    I = h.mouth_bag; a = d[:13380].copy()
+    for _ in range(it): a[I] += h.mouth_k * (h.mouth_lap @ a - a[I])
+    a[I, 2] -= back * np.clip(np.linalg.norm(a[I], axis=1) / .006, 0, 1); d = d.copy(); d[:13380] = a
+    return d
 
 
 def tex_at(path, uv):
@@ -175,10 +215,10 @@ def paint_skin(h, D, P, N, O, main, ao):
         "toigo_light_skin_female_bronze_with_makeup/young_lightskinned_female_diffuse6.png", "toigo_light_skin_female_bronze/young_lightskinned_female_diffuse_Bronze.png"))
     px, py = O[..., 0] * 2048, (1 - O[..., 1]) * 2048
     lip = smooth(.36, .5, np.abs(a - b2).sum(-1)) * (np.abs(px - 1863) < 55) * (np.abs(py - 1058) < 62)
-    lip = nd.gaussian_filter(lip.astype(np.float32), 1.5)
+    lip = nd.gaussian_filter(lip.astype(np.float32), D.get("lip_soft", 1.5))
     h.lip = lip
     lc = mix(np.broadcast_to(rgb(D["lip"]), P.shape), rgb(D["lip"]) * .72, .8 * np.exp(-((px - 1863 - D.get("lipline", 0)) / 7) ** 2))
-    lc = mix(lc, np.clip(rgb(D["lip"]) * 1.25 + .05, 0, 1), .5 * np.exp(-((px - 1882) / 8) ** 2) * smooth(45, 5, np.abs(py - 1058)))
+    lc = mix(lc, np.clip(rgb(D["lip"]) * 1.25 + .05 + D.get("lip_sheen", 0), 0, 1), .5 * np.exp(-((px - 1882) / 8) ** 2) * smooth(45, 5, np.abs(py - 1058)))
     col = mix(col, lc, lip * D.get("lip_k", .85))
     # eyes: liner, lid colour and a soft crease
     for sd in "lr":
@@ -192,9 +232,9 @@ def paint_skin(h, D, P, N, O, main, ao):
         cc = col[near]
         cc = mix(cc, rgb(D.get("shadow", D["warm"])), D.get("shadow_k", .3) * up * smooth(R * .95, R * .15, d) * (pp[:, 1] > c[1]))
         lw = D.get("liner", .0022)
-        cc = mix(cc, rgb(D.get("liner_col", "2a1710")), D.get("liner_k", .8) * smooth(lw * 1.7, lw * .5, d) * (.25 + .75 * up))
-        inside = np.linalg.norm(pp - c, axis=1) < R * 1.0
-        cc[inside] = rgb("8c4a40") * .8
+        cc = mix(cc, rgb(D.get("liner_col", "2a1710")), D.get("liner_k", .8) * smooth(lw * (1.7 + D.get("liner_up", 0) * up), lw * .5, d) * (.25 + .75 * up))
+        inside = np.linalg.norm(pp - c, axis=1) < R * D.get("lid_in", 1.0)
+        cc[inside] = mix(np.broadcast_to(rgb(D.get("lid_col", "8c4a40")) * .8, cc[inside].shape), rgb(D.get("liner_col", "2a1710")), D.get("lid_dark", 0) * up[inside])
         col[near] = cc
     col = D["extra"](h, D, col, P, N, q) if D.get("extra") else col
     if D.get("stubble"):
@@ -248,20 +288,20 @@ def eyes(h, D, seg=24, size=1024):
     fib = fbm(np.stack([ca * 9, sa * 9, k * 1.2], -1), 4, 2) + .6 * noise(np.stack([ca * 26, sa * 26, k * .8], -1), 9)
     dark, mid, hi = (rgb(c) for c in D["eye"])
     col = mix(np.broadcast_to(dark, (size, size, 3)), mid, smooth(1.0, .62, k + fib * .07))
-    col = mix(col, hi, smooth(.85, .5, k + fib * .16) * (.55 + .45 * smooth(.35, -.5, y / (ir * .245))) * .9)
+    col = mix(col, hi, smooth(.85, .5, k + fib * .16) * (D.get("iris_top", .55) + (1 - D.get("iris_top", .55)) * smooth(.35, -.5, y / (ir * .245))) * .9)
     col = col * (1 + fib * .16)[..., None]
-    col = mix(col, dark * .35, smooth(.82, .97, k))
-    col = mix(col, col * .55, smooth(.0, .9, y / (ir * .245)) * .75)  # the lid's shade on the upper iris
+    col = mix(col, dark * .35, smooth(D.get("ring", .82), .97, k))
+    col = mix(col, col * .55, smooth(.0, .9, y / (ir * .245)) * D.get("lid_shade", .75))  # the lid's shade on the upper iris
     pu = D.get("pupil", .42)
     col = mix(col, rgb("060405"), smooth(pu + .05, pu - .03, k + fib * .02))
     white = mix(np.broadcast_to(rgb("f4f1ee"), col.shape), rgb("d9b9b0"), smooth(ir * 1.6, 1.35, t) * .7)
-    white = mix(white, white * .74, smooth(.02, .16, y) * .6)
+    white = mix(white, white * .74, smooth(.02, .16, y) * D.get("white_shade", .6))
     col = mix(col, white, smooth(.97, 1.03, k))
     g = ir * .245
-    for gx, gy, gr, gk in ((-.34, .42, .21, 1), (.36, -.4, .09, .75)):
+    for gx, gy, gr, gk in D.get("glint", ((-.34, .42, .21, 1), (.36, -.4, .09, .75))):
         col = mix(col, rgb("ffffff"), gk * smooth(gr * 1.15, gr * .85, np.hypot(x / g - gx, y / g - gy)))
     F = [f[::-1] for f in F]
-    return Part("eyes", V, F, [U[f] for f in F], np.concatenate(W), {}, dict(color=np.clip(col, 0, 1), rough=.12, spec=.6))
+    return Part("eyes", V, F, [U[f] for f in F], np.concatenate(W), {}, dict(color=np.clip(col, 0, 1), rough=D.get("eye_rough", .12), spec=.6))
 
 
 def follow(h, i, w, extra=None):
@@ -320,7 +360,7 @@ def lashes(h, D):
             p = geo_smooth(r[q], 3)
             t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
             return np.stack([np.interp(np.linspace(0, t[-1], m), t, p[:, k]) for k in range(3)], 1)
-        for up, m, ln in ((True, 15, .44 * L), (False, 11, .16 * L)):
+        for up, m, ln in ((True, 15, .44 * L), (False, 11, D.get("lash_low", .16) * L)):
             p = arc(in_i, out_i, up, m)
             s = np.linspace(0, 1, m)
             out = (p - c) / np.linalg.norm(p - c, axis=1, keepdims=True)
@@ -343,7 +383,7 @@ def lashes(h, D):
         e = np.zeros_like(V); k = V[:, 0] * sg > 0
         e[k, 1] = -tip[k] * 1.5; e[k, 2] = tip[k] * .1
         ex[m] = e
-    a = spikes(D.get("lash_spikes", (10, 7)), D.get("lash_base", .5))
+    a = D["lash_draw"]() if "lash_draw" in D else spikes(D.get("lash_spikes", (10, 7)), D.get("lash_base", .5))
     col = np.broadcast_to(rgb(D.get("lash_col", "1c100c")), (512, 1024, 3))
     W = np.zeros((len(V), len(h.names))); W[:, h.names.index("head")] = 1
     return Part("lashes", V, F, [U[f] for f in F], W, follow(h, i, w, ex), dict(color=col, alpha=a, rough=.7, double=True))
@@ -393,7 +433,7 @@ def brows(h, D):
     a = np.asarray(im.resize((1024, 256), Image.LANCZOS), float) / 255
     y, x = np.mgrid[0:256, 0:1024]
     e = np.abs(y / 256 - .5) * 2
-    core = smooth(.62, .4, e + .25 * noise(np.stack([x * .03, y * .008, 0 * x], -1), 3)) * smooth(25, 70, x) * smooth(1015, 930, x)
+    core = smooth(.62, .4, e + .25 * noise(np.stack([x * .03, y * .008, 0 * x], -1), 3)) * smooth(25, b.get("soft", 70), x) * smooth(1015, 930, x)
     a = np.maximum(a, core * b.get("core", 1))
     f = fbm(np.stack([x * .012, y * .05, 0 * x], -1), 3, 4)
     col = np.clip(rgb(b["col"]) * (1 + .18 * f[..., None] + .12 * noise(np.stack([x * .02 + y * .12, y * .1 - x * .05, 0 * x], -1), 8)[..., None]), 0, 1)
@@ -414,27 +454,31 @@ def inside(h, skin_v, p, c, gap=.0035):
     return p
 
 
-def mouth(h):
+EDGES = np.array([-88, -70, -56, -43, -31.5, -20.5, -10.2, 0, 10.2, 20.5, 31.5, 43, 56, 70, 88.0])    # between the teeth
+
+
+def mouth(h, D={}):
     """Two clean arches of teeth, gums and a tongue. They follow the CC0 teeth and tongue through the morphs."""
     a = mh.asset("teeth", "teeth_base"); v = mh.fit(a, h.v); tg = mh.asset("tongue", "tongue01"); tv = mh.fit(tg, h.v)
     op = mh.fit(a, h.v + h.md["jaw_open"]) - v
     low = np.linalg.norm(op, axis=1) > .35 * np.linalg.norm(op, axis=1).max()
     V, F, U, B, n = [], [], [], [], 0
-    m = 27
+    m = D.get("teeth_n", 27)
     for lower in (0, 1):
         q = v[low if lower else ~low]; src = np.where(low if lower else ~low)[0]
-        c = np.array([0, 0, q[:, 2].min() + .1 * np.ptp(q[:, 2])]); az = np.linspace(-70, 70, m)
+        c = np.array([0, 0, q[:, 2].min() + .1 * np.ptp(q[:, 2])]); az = np.linspace(-1, 1, m) * D.get("arch", 70)
         A = np.degrees(np.arctan2(q[:, 0], q[:, 2] - c[2])); rad = np.hypot(q[:, 0], q[:, 2] - c[2])
         r = np.array([np.percentile(rad[np.abs(A - x) < 14], 88) for x in az]); r = nd.gaussian_filter1d(r, 1.6, mode="nearest"); r = (r + r[::-1]) / 2
         front = np.abs(A) < 40; y0, y1 = np.percentile(q[front, 1], [3, 97]); s = 1 if not lower else -1
         r = r * (1 - .12 * (np.abs(az) / 88) ** 2)
+        r = r * (1 - (1 - D.get("teeth_slim", 1)) * np.sin(np.radians(np.abs(az))) ** 2)
         if lower: y0, y1 = y0 - .008, y1 - .008
         else: y0, y1 = y0 - .003, y1 - .002
         gum, edge = (y1, y0) if not lower else (y0, y1)
         H = edge - gum
         prof = [(0, .80), (.25, .95), (.42, 1.0), (.7, 1.0), (.94, .985), (1.0, .955), (.97, .90), (.5, .84)]
         for y, k in prof:
-            V.append(np.stack([np.sin(np.radians(az)) * r * k, np.full(m, gum + H * y * 1.0) + .0012 * s * (np.abs(az) / 88) ** 2, c[2] + np.cos(np.radians(az)) * r * k], 1))
+            V.append(np.stack([np.sin(np.radians(az)) * r * k, np.full(m, gum + H * y * 1.0) + (.0012 * s + D.get("teeth_arc", 0) * (.3 if lower else 1)) * (np.abs(az) / 88) ** 2 + D.get("scallop", 0) * s * smooth(.8, 1, y) * np.exp(-(np.abs(az[:, None] - EDGES).min(1) / 1.6) ** 2), c[2] - D.get("teeth_back", 0) + np.cos(np.radians(az)) * r * k], 1))
             U += [(.01 + .48 * (x + 88) / 176, (.5 if lower else 0) + .01 + .48 * (.72 * y if (y, k) not in prof[6:] else .75 + .2 * (1 - y))) for x in az]
         G = geo.grid(len(prof), m, False, n); W0 = np.concatenate(V[-len(prof):])
         f = G[3 * (m - 1) + m // 2]; VV = np.concatenate(V)
@@ -444,11 +488,12 @@ def mouth(h):
     V = np.concatenate(V); i = np.concatenate([b[0] for b in B]); w = np.concatenate([b[1] for b in B])
     y, x = np.mgrid[0:512, 0:1024] / np.array([512, 1024]).reshape(2, 1, 1)
     v0 = (1 - y) % .5 / .5 / .96; az = x / .48 * 176 - 88
-    edges = np.array([-88, -70, -56, -43, -31.5, -20.5, -10.2, 0, 10.2, 20.5, 31.5, 43, 56, 70, 88.0])
-    d = np.abs(az[..., None] - edges).min(-1)
-    gl = .30 + .045 * np.cos(d / 5.2 * np.pi * .5)
-    c = mix(np.broadcast_to(rgb("fbf6ec"), (512, 1024, 3)), rgb("d9cbb8"), .75 * smooth(1.1, .1, d) + .25 * smooth(30, 80, np.abs(az)))
+    d = np.abs(az[..., None] - EDGES).min(-1)
+    gl = D.get("gum", .30) + .045 * np.cos(d / 5.2 * np.pi * .5)
+    c = mix(np.broadcast_to(rgb(D.get("tooth", "fbf6ec")), (512, 1024, 3)), rgb("d9cbb8"), D.get("teeth_line", .75) * smooth(1.1, .1, d) + .25 * smooth(30, 80, np.abs(az)))
     c = mix(c, rgb("d8848a"), smooth(gl + .02, gl - .02, v0)); c = mix(c, rgb("8a3b42"), smooth(.16, .0, v0) + smooth(.74, .8, v0))
+    if D.get("teeth_lip"): c = c * (1 - D["teeth_lip"] * smooth(.62, .22, v0) * (v0 < .74))[..., None]    # the lip's shadow
+    if D.get("teeth_shade"): c = c * (1 - D["teeth_shade"] * smooth(D.get("teeth_dark", 26), D.get("teeth_dark", 26) + 32, np.abs(az)))[..., None]
     t = rgb("d9737a") * (1 - .18 * smooth(.012, .0, np.abs(x - .75)) + .06 * noise(np.stack([x * 160, y * 160, 0 * x], -1), 2))[..., None]
     c = np.where((x > .5)[..., None], t, c)
     base = Part("t", tv, tg["f"], [tg["vt"][f] * [.48, .9] + [.51, .05] for f in tg["ft"]], np.ones((len(tv), 1)), {m2: mh.fit(tg, h.v + dd) - tv for m2, dd in h.md.items()}, {})
@@ -457,7 +502,10 @@ def mouth(h):
     mo = {}; c0 = np.array([0, v[~low, 1].mean(), v[:, 2].min()])
     for m2, dd in h.md.items():
         e = mh.fit(a, h.v + dd) - v
-        mo[m2] = np.concatenate([(e[i] * w[..., None]).sum(1), tp.morphs[m2]])
+        t = (e[i] * w[..., None]).sum(1)
+        if D.get("firm_teeth"):    # each arch moves as one piece
+            k = len(t) // 2; t = np.repeat([0 * t[0], t[k:].mean(0) * [0, 1, 1]], k, 0)
+        mo[m2] = np.concatenate([t, tp.morphs[m2]])
         if m2 in ("laugh", "surprise", "jaw_open"): mo[m2] = inside(h, h.v + dd, V + mo[m2], c0) - V
     W = np.zeros((len(V), len(h.names))); W[:, h.names.index("head")] = 1
     k = sum(1 for f in F if max(f) < n)

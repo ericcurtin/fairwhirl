@@ -37,10 +37,10 @@ def sleeve_field(h, v, aw, length):
     return np.where(aw > .02, length - t, .2)
 
 
-def armhole_field(h, v, aw, inset=0.0, tilt=.35):
+def armhole_field(h, v, aw, inset=0.0, tilt=.35, pit=.10):
     n = np.array([1, -tilt, 0]); n = n / np.linalg.norm(n)
     p = np.stack([np.abs(v[:, 0]), v[:, 1], v[:, 2]], 1) - h.J["l-shoulder"]
-    return np.maximum(-(p @ n) - inset, .12 * (.10 - aw))
+    return np.maximum(-(p @ n) - inset, .12 * (pit - aw))
 
 
 def neck_field(h, v, r=(.075, .07), y=.0, front=.03, back=0.0):

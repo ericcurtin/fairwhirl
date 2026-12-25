@@ -20,6 +20,8 @@ struct Skin {
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, is_front);
     pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
+    // Fine lashes and brows stay dark although they are thinner than a pixel.
+    pbr.material.base_color.a = min(pbr.material.base_color.a * 1.45, 1.0);
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
     if lights.n_directional_lights > 0u {
@@ -34,8 +36,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let open = fetch_directional_shadow(0u, at, to, depth, in.position.xy);
         let past = max(smoothstep(-0.5, 0.3, nl) * 0.45 - max(nl, 0.0), 0.0);
         var more = own * vec3(1.0, 0.40, 0.26) * past * s.look.x * mix(0.25, 1.0, open);
-        more += own * vec3(1.0, 0.94, 0.90) * s.look.y * (0.55 + 0.45 * nv);
-        more += mix(own, vec3(1.0, 0.9, 0.8), 0.4) * pow(1.0 - nv, 3.0) * s.look.z * mix(0.3, 1.0, open);
+        more += own * vec3(1.0, 0.94, 0.90) * s.look.y * (0.55 + 0.45 * nv) * (1.0 - 0.6 * open * clamp(nl * 2.0, 0.0, 1.0));
+        more += mix(own, vec3(1.0, 0.9, 0.8), 0.4 * s.look.w) * pow(1.0 - nv, 3.0) * s.look.z * mix(0.3, 1.0, open);
         more += own * pow(max(dot(-pbr.V, to), 0.0), 2.0) * s.look.w * (1.0 - nv * 0.6) * open;
         out.color = vec4(out.color.rgb + more * sun, out.color.a);
     }

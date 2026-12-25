@@ -50,7 +50,7 @@ def check(path):
         if q["name"] in ("skin", "lashes", "brows", "mouth", "moustache") and m.get("extras", {}).get("targetNames") != MORPHS: bad.append(q["name"] + ": morph names")
     if js.get("animations"): bad.append("has animations")
     if abs(low) > .002: bad.append(f"soles at {low:.3f}")
-    lim = (0, 3500, 1.5) if crowd else (25000, 45000, 12)
+    lim = (0, 3500, 1.5) if crowd else (25000, 60000 if "_v2" in path else 45000, 12)
     size = len(d) / 1e6
     if not lim[0] <= tri <= lim[1] or size > lim[2]: bad.append("budget")
     if crowd and len(bones) >= 24: bad.append("too many bones")

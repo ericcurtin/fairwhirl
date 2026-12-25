@@ -636,8 +636,14 @@ fn act(
                 let since = a.since.map_or(0.0, |s| s + dt.min(0.05));
                 a.since = Some(since);
                 (want, rate) = show::on_show(a.style, since, profile.settings.calm);
+                if let Some((yaw, face, _)) = director.posed {
+                    want = moves::wait(SwingStyle::Smooth, 0.0);
+                    (want.hip, want.chest, want.tilt, want.look, want.face) = (Vec3::ZERO, Vec3::ZERO, 0.0, Vec3::Z, face);
+                    want.root_yaw = yaw - place.rotation.to_euler(EulerRot::YXZ).0.to_degrees();
+                    (rate, a.blink) = (99.0, 2.0);
+                }
                 // In the portrait booth, far above the course, eyes stay level.
-                if place.translation.y > BOOTH {
+                else if place.translation.y > BOOTH {
                     want = sitter::sit(&a.id, a.style, place.rotation);
                 } else {
                     want.look =

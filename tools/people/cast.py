@@ -57,13 +57,17 @@ def girdle(h, y, n=64, ease=.012):
     return np.stack([np.sin(a) * (r + ease), np.full(n, y), c[2] + np.cos(a) * (r + ease)], 1)
 
 
-def slim_skirt(h, y0, y1, flare=.05, ease=.010, n=96, rows=12, vents=()):
-    """A fitted skirt that follows the hips and opens a little below. vents: angles of small pleats."""
+def slim_skirt(h, y0, y1, flare=.05, ease=.010, n=96, rows=12, vents=(), follow=0.0, back=0.0):
+    """A fitted skirt that opens a little below. vents: angles of small pleats.
+    follow: how much it keeps to the body instead of spanning hollows."""
     a = np.arange(n) * 2 * np.pi / n; d = np.stack([np.sin(a), np.cos(a)], 1)
     V, A = [], []
     for t in np.linspace(0, 1, rows):
-        r, z = round_body(h, y0 + (y1 - y0) * t, n); z = z[2]; r = r + ease * (.6 + .4 * t) + flare * t ** 1.8
-        k = smooth(.45, 1, t)
+        r, z = round_body(h, y0 + (y1 - y0) * t, n)
+        if follow:
+            q, z = round_body(h, y0 + (y1 - y0) * t, n, False); r = r + follow * (nd.gaussian_filter1d(q, 3.5, mode="wrap") - r)
+        z = z[2]; r = r + ease * (.6 + .4 * t) + flare * t ** 1.8
+        r = r + back * t ** 2 * np.clip(-np.cos(a), 0, 1); k = smooth(.45, 1, t)
         w = sum(np.exp(-(((a - q + np.pi) % (2 * np.pi) - np.pi) / .055) ** 2) for q in vents) if len(vents) else 0 * a
         r = r + k * (.004 * np.sin(a * 7 + .6) - .012 * w)
         V.append(np.stack([d[:, 0] * r, np.full(n, y0 + (y1 - y0) * t), z + d[:, 1] * r], 1)); A.append(np.stack([a, np.full(n, t), np.zeros(n)], 1))
@@ -129,18 +133,18 @@ SAIGE_LOOKS = {
 }
 
 
-def saige(kind="main"):
-    sp = people.SAIGE; o = SAIGE_LOOKS[kind]; h = body.Human(sp); h.bvh()
-    h.skull = hair.Skull(h); sk = h.skull; H = getattr(hair, o["hair"])(h, sp["hair"])
+def saige(kind="main", sp=people.SAIGE, mane=None):
+    o = dict(SAIGE_LOOKS[kind]); fit = dict(sp.get("fit", {})); fit.update(fit.pop(kind, {})); o["short"] = fit.get("short_col", o["short"]); h = body.Human(sp); h.bvh()
+    h.skull = hair.Skull(h); sk = h.skull; H = (mane or getattr(hair, o["hair"]))(h, sp["hair"])
     knee = h.J["l-knee"][1]; leg = h.J["l-upper-leg"][1] - knee; y1 = knee + leg * .60; hem_bones(h, y1, .17)
     D = Dress(h); t = D.t; J = h.J; col = {k: rgb(v) for k, v in o.items() if isinstance(v, str) and len(v) == 6}; white = rgb("f9f7f3")
     yw = J["spine-4"][1] + .045; sh = J["l-shoulder"][1]
-    ys0 = y1 + .008    # the solid shorts reach almost to the hem of the skirt
+    ys0 = y1 + fit.get("short", .008)    # where the solid shorts end above the hem of the skirt
     f = lambda v: soft_min(yw - .012 - v[:, 1], v[:, 1] - ys0)
     t0 = tights(h, 0); s = t0.cut(f(t0.v)).main(); s.v = s.v + s.normals() * (.003 + .003 * smooth(ys0 + .06, ys0, s.v[:, 1]))[:, None]; s = s.rim(.012, .004)
     g = Garment(h, "bottom"); c = np.array([s.v[q].mean(0) for q in s.F])
     g.add(s.v, s.F, s.M @ h.W, panel=(c[:, 0] > 0) * 1 + (c[:, 2] > J["l-upper-leg"][2]) * 2, id=0, boost=.6)
-    V, F, W, A, pan = slim_skirt(h, yw, y1, flare=.022, vents=(.55, .72, .89) if kind != "club" else tuple(np.arange(12) * np.pi / 6 + .26))
+    V, F, W, A, pan = slim_skirt(h, yw, y1, flare=fit.get("flare", .022), ease=fit.get("ease", .010), rows=fit.get("rows", 12), follow=fit.get("follow", 0), back=fit.get("back", 0), vents=(.55, .72, .89) if kind != "club" else tuple(np.arange(12) * np.pi / 6 + .26))
     g.add(V, F, hang(h, V, W, y1), V, panel=pan, id=1)
     lp = girdle(h, yw + .006, 64, .0065); bw = nearest_w(lp, t.v, t.M @ h.W)
     b = band(h, lp, bw, np.array([0, 1.0, 0]), .040, .0030)
@@ -150,11 +154,13 @@ def saige(kind="main"):
     if kind_n == "deep": nf = lambda v: deep_neck(h, v, depth)
     else: nf = lambda v: neck_field(h, v, (.064, .066), .014, depth, .0)
     y_hem = yw - .006 + o["crop"]
-    top_f = lambda v, aw: soft_min(nf(v), armhole_field(h, v, aw, o["arm"]), v[:, 1] - y_hem)
+    top_f = lambda v, aw: soft_min(nf(v), armhole_field(h, v, aw, fit.get("arm", o["arm"]), pit=fit.get("pit", .10)), v[:, 1] - y_hem)
     s = t.cut(top_f(t.v, D.aw)).main(); N = s.normals(); s.v = geo.fair(s.v, s.F, 30, np.unique(np.concatenate(geo.boundary(s.F)))) + N * .0050
     s0 = s; g2 = Garment(h, "top"); loops = geo.boundary(s0.F); lo = neck_loop(s0.v, s0.F, h); arms = [s0.v[l] for l in loops if .1 < abs(s0.v[l][:, 0].mean())]; hem = [s0.v[l] for l in loops if abs(s0.v[l][:, 0].mean()) < .05 and s0.v[l][:, 1].mean() < yw + .2]
     s = s.rim(.010, .0035); c = np.array([s.v[q].mean(0) for q in s.F]); zc = J["l-shoulder"][2] - .004
-    g2.add(s.v, s.F, s.M @ h.W, panel=(c[:, 2] > zc) * 1, id=0)
+    W = s.M @ h.W; k = fit.get("hold", 0)    # the armhole stays with the trunk when an arm goes up
+    for sd in "lr" if k else "": W = pull_to(W, h.names, (f"upperarm_{sd}", f"upperarm_twist_{sd}"), (f"clavicle_{sd}",) * 2, k)
+    g2.add(s.v, s.F, W, panel=(c[:, 2] > zc) * 1, id=0)
     yb = s0.v[lo][:, 1].min()
     if kind_n == "collar": collar(g2, s0.v[lo], (s0.v, s0.F), h, stand=.013, fall=.038, point=.020, gap=.020, splay=.5, open_=.15)
     if o["zip"]:
@@ -191,7 +197,7 @@ def saige(kind="main"):
         c = np.where((i == 0)[..., None], col["short"] * (1 + .04 * fo)[..., None], c)
         t2 = P[..., 1]; c = np.where((i == 2)[..., None], col["belt"], c); h1 = np.where(i == 2, .0004 * smooth(.05, .0, np.abs(np.abs(t2) - .4)), h1)
         return c, h1
-    ba = D.base_w(*ARM); D.hide(np.where(edge_dist(h.v, [s0.v[l] for l in loops]) > .018, top_f(h.v, ba), 0), .004, arms=True); D.hide(f(h.v), .02)
+    ba = D.base_w(*ARM); D.hide(np.where(edge_dist(h.v, [s0.v[l] for l in loops]) > .018, top_f(h.v, ba), 0), .004, arms=True); D.hide(f(h.v), fit.get("hide", .02))
     tuck(h, lambda v: top_f(v, ba), [(s0.v, s0.F)]); tuck(h, lambda v: soft_min(yw - .012 - v[:, 1], v[:, 1] - ys0 + .010), [(t0.v + t0.normals() * .003, t0.F)])
     if o["crop"]: D.hide(np.where((h.v[:, 1] < yw + .01) & (ba < .3), f(h.v), -1), .02)
     gs, u, oo = glove(D, "l"); g3 = Garment(h, "glove"); g3.add(gs.v, gs.F, gs.M @ h.W, panel=hand_panels(h, gs, "l"), id=0)
@@ -224,6 +230,17 @@ def saige_b(): return saige("crop")
 
 
 def saige_c(): return saige("club")
+
+
+def saige_v2(kind="main"):
+    import hair_a, head_a
+    return saige(kind, head_a.SAIGE, hair_a.tail if kind == "club" else hair_a.loose_waves)
+
+
+def saige_v2_b(): return saige_v2("crop")
+
+
+def saige_v2_c(): return saige_v2("club")
 
 
 def visor_uv(A, F, k):

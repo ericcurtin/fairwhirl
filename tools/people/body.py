@@ -33,6 +33,10 @@ class Human:
         s.raw = mh.apply(b["v"].copy(), spec) * .1
         for n, w in spec.get("mood", {}).items():
             i, d = mh.face_unit(n); s.raw[i] += d * .1 * w
+        if spec.get("shape"):
+            import head_a; s.raw = head_a.fit(spec["shape"])(s.raw)
+        if spec.get("sculpt"):
+            import head_a; s.raw = head_a.sculpt(spec["sculpt"])(s.raw)
         s.st = dict(head=1.25, eye=1.35, hand=1.12, foot=1.1, neck=1.0, eye_in=.35, eye_r=3.0, eye_up=0, eye_open=.15, ball=1.0)
         s.st.update(spec.get("style", {}))
         s.W0, s.bones0 = mh.weights()

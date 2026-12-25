@@ -21,7 +21,7 @@ def build(name, out):
     bl.clear()
     h, D, H, cloth = getattr(cast, name)()
     look = dict(h.spec["look"])
-    if "scalp" in look: look["scalp_zone"] = hair.scalp_zone(hair.line(look.get("hairline", hair.HAIRLINE_F if h.spec["macro"]["gender"] < .5 else hair.HAIRLINE_M)))
+    if "scalp" in look: look["scalp_zone"] = hair.scalp_zone(hair.line(look.get("hairline", hair.HAIRLINE_F if h.spec["macro"]["gender"] < .5 else hair.HAIRLINE_M)), look.get("scalp_soft", 5))
     parts = list(D.parts)
     hp = H.part(h.spec["hair"]) if H else None
     geo = {k: g.geometry() for k, (g, _, _) in cloth.items()}
@@ -33,9 +33,14 @@ def build(name, out):
     ao[ids] = occlusion(h.v[ids], [[mp[i] for i in f] for f in keep], solids + hv, rays=32, dist=.07)
     sp = skin.skin(h, D.hidden, look, 2048, ao)
     hw = sp.W[:, h.names.index("head")] + sp.W[:, h.names.index("neck_01")]
-    parts.insert(0, skin.thin(sp, .74, np.clip(hw, 0, 1)))
-    parts[1:1] = [skin.eyes(h, look), skin.lashes(h, look), skin.brows(h, look), skin.mouth(h)]
+    if look.get("fine"):    # the face keeps its points, the rest goes back to a light mesh
+        n = sum(len(f) - 2 for f in sp.F); e = (h.J["l-eye"] + h.J["r-eye"]) / 2; q = (sp.v - e) / (h.J["l-eye"][0] - h.J["r-eye"][0]); near = np.exp(-(np.maximum(np.linalg.norm((q - [0, -.45, .2]) / [1.05, 1.35, 1.1], axis=1) - .75, 0) / .25) ** 2)
+        parts.insert(0, skin.thin(sp, look["fine"] / n, near * .72 + .12 * np.clip(hw, 0, 1), facing=.012))
+    else: parts.insert(0, skin.thin(sp, .74, np.clip(hw, 0, 1)))
+    parts[1:1] = [skin.eyes(h, look), skin.lashes(h, look), skin.brows(h, look), skin.mouth(h, look)]
     if hp: parts.append(hp)
+    if hp and h.spec["hair"].get("shade"): hp.tint = 1 - h.spec["hair"]["shade"] * np.clip(1 - occlusion(hp.v, hp.F, [(sp.v, sp.F)], rays=36, dist=.05), 0, 1) ** .8
+    if h.spec["hair"].get("fringe"): import hair_a; parts.append(hair_a.fringe(h, h.spec["hair"]))
     sk = (h.v[ids], [[mp[i] for i in f] for f in keep])
     for k, (g, fn, size) in cloth.items():
         a = occlusion(*geo[k], [sk] + [s for q, s in geo.items() if q != k and q not in D.clear.get(k, ())], rays=32, dist=.10)

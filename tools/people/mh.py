@@ -80,8 +80,8 @@ def macro(p):
     W = _split(p["weight"], ["minweight", "averageweight", "maxweight"], [0, .5, 1])
     H = _split(p.get("height", .5), ["minheight", "", "maxheight"], [0, .5, 1])
     P = _split(p.get("proportions", .5), ["uncommonproportions", "", "idealproportions"], [0, .5, 1])
-    C = _split(p.get("cup", .5), ["mincup", "averagecup", "maxcup"], [0, .5, 1])
-    F = _split(p.get("firm", .5), ["minfirmness", "averagefirmness", "maxfirmness"], [0, .5, 1])
+    C = _split(p.get("form_a", p.get("cup", .5)), ["mincup", "averagecup", "maxcup"], [0, .5, 1])
+    F = _split(p.get("form_b", p.get("firm", .5)), ["minfirmness", "averagefirmness", "maxfirmness"], [0, .5, 1])
     out = []
     T = DATA + "targets/"
     for g, wg in G:
@@ -99,6 +99,10 @@ def macro(p):
     return [(f, w) for f, w in out if w > 1e-3 and os.path.exists(f)]
 
 
+# Short names for a few shapes of the library.
+FORM = {"form-1": "measure-waist-circ-decr", "form-2": "measure-hips-circ-incr", "form-3": "stomach-tone-incr", "form-4": "buttocks-volume-incr"}
+
+
 @_once
 def _names():
     return {os.path.basename(f)[:-10]: f for f in glob.glob(DATA + "targets/*/*.target.gz")}
@@ -109,6 +113,7 @@ def apply(v, spec):
         i, d = target(f)
         v[i] += d * w
     for n, w in spec.get("detail", {}).items():
+        n = FORM.get(n, n)
         # "x-" stands for both sides
         for k in ([n] if n in _names() else ["l-" + n, "r-" + n]):
             i, d = target(_names()[k])
