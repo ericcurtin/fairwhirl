@@ -23,10 +23,23 @@ pub struct CheapPlugin;
 
 impl Plugin for CheapPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PostUpdate, swap);
+        app.add_systems(PostUpdate, (swap, flat));
         if crate::bundle::phone() {
             app.add_systems(Startup, |mut c: ResMut<GlobalClusterSettings>| c.gpu_clustering = None);
         }
+    }
+}
+
+/// The soft shadow of a piece of the interface, while it is not drawn.
+#[derive(Component)]
+struct Shade(BoxShadow);
+
+/// Soft shadows cover far more of the screen than the pieces they belong to.
+fn flat(mut commands: Commands, q: Res<Quality>, drawn: Query<(Entity, &BoxShadow)>, kept: Query<(Entity, &Shade)>) {
+    if q.tier == Tier::Lowest {
+        drawn.iter().for_each(|(e, s)| _ = commands.entity(e).try_insert(Shade(s.clone())).try_remove::<BoxShadow>());
+    } else {
+        kept.iter().for_each(|(e, s)| _ = commands.entity(e).try_insert(s.0.clone()).try_remove::<Shade>());
     }
 }
 

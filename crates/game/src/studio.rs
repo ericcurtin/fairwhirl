@@ -400,7 +400,7 @@ fn census(w: &mut World) {
         .collect();
     flat.sort_by_key(|n| std::cmp::Reverse(n.0.element_product() as u32));
     info!("{} painted pieces of the interface", flat.len());
-    for (size, back, (image, slope, shadow, text)) in flat.iter().take(16) {
+    for (size, back, (image, slope, shadow, text)) in flat.iter().take(24) {
         info!("{size} back {back:.2} image {image} slope {slope} shadow {shadow} text {text}");
     }
 }
