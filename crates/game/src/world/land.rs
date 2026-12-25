@@ -387,9 +387,28 @@ fn distant(map: &HoleMap, mid: DVec2, reach: f64, step: f64, hole: Option<(DVec2
     (s.mesh(), heights, n)
 }
 
+/// Land in two kinds: fine near the camera, coarse far away.
+#[derive(Component)]
+pub struct Near(bool);
+
+/// Metres from the camera to where the coarse land begins.
+const NEAR: f32 = 56.0;
+
+pub fn refine(eye: Query<&GlobalTransform, With<crate::camera::Eye>>, mut all: Query<(&Near, &Transform, &mut Visibility)>) {
+    let Ok(eye) = eye.single() else { return };
+    let eye = eye.translation().xz();
+    for (n, t, mut v) in &mut all {
+        let low = t.translation.xz();
+        let far = eye.distance(eye.clamp(low, low + CHUNK as f32));
+        let want = if (far < NEAR) == n.0 { Visibility::Inherited } else { Visibility::Hidden };
+        v.set_if_neq(want);
+    }
+}
+
 /// Everything made on a worker thread for one hole.
 pub struct LandParts {
-    chunks: Vec<(Vec3, Mesh)>,
+    /// Each with a coarse one for far away, on the lowest quality.
+    chunks: Vec<(Vec3, Mesh, Option<Mesh>)>,
     far: Vec<Mesh>,
     far_picture: Image,
     far_origin: Vec2,
@@ -399,7 +418,7 @@ pub struct LandParts {
     height: Image,
 }
 
-pub fn build(map: &HoleMap) -> LandParts {
+pub fn build(map: &HoleMap, light: bool) -> LandParts {
     let (cw, ch) = ((map.cols - 1) / CHUNK, (map.rows - 1) / CHUNK);
     let mut spots = Vec::new();
     for j in 0..ch {
@@ -424,8 +443,12 @@ pub fn build(map: &HoleMap) -> LandParts {
             .chunks(spots.len().div_ceil(jobs))
             .map(|c| {
                 s.spawn(move || {
+                    let make = |x: f64, z: f64, step: f64| chunk(map, x, z, CHUNK as f64, step);
                     c.iter()
-                        .map(|(x, z, step)| (Vec3::new(*x as f32, 0.0, *z as f32), chunk(map, *x, *z, CHUNK as f64, *step)))
+                        .map(|(x, z, step)| {
+                            let coarse = light.then(|| make(*x, *z, if *step < 2.0 { 2.0 } else { 4.0 }));
+                            (Vec3::new(*x as f32, 0.0, *z as f32), make(*x, *z, *step), coarse)
+                        })
                         .collect::<Vec<_>>()
                 })
             })
@@ -433,8 +456,9 @@ pub fn build(map: &HoleMap) -> LandParts {
         parts.into_iter().filter_map(|p| p.join().ok()).flatten().collect()
     });
     let mid = (map.land.axis().at(map.length() * 0.5) / 16.0).round() * 16.0;
-    let (a, heights, n) = distant(map, mid, 1056.0, 8.0, None);
-    let (b, _, _) = distant(map, mid, 7200.0, 48.0, Some((mid, 1056.0)));
+    let wide = if light { 2.0 } else { 1.0 };
+    let (a, heights, n) = distant(map, mid, 1056.0, 8.0 * wide, None);
+    let (b, _, _) = distant(map, mid, 7200.0, 48.0 * wide, Some((mid, 1056.0)));
     let far_picture = Image::new(
         Extent3d { width: n as u32, height: n as u32, depth_or_array_layers: 1 },
         TextureDimension::D2,
@@ -447,7 +471,7 @@ pub fn build(map: &HoleMap) -> LandParts {
         far: vec![a, b],
         far_picture,
         far_origin: (mid - DVec2::splat(1056.0)).as_vec2(),
-        far_size: Vec2::splat((n - 1) as f32 * 8.0),
+        far_size: Vec2::splat((n - 1) as f32 * 8.0 * wide as f32),
         field_a: field(map, |s| [s.fairway, s.green, s.bunker, s.tee]),
         field_b: field(map, |s| [s.path, s.shore, s.side, s.beach]),
         height: height_picture(map),
@@ -497,14 +521,16 @@ pub fn spawn(
             noise: art.noise.clone(),
         },
     });
-    for (at, m) in parts.chunks {
-        commands.spawn((
-            Mesh3d(meshes.add(m)),
-            MeshMaterial3d(ground.clone()),
-            Transform::from_translation(at),
-            super::water::mirrored(),
-            ChildOf(parent),
-        ));
+    for (at, m, coarse) in parts.chunks {
+        let mut put = |m: Mesh| {
+            let shape = (Mesh3d(meshes.add(m)), MeshMaterial3d(ground.clone()), super::water::mirrored());
+            commands.spawn((shape, Transform::from_translation(at), Visibility::default(), ChildOf(parent))).id()
+        };
+        let fine = put(m);
+        if let Some(coarse) = coarse.map(put) {
+            commands.entity(fine).insert((NotShadowCaster, Near(true)));
+            commands.entity(coarse).insert((NotShadowCaster, Near(false), Visibility::Hidden));
+        }
     }
     for m in parts.far {
         commands.spawn((

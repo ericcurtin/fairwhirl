@@ -10,7 +10,7 @@
 //! club 1 | aim -3 | shape 0.5 0.2
 //! swing 0.95 line=2 tempo=0.1 | best
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
-//! safe 110,0,30,0 | safe off | away | back | lost | memory
+//! safe 110,0,30,0 | safe off | away | back | lost | memory | census
 //! set text=1.3 units=metres calm=1 | quit
 //! tap Play golf | monkey 60 seed=3
 //! ```
@@ -23,7 +23,7 @@ use crate::{
     pipes::Pipes,
     play::{Feeling, Game, Moment, Motion, input::Fake},
     portraits::{self, Sitting},
-    quality::{Quality, Tier},
+    quality::{self, Quality, Tier},
     roster::Roster,
     ui, world,
 };
@@ -88,6 +88,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --film FILE   record to a video file with ffmpeg (with --headless)
   --size WxH    picture size, --fps N film speed
   --scale N     pixels for each unit of the interface, 2.6 on a phone
+  --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
   --pace        log every late frame and why
   --memory      log the memory in use every ten seconds
   --watch       log what must never be seen, such as a club in somebody
@@ -139,6 +140,8 @@ impl Args {
                 }
                 "--script" => a.demo = Some(lines(&v())),
                 "--headless" => a.headless = true,
+                "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
+                "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),
                 "--out" => a.out = v(),
                 "--film" => a.film = Some(v()),
                 "--fps" => a.fps = v().parse().unwrap_or(60).clamp(10, 120),
@@ -367,6 +370,22 @@ fn bare(mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without
     roots.iter_mut().for_each(|mut v| _ = v.set_if_neq(Visibility::Hidden));
 }
 
+fn census(w: &mut World) {
+    let mut all = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    let mut seen = w.query::<(&Mesh3d, &ViewVisibility)>();
+    let (server, meshes) = (w.resource::<AssetServer>(), w.resource::<Assets<Mesh>>());
+    for (m, _) in seen.iter(w).filter(|s| s.1.get()) {
+        let name = server.get_path(m.0.id()).map_or("made here".into(), |p| p.path().display().to_string());
+        let size = meshes.get(&m.0).and_then(|m| m.try_attribute(Mesh::ATTRIBUTE_POSITION).ok()).map_or(0, |a| a.len());
+        let e = all.entry(name).or_default();
+        *e = (e.0 + size, e.1 + 1);
+    }
+    let mut all: Vec<_> = all.into_iter().collect();
+    all.sort_by_key(|a| std::cmp::Reverse(a.1));
+    info!("{} models on the screen", all.iter().map(|a| a.1.1).sum::<usize>());
+    all.iter().take(24).for_each(|(n, (v, k))| info!("{:6} thousand corners in {k} of {n}", v / 1000));
+}
+
 fn hide(w: &mut World, what: &str) {
     if what == "hud" {
         w.insert_resource(Bare);
@@ -381,6 +400,8 @@ fn hide(w: &mut World, what: &str) {
         "foliage" => of::<world::kit::FoliageMaterial>(w),
         "water" => of::<world::water::WaterMaterial>(w),
         "sky" => of::<world::sky::SkyMaterial>(w),
+        "woods" => of::<world::woods::WoodsMaterial>(w),
+        "skin" => of::<crate::people::skin::SkinMaterial>(w),
         _ => of::<StandardMaterial>(w),
     };
     info!("hiding {} of {what}", list.len());
@@ -696,6 +717,8 @@ fn run(
             });
             reel.settle = 3;
         }
+        // Which models have the most corners on the screen.
+        "census" => commands.queue(census),
         // Takes one kind of thing away, to see what it costs.
         "hide" => {
             let what = words.get(1).unwrap_or(&"").to_string();
@@ -709,7 +732,7 @@ fn run(
         "back" => commands.queue(|w: &mut World| {
             w.write_message(bevy::window::AppLifecycle::Running);
         }),
-        "lost" => crate::away::PRETEND.store(true, std::sync::atomic::Ordering::Relaxed),
+        "lost" => crate::away::PRETEND.store(true, Ordering::Relaxed),
         "memory" => commands.queue(|w: &mut World| {
             crate::memory::note("this moment", w.get_resource());
             crate::memory::largest(w.resource(), w.get_resource());

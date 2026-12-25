@@ -187,14 +187,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let away = distance(p, view.world_position);
     let mirrored = view.world_position.y < 0.0;
 
+    let cup = distance(xz, g.cup);
+    // Phones only skip hidden land when no pixel can drop out.
+@if(!LOW) {
     // The mirror view is below the sea, so it must not see the seabed.
     if mirrored && p.y < 0.02 {
         discard;
     }
-    let cup = distance(xz, g.cup);
     if cup < g.cup_radius {
         discard;
     }
+}
 
     let a = textureSampleLevel(field_a, field_s, uv, 0.0);
     let b = textureSampleLevel(field_b, field_s, uv, 0.0);
@@ -220,13 +223,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     let n1 = textureSampleGrad(noise_t, layer_s, xz / 61.0, d.dx / 61.0, d.dy / 61.0);
     let n2 = textureSampleGrad(noise_t, layer_s, xz.yx / 13.0, d.dx.yx / 13.0, d.dy.yx / 13.0);
+@if(!LOW)
     let n3 = textureSampleGrad(noise_t, layer_s, xz / 190.0, d.dx / 190.0, d.dy / 190.0);
+@if(LOW)
+    let n3 = n1.zxyw;
     let soft = max(0.05, px * 0.75);
     let frayed = (n2.x - 0.5) * 0.35;
     let normal = normalize(in.world_normal);
 
     // How much of each cover there is. What lies fully under another is skipped.
+@if(!LOW)
     bumpy = away < 45.0;
+@if(LOW)
+    bumpy = false;
     let level = smoothstep(0.76, 0.86, normal.y);
     let cut = edge(fairway - 2.2 + frayed, soft + 0.08) * level;
     let mown = edge(fairway + frayed * 0.3, soft) * level;
@@ -244,7 +253,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Rough first, everything else on top.
     var o = turf;
     if max(max(cut, on_tee), max(top, fringe)) < 1.0 {
+@if(!LOW)
         let far_mix = smoothstep(14.0, 60.0, away);
+@if(LOW)
+        let far_mix = step(30.0, away);
         if far_mix < 1.0 {
             o = layer(ROUGH, xz, 2.0, d);
         }
@@ -360,6 +372,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             o = blend(o, s, on_green);
         }
     }
+
+@if(LOW) {
+    // The cup is painted, because nothing can drop out here.
+    o.colour *= smoothstep(g.cup_radius - 0.012, g.cup_radius, cup);
+}
 
     // Bunkers: raked sand, darker under the lip.
     if in_sand > 0.0 {

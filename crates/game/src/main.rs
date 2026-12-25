@@ -7,6 +7,7 @@ mod audio;
 mod away;
 mod bundle;
 mod camera;
+mod cheap;
 mod crash;
 mod director;
 mod display;
@@ -89,7 +90,7 @@ fn main() -> AppExit {
             sensor::SensorPlugin,
             ui::UiPlugin,
             audio::SoundPlugin,
-            (display::DisplayPlugin, insets::InsetsPlugin, memory::MemoryPlugin, crash::CrashPlugin, away::AwayPlugin),
+            (display::DisplayPlugin, insets::InsetsPlugin, memory::MemoryPlugin, crash::CrashPlugin, away::AwayPlugin, cheap::CheapPlugin),
             opening::OpeningPlugin,
         ))
         .add_systems(Update, play::input::rumble)
@@ -101,6 +102,7 @@ fn main() -> AppExit {
     if watch {
         app.add_plugins(people::watch::WatchPlugin);
     }
+    cheap::lean(&mut app);
     threads::calm(&mut app);
     app.run()
 }

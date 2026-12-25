@@ -18,7 +18,7 @@ pub mod woods;
 
 use crate::{
     camera::{Eye, Mirror},
-    quality::Quality,
+    quality::{Quality, Tier},
 };
 use bevy::{
     ecs::system::SystemParam,
@@ -93,7 +93,7 @@ impl Plugin for WorldPlugin {
             Update,
             (stock, prepare, start, finish, settle_light, grass::tend).chain().run_if(not(resource_exists::<crate::away::Gone>)),
         )
-        .add_systems(Update, (life::live, moving::turn))
+        .add_systems(Update, (life::live, moving::turn, land::refine))
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
 }
@@ -198,15 +198,16 @@ fn prepare(
     }
 }
 
-fn start(mut commands: Commands, order: Option<Res<Order>>) {
+fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
     let Some(order) = order.filter(|o| o.is_changed()) else { return };
     let order = *order;
+    let light = q.tier == Tier::Lowest;
     commands.insert_resource(Making(AsyncComputeTaskPool::get().spawn(async move {
         let course = &fairwhirl_content::courses()[order.course];
         let hole = &course.holes[order.hole];
         let seed = fairwhirl_content::hole_seed(course, order.hole);
         let map = HoleMap::new(hole, seed, order.pin);
-        let land = land::build(&map);
+        let land = land::build(&map, light);
         let far = map.scenery(1000.0, 11.0, seed);
         Made { order, map: Arc::new(map), land, far }
     })));
