@@ -6,13 +6,16 @@ use super::{
     moving::{self, FlowMaterial, Flows, Motion},
     water::mirrored,
 };
+use crate::quality::{Quality, Tier};
 use bevy::{camera::visibility::VisibilityRange, platform::collections::HashMap, prelude::*};
 use fairwhirl_content::HoleMap;
 
 pub type Made = Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>;
 
 /// Metres from which a building with a plainer version shows that one.
-const PLAIN: f32 = 140.0;
+fn plain(q: &Quality) -> f32 {
+    if q.tier == Tier::Lowest { 60.0 } else { 140.0 }
+}
 
 #[derive(Resource)]
 pub struct Yard {
@@ -20,6 +23,8 @@ pub struct Yard {
     /// Moving parts by building and place in its list.
     moves: HashMap<(String, usize), Motion>,
     flows: Flows,
+    /// Metres from which plainer versions are shown.
+    plain: f32,
 }
 
 /// Names used by courses that differ from the file.
@@ -35,7 +40,13 @@ pub fn file_name(site: &str) -> &str {
 }
 
 impl Yard {
-    pub fn new(kit: &Kit, parts: &Parts, plain: &mut Assets<StandardMaterial>, flow: &mut Assets<FlowMaterial>) -> Self {
+    pub fn new(
+        kit: &Kit,
+        parts: &Parts,
+        plain: &mut Assets<StandardMaterial>,
+        flow: &mut Assets<FlowMaterial>,
+        q: &Quality,
+    ) -> Self {
         let (mut models, mut moves) = (HashMap::default(), HashMap::default());
         for name in kit.models.keys().filter(|n| !n.starts_with("plants/") && !n.starts_with("people/")) {
             let site = name.rsplit('/').next().unwrap_or(name);
@@ -46,7 +57,7 @@ impl Yard {
             }
             models.insert(site.to_string(), parts.standard(kit, name, plain));
         }
-        Self { models, moves, flows: Flows::new(flow) }
+        Self { models, moves, flows: Flows::new(flow), plain: self::plain(q) }
     }
 
     pub fn parts(&self, name: &str) -> Option<&Made> {
@@ -63,8 +74,8 @@ impl Yard {
         let plain = format!("{name}_lod1");
         let far = self.models.get(&plain);
         let e = commands.spawn((at, Visibility::default(), Name::new(name.to_string()), ChildOf(parent))).id();
-        let near = far.map(|_| VisibilityRange::abrupt(0.0, PLAIN));
-        let sets = [(name, Some(made), near), (&plain, far, Some(VisibilityRange::abrupt(PLAIN, f32::MAX)))];
+        let near = far.map(|_| VisibilityRange::abrupt(0.0, self.plain));
+        let sets = [(name, Some(made), near), (&plain, far, Some(VisibilityRange::abrupt(self.plain, f32::MAX)))];
         for (own, made, range) in sets {
             for (i, (mesh, mat, t)) in made.into_iter().flatten().enumerate() {
                 let mut part = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));

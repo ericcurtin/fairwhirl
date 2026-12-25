@@ -193,7 +193,7 @@ fn prepare(
         let mut nursery = plants::Nursery::new(&kit, &parts, &mut foliage);
         nursery.papers = woods::papers(&server, &mut woods, nursery.cards());
         commands.insert_resource(nursery);
-        commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain, &mut flow));
+        commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain, &mut flow, &q));
         ready.0 = true;
     }
 }
