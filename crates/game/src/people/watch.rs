@@ -329,7 +329,8 @@ impl Solid {
         for s in skins {
             let names: Vec<_> = s.names.iter().map(|n| part(n).filter(|n| takes(n))).collect();
             let named = s.faces.iter().filter_map(|f| Some((f.map(|i| s.at[i as usize]), names[s.bone[f[0] as usize]]?)));
-            faces.extend(named);
+            // A face without a surface would be near to everything.
+            faces.extend(named.filter(|(t, _)| (t[1] - t[0]).cross(t[2] - t[0]).length() > 1e-9));
         }
         Self(faces)
     }
@@ -378,9 +379,9 @@ impl Solid {
         inside.into_iter().map(|n| n >= 4).collect()
     }
 
-    /// The way to the surface, and what is there.
-    fn depth(&self, p: Vec3) -> (f32, &'static str) {
-        let near = self.0.iter().map(|(t, n)| (closest(p, *t).distance_squared(p), *n));
+    /// The way to the surface, and what is there. `own` is no body for this point: its own arm.
+    fn depth(&self, p: Vec3, own: &str) -> (f32, &'static str) {
+        let near = self.0.iter().filter(|(_, n)| *n != own).map(|(t, n)| (closest(p, *t).distance_squared(p), *n));
         let (d, n) = near.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0.0, ""));
         (d.sqrt(), n)
     }
@@ -448,24 +449,32 @@ fn arms(
             }
             good
         });
-        all.push((a, at.translation(), limbs(&skins), body, hair));
+        let joint = |n: &str| skins.iter().find_map(|s| Some(s.joints[s.names.iter().position(|x| x == n)?])).unwrap_or_default();
+        let uppers = [["upperarm_r", "lowerarm_r"].map(joint), ["upperarm_l", "lowerarm_l"].map(joint)];
+        all.push((a, at.translation(), limbs(&skins), body, hair, uppers));
     }
-    for (a, at, limbs, body, hair) in &all {
+    for (a, at, limbs, body, hair, uppers) in &all {
         let points: Vec<_> = limbs.iter().map(|l| l.0).collect();
         let others = all.iter().filter(|o| o.1 != *at && o.1.distance(*at) < 1.6).map(|o| (Some(o.0.id.as_str()), &o.3));
         for (whose, solid) in [(None, body), (None, hair)].into_iter().chain(others) {
             let inside: Vec<_> = limbs.iter().zip(solid.holds(&points)).filter(|x| x.1).map(|x| x.0).collect();
-            let mut worst: HashMap<(&str, &str), (f32, u32)> = default();
+            let mut worst: HashMap<(&str, &str), Vec<f32>> = default();
             for (p, limb) in inside.iter().step_by(1 + inside.len() / 80) {
-                let (d, part) = solid.depth(*p);
-                // An upper arm lies on its own surface.
-                if whose.is_none() && part.ends_with("arm") && part[..4] == limb[..4] {
+                let left = limb.starts_with("left");
+                let own = if whose.is_some() { "" } else { ["right arm", "left arm"][left as usize] };
+                // An upper arm lies on its own surface, and a bent forearm against it.
+                let [from, to] = uppers[left as usize];
+                let near = from + (to - from) * ((*p - from).dot(to - from) / (to - from).length_squared()).clamp(0.0, 1.0);
+                if whose.is_none() && p.distance(near) < 0.065 {
                     continue;
                 }
-                let w = worst.entry((*limb, part)).or_default();
-                *w = (w.0.max(d), w.1 + 1);
+                let (d, part) = solid.depth(*p, own);
+                worst.entry((*limb, part)).or_default().push(d);
             }
-            for ((limb, part), (d, n)) in worst {
+            for ((limb, part), mut deep) in worst {
+                deep.sort_by(|a, b| b.total_cmp(a));
+                // One or two stray points of a model are no arm.
+                let (n, d) = (deep.len(), deep.get(3).copied().unwrap_or(0.0));
                 if d > gives(limb, part) {
                     let whose = whose.map_or("own".into(), |w| format!("{w}'s"));
                     seen.add(format!("{limb} of {} in {whose} {part}", a.id), d, || {
@@ -709,7 +718,7 @@ mod tests {
     fn a_hand_in_the_body_is_seen_and_one_on_it_is_not() {
         let b = block();
         assert_eq!(b.holds(&[Vec3::new(0.3, 0.2, -0.95), Vec3::splat(0.99)]), [true, true]);
-        assert!((b.depth(Vec3::new(0.3, 0.2, -0.95)).0 - 0.05).abs() < 1e-4);
+        assert!((b.depth(Vec3::new(0.3, 0.2, -0.95), "").0 - 0.05).abs() < 1e-4);
         let out = [Vec3::new(0.3, 0.2, -1.01), Vec3::new(1.2, 0.0, 0.0), Vec3::new(0.0, -1.1, 0.5)];
         assert_eq!(b.holds(&out), [false; 3]);
     }

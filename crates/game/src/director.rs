@@ -153,7 +153,25 @@ fn address(g: &Game, turn: usize, left: bool) -> View {
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.
     let tilt = if putt { 0.0 } else { ((g.map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
-    View { eye: clear(&g.map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov }
+    over_the_edge(&g.map, ball, View { eye: clear(&g.map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov })
+}
+
+/// Goes up, and a little closer, until no edge of a bunker hides the ball, and keeps it at the same height of the picture.
+fn over_the_edge(map: &HoleMap, ball: Vec3, v: View) -> View {
+    if sees(map, v.eye, ball) {
+        return v;
+    }
+    let down = |eye: Vec3, p: Vec3| (eye.y - p.y).atan2((eye - p).with_y(0.0).length());
+    let tries = [1.0, 0.85, 0.7].into_iter().flat_map(|near| (0..14).map(move |i| (near, i as f32 * 0.25)));
+    for (near, up) in tries {
+        let eye = above(map, ball + (v.eye - ball) * near + Vec3::Y * up, 1.05);
+        if sees(map, eye, ball) {
+            let far = (v.look - eye).with_y(0.0).length();
+            let pitch = down(v.eye, v.look) + (down(eye, ball) - down(v.eye, ball)).max(0.0);
+            return View { eye, look: v.look.with_y(eye.y - far * pitch.min(1.3).tan()), ..v };
+        }
+    }
+    v
 }
 
 fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
@@ -538,6 +556,38 @@ mod tests {
         for (t, at) in run(&mut || rng.range(0.004, 0.05) as f32) {
             let same = fine[((t * 1000.0).round() as usize).clamp(1, fine.len()) - 1].1;
             assert!(at.distance(same) < 0.08, "{t:.2} s: {:.2} m off", at.distance(same));
+        }
+    }
+
+    /// Close behind the lip of a bunker the camera at address goes higher.
+    #[test]
+    fn the_ball_at_address_is_in_sight() {
+        for c in fairwhirl_content::courses() {
+            let (mut all, mut hidden, mut before) = (0, 0, 0);
+            for (i, h) in c.holes.iter().enumerate() {
+                let map = HoleMap::new(h, fairwhirl_content::hole_seed(&c, i), 0);
+                for b in &h.bunkers {
+                    let mid = fairwhirl_content::terrain::world(b.at());
+                    for k in 0..48 {
+                        let way = glam::DVec2::from_angle(k as f64 * std::f64::consts::FRAC_PI_4);
+                        let p = mid + way * (b.size().0 * 0.18 * (k / 8) as f64);
+                        if map.spot(p.x, p.y).bunker >= 0.0 || map.water(p.x, p.y).is_some() {
+                            continue;
+                        }
+                        let ball = Vec3::new(p.x as f32, map.height(p.x, p.y) as f32 + 0.02, p.y as f32);
+                        let f = Vec3::new(map.pin.x as f32 - ball.x, 0.0, map.pin.y as f32 - ball.z).normalize_or(Vec3::Z);
+                        let (back, _, up, fov) = ADDRESS[0];
+                        let eye = above(&map, ball - f * back + Vec3::Y * up, 1.05);
+                        let v = View { eye, look: ball + f * 30.0, fov };
+                        let new = over_the_edge(&map, ball, v);
+                        all += 1;
+                        before += !sees(&map, eye, ball) as usize;
+                        hidden += !sees(&map, new.eye, ball) as usize;
+                    }
+                }
+            }
+            println!("{}: {all} places in sand, hidden before {before}, now {hidden}", c.name);
+            assert!(hidden * 200 <= all, "{}: {hidden} of {all} hidden", c.name);
         }
     }
 
