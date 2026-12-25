@@ -179,7 +179,14 @@ fn screen(
 }
 
 /// Looks every two seconds whether the driver keeps the beat of the screen.
-fn watch(args: Res<Args>, me: Res<Profile>, pipes: Res<Pipes>, time: Res<Time<Real>>, mut b: ResMut<Beat>) {
+fn watch(
+    args: Res<Args>,
+    me: Res<Profile>,
+    pipes: Res<Pipes>,
+    time: Res<Time<Real>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut b: ResMut<Beat>,
+) {
     let b = &mut *b;
     let (Some(hz), None, true) = (b.hz, args.present, me.settings.vsync) else {
         (b.way, b.times, b.work) = default();
@@ -188,7 +195,8 @@ fn watch(args: Res<Args>, me: Res<Profile>, pipes: Res<Pipes>, time: Res<Time<Re
     if crate::bundle::phone() || matches!(b.way, Way::Clock | Way::Given) {
         return;
     }
-    if pipes.waiting() > 0 {
+    // Behind other windows the engine and the system slow the game down on purpose.
+    if pipes.waiting() > 0 || !windows.single().is_ok_and(|w| w.focused) {
         b.times.clear();
         b.work.clear();
         return;
@@ -205,8 +213,8 @@ fn watch(args: Res<Args>, me: Res<Profile>, pipes: Res<Pipes>, time: Res<Time<Re
     let back = held_back(every, work, hz);
     let way = match b.way {
         Way::Driver if back => Way::Trial,
-        Way::Trial if back => Way::Given,
-        Way::Trial => Way::Clock,
+        Way::Trial if every * hz < 1.3 => Way::Clock,
+        Way::Trial => Way::Given,
         w => w,
     };
     if way != b.way {
