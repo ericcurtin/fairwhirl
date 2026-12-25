@@ -31,6 +31,7 @@ use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
     camera::{ImageRenderTarget, RenderTarget},
     log::{DEFAULT_FILTER, LogPlugin},
+    pbr::PbrPlugin,
     prelude::*,
     render::{
         RenderPlugin,
@@ -78,6 +79,8 @@ pub struct Args {
     pub memory: bool,
     /// Log clubs in bodies, feet in the ground and words on words.
     pub watch: bool,
+    /// The graphics card sorts what to draw, on phones too.
+    pub sort: bool,
     pub help: bool,
 }
 
@@ -89,6 +92,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --size WxH    picture size, --fps N film speed
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
+  --gpu-sort    phones: the graphics card sorts what to draw
   --pace        log every late frame and why
   --memory      log the memory in use every ten seconds
   --watch       log what must never be seen, such as a club in somebody
@@ -122,6 +126,7 @@ impl Args {
             pace: false,
             memory: false,
             watch: false,
+            sort: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -140,6 +145,7 @@ impl Args {
                 }
                 "--script" => a.demo = Some(lines(&v())),
                 "--headless" => a.headless = true,
+                "--gpu-sort" => a.sort = true,
                 "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
                 "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),
                 "--out" => a.out = v(),
@@ -205,6 +211,8 @@ pub fn engine(app: &mut App, args: &Args) {
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
         // computer that shows the bundle for phones should do the same.
         card.disabled_features = Some(WgpuFeatures::DEPTH_CLIP_CONTROL);
+        // Steps on the graphics card that sort what to draw cost more here than they save.
+        plugins = plugins.set(PbrPlugin { use_gpu_instance_buffer_builder: args.sort, ..default() });
     }
     plugins = plugins.set(RenderPlugin { render_creation: card.into(), ..default() });
     if args.headless {

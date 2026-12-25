@@ -7,7 +7,11 @@ use bevy::{
     ecs::schedule::SingleThreadedExecutor,
     light::cluster::GlobalClusterSettings,
     prelude::*,
-    render::RenderApp,
+    render::{
+        RenderApp, RenderStartup,
+        batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport},
+        init_gpu_resource,
+    },
     shader::{Shader, ShaderDefVal}};
 
 const LIGHT: &str = include_str!("shaders/cheap.wesl");
@@ -25,9 +29,15 @@ impl Plugin for CheapPlugin {
     }
 }
 
+/// Without help of the graphics card in sorting what to draw. The plugin of the engine for this is
+/// told in `studio.rs`, and the rest of the engine must know too.
+fn unsorted(mut s: ResMut<GpuPreprocessingSupport>) {
+    s.max_supported_mode = GpuPreprocessingMode::None;
+}
+
 /// Phones have small processors. Handing hundreds of short systems to several threads costs them
 /// more than the systems do, so each of the two worlds stays on its own thread. Call this last.
-pub fn lean(app: &mut App) {
+pub fn lean(app: &mut App, sort: bool) {
     // Metal wants its surface made on the main thread.
     if !crate::bundle::phone() || cfg!(target_vendor = "apple") {
         return;
@@ -39,6 +49,9 @@ pub fn lean(app: &mut App) {
     };
     all(app.world_mut());
     if let Some(r) = app.get_sub_app_mut(RenderApp) {
+        if !sort {
+            r.add_systems(RenderStartup, unsorted.after(init_gpu_resource::<GpuPreprocessingSupport>));
+        }
         all(r.world_mut());
     }
 }
