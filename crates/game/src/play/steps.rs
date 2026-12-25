@@ -146,7 +146,6 @@ impl Game {
             motion: Motion::Wait,
             live: None,
             tape: None,
-            best_tape: None,
             feeling: Feeling::Calm,
             cheer: None,
             clean: vec![true; n],
@@ -727,11 +726,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     };
     g.feeling = feeling;
     g.motion = Motion::Feel(feeling, 0.0);
-    let tape = Tape { live: l };
-    if feeling == Feeling::Thrilled {
-        g.best_tape = Some(tape.clone());
-    }
-    g.tape = Some(tape);
+    g.tape = Some(Tape { live: l });
     moments.write(Moment::Rest { outcome, left: left as f32, feeling });
     g.go(Stage::Rest);
     g.cheer = None;

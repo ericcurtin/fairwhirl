@@ -152,7 +152,6 @@ pub struct Game {
     pub motion: Motion,
     pub live: Option<Live>,
     pub tape: Option<Tape>,
-    pub best_tape: Option<Tape>,
     pub feeling: Feeling,
     /// The celebration that runs, if one does.
     pub cheer: Option<Size>,
