@@ -11,7 +11,16 @@ use crate::{
     ui::{self, gallery::Gallery},
     world::{Loaded, Order, Ready, Soon, kit::Kit},
 };
-use bevy::{prelude::*, render::render_asset::RenderAssetBytesPerFrame, ui::UiSystems};
+use bevy::{
+    prelude::*,
+    render::{
+        Render, RenderApp, RenderSystems,
+        mesh::RenderMesh,
+        render_asset::{RenderAssetBytesPerFrame, RenderAssetBytesPerFrameLimiter, prepare_assets},
+        texture::GpuImage,
+    },
+    ui::UiSystems,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
@@ -60,12 +69,24 @@ impl Plugin for OpeningPlugin {
             .add_systems(OnExit(Screen::Loading), curtain)
             .add_systems(Update, lift)
             .add_systems(PostUpdate, fill.before(UiSystems::Prepare).run_if(in_state(Screen::Loading)));
+        if let Some(r) = app.get_sub_app_mut(RenderApp) {
+            let turn = whole_shapes.after(prepare_assets::<GpuImage>).before(prepare_assets::<RenderMesh>);
+            r.add_systems(Render, turn.in_set(RenderSystems::PrepareAssets));
+        }
     }
 }
 
 /// Bytes sent to the graphics card per frame, before the title and after it.
 const LOADING: usize = 64 << 20;
 const PLAYING: usize = 16 << 20;
+
+/// Only pictures may wait for a later frame. The engine never draws a thing whose shape came
+/// later than the thing itself (Bevy 0.20.1, `specialize_material_meshes`).
+fn whole_shapes(mut limit: ResMut<RenderAssetBytesPerFrameLimiter>) {
+    limit.max_bytes = None;
+    // Without a limit nobody sets the count back.
+    limit.bytes_written = default();
+}
 
 fn open(
     mut o: ResMut<Opening>,
