@@ -195,30 +195,35 @@ pub fn clear(tubes: &[Tube], at: &[Option<Placed>], c: &mut Line, hold: f32) -> 
         c.grip = hand + out * deep * (1.0 - k) - c.turn * Vec3::NEG_Y * hold;
         moved = true;
     }
-    // Caught between two parts: the nearest way that is free.
+    // Caught between two parts.
     if let Some(t) = touch(tubes, at, c).filter(|t| t.deep > 0.003) {
-        let shaft = c.turn * Vec3::NEG_Y;
-        let hand = c.grip + shaft * hold;
-        let (a, b) = shaft.any_orthonormal_pair();
-        let mut best = (t.deep, *c);
-        'free: for far in 1..=10 {
-            for i in 0..12 {
-                let (y, x) = (i as f32 / 12.0 * TAU).sin_cos();
-                for out in [0.0, 0.02, 0.05] {
-                    let turn = (Quat::from_axis_angle(a * x + b * y, far as f32 * 0.08) * c.turn).normalize();
-                    let grip = hand + t.out * out - turn * Vec3::NEG_Y * hold;
-                    let line = Line { grip, turn, ..*c };
-                    let deep = touch(tubes, at, &line).map_or(0.0, |t| t.deep);
-                    if deep < best.0 {
-                        best = (deep, line);
-                    }
-                    if deep < 0.001 {
-                        break 'free;
-                    }
+        *c = escape(c, &t, hold, |c| touch(tubes, at, c));
+    }
+    moved
+}
+
+/// The nearest way for a caught club that is free, or the best there is.
+pub fn escape(c: &Line, caught: &Touch, hold: f32, touch: impl Fn(&Line) -> Option<Touch>) -> Line {
+    let shaft = c.turn * Vec3::NEG_Y;
+    let hand = c.grip + shaft * hold;
+    let (a, b) = shaft.any_orthonormal_pair();
+    let mut best = (caught.deep, *c);
+    for far in 0..=10 {
+        for i in 0..if far == 0 { 1 } else { 12 } {
+            let (y, x) = (i as f32 / 12.0 * TAU).sin_cos();
+            for out in [0.0, 0.02, 0.05, 0.10] {
+                let turn = (Quat::from_axis_angle(a * x + b * y, far as f32 * 0.08) * c.turn).normalize();
+                let grip = hand + caught.out * out - turn * Vec3::NEG_Y * hold;
+                let line = Line { grip, turn, ..*c };
+                let deep = touch(&line).map_or(0.0, |t| t.deep);
+                if deep < best.0 {
+                    best = (deep, line);
+                }
+                if deep < 0.001 {
+                    return line;
                 }
             }
         }
-        *c = best.1;
     }
-    moved
+    best.1
 }

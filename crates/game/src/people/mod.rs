@@ -82,6 +82,8 @@ pub struct Actor {
     faces: Vec<Entity>,
     pose: Option<Pose>,
     club: Option<(String, Entity)>,
+    /// The club is out of the hands: thrown, or swapped for the flagstick.
+    without: bool,
     phone: Option<Entity>,
     stance: Option<Stance>,
     hair: [(Vec2, Vec2); 2],
@@ -118,6 +120,7 @@ impl Actor {
             faces: vec![],
             pose: None,
             club: None,
+            without: false,
             phone: None,
             stance: None,
             hair: default(),
@@ -660,10 +663,12 @@ fn act(
             a.blink = 2.2 + (t * 7.7).sin().abs() * 2.6;
         }
         let shut = (1.0 - ((a.blink - 0.07).abs() / 0.07)).clamp(0.0, 1.0);
-        // The flag is in his hands from the start.
-        if wrestles && a.club.as_ref().is_none_or(|c| c.0 != "flagstick") {
+        // The flag is in his hands from the start, and so is the club that comes back.
+        let without = thrown.is_some() || wrestles;
+        if a.without != without && thrown.is_none() {
             a.pose = None;
         }
+        a.without = without;
         let fresh = a.pose.is_none();
         let mut pose = match &a.pose {
             Some(old) if rate < 90.0 => old.follow(&want, rate, dt),

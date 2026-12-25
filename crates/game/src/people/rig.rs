@@ -673,7 +673,15 @@ impl Skeleton {
         let mut pushed = false;
         let mut need = [0.0; 2];
         let mut give = 1.0;
-        for round in 0..4 {
+        for round in 0..7 {
+            // The arms go along with the club: look again until it is out.
+            if round >= 4 {
+                let line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held };
+                let caught = |c: &Line| body::touch(&self.body, &around(&at, &d, &shoulder, c.grip, c.turn), c);
+                let Some(t) = caught(&line).filter(|t| pose.long > 0.0 && t.deep > 0.003) else { break };
+                let line = body::escape(&line, &t, holds[lead].map_or(0.06, |h| h.down), caught);
+                (grip, club, pushed) = (line.grip, line.turn, true);
+            }
             // The shoulders come forward for a club that is far away.
             for s in 0..2 {
                 let Some(hold) = holds[s].filter(|_| locked(s)) else { continue };
@@ -697,7 +705,8 @@ impl Skeleton {
             }
             for _ in 0..8 {
                 for s in 0..2 {
-                    let Some(hold) = holds[s].filter(|_| locked(s)) else { continue };
+                    // In need the lower hand lets go for a moment rather than pull the club into the body.
+                    let Some(hold) = holds[s].filter(|_| locked(s) && (round < 4 || s == lead)) else { continue };
                     let v = grip + club * hold.wrist - shoulder[s];
                     let most = self.arm * 0.997;
                     if v.length() > most {
@@ -755,7 +764,7 @@ impl Skeleton {
                 club = (ease * club).normalize();
                 grip = wrist - club * hold.wrist;
             }
-            if pose.long > 0.0 && locked(lead) {
+            if round < 4 && pose.long > 0.0 && locked(lead) {
                 let mut line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held };
                 let placed = around(&at, &d, &shoulder, grip, club);
                 pushed |= body::clear(&self.body, &placed, &mut line, holds[lead].map_or(0.06, |h| h.down));
