@@ -2,6 +2,7 @@
 //! Golfers, the caddie and the crowd: who is on screen and what they do.
 
 pub mod act;
+mod cloth;
 mod gallery;
 pub mod moves;
 pub mod rig;
@@ -59,7 +60,10 @@ pub struct Actor {
     club: Option<(String, Entity)>,
     phone: Option<Entity>,
     stance: Option<Stance>,
-    hair: (Vec2, Vec2),
+    hair: [(Vec2, Vec2); 2],
+    cloth: cloth::Cloth,
+    /// Stands on the ground beside the caddie.
+    bag: Option<Entity>,
     last: Vec3,
     blink: f32,
     skip: u8,
@@ -83,6 +87,8 @@ impl Actor {
             phone: None,
             stance: None,
             hair: default(),
+            cloth: default(),
+            bag: None,
             last: Vec3::ZERO,
             blink: 1.0,
             skip: 0,
@@ -148,8 +154,10 @@ fn cast(
             && id != "moss"
             && let Some(bag) = kit.models.get("props/golf_bag").and_then(|h| gltfs.get(h)?.default_scene.clone())
         {
-            let at = Transform::from_xyz(0.46, 0.0, 0.16).with_rotation(Quat::from_rotation_y(0.7));
-            commands.spawn((WorldAssetRoot(bag), at, Visibility::default(), ChildOf(e)));
+            let bag = commands.spawn((WorldAssetRoot(bag), BAG, Visibility::default(), ChildOf(e))).id();
+            let mut man = Actor::new(who, id, style);
+            man.bag = Some(bag);
+            commands.entity(e).insert(man);
         }
         Some(e)
     };
@@ -322,7 +330,7 @@ fn act(
                         for _ in 0..14 {
                             s.lean = skel.fit(s.address(), most);
                             let want = s.address();
-                            if skel.solve(&want, [0.0; 2], Vec2::ZERO).grip.distance(want.grip * k) < 0.012 {
+                            if skel.solve(&want, [0.0; 2], [Vec2::ZERO; 2]).grip.distance(want.grip * k) < 0.012 {
                                 break;
                             }
                             s.ball.z -= 0.028;
@@ -416,7 +424,8 @@ fn act(
                 // The ring light has his usual place.
                 let near =
                     near * if book.golfer(&round.players[round.turn].golfer).style == SwingStyle::Elegant { 0.35 } else { 1.0 };
-                let mut at = director.friend.unwrap_or(ball + r * (3.3 - 1.35 * near) - f * (0.8 - 0.5 * near));
+                let post = |near: f32| ball + r * (3.3 - 1.6 * near) - f * (0.8 - 0.5 * near);
+                let mut at = director.friend.unwrap_or(post(near));
                 at.y = ground(at);
                 let mine = book.golfer(&round.players[round.turn].golfer).caddie == a.id;
                 let ok = mine
@@ -431,6 +440,14 @@ fn act(
                 };
                 place.translation = at;
                 place.rotation = Quat::from_rotation_y(to.x.atan2(to.z));
+                // The bag stays behind when he steps in.
+                if let Some(mut b) = a.bag.and_then(|e| parts.get_mut(e).ok()) {
+                    *b = BAG;
+                    if director.friend.is_none() {
+                        let gone = post(0.0) - post(near);
+                        b.translation += place.rotation.inverse() * gone.with_y(ground(at + gone) - at.y);
+                    }
+                }
                 let away = g.live.as_ref().map(|s| s.pos());
                 let watch = match (g.motion, g.stage) {
                     (Motion::Feel(Feeling::Thrilled | Feeling::Record, _), _) => Watch::Cheer,
@@ -557,14 +574,21 @@ fn act(
         let wind = place.rotation.inverse() * Vec3::new(l.order.wind.x, 0.0, l.order.wind.y);
         let gust = 0.6 + 0.4 * (t * 1.9).sin();
         let aim = Vec2::new(-(wind.z * 0.035 * gust - speed.z * 0.22), wind.x * 0.05 * gust - speed.x * 0.22);
-        let (mut h, mut hv) = a.hair;
-        hv += (aim.clamp(Vec2::splat(-0.9), Vec2::splat(0.9)) - h) * 60.0 * dt - hv * 7.0 * dt;
-        h += hv * dt;
-        a.hair = (h.clamp(Vec2::splat(-1.0), Vec2::splat(1.0)), hv);
+        let mut to = aim.clamp(Vec2::splat(-0.9), Vec2::splat(0.9));
+        for ((h, v), (pull, drag)) in a.hair.iter_mut().zip([(60.0, 7.0), (42.0, 4.0)]) {
+            *v += (to - *h) * pull * dt - *v * drag * dt;
+            *h = (*h + *v * dt).clamp(Vec2::splat(-1.0), Vec2::splat(1.0));
+            to = *h * 1.25;
+        }
 
         let base =
             Transform { translation: pose.root * k, rotation: Quat::from_rotation_y(pose.root_yaw.to_radians()), ..default() };
-        let s = skel.solve(&whole, feet, a.hair.0);
+        let mut s = skel.solve(&whole, feet, a.hair.map(|h| h.0));
+        if !s.hem.is_empty() {
+            let blow = Vec3::new(l.order.wind.x, 0.0, l.order.wind.y);
+            let by = a.cloth.hang(&s.hem, place.mul_transform(base), blow, t, dt);
+            skel.sway(&mut s, &by);
+        }
         for (i, e) in a.bones.iter().enumerate() {
             if let Ok(mut b) = parts.get_mut(*e) {
                 *b = if i == 0 { base * s.bones[0] } else { s.bones[i] };
@@ -645,6 +669,13 @@ fn act(
         a.skel = Some(skel);
     }
 }
+
+/// Where the bag stands beside the caddie.
+const BAG: Transform = Transform {
+    translation: Vec3::new(0.46, 0.0, 0.16),
+    rotation: Quat::from_xyzw(0.0, 0.342_898, 0.0, 0.939_373),
+    scale: Vec3::ONE,
+};
 
 /// Shaft length from the end of the grip to the face, metres.
 fn club_length(c: Club, putter: &str) -> f32 {

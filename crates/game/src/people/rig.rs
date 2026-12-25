@@ -204,6 +204,8 @@ struct Ids {
     ball: [usize; 2],
     /// Down the back, and in front of each shoulder.
     hair: [Vec<usize>; 3],
+    /// Round the hem of a skirt or a loose shirt.
+    hem: Vec<usize>,
 }
 
 fn euler(v: Vec3) -> Quat {
@@ -227,7 +229,7 @@ impl Skeleton {
         let mut best = (f32::MAX, p.chest.y);
         for i in 0..22 {
             p.chest.y = (14.0 + i as f32 * 2.0).min(most);
-            let s = self.solve(&p, [0.0; 2], Vec2::ZERO);
+            let s = self.solve(&p, [0.0; 2], [Vec2::ZERO; 2]);
             let miss = s.grip.distance(p.grip * self.size) * 100.0 + (p.chest.y - 33.0).abs() * 0.05;
             // Arms should hang nearly straight, not folded.
             let hand = (s.hands[0].distance(s.shoulders[0]) / self.arm).min(1.0);
@@ -258,6 +260,7 @@ impl Skeleton {
             Some([finger("thumb", s)?, finger("index", s)?, finger("middle", s)?, finger("ring", s)?, finger("pinky", s)?])
         };
         let hair = ["hair", "hairl", "hairr"].map(|n| (1..8).map_while(|i| id(&format!("{n}_0{i}"))).collect());
+        let hem = (1..13).map_while(|i| id(&format!("hem_{i:02}"))).collect();
         let ids = Ids {
             pelvis: id("pelvis")?,
             spine: [id("spine_01")?, id("spine_02")?, id("spine_03")?],
@@ -276,6 +279,7 @@ impl Skeleton {
             foot: two("foot")?,
             ball: two("ball")?,
             hair,
+            hem,
         };
         let size = bones[ids.pelvis].pos.y / HIP;
         let arm =
@@ -303,7 +307,7 @@ impl Skeleton {
 
     /// Bone transforms for a pose. `ground` is the height under each foot, and
     /// `reach` pulls the club closer when the arms are too short.
-    pub fn solve(&self, pose: &Pose, ground: [f32; 2], hair: Vec2) -> Solved {
+    pub fn solve(&self, pose: &Pose, ground: [f32; 2], hair: [Vec2; 2]) -> Solved {
         let b = &self.bones;
         let id = &self.ids;
         let k = self.size;
@@ -342,6 +346,8 @@ impl Skeleton {
         d[id.head] = Some(head);
         for (chain, i, h) in id.hair.iter().flat_map(|c| c.iter().enumerate().map(move |(i, h)| (c, i, h))) {
             let s = [0.35, 0.65, 0.85, 1.0].get(i).copied().unwrap_or(1.0);
+            // The ends come after the roots.
+            let hair = hair[0].lerp(hair[1], i as f32 / (chain.len() - 1).max(1) as f32);
             let hang = Quat::from_rotation_x(hair.x * s) * Quat::from_rotation_z(hair.y * s);
             // Long hair hangs down whatever the head does.
             let next = chain.get(i + 1).copied();
@@ -522,6 +528,29 @@ impl Skeleton {
             d[ib] = Some(yaw * Quat::from_rotation_x((f.heel * 0.12).to_radians()));
         }
 
+        // A hem goes where the hips and the nearer thigh take it.
+        let hem = id.hem.iter().map(|h| {
+            let (top, down) = (b[*h].pos, b[*h].rot * Vec3::Y);
+            let tip = top + down * HEM * k;
+            let out = (tip - b[id.pelvis].pos).with_y(0.0).normalize_or(Vec3::Z);
+            let l = (tip.x / (0.14 * k) + 0.5).clamp(0.0, 1.0);
+            let l = l * l * (3.0 - 2.0 * l);
+            let carry = |p: Vec3, legs: f32, free: bool| {
+                [(id.pelvis, 1.0 - legs), (id.thigh[0], legs * l), (id.thigh[1], legs * (1.0 - l))]
+                    .iter()
+                    .map(|(i, w)| {
+                        let q = d[*i].unwrap_or_default();
+                        if free { q * p * *w } else { (at[*i] + q * (p - b[*i].pos)) * *w }
+                    })
+                    .sum::<Vec3>()
+            };
+            // Cloth in front lies on the thighs, at the back it hangs from the hips.
+            let front = ((out.z + 0.7) / 0.9).clamp(0.0, 1.0);
+            let (high, low) = (0.30 + 0.38 * front, 0.85 + 0.12 * front);
+            Hem { top: carry(top, high, false), tip: carry(tip, low, false), out: carry(out, low, true).normalize_or(out) }
+        });
+        let hem = hem.collect();
+
         // Eyes finish what the neck could not.
         for e in id.eyes {
             if e != id.head {
@@ -560,6 +589,20 @@ impl Skeleton {
             hands: [at[id.hand[0]], at[id.hand[1]]],
             palms: [0, 1].map(|s| Affine3A::from_rotation_translation(d[id.hand[s]].unwrap_or_default(), at[id.hand[s]])),
             shoulders: shoulder,
+            hem,
+            seat: (at[id.pelvis], d[id.pelvis].unwrap_or_default() * b[id.pelvis].rot),
+        }
+    }
+
+    /// Lets the hem hang away from where the body holds it.
+    pub fn sway(&self, s: &mut Solved, by: &[Vec3]) {
+        for ((h, i), by) in s.hem.iter().zip(&self.ids.hem).zip(by) {
+            let rest = &self.bones[*i];
+            let out = (rest.pos - self.bones[self.ids.pelvis].pos).with_y(0.0).normalize_or(Vec3::Z);
+            let g = turn((rest.rot * Vec3::Y, out), (h.tip + *by - h.top, h.out)) * rest.rot;
+            let back = s.seat.1.inverse();
+            s.bones[*i].translation = back * (h.top - s.seat.0);
+            s.bones[*i].rotation = (back * g).normalize();
         }
     }
 
@@ -572,6 +615,25 @@ impl Skeleton {
 /// Where the hands hold the grip, metres from its end.
 pub const HOLD: [f32; 2] = [0.060, 0.150];
 
+/// Length of the bones round a hem.
+const HEM: f32 = 0.17;
+
+/// One of the bones round a hem, held by the body alone.
+#[derive(Clone, Copy, Debug)]
+pub struct Hem {
+    top: Vec3,
+    pub tip: Vec3,
+    /// Away from the body.
+    pub out: Vec3,
+}
+
+#[cfg(test)]
+impl Hem {
+    pub fn new(top: Vec3, tip: Vec3, out: Vec3) -> Self {
+        Self { top, tip, out }
+    }
+}
+
 pub struct Solved {
     pub bones: Vec<Transform>,
     /// Club: end of the grip and turn.
@@ -580,6 +642,8 @@ pub struct Solved {
     pub hands: [Vec3; 2],
     pub palms: [Affine3A; 2],
     pub shoulders: [Vec3; 2],
+    pub hem: Vec<Hem>,
+    seat: (Vec3, Quat),
 }
 
 trait SlerpTo {

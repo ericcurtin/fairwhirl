@@ -886,7 +886,7 @@ fn speech(p: &mut Kids, t: &Theme, low: f32) {
     .with_children(|p| {
         p.spawn((
             Node {
-                max_width: px(470),
+                max_width: px(if t.small { 430.0 } else { 470.0 }),
                 padding: UiRect { left: px(12), right: px(22), top: px(10), bottom: px(11) },
                 border_radius: round(22.0),
                 ..row(13.0)

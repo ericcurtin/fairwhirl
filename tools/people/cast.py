@@ -132,15 +132,16 @@ SAIGE_LOOKS = {
 def saige(kind="main"):
     sp = people.SAIGE; o = SAIGE_LOOKS[kind]; h = body.Human(sp); h.bvh()
     h.skull = hair.Skull(h); sk = h.skull; H = getattr(hair, o["hair"])(h, sp["hair"])
+    knee = h.J["l-knee"][1]; leg = h.J["l-upper-leg"][1] - knee; y1 = knee + leg * .60; hem_bones(h, y1, .17)
     D = Dress(h); t = D.t; J = h.J; col = {k: rgb(v) for k, v in o.items() if isinstance(v, str) and len(v) == 6}; white = rgb("f9f7f3")
-    yw = J["spine-4"][1] + .045; sh = J["l-shoulder"][1]; knee = J["l-knee"][1]; leg = J["l-upper-leg"][1] - knee
-    y1 = knee + leg * .60; ys0 = knee + leg * .565    # the solid shorts end below the hem of the skirt
+    yw = J["spine-4"][1] + .045; sh = J["l-shoulder"][1]
+    ys0 = y1 + .008    # the solid shorts reach almost to the hem of the skirt
     f = lambda v: soft_min(yw - .012 - v[:, 1], v[:, 1] - ys0)
-    t0 = tights(h, 0); s = t0.cut(f(t0.v)).main(); s.v = s.v + s.normals() * .003; s = s.rim(.012, .004)
+    t0 = tights(h, 0); s = t0.cut(f(t0.v)).main(); s.v = s.v + s.normals() * (.003 + .003 * smooth(ys0 + .06, ys0, s.v[:, 1]))[:, None]; s = s.rim(.012, .004)
     g = Garment(h, "bottom"); c = np.array([s.v[q].mean(0) for q in s.F])
     g.add(s.v, s.F, s.M @ h.W, panel=(c[:, 0] > 0) * 1 + (c[:, 2] > J["l-upper-leg"][2]) * 2, id=0, boost=.6)
     V, F, W, A, pan = slim_skirt(h, yw, y1, flare=.022, vents=(.55, .72, .89) if kind != "club" else tuple(np.arange(12) * np.pi / 6 + .26))
-    g.add(V, F, W, V, panel=pan, id=1)
+    g.add(V, F, hang(h, V, W, y1), V, panel=pan, id=1)
     lp = girdle(h, yw + .006, 64, .0065); bw = nearest_w(lp, t.v, t.M @ h.W)
     b = band(h, lp, bw, np.array([0, 1.0, 0]), .040, .0030)
     g.add(b[0], b[1], b[2], np.c_[b[0][:, 0], np.repeat([-.5, -.5, -.3, .3, .5, .5], 64), b[0][:, 2]], uv=b[3], ft=b[4], id=2)
@@ -191,7 +192,7 @@ def saige(kind="main"):
         t2 = P[..., 1]; c = np.where((i == 2)[..., None], col["belt"], c); h1 = np.where(i == 2, .0004 * smooth(.05, .0, np.abs(np.abs(t2) - .4)), h1)
         return c, h1
     ba = D.base_w(*ARM); D.hide(np.where(edge_dist(h.v, [s0.v[l] for l in loops]) > .018, top_f(h.v, ba), 0), .004, arms=True); D.hide(f(h.v), .02)
-    tuck(h, lambda v: top_f(v, ba), [(s0.v, s0.F)]); tuck(h, f, [(t0.v + t0.normals() * .003, t0.F)])
+    tuck(h, lambda v: top_f(v, ba), [(s0.v, s0.F)]); tuck(h, lambda v: soft_min(yw - .012 - v[:, 1], v[:, 1] - ys0 + .010), [(t0.v + t0.normals() * .003, t0.F)])
     if o["crop"]: D.hide(np.where((h.v[:, 1] < yw + .01) & (ba < .3), f(h.v), -1), .02)
     gs, u, oo = glove(D, "l"); g3 = Garment(h, "glove"); g3.add(gs.v, gs.F, gs.M @ h.W, panel=hand_panels(h, gs, "l"), id=0)
 
@@ -388,7 +389,7 @@ def crappy_b(): return crappy(away=True)
 
 def crappy(away=False):
     sp = people.CRAPPY; h = body.Human(sp); h.bvh(); h.skull = hair.Skull(h)
-    H = hair.shaggy(h, sp["hair"]); D = Dress(h); t = D.t; n = h.names
+    H = hair.shaggy(h, sp["hair"]); y_hem = h.J["l-upper-leg"][1] - .13; hem_bones(h, y_hem, .20); D = Dress(h); t = D.t; n = h.names
     teal, cream, orange, dark = rgb("0f6a72"), rgb("f7edd6"), rgb("f27a21"), rgb("0a3c43")
     body_ = cream if away else teal; yoke = teal if away else cream
     hip = D.hip
@@ -428,6 +429,7 @@ def crappy(away=False):
     d = geo.relax(d, s.F, 1, .5)
     r, rest2 = seal(s, rest, d, .014, .004)
     W2 = hem_weights(r.v, r.M @ h.W, *worn, wornW, hip + .15, hip + .02, parts_of(h, r)[0])
+    W2 = hang(h, r.v, W2, y_hem, smooth(.25, .05, parts_of(h, r)[0]))
     c = np.array([rest2[q].mean(0) for q in r.F]); pan = top_panels(h, r, rest2)
     zc = h.J["l-shoulder"][2] - .005
     g2 = Garment(h, "top"); g2.add(r.v, r.F, W2, rest2, panel=pan, id=0)

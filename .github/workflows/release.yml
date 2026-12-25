@@ -22,10 +22,9 @@ jobs:
           - { name: linux-arm64, os: ubuntu-24.04-arm, setup: linux, target: aarch64-unknown-linux-gnu }
           - { name: windows-x86_64, os: windows-2025, setup: windows, target: x86_64-pc-windows-msvc }
           - { name: windows-arm64, os: windows-2025, setup: windows, target: aarch64-pc-windows-msvc }
-          - { name: macos, os: macos-15, setup: mac, target: aarch64-apple-darwin }
           - { name: android, os: ubuntu-24.04, setup: android, target: aarch64-linux-android }
-          # One job for both: Mac runners are scarce.
-          - { name: ios, os: macos-15, setup: mac, target: aarch64-apple-ios aarch64-apple-ios-sim, packages: ios ios-sim }
+          # One job for all three: Mac runners are scarce.
+          - { name: macos-ios, os: macos-15, setup: mac, target: aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim, packages: macos ios ios-sim }
     name: package (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
@@ -54,7 +53,7 @@ jobs:
         env:
           FAIRWHIRL_KEYSTORE_PASS: ${{ matrix.name == 'android' && secrets.ANDROID_KEYSTORE_PASS || '' }}
       - name: Starts
-        if: matrix.name == 'linux-x86_64' || matrix.name == 'linux-arm64' || matrix.name == 'windows-x86_64' || matrix.name == 'macos'
+        if: matrix.name == 'linux-x86_64' || matrix.name == 'linux-arm64' || matrix.name == 'windows-x86_64' || matrix.name == 'macos-ios'
         run: .github/starts.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

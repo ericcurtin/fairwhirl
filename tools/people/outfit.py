@@ -61,6 +61,28 @@ def pull_to(W, names, frm, to, k):
     return W
 
 
+HEM = .17
+
+
+def hem_bones(h, y1, r, n=8):
+    """Bones round a loose hem at height y1, so it can swing. r: distance from the middle. Call before the clothes get their weights."""
+    a = (np.arange(n) + .5) * 2 * np.pi / n; cz = h.J["l-upper-leg"][2]    # one over each thigh
+    for i, d in enumerate(np.stack([np.sin(a), 0 * a, np.cos(a)], 1)):
+        b = f"hem_{i + 1:02d}"; p = d * r + [0, y1, cz]
+        h.bones[b] = dict(head=p + [0, HEM, 0], tail=p, parent="pelvis", z=tuple(d)); h.names.append(b)
+    h.W = np.concatenate([h.W, np.zeros((len(h.W), n))], 1)
+
+
+def hang(h, v, W, y1, k=1.0, over=HEM):
+    """Hands the lower part of a garment to the hem bones. k: how much, per vertex."""
+    ids = [i for i, b in enumerate(h.names) if b.startswith("hem_")]; n = len(ids)
+    t = smooth(y1 + over, y1 + .01, v[:, 1]) * k
+    a = np.arctan2(v[:, 0], v[:, 2] - h.J["l-upper-leg"][2]) / (2 * np.pi) * n - .5; i = np.floor(a).astype(int); f = smooth(0, 1, a - i)
+    W = W * (1 - t)[:, None]; q = np.arange(len(v)); ids = np.array(ids)
+    W[q, ids[i % n]] += t * (1 - f); W[q, ids[(i + 1) % n]] += t * f
+    return W
+
+
 def neck_loop(v, F, h):
     """The border loop nearest to the neck."""
     L = geo.boundary(F)

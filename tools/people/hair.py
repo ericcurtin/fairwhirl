@@ -372,6 +372,15 @@ def shaggy(h, look):
             H.scalp_lock(float(a2), float(e2), LL, w * r.uniform(.85, 1.2), lambda d, t: away(d, t, tw, sweep, dr), n=8, seg=3,
                          lift=(v * .35 + .001, v, v * 1.02, v * .7 + .003 * tip), thick=.20, roll=r.uniform(-.18, .18),
                          prof=lambda t: smooth(-.6, .2, t) * (1 - .9 * smooth(.5, 1.03, t)))
+    # what hangs below the ears swings: at the nape and on each side
+    top, low = H.sk.C[1] + .02, H.sk.C[1] - .11; swing = {}
+    for name, az in (("hair", 180), ("hairl", 90), ("hairr", -90)):
+        swing[name] = chain(h, np.stack([H.sk.at(direction(np.float64(az), np.float64(e))[None], .012)[0] for e in (8, -20, -48)]), 2, name)
+    for q, V in enumerate(H.V):
+        x = np.clip((top - V[:, 1]) / (top - low), 0, 1); a = np.degrees(np.arctan2(V[:, 0], V[:, 2] - H.sk.C[2])); W = np.zeros((len(V), len(h.names)))
+        for name, at in (("hair", 180), ("hairl", 90), ("hairr", -90)):
+            d = np.abs((a - at + 180) % 360 - 180); w = swing[name](x); W += np.pad(w, ((0, 0), (0, len(h.names) - w.shape[1]))) * np.clip(1 - d / 90, 0, 1)[:, None]
+        W[:, h.names.index("head")] += np.maximum(1 - W.sum(1), 0); H.W[q] = W / W.sum(1, keepdims=True)
     return H
 
 
@@ -382,13 +391,14 @@ def puff(h, look):
     H.cap(ln, tie, cols=90, rows=12, lift=.007, ridge=.0030, k=31, stop=.93)
     T = direction(*map(np.float64, tie)); p0 = sk.at(T[None], .010)[0]
     ax = np.array([0, .84, -.54]); ax /= np.linalg.norm(ax); R = look.get("size", .118) * k; c = p0 + ax * R * .60
+    nod = chain(h, np.stack([p0, p0 + ax * R]), 1); H.W[0] = np.pad(H.W[0], ((0, 0), (0, 1)))    # the ball bobs on its band
     # dark core so no gaps show
     a = np.arange(14) * 2 * np.pi / 14; el = np.radians(np.linspace(-85, 88, 9)); S1 = np.cross(ax, [1, 0, 0]); S1 /= np.linalg.norm(S1); S2 = np.cross(ax, S1)
     V = np.array([c + R * .80 * (np.cos(e) * (np.cos(t) * S1 + np.sin(t) * S2) + np.sin(e) * ax) for e in el for t in a])
     F = geo.grid(9, 14, True); f = F[60]
     if np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ (V[f[0]] - c) < 0: F = [q[::-1] for q in F]
     uv = np.array([(abs((j / 14 * 4) % 2 - 1) * H.CAP * .95 + .01, .35 + .5 * i / 8) for i in range(9) for j in range(14)])
-    H._add(V, F, [uv[f] for f in F], H.head(len(V)), c)
+    H._add(V, F, [uv[f] for f in F], nod(np.ones(len(V))), c)
     m = look.get("n", 200); ga = np.pi * (3 - 5 ** .5)
     for i in range(m):
         y = 1 - 1.80 * (i + .5) / m; q = np.sqrt(1 - y * y); t = i * ga
@@ -398,7 +408,7 @@ def puff(h, look):
         a = (u - .5) * r.uniform(3.4, 4.6); rr = R * r.uniform(.12, .19); up = R * (.80 + r.uniform(.02, .20) * np.sin(np.pi * u) + r.uniform(-.02, .06))
         P = c + d * up[:, None] + (t1 * np.sin(a)[:, None] + t2 * (np.cos(a) - .3)[:, None]) * rr
         N = d * .8 + (t1 * np.sin(a)[:, None] + t2 * np.cos(a)[:, None]) * .8; N /= np.linalg.norm(N, axis=1, keepdims=True)
-        H.lock(P, N, R * r.uniform(.17, .25), .34, i % 4, seg=2, prof=lambda x: smooth(-.35, .25, x) * (1 - .7 * smooth(.7, 1.05, x)), C=c)
+        H.lock(P, N, R * r.uniform(.17, .25), .34, i % 4, seg=2, prof=lambda x: smooth(-.35, .25, x) * (1 - .7 * smooth(.7, 1.05, x)), C=c, W=nod(np.ones(9)))
     a = np.linspace(0, 2 * np.pi, 21)[:-1]; b = np.linspace(0, 2 * np.pi, 9)[:-1]; o = p0 + ax * .006
     V = np.array([o + (S1 * np.cos(p) + S2 * np.sin(p)) * (R * .40 + .009 * np.cos(q)) + ax * .011 * np.sin(q) for p in a for q in b])
     F = geo.grid(20, 8, True) + [[19 * 8 + j, 19 * 8 + (j + 1) % 8, (j + 1) % 8, j] for j in range(8)]
