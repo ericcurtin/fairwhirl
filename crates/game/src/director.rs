@@ -87,7 +87,9 @@ fn lamp(
     };
     let close = matches!(d.kind, Kind::Rest | Kind::Card);
     let against = (t.forward().dot(d.sun) + 0.35).clamp(0.0, 1.0);
-    let want = if close { 1.6e6 * against } else { 0.0 };
+    // A party is seen from further away.
+    let far = if d.friend.is_some() { 3.0 } else { 1.0 };
+    let want = if close { 1.6e6 * against * far } else { 0.0 };
     if l.intensity != want {
         l.intensity = want;
     }
@@ -261,7 +263,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         if g.cheer.is_some_and(|s| s > Size::Short) {
             party(g, d, turn, left)
         } else {
-            reaction(g, turn, left, (d.sun, d.tall), g.clock - 1.0)
+            reaction(g, turn, left, d.tall, g.clock - 1.0)
         }
     };
     let (kind, want, speed) = match g.stage {
@@ -328,7 +330,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         Stage::Rest if g.clock > 1.1 => (Kind::Rest, joy(d), 0.0),
         Stage::Rest => (d.kind, d.now, 0.0),
         Stage::HoleOver => {
-            let mut v = reaction(g, turn, left, (d.sun, d.tall), g.clock + 1.0);
+            let mut v = reaction(g, turn, left, d.tall, g.clock + 1.0);
             if d.aspect > 1.2 {
                 // The card is on the right.
                 let aside = (v.look - v.eye).cross(Vec3::Y).normalize_or_zero() * 0.42;
@@ -351,7 +353,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
 
 /// A record: golfer and caddie side by side, with room for the banner on the left.
 fn party(g: &Game, d: &mut Director, turn: usize, left: bool) -> View {
-    let near = reaction(g, turn, left, (d.sun, d.tall), g.clock - 1.0);
+    let near = reaction(g, turn, left, d.tall, g.clock - 1.0);
     let body = near.look.with_y(near.look.y - d.tall * 0.70);
     let to = (near.eye - body).with_y(0.0).normalize_or(Vec3::Z);
     let right = Vec3::new(to.z, 0.0, -to.x);
@@ -364,19 +366,17 @@ fn party(g: &Game, d: &mut Director, turn: usize, left: bool) -> View {
     View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look, fov }
 }
 
-/// Close on the golfer's face and hands after the shot.
-fn reaction(g: &Game, turn: usize, left: bool, (sun, tall): (Vec3, f32), t: f32) -> View {
+/// Close on the golfer's face and hands after the shot. They turn to this side, and their people stand behind.
+fn reaction(g: &Game, turn: usize, left: bool, tall: f32, t: f32) -> View {
     let from = g.live.as_ref().map_or(g.play(turn).ball, |l| l.before).as_vec3();
     let h = g.live.as_ref().map_or(g.heading, |l| l.heading);
     let f = Vec3::new(h.sin() as f32, 0.0, -h.cos() as f32);
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
     let body = from - r * 0.75;
-    // From the front, on whichever side the sun is.
     let dir = |a: f32| f * a.cos() + r * a.sin();
     // After a putt they stand more side on.
     let putt = g.live.as_ref().is_some_and(|l| l.club == Club::Putter);
-    let (one, two) = if putt { (0.0, 1.15) } else { (-0.5, 0.9) };
-    let a = if dir(one).dot(sun) > dir(two).dot(sun) + 0.15 { one + t * 0.05 } else { two - t * 0.06 };
+    let a = if putt { 1.15 } else { 0.9 } - t * 0.06;
     let k = tall / 1.75;
     let eye = above(&g.map, body + dir(a) * 3.25 * k + Vec3::Y * 1.35, 1.0);
     // Room above the head for what they say.

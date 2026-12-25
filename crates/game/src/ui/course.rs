@@ -9,7 +9,7 @@ use super::{
     menus::{level_chip, shade, top},
     players::{badge, name_line},
 };
-use crate::app::{Act, Mode, Player, Screen, SensorKind};
+use crate::app::{Act, Mode, Player, Screen, Seat, SensorKind};
 use bevy::prelude::*;
 use fairwhirl_core::{
     bests::{Feat, Kind, What},
@@ -156,7 +156,9 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                 });
                 // The round.
                 let practice = c.desk.mode == Mode::Practice;
-                let line = &c.desk.line[..c.desk.line.len().min(if practice { 1 } else { 4 })];
+                let alone = [Seat { who: c.me.id, golfer: c.me.golfer.clone() }];
+                let line = if c.desk.line.is_empty() { &alone[..] } else { &c.desk.line };
+                let line = &line[..line.len().min(if practice { 1 } else { 4 })];
                 p.spawn((
                     Node {
                         width: px(if t.small { 392.0 } else { 420.0 }),

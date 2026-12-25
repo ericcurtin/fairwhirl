@@ -554,13 +554,17 @@ enum Note {
     Fine { what: String, much: u32, total: u32 },
 }
 
-#[derive(Component)]
+#[derive(Component, Default)]
 struct Floats {
     age: f32,
     life: f32,
     rise: f32,
     sway: f32,
     slip: bool,
+    chat: bool,
+    /// Room made for newer messages below, and how much of it is taken.
+    up: f32,
+    lift: f32,
 }
 
 const NAMES: [&str; 10] = [
@@ -674,7 +678,8 @@ fn float(
         let gone = 1.0 - smooth((k - 0.86) / 0.14);
         u.scale = Vec2::splat((if t.calm { 1.0 } else { 0.6 + 0.4 * smooth(pop) }) * gone.max(0.01));
         let x = if f.slip { -460.0 * (1.0 - smooth(f.age / 0.35)) } else { (f.age * 2.4 + f.sway * 9.0).sin() * 10.0 * f.sway };
-        u.translation = Val2::px(x, -f.rise * k);
+        f.lift += (f.up - f.lift) * (1.0 - (-dt * 14.0).exp());
+        u.translation = Val2::px(x, -f.rise * k - f.lift);
         if f.slip {
             u.rotation = Rot2::degrees(-2.5);
         }
@@ -688,11 +693,12 @@ fn float(
         *wait > 0.0
     });
     // Each message pushes the older ones up.
-    let line = if t.small { 46.0 } else { 58.0 };
+    let line = if t.small { 36.0 } else { 42.0 };
+    let mut fresh = 0.0;
     for n in due {
         let floats = |life: f32, rise: f32, sway: f32, slip: bool| {
             (
-                Floats { age: 0.0, life, rise, sway, slip },
+                Floats { age: 0.0, life, rise, sway, slip, ..default() },
                 UiTransform::default(),
                 bevy::picking::Pickable::IGNORE,
                 GlobalZIndex(6),
@@ -700,21 +706,23 @@ fn float(
         };
         match n {
             Note::Chat { name, text: says, rude } => {
-                let slot = shown.iter().filter(|x| x.1.age < 0.5).count() as f32;
-                let place = pinned(Node {
-                    left: px(t.edge + 22.0),
-                    bottom: percent(27),
-                    margin: UiRect::bottom(px(slot * line)),
-                    ..row(0.0)
-                });
-                commands.spawn((floats(4.2, t.size.y * 0.12, 0.0, false), place)).with_children(|p| {
+                for (_, mut f, _) in shown.iter_mut().filter(|x| x.1.chat) {
+                    f.up += line;
+                }
+                let place = pinned(Node { left: px(t.edge + 22.0), bottom: percent(27), ..row(0.0) });
+                let (mut f, u, i, z) = floats(4.2, 0.0, 0.0, false);
+                f.chat = true;
+                (f.up, f.lift) = (fresh * line, fresh * line);
+                fresh += 1.0;
+                commands.spawn((f, u, i, z, place)).with_children(|p| {
                     p.spawn((
-                        Node { padding: UiRect::axes(px(14), px(7)), border_radius: round(18.0), max_width: px(330), ..row(8.0) },
+                        Node { padding: UiRect::axes(px(14), px(7)), border_radius: round(18.0), ..row(8.0) },
                         BackgroundColor(if rude { fade(0x5A2330, 0.80) } else { fade(INK, 0.62) }),
                     ))
                     .with_children(|p| {
                         text(p, &t, name, SMALL, Face::Heavy, hue(if rude { 0xFF9C94 } else { SUN }));
-                        text(p, &t, says, SMALL + 1.0, Face::Semi, Color::WHITE);
+                        let e = text(p, &t, says, SMALL + 1.0, Face::Semi, Color::WHITE);
+                        p.commands_mut().entity(e).insert(TextLayout::no_wrap());
                     });
                 });
             }
