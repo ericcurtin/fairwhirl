@@ -16,6 +16,8 @@ struct Water {
     sun_colour: vec4<f32>,
     // turn of the sky, haze reach, 1 for a pond, share of mirror
     look: vec4<f32>,
+    shallow: vec4<f32>,
+    deep: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> w: Water;
@@ -86,8 +88,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Clear and turquoise in the shallows, deep blue further out.
     let clear = exp(-depth * vec3(0.95, 0.30, 0.22) * mix(1.0, 1.6, pond));
-    let shallow = mix(vec3(0.03, 0.60, 0.62), vec3(0.10, 0.36, 0.26), pond);
-    let deep = mix(vec3(0.004, 0.13, 0.36), vec3(0.02, 0.11, 0.09), pond);
+    let shallow = w.shallow.rgb;
+    let deep = w.deep.rgb;
     let patches = textureSample(waves, wave_s, p.xz / 260.0).x - 0.5;
     var body = mix(deep, shallow, exp(-depth * mix(0.20, 0.7, pond))) * (1.0 + patches * 0.5);
 

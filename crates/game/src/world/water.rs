@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::{land::Fields, sky::Weather};
+use super::{land::Fields, look::Palette, sky::Weather};
 use bevy::{
     asset::RenderAssetUsages,
     light::{NotShadowCaster, NotShadowReceiver},
@@ -21,6 +21,8 @@ pub struct WaterLook {
     pub sun: Vec4,
     pub sun_colour: Vec4,
     pub look: Vec4,
+    pub shallow: Vec4,
+    pub deep: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
@@ -84,6 +86,7 @@ pub fn spawn(
     map: &HoleMap,
     f: &Fields,
     w: &Weather,
+    palette: &Palette,
     mirror: Option<Handle<Image>>,
     server: &AssetServer,
     meshes: &mut Assets<Mesh>,
@@ -91,7 +94,9 @@ pub fn spawn(
 ) {
     let [r, g, b] = w.mood.haze;
     let [sr, sg, sb] = w.mood.sun_colour;
-    let make = |pond: bool| WaterMaterial {
+    let make = |pond: bool| {
+        let (shallow, deep) = if pond { palette.pond } else { palette.sea };
+        WaterMaterial {
         look: WaterLook {
             origin: f.origin,
             size: f.size,
@@ -101,6 +106,8 @@ pub fn spawn(
             sun: w.to_sun().extend(w.mood.sky),
             sun_colour: Vec4::new(sr, sg, sb, 1.0),
             look: Vec4::new(w.turn, w.mood.haze_reach, pond as u32 as f32, (mirror.is_some() && !pond) as u32 as f32),
+            shallow: shallow.extend(1.0),
+            deep: deep.extend(1.0),
         },
         near: f.height.clone(),
         far: f.far.clone(),
@@ -108,6 +115,7 @@ pub fn spawn(
         foam: server.load("ground/foam.png"),
         pano: server.load(format!("sky/{}_low.jpg", w.mood.file)),
         mirror: mirror.clone().unwrap_or_else(|| server.load("ground/foam.png")),
+        }
     };
     let still = (NotShadowCaster, NotShadowReceiver, bevy::camera::visibility::RenderLayers::layer(MAIN_ONLY));
     if map.land.has_sea() {

@@ -5,6 +5,7 @@ pub mod grass;
 pub mod kit;
 pub mod land;
 pub mod life;
+pub mod look;
 pub mod mips;
 pub mod plants;
 pub mod sites;
@@ -22,8 +23,8 @@ use bevy::{
     prelude::*,
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
 };
-use fairwhirl_content::{HoleMap, terrain::Plant};
-use std::sync::Arc;
+use fairwhirl_content::{HoleMap, Kind, terrain::Plant};
+use std::{collections::BTreeSet, sync::Arc};
 
 /// Ask for a hole by inserting this.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -43,6 +44,7 @@ pub struct Loaded {
     pub map: Arc<HoleMap>,
     pub root: Entity,
     pub weather: sky::Weather,
+    pub palette: look::Palette,
     pub fields: land::Fields,
 }
 
@@ -58,7 +60,7 @@ struct Making(Task<Made>);
 
 /// Light panoramas, kept because the light cube is made from them.
 #[derive(Resource)]
-struct Lights(Vec<(&'static str, Handle<Image>)>);
+struct Lights(Vec<(String, Handle<Image>)>);
 
 /// Set once the shared pictures and models are in memory.
 #[derive(Resource, Default)]
@@ -79,17 +81,79 @@ impl Plugin for WorldPlugin {
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
         .add_systems(Startup, fetch)
-        .add_systems(Update, (mips::add_mips, prepare, start, finish, settle_light, grass::tend).chain())
+        .add_systems(Update, (mips::add_mips, stock, prepare, start, finish, settle_light, grass::tend).chain())
         .add_systems(Update, life::live)
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
 }
 
 fn fetch(mut commands: Commands, server: Res<AssetServer>, mut kit: ResMut<kit::Kit>) {
-    commands.insert_resource(land::GroundArt::load(&server));
-    commands.insert_resource(Lights(["day", "bright", "gold"].map(|n| (n, server.load(format!("sky/{n}_env.rgbe.png")))).into()));
-    for f in ["plants", "rocks", "village", "props"] {
-        kit.load(&server, f);
+    commands.init_resource::<land::GroundArt>();
+    let all = crate::bundle::list("sky", "_env.rgbe.png");
+    let named = all.into_iter().map(|f| {
+        let name = f.trim_start_matches("sky/").trim_end_matches("_env.rgbe.png").to_string();
+        (name, server.load(f))
+    });
+    commands.insert_resource(Lights(named.collect()));
+}
+
+/// Models that a course needs: its plants, its set pieces, and what every round uses.
+fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) -> BTreeSet<String> {
+    let sites = |c: &fairwhirl_content::Course| -> BTreeSet<String> {
+        c.holes.iter().flat_map(|h| h.sites.iter().map(|s| sites::file_name(&s.0).to_string())).collect()
+    };
+    let here = sites(course);
+    let elsewhere: BTreeSet<String> = all.iter().flat_map(sites).filter(|s| !here.contains(s)).collect();
+    let mut out = BTreeSet::new();
+    for folder in ["rocks", "village", "props"] {
+        for f in crate::bundle::list(folder, ".glb") {
+            let name = f.trim_end_matches(".glb");
+            let own = name.rsplit('/').next().unwrap_or(name).trim_end_matches("_lod1");
+            // Small things of play are in the same folder as animals and boats.
+            if here.contains(own) || (folder == "props" && !elsewhere.contains(own)) {
+                out.insert(name.to_string());
+            }
+        }
+    }
+    let kinds: BTreeSet<Kind> = course
+        .holes
+        .iter()
+        .flat_map(|h| {
+            let woods = h.woods.iter().flat_map(|w| w.mix.iter().copied());
+            woods.chain(h.rows.iter().map(|r| r.kind)).chain(h.scenery.iter().map(|s| s.0))
+        })
+        .collect();
+    let starts: Vec<&str> =
+        kinds.iter().map(|k| k.file()).chain(kinds.contains(&Kind::Palm).then_some("fanpalm")).collect();
+    for f in crate::bundle::list("plants", ".glb") {
+        let name = f.trim_end_matches(".glb");
+        let own = name.trim_start_matches("plants/");
+        if starts.iter().any(|s| own.strip_prefix(s).is_some_and(|r| r.is_empty() || r.starts_with('_'))) {
+            out.insert(name.to_string());
+        }
+    }
+    out
+}
+
+/// Fetches what the next course needs and lets go of the last one.
+fn stock(
+    order: Option<Res<Order>>,
+    server: Res<AssetServer>,
+    mut kit: ResMut<kit::Kit>,
+    mut art: ResMut<land::GroundArt>,
+    mut ready: ResMut<Ready>,
+    mut now: Local<Option<usize>>,
+) {
+    let course = order.map_or(0, |o| o.course);
+    if *now == Some(course) {
+        return;
+    }
+    *now = Some(course);
+    let all = fairwhirl_content::courses();
+    let Some(c) = all.get(course) else { return };
+    art.want(&server, &look::Palette::new(c).ground);
+    if kit.stock(&server, &needs(c, &all)) || !art.ready {
+        ready.0 = false;
     }
 }
 
@@ -173,14 +237,18 @@ fn finish(
         commands.entity(old.root).try_despawn();
     }
     let map = made.map;
-    let weather = sky::Weather::new(map.hole.sky, sun_side(&map));
+    let palette = look::Palette::new(&fairwhirl_content::courses()[made.order.course]);
+    let mut weather = sky::Weather::new(map.hole.sky, sun_side(&map));
+    let [r, g, b] = weather.mood.haze;
+    weather.mood.haze = (Vec3::new(r, g, b) * palette.haze).to_array();
+    weather.mood.haze_reach *= palette.far;
     let root = commands.spawn((Transform::default(), Visibility::default(), Name::new("hole"))).id();
     sky::spawn(&mut commands, root, &weather, &q, &server, &mut s.meshes, &mut s.skies);
-    let fields = land::spawn(&mut commands, root, &map, made.land, &art, &mut s.images, &mut s.meshes, &mut s.grounds);
+    let fields = land::spawn(&mut commands, root, &map, made.land, &palette, &art, &mut s.images, &mut s.meshes, &mut s.grounds);
     let mirror = mirror.map(|m| m.0.clone());
-    water::spawn(&mut commands, root, &map, &fields, &weather, mirror, &server, &mut s.meshes, &mut s.waters);
+    water::spawn(&mut commands, root, &map, &fields, &weather, &palette, mirror, &server, &mut s.meshes, &mut s.waters);
     let wind = made.order.wind;
-    let lawn = grass::Lawn::new(root, &q, &fields, art.noise.clone(), wind, &mut s.meshes, &mut s.grasses);
+    let lawn = grass::Lawn::new(root, &q, &fields, &palette, art.noise.clone(), wind, &mut s.meshes, &mut s.grasses);
     commands.insert_resource(lawn);
     nursery.set_wind(wind, &mut s.foliage);
     let mut far = woods::Woods::default();
@@ -207,7 +275,7 @@ fn finish(
             e.insert(GeneratedEnvironmentMapLight { environment_map: c.clone(), intensity: weather.mood.fill, ..default() });
         }
     }
-    commands.insert_resource(Loaded { order: made.order, map, root, weather, fields });
+    commands.insert_resource(Loaded { order: made.order, map, root, weather, palette, fields });
 }
 
 /// The sky does not change during a hole, so its light is worked out once

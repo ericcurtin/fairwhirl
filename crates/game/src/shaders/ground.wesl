@@ -30,8 +30,18 @@ struct Ground {
     has_sea: f32,
     grid: f32,
     detail: f32,
-    tee_turn: f32,
-    dry: f32,
+    // 0 bands, 1 diamonds, 2 halves, 3 no pattern
+    mowing: f32,
+    // Strength of the beds in the rock
+    bands: f32,
+    // Colour factors. Then: height of the snow line
+    fair: vec4<f32>,
+    rough: vec4<f32>,
+    sand: vec4<f32>,
+    rock: vec4<f32>,
+    cover: vec4<f32>,
+    // Where the cover past the rough begins and is complete, how much, how patchy
+    reach: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> g: Ground;
@@ -79,7 +89,20 @@ fn layer(i: i32, uv: vec2<f32>, scale: f32, d: Slopes) -> Layer {
         r = textureSampleGrad(reliefs, layer_s, q, i, d.dx / scale, d.dy / scale);
     }
     // Mown turf is warmer and less vivid than the pictures.
-    let k = select(vec3(1.0), vec3(1.05, 0.78, 1.6), i == FAIRWAY) * select(vec3(1.0), vec3(1.24, 0.86, 1.9), i == GREEN) * select(vec3(1.0), vec3(1.35, 0.92, 1.5), i == ROUGH);
+    var k = vec3(1.0);
+    if i == FAIRWAY {
+        k = vec3(1.05, 0.78, 1.6) * g.fair.rgb;
+    } else if i == GREEN {
+        k = vec3(1.24, 0.86, 1.9) * mix(vec3(1.0), g.fair.rgb, 0.7);
+    } else if i == ROUGH {
+        k = vec3(1.35, 0.92, 1.5) * g.rough.rgb;
+    } else if i == SCRUB {
+        k = g.cover.rgb;
+    } else if i == SAND || i == SMOOTH {
+        k = g.sand.rgb;
+    } else if i == ROCK {
+        k = g.rock.rgb;
+    }
     return Layer(c.rgb * k, r.xy * 2.0 - 1.0, r.z, r.w);
 }
 
@@ -121,7 +144,7 @@ fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32) -> Layer {
     );
     // Beds of warmer and paler stone.
     let band = sin(p.y * 1.15 + macro_n * 6.0) * 0.5 + 0.5;
-    o.colour *= mix(vec3(0.94, 0.84, 0.72), vec3(1.08, 1.04, 0.98), band);
+    o.colour *= mix(vec3(1.0), mix(vec3(0.94, 0.84, 0.72), vec3(1.08, 1.04, 0.98), band), g.bands);
     // Dark and wet near the sea.
     if g.has_sea > 0.5 {
         let wet = 1.0 - smoothstep(0.25, 1.5 + macro_n, p.y);
@@ -207,8 +230,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             o = blend(o, layer(ROUGH, xz.yx, 11.0, Slopes(d.dx.yx, d.dy.yx)), far_mix);
         }
         o.colour = hue(o.colour, (n1.x - 0.5) * 0.55, 0.86 + n2.x * 0.18 + n3.x * 0.22);
-        let deep = smoothstep(14.0, 34.0, fairway + (n1.x - 0.5) * 22.0) * smoothstep(8.0, 20.0, green);
-        let dry = clamp(deep * g.dry * (0.25 + n1.x * 0.9), 0.0, 0.85) * smoothstep(0.42, 0.62, n1.x + n2.x * 0.25);
+        // What lies past the rough: dry patches in grass, or bare country with a clear edge.
+        let ragged = (n1.x - 0.5) * mix(3.0, 22.0, g.reach.w) + (n2.x - 0.5) * 1.2;
+        let round = smoothstep(7.0, mix(8.0, 20.0, g.reach.w), green) * smoothstep(5.0, 6.5, tee);
+        let deep = smoothstep(g.reach.x, g.reach.y, fairway + ragged) * round;
+        let spots = clamp(0.25 + n1.x * 0.9, 0.0, 0.85) * smoothstep(0.42, 0.62, n1.x + n2.x * 0.25);
+        let dry = deep * g.reach.z * mix(1.0, spots, g.reach.w);
         if dry > 0.01 {
             o = blend(o, layer(SCRUB, xz, 4.0, d), dry);
         }
@@ -221,7 +248,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         o = blend(o, first, cut);
     }
     let stripe_soft = max(0.035, px / 7.0);
-    let s1 = smoothstep(-stripe_soft, stripe_soft, sin(side * 0.4488) * 0.5);
+    var s1 = smoothstep(-stripe_soft, stripe_soft, sin(side * 0.4488) * 0.5);
+    if g.mowing > 2.5 {
+        s1 = 0.35 + n2.x * 0.5;
+    } else if g.mowing > 1.5 {
+        s1 = smoothstep(-0.25, 0.25, side);
+    } else if g.mowing > 0.5 {
+        let q = vec2(xz.x + xz.y, xz.x - xz.y) * 0.318;
+        let c1 = smoothstep(-stripe_soft, stripe_soft, sin(q.x) * 0.5);
+        let c2 = smoothstep(-stripe_soft, stripe_soft, sin(q.y) * 0.5);
+        s1 = (c1 + c2) * 0.5;
+    }
     if mown > 0.0 {
         var f = turf;
         // Two mowing directions: blades leaning away shine, towards you are dark.
@@ -254,7 +291,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Rock wherever it is steep, beach near the water.
     let steep = 1.0 - smoothstep(0.68, 0.80, normal.y + (n2.x - 0.5) * 0.16);
-    if g.has_sea > 0.5 || steep > 0.0 {
+    if g.has_sea > 0.5 || steep > 0.0 || p.y > g.fair.w - 150.0 {
         let sandy = beach * edge(shore - 13.0 + (n1.x - 0.5) * 9.0, 1.6);
         if sandy > 0.0 {
             let wet = edge(p.y - 0.42 - (n1.x - 0.5) * 0.25, 0.16);
@@ -267,6 +304,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let stone = max(sheer, steep * (1.0 - mown) * edge(-green + 2.0, 0.6) * edge(-bunker + 1.0, 0.4) * (1.0 - sandy * 0.6));
         if stone > 0.0 {
             o = blend(o, rock_layer(p, normal, n1.x), stone);
+        }
+        let white = smoothstep(g.fair.w - 40.0, g.fair.w + 40.0, p.y + (n3.x - 0.5) * 160.0 + (n1.x - 0.5) * 30.0) * smoothstep(0.42, 0.66, normal.y);
+        if white > 0.0 {
+            o = blend(o, Layer(vec3(0.86, 0.90, 0.96), vec2(0.0), 0.7, 1.0), white);
         }
         if g.has_sea > 0.5 && p.y < 0.1 {
             let floor_l = layer(SEABED, xz, 7.0, d);

@@ -16,6 +16,11 @@ struct Grass {
     size: vec2<f32>,
     // direction x, z, strength, reach of the blades
     wind: vec4<f32>,
+    // Colour factors. Then: mowing pattern, height of the rough
+    fair: vec4<f32>,
+    rough: vec4<f32>,
+    // Where bare country begins and is complete, how much, how patchy
+    reach: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> g: Grass;
@@ -75,6 +80,9 @@ fn vertex(in: In) -> Out {
     let rough = smoothstep(2.0, 3.4, fairway) * smoothstep(1.4, 3.0, green);
     let deep = smoothstep(16.0, 30.0, fairway);
     var tall = mix(0.032, mix(0.075, 0.12, n3.x) + deep * 0.14 * n1.x, rough);
+    tall *= mix(1.0, g.rough.w, rough);
+    let bare = smoothstep(g.reach.x, g.reach.y, fairway + (n1.x - 0.5) * 3.0) * smoothstep(7.0, 8.0, green) * smoothstep(5.0, 6.5, a.w);
+    tall *= 1.0 - bare * (1.0 - g.reach.w) * step(0.6, g.reach.z);
     tall = mix(tall, 0.013, smoothstep(0.15, -0.15, min(fairway, a.w)));
     tall *= smoothstep(1.35, 1.6, green) * smoothstep(0.02, 0.22, a.z) * smoothstep(0.0, 0.25, b.x) * smoothstep(3.5, 6.0, b.y + (1.0 - b.w) * 4.0);
     let e = 0.5;
@@ -101,9 +109,17 @@ fn vertex(in: In) -> Out {
     out.position = position_world_to_clip(p);
     out.normal = normalize(ground + vec3(lean.x, 0.0, lean.y) * 2.0 + in.normal * 9.0);
     // Match the ground below so the blades grow out of it.
-    let short_c = vec3(0.275, 0.43, 0.105);
-    let rough_c = vec3(0.155, 0.29, 0.045);
-    let stripe = smoothstep(-0.05, 0.05, sin(b.z * 0.4488) * 0.5);
+    let short_c = vec3(0.275, 0.43, 0.105) * g.fair.rgb;
+    let rough_c = vec3(0.155, 0.29, 0.045) * g.rough.rgb;
+    var stripe = smoothstep(-0.05, 0.05, sin(b.z * 0.4488) * 0.5);
+    if g.fair.w > 2.5 {
+        stripe = 0.35 + n2.x * 0.5;
+    } else if g.fair.w > 1.5 {
+        stripe = smoothstep(-0.25, 0.25, b.z);
+    } else if g.fair.w > 0.5 {
+        let q = vec2(xz.x + xz.y, xz.x - xz.y) * 0.318;
+        stripe = (smoothstep(-0.05, 0.05, sin(q.x) * 0.5) + smoothstep(-0.05, 0.05, sin(q.y) * 0.5)) * 0.5;
+    }
     let lane = smoothstep(-0.05, 0.05, sin(xz.x * 1.9) * 0.5);
     let on_short = 1.0 - rough;
     var c = mix(rough_c, short_c * mix(0.93, 1.13, select(stripe, lane, a.w < 0.3)), on_short);

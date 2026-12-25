@@ -16,7 +16,7 @@ pub struct Yard {
 }
 
 /// Names used by courses that differ from the file.
-fn file_name(site: &str) -> &str {
+pub fn file_name(site: &str) -> &str {
     match site {
         "wall" => "drywall_4m",
         "cart" => "golf_cart",
@@ -30,7 +30,7 @@ fn file_name(site: &str) -> &str {
 impl Yard {
     pub fn new(kit: &Kit, parts: &Parts, plain: &mut Assets<StandardMaterial>) -> Self {
         let mut models = HashMap::default();
-        for name in kit.models.keys().filter(|n| !n.starts_with("plants/")) {
+        for name in kit.models.keys().filter(|n| !n.starts_with("plants/") && !n.starts_with("people/")) {
             models.insert(name.rsplit('/').next().unwrap_or(name).to_string(), parts.standard(kit, name, plain));
         }
         Self { models }

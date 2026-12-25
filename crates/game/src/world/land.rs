@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The course surface: meshes, field textures and the ground material.
 
-use super::mips::{halve, smooth_sampler};
+use super::{
+    look::Palette,
+    mips::{halve, smooth_sampler},
+};
 use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
@@ -32,8 +35,14 @@ pub struct GroundLook {
     /// 1 shows the slope grid.
     pub grid: f32,
     pub detail: f32,
-    pub tee_turn: f32,
-    pub dry: f32,
+    pub mowing: f32,
+    pub bands: f32,
+    pub fair: Vec4,
+    pub rough: Vec4,
+    pub sand: Vec4,
+    pub rock: Vec4,
+    pub cover: Vec4,
+    pub reach: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
@@ -66,6 +75,8 @@ impl MaterialExtension for GroundExt {
 /// Source pictures of the ground, then the packed arrays made from them.
 #[derive(Resource, Default)]
 pub struct GroundArt {
+    /// Files the layers are made of.
+    names: Vec<String>,
     parts: Vec<[Handle<Image>; 3]>,
     pub colours: Handle<Image>,
     pub reliefs: Handle<Image>,
@@ -74,9 +85,14 @@ pub struct GroundArt {
 }
 
 impl GroundArt {
-    pub fn load(server: &AssetServer) -> Self {
-        let part = |n: &str| ["c", "n", "r"].map(|k| server.load(format!("ground/{n}_{k}.jpg")));
-        Self { parts: LAYERS.iter().map(|n| part(n)).collect(), noise: server.load("ground/noise.png"), ..default() }
+    /// Asks for the pictures of a course, unless they are here already.
+    pub fn want(&mut self, server: &AssetServer, names: &[String]) {
+        if self.names == names {
+            return;
+        }
+        let part = |n: &String| ["c", "n", "r"].map(|k| server.load(format!("ground/{n}_{k}.jpg")));
+        (self.names, self.parts, self.ready) = (names.to_vec(), names.iter().map(part).collect(), false);
+        self.noise = server.load("ground/noise.png");
     }
     /// Packs the layers once every picture has arrived.
     pub fn pack(&mut self, images: &mut Assets<Image>, size: usize, aniso: u16) {
@@ -388,6 +404,7 @@ pub fn spawn(
     parent: Entity,
     map: &HoleMap,
     parts: LandParts,
+    palette: &Palette,
     art: &GroundArt,
     images: &mut Assets<Image>,
     meshes: &mut Assets<Mesh>,
@@ -405,8 +422,14 @@ pub fn spawn(
         has_sea: map.land.has_sea() as u32 as f32,
         grid: 0.0,
         detail: 0.75,
-        tee_turn: 0.0,
-        dry: if map.land.has_sea() { 0.55 } else { 0.35 },
+        mowing: palette.stripes(),
+        bands: palette.bands,
+        fair: palette.fairway.extend(palette.snow),
+        rough: palette.rough.extend(1.0),
+        sand: palette.sand.extend(1.0),
+        rock: palette.rock.extend(1.0),
+        cover: palette.cover.extend(1.0),
+        reach: palette.reach,
     };
     let ground = grounds.add(ExtendedMaterial {
         base: StandardMaterial::default(),

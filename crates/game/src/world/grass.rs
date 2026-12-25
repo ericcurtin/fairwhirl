@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Real blades around the camera, drawn as copies of a few patches.
 
-use super::{land::Fields, water::MAIN_ONLY};
+use super::{land::Fields, look::Palette, water::MAIN_ONLY};
 use crate::{camera::Eye, quality::Quality};
 use bevy::{
     asset::RenderAssetUsages,
@@ -30,6 +30,12 @@ pub struct GrassMaterial {
     pub size: Vec2,
     #[uniform(0)]
     pub wind: Vec4,
+    #[uniform(0)]
+    pub fair: Vec4,
+    #[uniform(0)]
+    pub rough: Vec4,
+    #[uniform(0)]
+    pub reach: Vec4,
     #[texture(1, visibility(vertex, fragment))]
     #[sampler(3, visibility(vertex, fragment))]
     pub field_a: Handle<Image>,
@@ -118,6 +124,7 @@ impl Lawn {
         parent: Entity,
         q: &Quality,
         f: &Fields,
+        p: &Palette,
         noise: Handle<Image>,
         wind: Vec2,
         meshes: &mut Assets<Mesh>,
@@ -128,6 +135,9 @@ impl Lawn {
             origin: f.origin,
             size: f.size,
             wind: Vec4::new(d.x, d.y, (wind.length() / 4.0).clamp(0.3, 1.6), q.grass_reach),
+            fair: p.fairway.extend(p.stripes()),
+            rough: p.rough.extend(p.tall),
+            reach: p.reach,
             field_a: f.a.clone(),
             field_b: f.b.clone(),
             height: f.height.clone(),

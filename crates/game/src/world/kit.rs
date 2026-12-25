@@ -32,6 +32,20 @@ impl Kit {
             self.models.entry(name).or_insert_with(|| server.load(f));
         }
     }
+    /// Keeps exactly the models of `names` besides the people, and asks for those that are new.
+    /// Returns whether anything changed.
+    pub fn stock(&mut self, server: &AssetServer, names: &std::collections::BTreeSet<String>) -> bool {
+        let before = self.models.len();
+        self.models.retain(|n, _| n.starts_with("people/") || names.contains(n));
+        let mut changed = self.models.len() != before;
+        for n in names {
+            if !self.models.contains_key(n) {
+                self.models.insert(n.clone(), server.load(format!("{n}.glb")));
+                changed = true;
+            }
+        }
+        changed
+    }
     pub fn loaded(&self, server: &AssetServer) -> bool {
         self.models.values().all(|h| {
             let s = server.recursive_dependency_load_state(h);

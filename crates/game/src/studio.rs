@@ -379,7 +379,10 @@ fn run(
             };
             profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees };
             commands.insert_resource(Plan {
-                course: 0,
+                course: key("course").map_or(0, |c| {
+                    let all = fairwhirl_content::courses();
+                    all.iter().position(|x| x.id == c).or(c.parse::<usize>().ok().map(|n| n - 1)).unwrap_or(0).min(all.len() - 1)
+                }),
                 first: knum("hole").map_or(0, |h| (h as usize).clamp(1, 18) - 1),
                 holes: knum("holes").map_or(1, |h| (h as usize).clamp(1, 18)),
                 mode: match key("mode") {
