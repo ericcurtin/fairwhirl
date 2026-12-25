@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Shows that one failed job stops the release. The same needs as in ci.yml, with small jobs. Started by hand only.
+name: try
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps: [{ run: "true" }]
+  checks:
+    runs-on: ubuntu-24.04
+    steps: [{ run: "true" }]
+  drill:
+    runs-on: ubuntu-24.04
+    steps: [{ run: "true" }]
+  licences:
+    runs-on: ubuntu-24.04
+    steps: [{ run: "exit 1" }]
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix: { name: [linux-x86_64, macos-ios] }
+    runs-on: ubuntu-24.04
+    steps: [{ run: "true" }]
+  windows-arm64:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps: [{ run: "true" }]
+  publish:
+    needs: [version, checks, drill, licences, build, windows-arm64]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps: [{ run: echo would publish }]
