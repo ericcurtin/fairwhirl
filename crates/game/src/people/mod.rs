@@ -143,7 +143,9 @@ fn cast(
     let mut put = |who: Who, id: &str, model: &str, style: SwingStyle, at: Transform| {
         let s = scene(model)?;
         let e = commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root))).id();
+        // The slap shot keeps his own bag at hand, to kick.
         if who == Who::Caddie
+            && id != "moss"
             && let Some(bag) = kit.models.get("props/golf_bag").and_then(|h| gltfs.get(h)?.default_scene.clone())
         {
             let at = Transform::from_xyz(0.46, 0.0, 0.16).with_rotation(Quat::from_rotation_y(0.7));
