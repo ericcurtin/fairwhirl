@@ -190,6 +190,13 @@ fn furnish(
         }
     }
     let ball = commands.spawn((BallModel, Transform::default(), Visibility::default(), ChildOf(l.root))).id();
+    // Light from the sky and the grass on the side without sun, so the ball is white against the light too.
+    for (_, m, _) in yard.parts("ball").into_iter().flatten() {
+        if let Some(mut m) = mats.get_mut(m) {
+            m.emissive = LinearRgba::rgb(0.52, 0.55, 0.51);
+            m.emissive_texture = m.base_color_texture.clone();
+        }
+    }
     // The model has its origin in the middle, like the sphere that stands in for it.
     if yard.put(&mut commands, ball, "ball", Transform::default()).is_none() {
         commands.spawn((Mesh3d(meshes.add(Sphere::new(BALL))), MeshMaterial3d(mats.add(Color::WHITE)), ChildOf(ball)));
@@ -202,7 +209,6 @@ fn furnish(
 fn ball(
     game: Option<Res<Game>>,
     round: Option<Res<crate::app::Round>>,
-    eye: Query<&Transform, (With<Eye>, Without<BallModel>, Without<Peg>)>,
     mut ball: Query<(&mut Transform, &mut Visibility), (With<BallModel>, Without<Peg>)>,
     mut peg: Query<(&mut Transform, &mut Visibility), (With<Peg>, Without<BallModel>)>,
     mut spin: Local<f32>,
@@ -215,7 +221,7 @@ fn ball(
         peg.iter_mut().for_each(|(_, mut v)| *v = Visibility::Hidden);
         return;
     }
-    let (Some(g), Some(round), Ok(eye)) = (game, round, eye.single()) else { return };
+    let (Some(g), Some(round)) = (game, round) else { return };
     let on_tee = g.play(round.turn).lie == Surface::Tee && g.play(round.turn).strokes == 0;
     let lift = crate::play::tee_lift(g.club) as f32;
     for (mut t, mut v) in &mut ball {
@@ -237,9 +243,7 @@ fn ball(
         } else {
             t.rotation = Quat::IDENTITY;
         }
-        // Far away the ball is drawn larger, so it never gets lost.
-        let size = (p.distance(eye.translation) * 0.15).clamp(1.0, 22.0);
-        *t = resting(p, t.rotation, size);
+        *t = resting(p, t.rotation);
         let sunk = g.live.as_ref().is_some_and(|l| {
             matches!(l.sim.ball.phase, fairwhirl_core::Phase::Holed | fairwhirl_core::Phase::Water) && g.stage != Stage::Replay
         });
@@ -256,9 +260,14 @@ fn ball(
 const BALL: f32 = 0.02135;
 const SPIN: f32 = 16.0;
 
-/// A ball that touches the ground at `p` and turns about its middle.
-fn resting(p: Vec3, turn: Quat, size: f32) -> Transform {
-    Transform { translation: p + Vec3::Y * BALL * size, rotation: turn, scale: Vec3::splat(size) }
+/// A ball that touches the ground at `p` and turns about its middle. It has its real size at every distance.
+fn resting(p: Vec3, turn: Quat) -> Transform {
+    Transform { translation: p + Vec3::Y * BALL, rotation: turn, scale: Vec3::ONE }
+}
+
+/// Half the width of the tracer `far` metres from the eye: thinner than the ball close by, a fine line far away.
+fn ribbon(far: f32) -> f32 {
+    (far * 0.0009).max(BALL * 0.6)
 }
 
 /// Height of the cup of the tee model above its origin.
@@ -295,12 +304,12 @@ fn trace(
             let dir = (pts[(i + 1).min(n - 1)] - pts[i.saturating_sub(1)]).normalize_or(Vec3::Z);
             let to = eye.translation - *p;
             let far = to.length();
-            let side = dir.cross(to).normalize_or(Vec3::X) * (far * 0.0021).clamp(0.012, 0.5);
+            let side = dir.cross(to).normalize_or(Vec3::X) * ribbon(far);
             let head = i as f32 / (n - 1) as f32;
             let a = (0.12 + 0.88 * head.powf(1.6)) * fade * ((far - 1.5) / 3.0).clamp(0.0, 1.0);
             let c = Vec3::new(1.0, 0.42, 0.10).lerp(Vec3::new(1.0, 0.95, 0.75), head.powi(6)) * 1.8;
             let k = s.pos.len() as u32;
-            s.pos.extend([(*p + side + Vec3::Y * 0.02).to_array(), (*p - side + Vec3::Y * 0.02).to_array()]);
+            s.pos.extend([(*p + side + Vec3::Y * BALL).to_array(), (*p - side + Vec3::Y * BALL).to_array()]);
             s.uv.extend([[0.5, 0.5]; 2]);
             s.colour.extend([[c.x, c.y, c.z, a]; 2]);
             if i > 0 {
@@ -763,10 +772,9 @@ mod tests {
         let p = Vec3::new(3.0, 1.5, -40.0);
         for i in 0..64 {
             let turn = Quat::from_axis_angle(Vec3::new(0.6, 0.0, 0.8), i as f32 * 0.31);
-            for size in [1.0, 4.0, 22.0] {
-                let middle = resting(p, turn, size).transform_point(Vec3::ZERO);
-                assert!(middle.distance(p + Vec3::Y * BALL * size) < 1e-3);
-            }
+            let t = resting(p, turn);
+            assert!(t.transform_point(Vec3::ZERO).distance(p + Vec3::Y * BALL) < 1e-3);
+            assert_eq!(t.scale, Vec3::ONE, "the ball always has its real size");
         }
     }
 
