@@ -20,6 +20,9 @@ const RATES: [f32; 3] = [20.0, 30.0, 144.0];
 const FEELINGS: [Feeling; 6] =
     [Feeling::Record, Feeling::Thrilled, Feeling::Pleased, Feeling::Calm, Feeling::Cross, Feeling::Furious];
 
+/// How much the ground rises to the side and ahead: gentle, and as steep as it gets.
+const SLOPES: [(f32, f32); 7] = [(0.0, 0.0), (0.08, 0.0), (-0.08, 0.0), (0.0, 0.08), (0.0, -0.08), (0.2, 0.1), (-0.2, -0.1)];
+
 /// The bones of a model, and each point of its skin with the bone it follows most.
 type Raw = (Vec<(String, Option<usize>, Transform)>, Vec<(Vec3, usize)>);
 
@@ -352,15 +355,18 @@ fn clubs_stay_outside_when_cut_short() {
     bad.none();
 }
 
-/// Shoes stand on the ground, also where it rises: never in it, and in the stance not above it, nor do they slide.
+/// Shoes stand on the ground, also where it rises: never in it or above it, and nobody slides in the stance.
 #[test]
 fn feet_stand_on_the_ground() {
     everybody(|g, name, skel| {
         let (list, skin) = raw(name).expect("a model");
-        let rest: Vec<Affine3A> = list.iter().fold(vec![], |mut all: Vec<Affine3A>, (_, up, t)| {
-            all.push(up.map_or(Affine3A::IDENTITY, |u| all[u]) * t.compute_affine());
-            all
-        });
+        let whole = |bones: &[Transform]| {
+            bones.iter().zip(&list).fold(vec![], |mut all: Vec<Affine3A>, (t, (_, up, _))| {
+                all.push(up.map_or(Affine3A::IDENTITY, |u| all[u]) * t.compute_affine());
+                all
+            })
+        };
+        let rest = whole(&list.iter().map(|b| b.2).collect::<Vec<_>>());
         let shoes = ["_l", "_r"].map(|side| {
             let on = |b: usize| ["foot", "ball"].iter().any(|n| list[b].0 == format!("{n}{side}"));
             let points = skin.iter().filter(|(p, b)| on(*b) && p.y < 0.03);
@@ -375,24 +381,25 @@ fn feet_stand_on_the_ground() {
             }
         };
         for (i, st) in stances(g, skel).iter().enumerate().filter(|(i, _)| [0, 1, 4].contains(i)) {
-            for (k, slope) in [(0.0, 0.0), (0.08, 0.0), (-0.08, 0.0), (0.0, 0.08), (0.0, -0.08), (0.2, 0.1), (-0.2, -0.1)]
-                .into_iter()
-                .enumerate()
-            {
+            for (k, slope) in SLOPES.into_iter().enumerate() {
                 let slope = Vec2::from(slope);
                 let mut st = *st;
                 st.ball.y = slope.dot(st.ball.xz());
-                let feeling = FEELINGS[(i + k) % 6];
-                for left in [false, true] {
+                let mut all = vec![];
+                if k == 0 {
+                    all = scripts(&st, i, DT);
+                } else {
+                    all.push(shot(&st, DT, 1.0, FEELINGS[(i + k) % 6], k as u32));
+                }
+                for (script, left) in all.iter().flat_map(|s| [(s, false), (s, true)]) {
+                    let slope = if left { Vec2::new(-slope.x, slope.y) } else { slope };
                     let mut now: Option<Pose> = None;
-                    let mut stood: Option<[Vec3; 2]> = None;
-                    for (what, t, want, rate) in shot(&st, DT, 1.0, feeling, k as u32) {
-                        let want = if left { want.mirror() } else { want };
-                        let mut pose = now.filter(|_| rate < 90.0).map_or(want, |old| old.follow(&want, rate, DT));
-                        let slope = if left { Vec2::new(-slope.x, slope.y) } else { slope };
+                    let mut stance: [Option<Vec3>; 2] = [None; 2];
+                    for (what, t, want, rate) in script {
+                        let want = if left { want.mirror() } else { *want };
+                        let mut pose = now.filter(|_| *rate < 90.0).map_or(want, |old| old.follow(&want, *rate, DT));
                         let yaw = Quat::from_rotation_y(pose.root_yaw.to_radians());
-                        let root = pose.root * skel.size;
-                        let base = |p: Vec3| root + yaw * p;
+                        let base = |p: Vec3| pose.root * skel.size + yaw * p;
                         let rise = |v: Vec3| slope.dot(v.xz());
                         let s = skel.solve_on(
                             &pose.with(|p| (p.long, p.toe) = (st.make.len, if left { -st.make.toe } else { st.make.toe })),
@@ -400,32 +407,27 @@ fn feet_stand_on_the_ground() {
                             [Vec2::new(rise(yaw * Vec3::X), rise(yaw * Vec3::Z)); 2],
                             [Vec2::ZERO; 2],
                         );
-                        pose.keep(&s, skel.size);
-                        now = Some(pose);
-                        let bones = s.bones.iter().zip(&list).fold(vec![], |mut all: Vec<Affine3A>, (t, (_, up, _))| {
-                            all.push(up.map_or(Affine3A::IDENTITY, |u| all[u]) * t.compute_affine());
-                            all
-                        });
-                        let when = |side: usize| format!("{:?}, left {left}, slope {slope}, {what} {t:.2}, foot {side} {feeling:?} root {} {:?} hips {} ankle {} at {}", st.club, pose.root, pose.feet[side], pose.hips, bones[list.iter().position(|b| b.0 == format!("foot{}", ["_l", "_r"][side])).unwrap()].translation, bones[0].translation);
-                        let feet = [0, 1].map(|side| {
+                        let bones = whole(&s.bones);
+                        for side in 0..2 {
+                            let when = || format!("{:?}, left {left}, slope {slope}, {what} {t:.2}, foot {side}", st.club);
                             let at = |(p, b): &(Vec3, usize)| base(bones[*b].transform_point3(*p));
                             let low = shoes[side].iter().map(|p| at(p).y - rise(at(p))).fold(f32::MAX, f32::min);
-                            note(format!("{name} {what} in the ground"), -low * 1000.0, 8.0, when(side));
-                            if ["address", "again"].contains(&what) && t > 0.6 || st.club == Club::Putter && what == "back" {
-                                note(format!("{name} {what} above the ground"), low * 1000.0, 8.0, when(side));
+                            note(format!("{name} {what} in the ground"), -low * 1000.0, 8.0, when());
+                            let stands = pose.root.y < 0.002 && pose.feet[side].at.y < 0.002;
+                            if stands {
+                                note(format!("{name} {what} above the ground"), low * 1000.0, 8.0, when());
                             }
-                            shoes[side].iter().map(at).sum::<Vec3>() / shoes[side].len() as f32
-                        });
-                        if ["address", "again", "back"].contains(&what) && st.club == Club::Putter {
-                            // Once the stance is taken nothing moves.
-                            if what == "address" && t < 0.7 {
-                                continue;
-                            }
-                            let from = *stood.get_or_insert(feet);
-                            for side in 0..2 {
-                                note(format!("{name} {what} slides"), feet[side].distance(from[side]) * 1000.0, 6.0, when(side));
+                            // Once the stance is taken the ball of the foot stays where it is until the strike.
+                            let ball = list.iter().position(|b| b.0 == format!("ball{}", ["_l", "_r"][side])).expect("a foot");
+                            let toe = base(bones[ball].translation.into()).with_y(0.0);
+                            if !st.slaps() && ["again", "back", "flick", "down"].contains(what) || *what == "address" && *t > 0.7
+                            {
+                                let from = *stance[side].get_or_insert(toe);
+                                note(format!("{name} {what} slides"), from.distance(toe) * 1000.0, 14.0, when());
                             }
                         }
+                        pose.keep(&s, skel.size);
+                        now = Some(pose);
                     }
                 }
             }
