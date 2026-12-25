@@ -20,7 +20,7 @@ def grown(g, build, paint, voxel=.03, soften=6, count=2600, bumps=None):
         for v in n.vertices: v.co += v.normal * bumps(v.co)
     m = ob.modifiers.new("d", "DECIMATE"); m.ratio = min(1, count / max(sum(len(p.vertices) - 2 for p in n.polygons), 1)); n = baked()
     for p in n.polygons:
-        c = p.center; k = paint(c, p.normal); g.poly([n.vertices[i].co.copy() for i in p.vertices], k, None, [n.vertices[i].normal.copy() for i in p.vertices])
+        c = p.center; k = paint(c, p.normal); a = max(range(3), key=lambda i: abs(p.normal[i])); g.poly([n.vertices[i].co.copy() for i in p.vertices], k, [(n.vertices[i].co[(1, 0, 0)[a]], n.vertices[i].co[(2, 2, 1)[a]]) for i in p.vertices], [n.vertices[i].normal.copy() for i in p.vertices])
     bpy.data.objects.remove(ob)
 def egg(g, c, r, rot=0, seg=16, ax="X"):
     """Ellipsoid."""
@@ -49,3 +49,22 @@ def sheep(g, grazing, face_c="coat:black", lying=False):
 def sheep_a(g): sheep(g, True)
 @piece(ao=.5, damp=0)
 def sheep_b(g): sheep(g, False, "coat:white", True)
+
+@piece(ao=.6, damp=0)
+def pony_a(g):
+    """Bay pony with a mealy nose, grazing."""
+    def body(s):
+        egg(s, (0, .10, .86), (.255, .52, .27)); egg(s, (0, -.32, .90), (.215, .27, .27)); egg(s, (0, .48, .93), (.24, .27, .26)); limb(s, [(0, -.36, 1.0, .19), (0, 0, .985, .17), (0, .42, 1.0, .19)]); limb(s, [(0, -.38, .98, .20), (.015, -.62, .91, .145), (.03, -.82, .76, .112), (.045, -.98, .60, .092)])
+        limb(s, [(.045, -.98, .61, .090), (.055, -1.06, .47, .104), (.060, -1.13, .32, .076), (.065, -1.18, .19, .058), (.068, -1.20, .13, .056)]); egg(s, (.055, -1.0, .43), (.068, .085, .11))
+        for x in (-.13, .13):
+            f = .07 if x > 0 else -.07; limb(s, [(x, -.36, .80, .13), (x, -.36 + f * .4, .56, .076), (x, -.37 + f, .38, .056), (x, -.36 + f, .22, .038), (x, -.37 + f, .10, .042), (x, -.39 + f, .05, .058), (x, -.40 + f, 0, .064)])
+            limb(s, [(x, .50, .84, .17), (x * 1.05, .52 - f * .3, .62, .115), (x, .62 - f, .42, .062), (x, .60 - f, .22, .042), (x, .59 - f, .10, .044), (x, .56 - f, .05, .060), (x, .55 - f, 0, .066)])
+    def coat(c, n): return "flesh:hoof" if c.z < .055 else "coat:dark" if c.z < .34 and c.y > -.8 else "coat:fawn" if (c - V((.068, -1.20, .12))).length < .10 else "coat:bay"
+    grown(g, body, coat, .024, 6, 2900)
+    for s in (-1, 1):                                   # ears, eyes
+        e = V((.047 + s * .058, -.965, .66)); g.poly([e + V((-.03, 0, 0)), e + V((.03, 0, 0)), e + V((s * .012, -.06, .13))], "coat:bay"); g.poly([e + V((.03, .012, 0)), e + V((-.03, .012, 0)), e + V((s * .012, -.05, .13))], "coat:dark"); g.blob((.055 + s * .086, -1.10, .47), .020, "flesh:eye", 1, 0, 1)
+    r = g.rng
+    g.path([(0, -.34, 1.16), (.005, -.52, 1.11), (.015, -.66, 1.03), (.03, -.84, .87), (.045, -1.0, .70), (.05, -1.07, .60)], .05, "coat:dark", 6, True, [.02, .05, .055, .055, .05, .03])
+    for i in range(30):                                 # mane falls to one side, forelock, tail
+        t = i / 29; a = V((.0, -.40, 1.16)).lerp(V((.015, -.66, 1.04)), t / .5) if t < .5 else V((.015, -.66, 1.04)).lerp(V((.045, -1.0, .69)), (t - .5) / .5); s = 1; s = 1 if i % 3 else -1; p = [a + V((q.x * s, q.y, q.z)) for q in (V((-.02, 0, .0)), V((.09, -.01, -.03)), V((.135, .03, -.11)), V((.14 + r.uniform(-.015, .015), .06 + r.uniform(-.04, .04), -.17 - r.uniform(0, .08))))]; g.path(p, .026, "coat:dark", 4, True, [.03, .034, .028, .004])
+    for i in range(12): x = r.uniform(-.05, .05); y = r.uniform(-.02, .04); g.path([(x * .4, .72, 1.02), (x, .82 + y, .94), (x * 1.6, .86 + y, .66), (x * 1.5, .82 + y, .36), (x * 1.1, .80 + y, .20 + r.uniform(0, .08))], .03, "coat:dark", 4, True, [.03, .042, .044, .034, .006])

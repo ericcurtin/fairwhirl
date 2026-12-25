@@ -9,8 +9,19 @@ PH = "https://polyhaven.com/a/"
 PHOTO = {"fieldstone": [("Rob Tuytel (Poly Haven)", PH + "castle_wall_varriation")], "redbrick": [("Rob Tuytel (Poly Haven)", PH + "church_bricks_03")], "planking": [("Dimitrios Savva, Rico Cilliers (Poly Haven)", PH + "weathered_brown_planks")], "rustplate": [("Rob Tuytel (Poly Haven)", PH + "rusty_metal_02")]}
 OWN = ("country", "fieldstone", "redbrick", "planking", "greyslate", "shakes", "clapboard", "upright", "rustplate", "fleece", "coat")
 
+def lighter(path):
+    """Vertex colours in one byte each instead of two."""
+    j, data = share.read(path); done = {p["attributes"]["COLOR_0"] for m in j["meshes"] for p in m["primitives"] if "COLOR_0" in p["attributes"]}; out = b""; views = []; seen = {}
+    for a in (k for k in range(len(j["accessors"]))):
+        A = j["accessors"][a]; b = share.values(j, data, a)
+        if a in done and A["componentType"] == 5123: b = bytes(b[1::2]); A.update(componentType=5121, normalized=True); A.pop("min", 0); A.pop("max", 0)
+        v = {"buffer": 0, "byteOffset": len(out), "byteLength": len(b)}; t = j["bufferViews"][A["bufferView"]].get("target")
+        if t: v["target"] = t
+        A["bufferView"] = len(views); A.pop("byteOffset", 0); views.append(v); out += b + b"\0" * (-len(b) % 4)
+    j["bufferViews"] = views; share.write(path, j, out)
+
 def main(src, stage, live):
-    share.main(src, stage); os.makedirs(live + "/tex", exist_ok=True)
+    share.main(src, stage); [lighter(f"{stage}/{f}") for f in os.listdir(stage) if f.endswith(".glb")]; os.makedirs(live + "/tex", exist_ok=True)
     listed = set(); toml = os.path.join(HERE, "sources.toml"); folder = os.path.basename(live.rstrip("/"))
     if os.path.exists(toml): listed = {l.split('"')[1] for l in open(toml) if l.startswith("path")}
     new = set()

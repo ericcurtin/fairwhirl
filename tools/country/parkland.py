@@ -43,7 +43,6 @@ def clubhouse_manor(g):
         for x in (6.2, 10.6, 15.0, 19.4): hedge(g, s * x - 1.6, -10.9, s * x + 1.6, -10.6, .42, F); hedge(g, s * x - 1.6, -8.6, s * x + 1.6, -8.3, .42, F); hedge(g, s * x - 1.6, -10.6, s * x - 1.3, -8.6, .42, F); hedge(g, s * x + 1.3, -10.6, s * x + 1.6, -8.6, .42, F); g.quad((s * x - 1.3, -10.6, F + .3), (s * x + 1.3, -10.6, F + .3), (s * x + 1.3, -8.6, F + .3), (s * x - 1.3, -8.6, F + .3), "c:soil"); [g.blob((s * x + u, v, F + .42), .52, "c:bed_rose" if x in (6.2, 15.0) else "c:bed_mixed", 1, .25, .6, u + v + x) for u in (-.75, 0, .75) for v in (-10.05, -9.15)]
         for x in (8.4, 12.8, 17.2, 21.6): cone(g, s * x, -9.6, F)
         bench(g, s * 6.6, -5.75, F, 0, 1.8, "c:white"); bench(g, s * 13.3, -3.85, F, 0, 1.8, "c:white"); lamppost(g, s * 22.3, Y + .9, F)
-TILE["gravelled"] = 3.0; kit.CUSTOM["gravelled"] = lambda: kit.material("gravelled", "stucco_c_s.jpg", lin("d9cbaa"), "stucco_n_s.jpg", rough=.98, nstr=1.6)
 
 @piece
 def temple(g):

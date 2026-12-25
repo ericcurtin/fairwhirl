@@ -30,6 +30,7 @@ for k_, t_ in TINTS.items():
         f_ = {"ashlar": "block", "lawn": "stucco"}.get(k_, k_); s_ = "_s" if f_ in ("block", "stucco") else ""
         kit.CUSTOM[k_ + (":" + a_ if a_ else "")] = lambda n=(k_ + "_" + a_).strip("_"), f=f_, h=h_, s=s_, k=k_: kit.material(n, f"{f}_c{s}.jpg", None if h == "ffffff" else lin(h), f"{f}_n{s}.jpg", rough=ROUGH.get(k, .9))
 for a_, h_ in {"white": "fdfaf2", "cream": "f8ecd0", "pink": "f2c4b4", "blue": "b5d3e2", "yellow": "f6dc9a", "sage": "cfdcc2", "grey": "d5d6d2", "stone": "e6dbc4"}.items(): kit.CUSTOM["harl:" + a_] = lambda n="harl_" + a_, h=h_: kit.material(n, "stucco_c_s.jpg", lin(h), "stucco_n_s.jpg", rough=.93, nstr=1.0)
+TILE["gravelled"] = 3.0; kit.CUSTOM["gravelled"] = lambda: kit.material("gravelled", "stucco_c_s.jpg", lin("d9cbaa"), "stucco_n_s.jpg", rough=.98, nstr=1.6)
 TILE["harl"] = 2.2; TILE["flags"] = 4.6
 kit.CUSTOM["flags"] = lambda: kit.material("flags", "tilefloor_c_s.jpg", (.60, .74, .92, 1), "tilefloor_n_s.jpg", rough=.9)
 kit.CUSTOM["country"] = lambda: kit.material("country", "country_c.jpg", None, "country_n.jpg", "country_r.jpg")
@@ -37,6 +38,7 @@ kit.CUSTOM["glow"] = lambda: kit.material("glow", None, (1, .82, .5, 1), rough=.
 kit.CUSTOM["water"] = lambda: kit.material("fall_water", None, (.72, .88, .92, 1), rough=.1)
 SAME = {"trim": "white", "iron": "iron", "woodl": "timber", "woodd": "darkwood", "clay": "terracotta", "white": "white", "grey": "greystone", "brass": "brass", "dark": "black", "sand": "gravel", "blue": "blue", "red": "red", "navy": "navy", "linen": "linen", "planks": "greywood", "bronze": "brass", "marble": "white", "coral": "orange"}
 PROPS = {"teak": "darkwood", "wood": "timber", "steel": "zinc", "iron": "iron", "white": "white", "navy": "navy", "red": "red", "hull": "white", "gunmetal": "iron", "rubber": "black", "gold": "brass", "coral": "red", "leather": "tan", "sky": "sky", "sun": "yellow", "cream": "cream", "clay": "terracotta", "black": "black", "deck": "timber", "green": "green", "hullblue": "blue", "grey": "greystone"}
+GRAIN = ("timber", "darkwood", "greywood", "tarred", "bark")
 def atlas(polys):
     """Sends c: names and the colours of the older kits to the one country picture."""
     out = []
@@ -48,6 +50,9 @@ def atlas(polys):
             x, y, w, h = CELLS[a]; e = 2.2 / w
             if any(not -.001 <= q <= 1.001 for p in uv for q in p):    # metres: slide the face into the cell
                 lo = [min(p[i] for p in uv) for i in (0, 1)]; s = max(1, *(max(p[i] for p in uv) - lo[i] for i in (0, 1))); uv = [((p[0] - lo[0]) / s, (p[1] - lo[1]) / s) for p in uv]
+            if a in GRAIN and len(pts) == 4:                            # the grain follows the long side
+                i = 0 if (pts[1] - pts[0]).length > (pts[2] - pts[1]).length else 1
+                if abs(uv[i + 1][1] - uv[i][1]) > abs(uv[i + 1][0] - uv[i][0]): uv = [(v, u) for u, v in uv]
             uv = [((x + (e + min(max(u, 0), 1) * (1 - 2 * e)) * w) / 1024, 1 - (y + (1 - (e + min(max(v, 0), 1) * (1 - 2 * e))) * h) / 1024) for u, v in uv]; mat = "country"
         out.append((pts, uv, mat, nn))
     return out
@@ -186,7 +191,7 @@ def block(g, x0, y0, x1, y1, z0, z1, mat, ops=None, plinth=None, found=2.0, skip
 def rough(g, at, L, top, th=1.2, mat="fieldstone:grey", holes=(), ds=.8, dz=.8, z0=-2.0, amp=.10, seed=0, close=False, step=.35, inner=True, core="c:darkstone"):
     """Thick old wall along a line. at(s) gives (x, y, dx, dy) with the outside to the right of the way; top(s) the height there.
     holes: (s, z, width, height, arched). Tops are broken into steps."""
-    if g.far: ds, dz, amp = ds * 1.7, dz * 3, 0
+    ds, dz, amp = (ds * 1.7, dz * 3, 0) if g.far else (ds * 1.3, dz * 1.15, amp)
     n = max(1, round(L / ds)); S_ = [L * i / n for i in range(n + 1)]; hs = [round(top((a + b) / 2) / step) * step for a, b in zip(S_, S_[1:])]
     def pt(s, side, z):
         x, y, dx, dy = at(min(max(s, 0), L)); l = math.hypot(dx, dy); nx, ny = dy / l, -dx / l; k = th / 2 * (1 if side else -1) * (1 - .012 * max(z, 0)); q = V((x + nx * k, y + ny * k, z)); e = 0 if (not close and (s < 1e-6 or s > L - 1e-6)) else 1
@@ -357,7 +362,7 @@ def turned(g, L, z, h, mat="c:stone"):
     n = max(1, round(L / 2.8)); g.box(0, .02, z, L, .26, z + .12, mat)
     for i in range(n + 1): x = min(max(L * i / n, .16), L - .16); g.box(x - .17, -.01, z, x + .17, .3, z + h, mat)
     for i in range(n):
-        a, b = L * i / n + .17, L * (i + 1) / n - .17; k = max(1, round((b - a) / .34))
+        a, b = L * i / n + .17, L * (i + 1) / n - .17; k = max(1, round((b - a) / .4))
         for j in range(k):
             with g.push(T(a + (b - a) * (j + .5) / k, .14, z + .12)): g.lathe([(.05, 0), (.095, .2), (.04, .5), (.06, h - .14)], 5, mat, sharp=95)
 def hedge(g, x0, y0, x1, y1, h=.55, z=0, kind="clipped"):
