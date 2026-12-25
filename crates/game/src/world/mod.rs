@@ -89,7 +89,7 @@ impl Plugin for WorldPlugin {
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
         .add_systems(Startup, fetch)
-        .add_systems(Update, (stock, prepare, start, finish, settle_light, grass::tend).chain())
+        .add_systems(Update, (stock, prepare, start, finish, settle_light, grass::tend).chain().run_if(not(resource_exists::<crate::away::Gone>)))
         .add_systems(Update, (life::live, moving::turn))
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
@@ -153,7 +153,8 @@ fn stock(
     mut now: Local<Option<usize>>,
 ) {
     let course = order.map(|o| o.course).or(soon.map(|s| s.0)).unwrap_or(0);
-    if *now == Some(course) {
+    // The pictures of the ground are gone after a rest in the background.
+    if *now == Some(course) && art.asked() {
         return;
     }
     *now = Some(course);

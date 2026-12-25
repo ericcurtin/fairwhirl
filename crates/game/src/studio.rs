@@ -10,7 +10,7 @@
 //! club 1 | aim -3 | shape 0.5 0.2
 //! swing 0.95 line=2 tempo=0.1 | best
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
-//! safe 110,0,30,0 | safe off
+//! safe 110,0,30,0 | safe off | away | back | memory
 //! set text=1.3 units=metres calm=1 | quit
 //! tap Play golf | monkey 60 seed=3
 //! ```
@@ -650,15 +650,7 @@ fn run(
         }
         // Where the time of a frame goes, in milliseconds.
         "stats" => commands.queue(|w: &mut World| {
-            let mut all: Vec<_> = w
-                .resource::<bevy::diagnostic::DiagnosticsStore>()
-                .iter()
-                .filter(|d| d.measurement().is_some_and(|m| m.time.elapsed().as_secs_f32() < 1.0))
-                .filter_map(|d| Some((d.average()?, d.path().to_string())))
-                .filter(|d| d.0 > 0.15 && (d.1.ends_with("elapsed_gpu") || d.1.ends_with("elapsed_cpu") || d.1.contains("count")))
-                .collect();
-            all.sort_by(|a, b| b.0.total_cmp(&a.0));
-            all.iter().take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
+            crate::pace::costs(w.resource());
             // Pictures and shapes still held in memory beside the copies on the graphics card.
             let mb = |n: usize| n as f64 / 1e6;
             let held: usize = w.resource::<Assets<Image>>().iter().filter_map(|i| Some(i.1.data.as_ref()?.len())).sum();
@@ -707,6 +699,15 @@ fn run(
             let what = words.get(1).unwrap_or(&"").to_string();
             commands.queue(move |w: &mut World| hide(w, &what));
         }
+        // As if another app came to the front, and back.
+        "away" => commands.queue(|w: &mut World| {
+            w.insert_resource(crate::away::Always);
+            w.write_message(bevy::window::AppLifecycle::Suspended);
+        }),
+        "back" => commands.queue(|w: &mut World| {
+            w.write_message(bevy::window::AppLifecycle::Running);
+        }),
+        "memory" => commands.queue(|w: &mut World| crate::memory::note("this moment", w.get_resource())),
         // A phone with a camera hole: pixels from the left, top, right and bottom.
         "safe" => {
             let v: Vec<f32> = words.get(1).unwrap_or(&"").split(',').filter_map(|x| x.parse().ok()).collect();

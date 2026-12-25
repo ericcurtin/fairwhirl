@@ -87,6 +87,9 @@ pub struct GroundArt {
 }
 
 impl GroundArt {
+    pub fn asked(&self) -> bool {
+        !self.names.is_empty()
+    }
     /// Asks for the pictures of a course, unless they are here already.
     pub fn want(&mut self, server: &AssetServer, names: &[String]) {
         if self.names == names {

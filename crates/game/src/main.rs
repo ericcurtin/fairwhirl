@@ -4,6 +4,7 @@
 
 mod app;
 mod audio;
+mod away;
 mod bundle;
 mod camera;
 mod crash;
@@ -86,7 +87,7 @@ fn main() -> AppExit {
             sensor::SensorPlugin,
             ui::UiPlugin,
             audio::SoundPlugin,
-            (display::DisplayPlugin, insets::InsetsPlugin, memory::MemoryPlugin, crash::CrashPlugin),
+            (display::DisplayPlugin, insets::InsetsPlugin, memory::MemoryPlugin, crash::CrashPlugin, away::AwayPlugin),
             opening::OpeningPlugin,
         ))
         .add_systems(Update, play::input::rumble)

@@ -224,8 +224,13 @@ const LIFT: f32 = 0.5;
 
 fn curtain(mut commands: Commands, args: Res<Args>) {
     if args.demo.is_none() {
-        commands.spawn((Curtain(1.0), ui::cover(1.0), GlobalZIndex(90), Pickable::IGNORE));
+        veil(&mut commands);
     }
+}
+
+/// A cover that lifts.
+pub fn veil(commands: &mut Commands) {
+    commands.spawn((Curtain(1.0), ui::cover(1.0), GlobalZIndex(90), Pickable::IGNORE));
 }
 
 fn lift(mut commands: Commands, time: Res<Time<Real>>, mut all: Query<(Entity, &mut Curtain)>) {
