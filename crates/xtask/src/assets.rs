@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The asset bundle: described by `assets.toml`, published as one archive.
+//! The asset bundle: described by `assets.toml`, published as archives. New
+//! and changed files go into a new archive, so that old commits still build.
 
 use crate::{
     Result,
@@ -16,11 +17,15 @@ use std::{
     process::Command,
 };
 
-const URL: &str = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v1/fairwhirl-assets-v1.tar.gz";
+/// Where archive number `n` is.
+fn url(n: usize) -> String {
+    format!("https://github.com/ericcurtin/fairwhirl/releases/download/assets-v{n}/fairwhirl-assets-v{n}.tar.gz")
+}
 
 #[derive(Deserialize, Default)]
 struct Manifest {
-    bundle: Option<Bundle>,
+    #[serde(default)]
+    bundle: Vec<Bundle>,
     #[serde(default)]
     file: Vec<File>,
 }
@@ -39,6 +44,9 @@ struct File {
     sha256: String,
     #[serde(default)]
     bytes: u64,
+    /// Number of the archive it is in, from 1. 0 is in none yet.
+    #[serde(default)]
+    pack: usize,
     author: String,
     licence: String,
     #[serde(default)]
@@ -52,18 +60,22 @@ fn manifest() -> Result<Manifest> {
 
 /// Whether a fresh copy of the repository can fetch the bundle.
 pub fn downloads() -> Result<bool> {
-    Ok(manifest()?.bundle.is_some_and(|b| b.sha256.len() == 64 && b.bytes > 0))
+    let m = manifest()?;
+    let whole = m.bundle.iter().all(|b| b.sha256.len() == 64 && b.bytes > 0);
+    Ok(whole && m.file.iter().all(|f| (1..=m.bundle.len()).contains(&f.pack)))
 }
 
-fn save(b: &Bundle, list: &[File]) -> Result {
+fn save(packs: &[Bundle], list: &[File]) -> Result {
     let q = |s: &str| toml::Value::from(s).to_string();
     let mut t = String::from(
         "# SPDX-License-Identifier: Apache-2.0\n# Files of the asset bundle. Written by `cargo xtask assets --write` and `cargo xtask bundle`.\n",
     );
-    write!(t, "\n[bundle]\nurl = {}\nsha256 = {}\nbytes = {}\n", q(&b.url), q(&b.sha256), b.bytes)?;
+    for b in packs {
+        write!(t, "\n[[bundle]]\nurl = {}\nsha256 = {}\nbytes = {}\n", q(&b.url), q(&b.sha256), b.bytes)?;
+    }
     for f in list {
         // The game reads the `path` lines, so keep each on a line of its own.
-        write!(t, "\n[[file]]\npath = \"{}\"\nsha256 = \"{}\"\nbytes = {}\n", f.path, f.sha256, f.bytes)?;
+        write!(t, "\n[[file]]\npath = \"{}\"\nsha256 = \"{}\"\nbytes = {}\npack = {}\n", f.path, f.sha256, f.bytes, f.pack)?;
         let source: Vec<_> = f.source.iter().map(|s| q(s)).collect();
         write!(t, "author = {}\nlicence = {}\nsource = [{}]\n", q(&f.author), q(&f.licence), source.join(", "))?;
         if let Some(m) = &f.made_by {
@@ -102,7 +114,6 @@ pub fn run(args: &[String]) -> Result {
         return describe(Path::new(dir));
     }
     let m = manifest()?;
-    let b = m.bundle.unwrap_or_default();
     if m.file.is_empty() {
         return Err("assets.toml lists no files".into());
     }
@@ -130,8 +141,16 @@ pub fn run(args: &[String]) -> Result {
                 util::write(&fresh.join(&f.path), bytes)?;
             }
         }
-        Some(a) => unpack(&read(&a)?, &b, &m.file, &fresh)?,
-        None => unpack(&fetch(&b)?, &b, &m.file, &fresh)?,
+        Some(d) => return Err(format!("{}: no such folder", d.display()).into()),
+        None => {
+            for (i, b) in m.bundle.iter().enumerate() {
+                let list: Vec<File> = m.file.iter().filter(|f| f.pack == i + 1).cloned().collect();
+                if !list.is_empty() {
+                    unpack(&fetch(b)?, b, &list, &fresh)?;
+                }
+            }
+            verify(&fresh, &m.file)?;
+        }
     }
     if home.exists() {
         fs::remove_dir_all(&home)?;
@@ -172,7 +191,8 @@ fn unpack(archive: &[u8], b: &Bundle, list: &[File], to: &Path) -> Result {
     for e in tar::Archive::new(GzDecoder::new(archive)).entries()? {
         let mut e = e?;
         let name = e.path()?.to_string_lossy().into_owned();
-        let f = want.remove(name.as_str()).ok_or(format!("{name}: not in assets.toml"))?;
+        // Files that were replaced or dropped later are still in the old archives.
+        let Some(f) = want.remove(name.as_str()) else { continue };
         let mut bytes = Vec::with_capacity(f.bytes as usize);
         e.by_ref().take(f.bytes + 1).read_to_end(&mut bytes)?;
         check(f, &bytes)?;
@@ -184,13 +204,18 @@ fn unpack(archive: &[u8], b: &Bundle, list: &[File], to: &Path) -> Result {
     }
 }
 
-/// `cargo xtask bundle DIR OUT`: the same files always give the same archive.
+/// `cargo xtask bundle DIR OUT`: packs the files that are in no archive yet.
+/// The same files always give the same archive.
 pub fn bundle(dir: &Path, out: &Path) -> Result {
-    let m = manifest()?;
+    let mut m = manifest()?;
     verify(dir, &m.file)?;
+    let new = |f: &File| f.pack == 0;
+    if !m.file.iter().any(new) {
+        return Err("every file is in an archive already".into());
+    }
     let gz = GzBuilder::new().mtime(0).operating_system(255).write(Vec::new(), Compression::best());
     let mut tar = tar::Builder::new(gz);
-    for f in &m.file {
+    for f in m.file.iter().filter(|f| new(f)) {
         let bytes = read(&dir.join(&f.path))?;
         let mut h = tar::Header::new_ustar();
         h.set_path(&f.path)?;
@@ -201,15 +226,16 @@ pub fn bundle(dir: &Path, out: &Path) -> Result {
         tar.append(&h, &bytes[..])?;
     }
     let bytes = tar.into_inner()?.finish()?;
-    let old = m.bundle.unwrap_or_default();
-    let url = if old.url.is_empty() { URL.into() } else { old.url };
-    let b = Bundle { url, sha256: sha256(&bytes), bytes: bytes.len() as u64 };
+    let n = m.bundle.len() + 1;
+    let b = Bundle { url: url(n), sha256: sha256(&bytes), bytes: bytes.len() as u64 };
+    let count = m.file.iter().filter(|f| new(f)).count();
+    m.file.iter_mut().filter(|f| new(f)).for_each(|f| f.pack = n);
     let name = b.url.rsplit('/').next().unwrap_or("assets.tar.gz");
     let out = if out.extension().is_none() { out.join(name) } else { out.to_path_buf() };
     util::write(&out, &bytes)?;
-    save(&b, &m.file)?;
-    println!("{}: {} files, {:.1} MB, sha256 {}", out.display(), m.file.len(), b.bytes as f64 / 1e6, b.sha256);
-    Ok(())
+    println!("{}: {count} files, {:.1} MB, sha256 {}", out.display(), b.bytes as f64 / 1e6, b.sha256);
+    m.bundle.push(b);
+    save(&m.bundle, &m.file)
 }
 
 /// Text of the game and its data, to see which files it names.
@@ -302,11 +328,19 @@ fn describe(dir: &Path) -> Result {
     say("no sources.toml covers", &bare);
     say("listed in a sources.toml but not in the bundle", &gone.into_iter().cloned().collect::<Vec<_>>());
     say("not named in the game's code (leave out if unused)", &unnamed);
-    // The archive must be made again.
-    let url = manifest().ok().and_then(|m| m.bundle).map_or(URL.into(), |b| b.url);
-    save(&Bundle { url, ..Default::default() }, &list)?;
+    // What has not changed stays in its archive.
+    let old = manifest().unwrap_or_default();
+    for f in &mut list {
+        f.pack = old.file.iter().find(|o| o.path == f.path && o.sha256 == f.sha256).map_or(0, |o| o.pack);
+    }
+    save(&old.bundle, &list)?;
+    let new = list.iter().filter(|f| f.pack == 0).count();
     let total: u64 = list.iter().map(|f| f.bytes).sum();
-    println!("assets.toml: {} files, {:.1} MB. Now run `cargo xtask bundle`.", list.len(), total as f64 / 1e6);
+    println!(
+        "assets.toml: {} files, {:.1} MB, {new} not in an archive yet. Now run `cargo xtask bundle`.",
+        list.len(),
+        total as f64 / 1e6
+    );
     Ok(())
 }
 
@@ -336,7 +370,7 @@ mod tests {
         assert!(unpack(&bytes, &b, &[file("hi")], &to).is_ok());
         assert_eq!(fs::read(to.join("a/b.txt")).unwrap(), b"hi");
         assert!(unpack(&bytes, &b, &[file("no")], &to).is_err());
-        assert!(unpack(&bytes, &b, &[], &to).is_err());
+        assert!(unpack(&bytes, &b, &[], &to).is_ok());
         assert!(unpack(&bytes, &Bundle::default(), &[file("hi")], &to).is_err());
         fs::remove_dir_all(to).unwrap();
     }

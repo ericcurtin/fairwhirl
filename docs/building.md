@@ -20,7 +20,7 @@ cargo xtask assets
 ```
 
 - `cargo xtask assets --check` checks what you have.
-- `cargo xtask assets --from FOLDER` (or an archive) uses a local copy.
+- `cargo xtask assets --from FOLDER` uses a local copy.
 - `FAIRWHIRL_ASSETS=FOLDER` makes the game read another folder.
 
 ## Run
@@ -93,7 +93,7 @@ cargo xtask assets --write FOLDER
 cargo xtask bundle FOLDER out
 ```
 
-The first command reads `tools/*/sources.toml`, writes `assets.toml` and names files without a source. `tools/packaging/leave_out.txt` lists files that are not shipped. The second makes the archive and notes its checksum in `assets.toml`. The same files always give the same archive.
+The first command reads `tools/*/sources.toml`, writes `assets.toml` and names files without a source. `tools/packaging/leave_out.txt` lists files that are not shipped. The second packs new and changed files into the next archive (`assets-v2`, `assets-v3` and so on) and notes its checksum in `assets.toml`. Older archives stay as they are, so older commits still build. Upload the archive before you push. The same files always give the same archive.
 
 ## Before a release
 

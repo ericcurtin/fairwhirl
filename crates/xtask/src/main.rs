@@ -29,7 +29,7 @@ const HELP: &str = "cargo xtask <task>
   assets --write FOLDER
            Describe a bundle folder in assets.toml
   bundle FOLDER OUT
-           Make the asset archive and note its sha256 in assets.toml
+           Pack new and changed files into the next archive and note its sha256 in assets.toml
   package TARGET [--no-assets] [--profile dist] [--out DIR] [--assets DIR]
            Build the game and pack it for players
   capture DEMO OUT.mp4 [--size 1920x1200] [--fps 60] [--quality high] [--profile release]

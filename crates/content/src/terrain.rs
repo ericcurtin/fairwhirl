@@ -61,8 +61,32 @@ pub struct Land {
     green: GreenShape,
     /// Back, middle and front. Holes with no room for a shorter one repeat the one behind it.
     tees: Vec<TeeBox>,
-    /// Level ground under big buildings.
-    pads: Vec<TeeBox>,
+    /// Level ground under big buildings, and how wide its banks are.
+    pads: Vec<(TeeBox, f64)>,
+}
+
+/// Half sizes of the level ground a building needs, and how far its middle lies
+/// in front of the building. Clubhouses have a terrace.
+fn footprint(site: &str) -> Option<(f64, f64, f64)> {
+    Some(match site {
+        "clubhouse" => (18.0, 12.5, 3.4),
+        "clubhouse_manor" => (25.0, 13.0, 3.4),
+        s if s.starts_with("clubhouse_") => (20.0, 13.0, 3.4),
+        "castle_ruin" => (21.0, 18.0, 0.0),
+        "island_hotel" => (23.0, 10.0, 0.0),
+        "walled_garden" => (16.0, 12.0, 0.0),
+        "cottages_a" | "cottages_b" => (18.0, 6.0, 0.0),
+        "chapel_spire" => (13.0, 7.0, 0.0),
+        "halt" => (14.0, 5.0, 0.0),
+        "mission" => (11.0, 8.0, 0.0),
+        "barn_red" => (10.0, 7.0, 0.0),
+        "gatehouse" => (9.0, 5.0, 0.0),
+        "white_church" => (7.0, 11.0, 0.0),
+        "chapel" | "black_church" => (6.0, 8.0, 0.0),
+        "windmill" | "pavilion" | "temple" | "adobe_a" | "adobe_b" | "chalet_a" | "chalet_b" => (7.0, 6.5, 0.0),
+        "turf_house_a" | "turf_house_b" => (5.5, 4.5, 0.0),
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -246,15 +270,19 @@ impl Land {
             let next = land.room_for_tee(shares).unwrap_or(land.tees[land.tees.len() - 1]);
             land.tees.push(next);
         }
-        // The clubhouse has a terrace, so its middle is in front of it.
-        for Site(_, x, y, turn, k) in hole.sites.iter().filter(|s| s.0 == "clubhouse") {
+        for Site(name, x, y, turn, k) in &hole.sites {
+            let Some((wide, deep, front)) = footprint(name) else { continue };
             let ahead = DVec2::new(libm::sin(turn.to_radians()), -libm::cos(turn.to_radians()));
-            let at = world((*x, *y)) + ahead * 3.4 * *k;
-            let half = DVec2::new(18.0, 12.5) * *k;
+            let at = world((*x, *y)) + ahead * front * *k;
+            let half = DVec2::new(wide, deep) * *k;
+            if land.spot(at).shore < 1.0 {
+                continue;
+            }
             // Dug in at the back more than built up at the front.
-            let front = [-1.0, 0.0, 1.0].map(|s| at + ahead * half.y + ahead.perp() * half.x * s);
-            let height = front.iter().map(|p| land.spot(*p).height as f64).sum::<f64>() / 3.0 + 0.4;
-            land.pads.push(TeeBox { at, ahead, half, height });
+            let edge = [-1.0, 0.0, 1.0].map(|s| at + ahead * half.y + ahead.perp() * half.x * s);
+            let step = if front > 0.0 { 0.4 } else { 0.1 };
+            let height = edge.iter().map(|p| land.spot(*p).height as f64).sum::<f64>() / 3.0 + step;
+            land.pads.push((TeeBox { at, ahead, half, height }, if front > 0.0 { 26.0 } else { 8.0 + wide * 0.6 }));
         }
         land
     }
@@ -376,8 +404,8 @@ impl Land {
         // Gentle banks frame the hole.
         h += 1.3 * smooth(4.0, 26.0, near);
 
-        for b in &self.pads {
-            let t = 1.0 - smooth(0.0, 26.0, b.distance(p));
+        for (b, bank) in &self.pads {
+            let t = 1.0 - smooth(0.0, *bank, b.distance(p));
             if t > 0.0 {
                 h = mix(h, b.height, t * smooth(2.0, 12.0, near));
             }
