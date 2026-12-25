@@ -108,7 +108,6 @@ Assets are not in this repository. Each one is listed with its source, author, l
 | bevy_reflect | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_render | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_scene | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
-| bevy_shader | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_shape | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_sprite | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_sprite_render | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
