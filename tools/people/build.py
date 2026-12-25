@@ -45,6 +45,7 @@ def build(name, out):
     for k, (g, fn, size) in cloth.items():
         a = occlusion(*geo[k], [sk] + [s for q, s in geo.items() if q != k and q not in D.clear.get(k, ())], rays=32, dist=.10)
         p = g.finish(size, fn, a, name=k)
+        if k in D.double: p.mat["double"] = True
         parts.append(skin.thin(p, D.thin[k]) if k in D.thin else p)
     for f in getattr(h, "extra", []): parts += f(h, D)
     # soles on the ground

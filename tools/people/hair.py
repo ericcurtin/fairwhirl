@@ -22,7 +22,8 @@ def angles(d):
 class Skull:
     """The head without ears as a radius for each direction."""
 
-    def __init__(s, h):
+    def __init__(s, h, close=False):
+        """close: follows the skin behind the ears too, for hair cut short there."""
         from mathutils.bvhtree import BVHTree
         ear = set()
         for sd in "lr":
@@ -39,12 +40,21 @@ class Skull:
         for i in np.ndindex(az.shape):
             d = direction(az[i], el[i]); q = t.ray_cast(s.C.tolist(), d.tolist(), .3)
             if q[0] is not None: r[i] = q[3]
+        if close: r = s._close(h, az, el, r)
         bad = np.isnan(r) | (r > np.nanmedian(r) * 1.45)
         j = nd.distance_transform_edt(bad, return_distances=False, return_indices=True)
         r = r[j[0], j[1]]
         r = nd.gaussian_filter(r, .8, mode=("nearest", "wrap"))
         r[-1] = r[-1].mean()
         s.r = np.concatenate([r, r[:, :1]], 1)
+
+    def _close(s, h, az, el, r):
+        b = h.bvh(); q = r.copy()
+        for k in np.ndindex(r.shape):
+            d = direction(az[k], el[k]); a = b.ray_cast((s.C + d * .3).tolist(), (-d).tolist(), .3)
+            if a[0] is not None: q[k] = .3 - a[3]
+        ear = (np.abs(az) > 72) & (np.abs(az) < 125) & (el < 5) & (el > -45); level = q[np.where(el[:, 0] == 5)[0][0]]    # over the ears as above them
+        return np.where(ear, np.minimum(q, level + .002), q)
 
     def rad(s, d):
         a, e = angles(d)

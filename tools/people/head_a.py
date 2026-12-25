@@ -3,7 +3,7 @@
 the middle between the pupils is the origin and the distance between the pupils is 1."""
 import numpy as np
 from PIL import Image, ImageDraw
-import mh
+import hair, mh, people
 
 
 def frame(p):
@@ -108,4 +108,27 @@ SAIGE = dict(
               scalp="b08650", scalp_k=.75, scalp_soft=8, hairline=HAIRLINE),
     hair=dict(col=("94754b", "c5a169", "eedcb4"), root=.0, tip=.22, rough=.60, seed=4, round=.72, dense=.83, shade=.28, fringe=3900, uneven=1.0, cap_k=1.0, root_lift=.0085, cap_lift=.011, clear=.019, back=.55, loose=.14, wave_top=.0, pole=(180, 58), wave=1.9, freq=41, body=2.0, crown=.15, stand=.35, low_front=.25, front_k=1.35, baby=46, frame_w=.052, frame_in=1.0, mid_w=.062, frame=FRAME, frame_lift=.015, frame_wave=1.0, frame_out=1.15, ends=(131, 145, 180), fly=0, part=13, long=.25,
               line=HAIRLINE),
+)
+
+# The same head on the newer body: proportions and necklines adjusted.
+SAIGE_3 = dict(SAIGE,
+    fit=dict(SAIGE["fit"], main=dict(short_col="f0ece3", neck=("deep", .222), half=.080), crop=dict(short_col="e2356c", neck=("deep", .195), half=.082), club=dict(short_col="175f67", arm=.044, neck=("open", .165), half=.072)),
+    shape=[
+        ("scale", "spine-4", (0, .075, 0), (.40, .085, .40), (.89, 1, .94)),
+        ("move", "l-upper-leg", (.070, .000, .02), (.075, .125, .12), (.013, 0, 0)),
+        ("move", "l-upper-leg", (-.005, .020, -.095), (.085, .085, .075), (.003, .013, -.023)),
+        ("move", "l-upper-leg", (-.005, -.090, -.080), (.080, .045, .060), (0, .006, .004)),
+        ("move", "l-shoulder", (-.085, -.105, .09), (.075, .065, .08), (-.006, .012, .014)),
+        ("scale", "l-upper-leg", (.010, -.190, 0), (.10, .17, .13), (1.085, 1, 1.085)),
+        ("scale", "l-knee", (0, .02, 0), (.09, .08, .10), (.985, 1, .985)),
+        ("scale", "l-knee", (.004, -.135, -.015), (.08, .10, .09), (1.13, 1, 1.12)), ("move", "l-knee", (.004, -.12, -.05), (.05, .08, .05), (.003, 0, -.007)),
+        ("scale", "l-ankle", (0, .05, 0), (.07, .07, .08), (.96, 1, .97)),
+    ])
+
+BASE = people.CRAPPY
+CRAPPY = dict(BASE,
+    mood=dict(BASE["mood"], eyeBlinkLeft=.07, eyeBlinkRight=.14),
+    look=dict(BASE["look"], scalp="1c120c", scalp_k=.88, scalp_soft=6, stubble=.50, stubble_col="2a201a", stubble_nose=(-.98, .42), lash_col="17100c",
+              brow=dict(pts=[(.15, .23, .066), (.42, .32, .084), (.68, .32, .068), (.94, .18, .024)], col="1f140d", n=760, hair=9, lift=.004)),
+    hair=dict(col=("0c0806", "1c130d", "38271b"), root=.0, tip=.12, rough=.68, seed=9, round=.45, dense=1.5, card=.80, tuft=26, narrow=.25, cap_lift=.0024, strip=.0036, side_up=.0016, top_up=.0065, front_up=.0015, mess=.13, cross=.14, shade=.35, fringe=2600, uneven=1.0, part_u=.5, line=hair.HAIRLINE_M, top=.031, sides=.009, sweep=.05),
 )

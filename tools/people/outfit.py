@@ -14,7 +14,7 @@ class Dress:
     """Collects the clothes of one person and what they hide."""
 
     def __init__(s, h):
-        s.h, s.parts, s.thin, s.clear = h, [], {}, {}
+        s.h, s.parts, s.thin, s.clear, s.double = h, [], {}, {}, ()
         s.hidden = np.zeros(len(h.v), bool)
         s.t = tights(h, 1)
         s.aw, s.lw, _ = parts_of(h, s.t)
@@ -284,11 +284,12 @@ def flat_cap(h, sk, y_front, y_back, hair=.012, puff=.022, brim=.055, wide=58):
 
 
 def shirt(D, neck=(.066, .066), neck_y=.014, front=.045, sleeve=.17, hem=None, ease=.008, sleeve_r=.060, cuff_r=None, waist=0.0, slack=-.03, sim=True, frames=32,
-          pins=(.012, .08), over=None, bend=.2, extend=0.0, belly=0.0, level=1):
+          pins=(.012, .08), over=None, bend=.2, extend=0.0, belly=0.0, level=1, front_open=None):
     """A loose top. Returns the sheet, its rest shape for painting, the draped shape and the cut field."""
     h = D.h; t = D.t if level else tights(h, 0); aw0 = parts_of(h, t)[0]
     fld = lambda v, aw: soft_min(neck_field(h, v, neck, neck_y, front, 0.0), sleeve_field(h, v, aw, sleeve) if sleeve > 0 else armhole_field(h, v, aw, -sleeve), v[:, 1] - hem)
-    s = t.cut(fld(t.v, aw0)).main(); s.v = geo.even_edges(s.v, s.F); aw, _, W = parts_of(h, s)
+    f0 = fld(t.v, aw0) if front_open is None else soft_min(fld(t.v, aw0), front_open(t.v))
+    s = t.cut(f0).main(); s.v = geo.even_edges(s.v, s.F); aw, _, W = parts_of(h, s)
     hold = np.unique(np.concatenate(geo.boundary(s.F)))
     v = geo.fair(s.v, s.F, 30, hold); N = vnormals(v, s.F); y = v[:, 1]; sh = h.J["l-shoulder"][1]
     v = v + N * (ease + (1 - aw) * waist * smooth(sh, D.hip + .05, y))[:, None]
@@ -400,15 +401,16 @@ def foot_frame(h, sd):
     return np.array([a[0], 0, a[2]]), np.stack([o, up, f])
 
 
-def footwear(D, kind="low", sole=.020, ease=.006, sock=None, heel=0.0, wide=.006, laces=5, size=1024, paint=None, name="shoes", rough=.6, thin=False):
+def footwear(D, kind="low", sole=.020, ease=.006, sock=None, heel=0.0, wide=.006, laces=5, size=1024, paint=None, name="shoes", rough=.6, thin=False, longer=None):
     """Shoes grown from the sock-shaped foot: an upper, a sole and laces. paint(P, N, id, A, F) uses foot axes:
-    x outwards, y up, z forwards from the ankle. ids: 0 upper, 1 sole, 2 laces, 3 sock."""
+    x outwards, y up, z forwards from the ankle. ids: 0 upper, 1 sole, 2 laces, 3 sock.
+    longer: metres the toe of a side reaches further, as in dict(l=.04)."""
     from mathutils.bvhtree import BVHTree
     h = D.h; g = Garment(h, name); b = mh.base()
     fs = [f for f, k in zip(b["f"], b["g"]) if k == "helper-tights"]
     info = {}
     for sd, sg in (("l", 1), ("r", -1)):
-        O, A = foot_frame(h, sd); loc = lambda v: (v - O) @ A.T; wor = lambda p: p @ A + O
+        first = len(g.p); O, A = foot_frame(h, sd); loc = lambda v: (v - O) @ A.T; wor = lambda p: p @ A + O
         ay = h.J[sd + "-ankle"][1]
         F = [f for f in fs if h.v[f].mean(0)[0] * sg > 0 and h.v[f].mean(0)[1] < ay + .30]
         s0 = Sheet.take(F, h.v)
@@ -472,6 +474,8 @@ def footwear(D, kind="low", sole=.020, ease=.006, sock=None, heel=0.0, wide=.006
             fl = soft_min(ay + y1 - s0.v[:, 1], s0.v[:, 1] - (ay - .02))
             k = s0.cut(fl); k.v = k.v + k.normals() * .003; k = k.rim(.004, .0025, [max(geo.boundary(k.F), key=lambda l: k.v[l][:, 1].mean())])
             g.add(k.v, k.F, k.M @ h.W, loc(k.v), id=3, boost=.7)
+        if longer and longer.get(sd):
+            for piece in g.p[first:]: q = loc(piece["v"]); q[:, 2] += longer[sd] * smooth(.0, L, q[:, 2]); piece["v"] = wor(q)
     top = info["ay"] + (sock[1] if sock else (.10 if kind == "boot" else 0))
     D.hide(np.where(D.base_w("foot", "ball", "calf") > .5, top - h.v[:, 1], -1), .02)
     D.foot = info

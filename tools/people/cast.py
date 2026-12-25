@@ -150,8 +150,8 @@ def saige(kind="main", sp=people.SAIGE, mane=None):
     b = band(h, lp, bw, np.array([0, 1.0, 0]), .040, .0030)
     g.add(b[0], b[1], b[2], np.c_[b[0][:, 0], np.repeat([-.5, -.5, -.3, .3, .5, .5], 64), b[0][:, 2]], uv=b[3], ft=b[4], id=2)
 
-    kind_n, depth = o["neck"]
-    if kind_n == "deep": nf = lambda v: deep_neck(h, v, depth)
+    kind_n, depth = fit.get("neck", o["neck"]); half = fit.get("half", .070)
+    if kind_n != "collar": nf = lambda v: deep_neck(h, v, depth, half)
     else: nf = lambda v: neck_field(h, v, (.064, .066), .014, depth, .0)
     y_hem = yw - .006 + o["crop"]
     top_f = lambda v, aw: soft_min(nf(v), armhole_field(h, v, aw, fit.get("arm", o["arm"]), pit=fit.get("pit", .10)), v[:, 1] - y_hem)
@@ -163,6 +163,7 @@ def saige(kind="main", sp=people.SAIGE, mane=None):
     g2.add(s.v, s.F, W, panel=(c[:, 2] > zc) * 1, id=0)
     yb = s0.v[lo][:, 1].min()
     if kind_n == "collar": collar(g2, s0.v[lo], (s0.v, s0.F), h, stand=.013, fall=.038, point=.020, gap=.020, splay=.5, open_=.15)
+    if kind_n == "open": collar(g2, s0.v[lo], (s0.v, s0.F), h, stand=.012, fall=.036, point=.016, gap=.085, splay=.5, open_=.6)
     if o["zip"]:
         from mathutils.bvhtree import BVHTree
         q = BVHTree.FromPolygons(s0.v.tolist(), s0.F).ray_cast((0, yb - .010, 1), (0, 0, -1)); p, nn = np.array(q[0]), np.array(q[1])
@@ -183,7 +184,7 @@ def saige(kind="main", sp=people.SAIGE, mane=None):
             zp = fr & body_ & (y < yb - .002); c = np.where((zp & (ax < .0075))[..., None], col["top"] * .86, c); c = np.where((zp & (ax < .0028))[..., None], rgb("e9e6df") * (.72 + .28 * (np.sin(y * 2600) > 0))[..., None], c); h1 = h1 + np.where(zp & (ax < .0028), .0007 * np.sin(y * 2600), 0)
         fo = fbm(np.stack([x * 11, y * 6 + ax * 8, z * 11], -1), 3, 4); h1 = h1 + .0022 * fo; c = c * (1 + .045 * fo)[..., None]
         # small whirl mark
-        u, v = x - .066, y - (sh - .085); r = np.hypot(u, v); th = np.arctan2(v, u); c = mix(c, col["trim"], fr * body_ * smooth(.0110, .0103, r) * smooth(-.2, .1, np.sin(th * 3 + r * 300)) * smooth(.0012, .0017, r) * (kind_n != "deep"))
+        u, v = x - .066, y - (sh - .085); r = np.hypot(u, v); th = np.arctan2(v, u); c = mix(c, col["trim"], fr * body_ * smooth(.0110, .0103, r) * smooth(-.2, .1, np.sin(th * 3 + r * 300)) * smooth(.0012, .0017, r) * (o["neck"][0] != "deep"))
         d, ed = P[..., 0], P[..., 1] - 5; cc = mix(np.broadcast_to(col["top"], P.shape), col["trim"], smooth(.0014, .0006, np.abs(np.minimum(ed, d + .002) - .0060)))
         c = np.where((i == 2)[..., None], cc, c); h1 = np.where(i == 2, 0, h1); c = np.where((i == 3)[..., None], rgb("f0c66a"), c); h1 = np.where(i == 3, 0, h1)
         return c, h1
@@ -235,6 +236,17 @@ def saige_c(): return saige("club")
 def saige_v2(kind="main"):
     import hair_a, head_a
     return saige(kind, head_a.SAIGE, hair_a.tail if kind == "club" else hair_a.loose_waves)
+
+
+def saige_v3(kind="main"):
+    import hair_a, head_a
+    return saige(kind, head_a.SAIGE_3, hair_a.tail if kind == "club" else hair_a.loose_waves)
+
+
+def saige_v3_b(): return saige_v3("crop")
+
+
+def saige_v3_c(): return saige_v3("club")
 
 
 def saige_v2_b(): return saige_v2("crop")
@@ -404,9 +416,17 @@ def work_boot(leather, sole, lace, scuff=.5):
 def crappy_b(): return crappy(away=True)
 
 
-def crappy(away=False):
-    sp = people.CRAPPY; h = body.Human(sp); h.bvh(); h.skull = hair.Skull(h)
-    H = hair.shaggy(h, sp["hair"]); y_hem = h.J["l-upper-leg"][1] - .13; hem_bones(h, y_hem, .20); D = Dress(h); t = D.t; n = h.names
+def crappy_v2(away=False):
+    import hair_a, head_a
+    return crappy(away, head_a.CRAPPY, hair_a.short_crop, dict(l=.04))
+
+
+def crappy_v2_b(): return crappy_v2(True)
+
+
+def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
+    h = body.Human(sp); h.bvh(); h.skull = hair.Skull(h, bool(longer))
+    H = mane(h, sp["hair"]); y_hem = h.J["l-upper-leg"][1] - .13; hem_bones(h, y_hem, .20); D = Dress(h); t = D.t; n = h.names
     teal, cream, orange, dark = rgb("0f6a72"), rgb("f7edd6"), rgb("f27a21"), rgb("0a3c43")
     body_ = cream if away else teal; yoke = teal if away else cream
     hip = D.hip
@@ -463,6 +483,7 @@ def crappy(away=False):
         c = np.broadcast_to(body_, P.shape).copy()
         # yoke over the shoulders
         yk = np.where(arm, ta - .085, sh - .035 - y)
+        if longer: k = smooth(J["l-shoulder"][0] - .045, J["l-shoulder"][0] + .045, ax); yk = (sh - .035 - y) * (1 - k) + (ta - .085) * k
         c = mix(c, yoke, smooth(.0012, -.0012, yk)); c = mix(c, orange, smooth(.0012, -.0012, np.abs(yk - .009) - .009))
         # bands on the body hem and the sleeves
         def bands(q, c):
@@ -505,10 +526,14 @@ def crappy(away=False):
         return c * (1 + .07 * fbm(P * 8, 3, 2))[..., None], h1
 
     # an old T-shirt below: seen at the neck and under the hem
-    sheet = t.cut(soft_min(neck_field(h, t.v, (.086, .080), -.014, .048, .0), .115 - np.linalg.norm((t.v - J["neck"] + [0, .02, 0]) * [1, .8, 1], axis=1), .3 - D.aw)).main(); sheet.v = sheet.v + sheet.normals() * .004
+    cr, cf, cd = ((.090, .089), .072, .150) if longer else ((.086, .080), .048, .115)
+    sheet = t.cut(soft_min(neck_field(h, t.v, cr, -.014, cf, .0), cd - np.linalg.norm((t.v - J["neck"] + [0, .02, 0]) * [1, .8, 1], axis=1), .3 - D.aw)).main(); sheet.v = sheet.v + sheet.normals() * .004
     for l in geo.boundary(sheet.F): sheet.v[l] = nd.gaussian_filter1d(sheet.v[l], 3.0, axis=0, mode="wrap")
     tl = neck_loop(sheet.v, sheet.F, h); q = sheet.v[tl]; a = np.stack([np.ones(len(q)), q[:, 2], q[:, 2] ** 2, q[:, 0] ** 2], 1)
     sheet.v[tl, 1] = a @ np.linalg.lstsq(a, q[:, 1], rcond=None)[0]; sheet.v = geo.relax(sheet.v, sheet.F, 3, .5, hold=np.unique(np.concatenate(geo.boundary(sheet.F))))
+    if longer:    # nowhere below the skin
+        for _ in range(4): sheet.v = geo.relax(outside(sheet.v, h.v[:13380], h.bodyF, .0045, 9), sheet.F, 1, .3, hold=tl)
+        sheet.v = outside(sheet.v, h.v[:13380], h.bodyF, .0040, 9)
     tee = Garment(h, "tee"); rr2 = sheet.rim(.008, .003); tee.add(rr2.v, rr2.F, rr2.M @ h.W, id=0); teeL = [sheet.v[tl]]
     hl = min(loops, key=lambda l: rest[l][:, 1].mean()); base = d[hl]; bw = W2[hl]; m = len(hl); ang = np.arctan2(base[:, 0], base[:, 2] - cz[1]); inn = np.array([0, 0, cz[1]]) * [1, 0, 1]
     ring = lambda sc, dy: np.stack([base[:, 0] * sc, base[:, 1] + dy, inn[2] + (base[:, 2] - inn[2]) * sc], 1)
@@ -523,10 +548,82 @@ def crappy(away=False):
         return c, .0004 * np.sin((P[..., 0] + P[..., 2]) * 1700) * (e < .015) + cloth_folds(P, .6, 8)
 
     D.hide(fj(h.v, D.base_w(*ARM)), .025, arms=True)
-    boot = footwear(D, "boot", sole=.026, ease=.008, wide=.008, laces=6, paint=work_boot(rgb("b5803f"), rgb("4a3828"), rgb("c9542b"), 1.1), rough=.7)
+    boot = footwear(D, "boot", sole=.026, ease=.008, wide=.008, laces=6, paint=work_boot(rgb("b5803f"), rgb("4a3828"), rgb("c9542b"), 1.1), rough=.7, longer=longer)
     D.thin = dict(shoes=.7, top=.82, bottom=.80)
     hair_pad(H, h)
     return h, D, H, dict(top=(g2, paint_jersey, 2048), tee=(tee, paint_tee, 512), bottom=(g, paint_trousers(h, rgb("4d5563" if away else "a9a08a"), yt, hem, 1.5, False), 1024), shoes=boot)
+
+
+def plaid(u, v, base, dark, line, size=.058):
+    """Woven check. u and v run across and along, in metres."""
+    def yarn(t):
+        q = (t / size) % 1; c = mix(np.broadcast_to(base, t.shape + (3,)), dark, smooth(.0, .02, q) * smooth(.44, .42, q))
+        c = mix(c, dark, .75 * smooth(.030, .018, np.abs(q - .93))); return mix(c, line, smooth(.026, .014, np.abs(q - .69)) + .9 * smooth(.020, .010, np.abs(q - .22)))
+    k = (.5 + .30 * np.sin((u + v) * 2 * np.pi / .0016))[..., None]
+    return yarn(u) * k + yarn(v) * (1 - k)
+
+
+def crappy_v2_c():
+    """A checked shirt, worn open over a T-shirt, and loose jeans."""
+    import hair_a, head_a
+    sp = head_a.CRAPPY; h = body.Human(sp); h.bvh(); h.skull = hair.Skull(h, True); H = hair_a.short_crop(h, sp["hair"])
+    J = h.J; y_hem = J["l-upper-leg"][1] - .11; hem_bones(h, y_hem, .20); D = Dress(h); hip = D.hip; sh = J["l-shoulder"][1]; cz = J["spine-3"][2] + .01
+    red, navy, gold, grey, denim = rgb("a8402c"), rgb("22304a"), rgb("e8c777"), rgb("d8d4c6"), rgb("3f5674")
+    yt = J["spine-4"][1] + .02; hem = J["l-ankle"][1] - .025
+    s, d = trousers(D, yt, hem, .014, .100, .106, slack=-.055); worn, wornW = (d, s.F), s.M @ h.W
+    k = [min(s.v[q][:, 1]) < hip + .06 for q in s.F]; r, rest = seal(Sheet(s.F, s.M, s.v).keep(k), Sheet(s.F, s.M, s.v).keep(k).v, Sheet(s.F, s.M, d).keep(k).v)
+    g = Garment(h, "bottom"); g.add(r.v, r.F, r.M @ h.W, rest, panel=leg_panels(h, r, rest), id=0)
+    La = h.arm(J["l-hand"][None])[0][0]; Ls = La * .62; cut = hip + .005
+    slit = lambda y: np.interp(y, [cut, sh - .12, sh + .03], [.080, .052, .034])
+    opening = lambda v: np.where(v[:, 2] > cz, np.abs(v[:, 0]) - slit(v[:, 1]), .2)
+    s1, rs1, d1, f1 = shirt(D, (.088, .089), -.006, .075, .13, cut, .010, .060, waist=.016, extend=.055, over=worn, slack=-.02)
+    under = (np.concatenate([d1, d]), [list(q) for q in s1.F] + [[i + len(d1) for i in q] for q in s.F])
+    s2, rs2, d2, f2 = shirt(D, (.092, .086), .008, .044, Ls, cut, .020, .080, .074, waist=.040, extend=.125, over=under, slack=-.035, frames=40, bend=.35, front_open=opening)
+    d2 = outside(d2, *under, .007, 9); d2 = outside(geo.relax(d2, s2.F, 2, .4), *under, .006, 9)
+
+    def put(g, s, rest, d, depth, **k):
+        r, rr = seal(s, rest, d, depth, .003); a = parts_of(h, r)[0]
+        W = hang(h, r.v, hem_weights(r.v, r.M @ h.W, *worn, wornW, hip + .15, hip + .02, a), y_hem, smooth(.25, .05, a)); g.add(r.v, r.F, W, rr, panel=top_panels(h, r, rr), **k)
+        return W
+    k = np.minimum(f2(rs1, parts_of(h, s1)[0]), opening(rs1)); kp = [k[q].min() < .040 for q in s1.F]; a, b = Sheet(s1.F, s1.M, rs1).keep(kp), Sheet(s1.F, s1.M, d1).keep(kp)
+    g1 = Garment(h, "tee"); put(g1, a, a.v, b.v, .010, id=0); teeL = [rs1[neck_loop(rs1, s1.F, h)]]
+    g2 = Garment(h, "top"); put(g2, s2, rs2, d2, .012, id=0); W2 = s2.M @ h.W
+    loops = geo.boundary(s2.F); main = max(loops, key=len); q = rs2[main]; on = (neck_field(h, q, (.092, .086), .008, .044) < .012) & (q[:, 1] > sh - .10) & (opening(q) > -.004)
+    i = np.where(on & ~np.roll(on, 1))[0]; i = max(i, key=lambda j: next(n for n in range(1, len(q) + 1) if n == len(q) or not on[(j + n) % len(q)])); n = 1
+    while on[(i + n) % len(q)] and n < len(q): n += 1
+    p = d2[np.array(main)[(i + np.arange(n)) % len(q)]]; e = (p[0] + p[-1]) / 2; ring = np.concatenate([p, [[0, e[1] - .004, e[2] + .010]]])
+    collar(g2, ring, (d2, s2.F), h, stand=.020, fall=.050, point=.024, gap=abs(p[0][0]) + .004, lift=.005, splay=.7, open_=.6)
+    for sd, m in (("l", 1), ("r", -1)):    # sleeves rolled over the elbow
+        l = min(loops, key=lambda l: np.linalg.norm(rs2[l].mean(0) * [m, 1, 1] - (J["l-elbow"]))); p = resample(d2[l], 30); u = J[sd + "-hand"] - J[sd + "-elbow"]; u = u / np.linalg.norm(u); c = p.mean(0); p = c + (p - c) * 1.03 - u * .016
+        b = band(h, p, nearest_w(p, d2, W2), u, .046, .0055); g2.add(b[0], b[1], b[2], np.c_[np.tile(np.arange(30) / 30 * .46, 6), np.repeat([-.5, -.5, -.3, .3, .5, .5], 30) * .046, b[0][:, 2]], uv=b[3], ft=b[4], id=4)
+    from mathutils.bvhtree import BVHTree
+    t = BVHTree.FromPolygons(d2.tolist(), s2.F); front = d2[np.array(main)]; front = front[(front[:, 2] > cz) & (front[:, 0] < 0) & (front[:, 1] < sh - .10)]
+    for y in np.arange(sh - .13, y_hem + .06, -.085):
+        x = front[np.argmin(np.abs(front[:, 1] - y)), 0] - .014; q = t.ray_cast((x, y, 1), (0, 0, -1))
+        if q[0] is not None: V, F = disc(np.array(q[0]), np.array(q[1]), .0055, .0022); g2.add(V, F, nearest_w(V, d2, W2), id=3, boost=.7)
+    edge = [rs2[l] for l in loops]; jeans = paint_trousers(h, denim, yt, hem, .8, False, seam=rgb("c9984f")); zc = J["l-shoulder"][2] - .005
+
+    def paint_shirt(P, N, i, A):
+        x, y, z = P[..., 0], P[..., 1], P[..., 2]; ta = A["arm"]; o = arm_axis(h, P.reshape(-1, 3)).reshape(P.shape); q = P - o; fr = z > zc
+        arm = (ta > .035) & (np.linalg.norm(q, axis=-1) < .13) & (np.abs(x) > J["l-shoulder"][0] + .01)
+        u = np.where(arm, np.arctan2(q[..., 2], q[..., 1]) * .085, np.where(y > sh - .03, x, np.arctan2(x, z - cz) * .165)); v = np.where(arm, ta, y)
+        c = plaid(u, v, red, navy, gold); c = np.where((i == 2)[..., None], plaid(P[..., 0], P[..., 1], red, navy, gold), c); c = np.where((i == 4)[..., None], plaid(P[..., 1], P[..., 0], red, navy, gold) * .92, c)
+        ed = edge_dist(P, edge); body_ = i == 0; h1 = .00010 * np.sin((u + v) * 3900) + cloth_folds(P, 1.1, 14) * body_
+        pk = np.maximum(np.abs(np.abs(x) - .105) - .043, np.abs(y - (sh - .165)) - .050); flap = np.abs(y - (sh - .143)) * (pk < 0) + (pk >= 0)    # breast pockets
+        for w in (np.where(fr & ~arm, np.abs(pk), 1), np.where(fr & ~arm, flap, 1), np.where(arm, np.abs(ta - .040), 1), np.abs(ed - .028), np.where(~fr & ~arm, np.abs(y - sh + .055), 1)):
+            c = mix(c, c * .58, .8 * smooth(.0016, .0005, w) * body_); h1 = h1 - .0010 * smooth(.0018, .0004, w) * body_
+        n = fbm(P * 13, 4, 12); c = mix(c, c * .6 + .4 * rgb("d9cbb2"), np.clip(.14 + .30 * n, 0, .40)); c = np.where((i == 3)[..., None], rgb("e9e2cf"), c)
+        return c, np.where(i == 3, 0, h1)
+
+    def paint_tee(P, N, i, A):
+        x, y = P[..., 0], P[..., 1]; e = edge_dist(P, teeL); n = fbm(P * 26, 3, 4); c = np.broadcast_to(grey, P.shape) * (1 + .07 * n)[..., None]
+        c = c * (1 - .20 * smooth(.0165, .0155, e) * smooth(.0135, .0145, e))[..., None]
+        for px, py, r, t in ((.030, sh - .235, .013, "8a5a32"), (-.018, sh - .300, .008, "8a5a32")): c = mix(c, rgb(t), .45 * smooth(r, r * .5, np.hypot(x - px, y - py) + .006 * n) * (N[..., 2] > 0))
+        return c, .0005 * np.sin((x + P[..., 2]) * 1700) * (e < .015) + cloth_folds(P, .9, 8)
+    aw = D.base_w(*ARM); D.hide(f1(h.v, aw), .034); D.hide(f2(h.v, aw), .040, arms=True)
+    boot = footwear(D, "boot", sole=.026, ease=.008, wide=.008, laces=6, paint=work_boot(rgb("7d5534"), rgb("33271e"), rgb("d8b36a"), 1.0), rough=.7, longer=dict(l=.04))
+    D.thin = dict(shoes=.7, top=.80, tee=.7, bottom=.80); D.double = ("top",); hair_pad(H, h)
+    return h, D, H, dict(top=(g2, paint_shirt, 2048), tee=(g1, paint_tee, 1024), bottom=(g, jeans, 1024), shoes=boot)
 
 
 def hem_weights(v, W, bv, bF, bW, y0, y1, aw=0.0):

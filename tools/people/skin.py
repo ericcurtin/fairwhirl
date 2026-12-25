@@ -239,6 +239,7 @@ def paint_skin(h, D, P, N, O, main, ao):
     col = D["extra"](h, D, col, P, N, q) if D.get("extra") else col
     if D.get("stubble"):
         z = stubble_zone(q, lip)
+        if D.get("stubble_nose"): y0, w = D["stubble_nose"]; z = z * (1 - smooth(y0 - .06, y0 + .04, q[..., 1]) * smooth(w + .12, w - .04, np.abs(q[..., 0])))    # the nose stays clean
         n = nd.gaussian_filter(np.random.default_rng(3).random(P.shape[:2]).astype(np.float32), .8)
         n = (n - n.mean()) / n.std()
         col = mix(col, rgb(D["stubble_col"]), z * D["stubble"] * np.clip(.55 + .24 * n, 0, 1))
