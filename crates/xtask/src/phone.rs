@@ -26,6 +26,10 @@ const VERSION: u8 = 1;
 /// Side of the pictures that the ground is made of.
 const GROUND: u32 = 512;
 
+/// Buildings that are only seen from far away, and how close their corners may lie in metres.
+const FAR: [&str; 4] = ["_lod1", "village_a", "village_b", "village_white"];
+const CELL: f32 = 0.25;
+
 /// The longest side a picture may have.
 fn most(file: &str, use_: &str) -> u32 {
     let folder = file.split('/').next().unwrap_or_default();
@@ -136,6 +140,125 @@ impl Model {
             .collect()
     }
 
+    /// Puts the faces of every part in a good order.
+    fn sort(&mut self) {
+        let parts =
+            self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
+        let lists: BTreeSet<u64> =
+            parts.filter(|p| p["mode"].as_u64().unwrap_or(4) == 4).filter_map(|p| p["indices"].as_u64()).collect();
+        for i in lists {
+            let a = &self.json["accessors"][i as usize];
+            let v = &self.json["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
+            let from = (v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0)) as usize;
+            let wide = match a["componentType"].as_u64() {
+                Some(5123) => 2,
+                Some(5125) => 4,
+                _ => continue,
+            };
+            let count = a["count"].as_u64().unwrap_or(0) as usize;
+            let Some(bytes) = self.bin.get_mut(from..from + count / 3 * 3 * wide).filter(|_| a.get("sparse").is_none()) else {
+                continue;
+            };
+            let index: Vec<u32> = bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
+            for (b, n) in bytes.chunks_exact_mut(wide).zip(order(&index)) {
+                b.copy_from_slice(&n.to_le_bytes()[..wide]);
+            }
+        }
+    }
+
+    /// Joins corners that lie in the same cell and face the same way, and drops what that flattens.
+    /// Only for models without bones, once their pictures are out.
+    fn thin(&mut self, cell: f32) -> Result<()> {
+        let old = self.json["accessors"].as_array().cloned().unwrap_or_default();
+        let views = self.json["bufferViews"].as_array().cloned().unwrap_or_default();
+        // The bytes of a list and the size of one entry.
+        let list = |i: &Value| -> Option<(&[u8], usize)> {
+            let a = old.get(i.as_u64()? as usize)?;
+            let v = views.get(a["bufferView"].as_u64()? as usize)?;
+            let one = match a["componentType"].as_u64()? {
+                5121 => 1,
+                5123 => 2,
+                5125 | 5126 => 4,
+                _ => return None,
+            };
+            let size = one
+                * match a["type"].as_str()? {
+                    "SCALAR" => 1,
+                    "VEC2" => 2,
+                    "VEC3" => 3,
+                    "VEC4" => 4,
+                    _ => return None,
+                };
+            let from = (v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0)) as usize;
+            let tight = v["byteStride"].as_u64().is_none_or(|s| s as usize == size) && a.get("sparse").is_none();
+            let bytes = self.bin.get(from..from + a["count"].as_u64()? as usize * size)?;
+            tight.then_some((bytes, size))
+        };
+        let floats = |b: &[u8]| -> [f32; 3] {
+            std::array::from_fn(|k| f32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]))
+        };
+        let (mut bin, mut new, mut left) = (vec![], vec![], vec![]);
+        let mut add = |a: &Value, bytes: Vec<u8>, count: usize| {
+            bin.resize(usize::next_multiple_of(bin.len(), 4), 0);
+            left.push(json!({ "buffer": 0, "byteOffset": bin.len(), "byteLength": bytes.len() }));
+            bin.extend(bytes);
+            let mut a = a.clone();
+            (a["bufferView"], a["count"]) = (json!(left.len() - 1), json!(count));
+            a.as_object_mut().map(|a| a.remove("byteOffset"));
+            new.push(a);
+            json!(new.len() - 1)
+        };
+        let mut meshes = self.json["meshes"].clone();
+        for m in meshes.as_array_mut().into_iter().flatten() {
+            for p in m["primitives"].as_array_mut().into_iter().flatten() {
+                let odd = "this model cannot be made thinner";
+                let (at, _) = list(&p["attributes"]["POSITION"]).ok_or(odd)?;
+                let (up, _) = list(&p["attributes"]["NORMAL"]).ok_or(odd)?;
+                let (index, wide) = list(&p["indices"]).ok_or(odd)?;
+                let mut cells = BTreeMap::new();
+                let one: Vec<usize> = (at.chunks_exact(12).zip(up.chunks_exact(12)).enumerate())
+                    .map(|(i, (p, n))| {
+                        let (p, n) = (floats(p).map(|x| (x / cell).round() as i32), floats(n).map(|x| (x * 1.4).round() as i32));
+                        *cells.entry((p, n)).or_insert(i)
+                    })
+                    .collect();
+                let index: Vec<usize> =
+                    index.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as usize)).collect();
+                let (mut place, mut kept, mut faces, mut seen) = (BTreeMap::new(), vec![], vec![], BTreeSet::new());
+                for t in index.chunks_exact(3) {
+                    let [a, b, c] = [one[t[0]], one[t[1]], one[t[2]]];
+                    if a == b || b == c || c == a || !seen.insert([a, b, c]) {
+                        continue;
+                    }
+                    for i in [a, b, c] {
+                        let n = *place.entry(i).or_insert_with(|| {
+                            kept.push(i);
+                            kept.len() - 1
+                        });
+                        faces.push(n as u32);
+                    }
+                }
+                if faces.is_empty() {
+                    // A model without any faces is not allowed.
+                    (kept, faces) = (vec![index[0]], vec![0; 3]);
+                }
+                for (_, a) in p["attributes"].as_object_mut().into_iter().flatten() {
+                    let (bytes, size) = list(a).ok_or(odd)?;
+                    let own = kept.iter().flat_map(|i| &bytes[i * size..(i + 1) * size]).copied().collect();
+                    *a = add(&old[a.as_u64().unwrap_or(0) as usize], own, kept.len());
+                }
+                let short = kept.len() < 65536;
+                let bytes = faces.iter().flat_map(|n| n.to_le_bytes().into_iter().take(if short { 2 } else { 4 })).collect();
+                let kind = json!({ "componentType": if short { 5123 } else { 5125 }, "type": "SCALAR" });
+                p["indices"] = add(&kind, bytes, faces.len());
+            }
+        }
+        self.json["buffers"] = json!([{ "byteLength": bin.len() }]);
+        (self.json["meshes"], self.json["accessors"], self.json["bufferViews"]) = (meshes, json!(new), json!(left));
+        self.bin = bin;
+        Ok(())
+    }
+
     /// Takes out the pictures inside, and closes the gaps they leave.
     fn pictures(&mut self) -> Vec<(usize, Vec<u8>)> {
         let views: Vec<Value> = self.json["bufferViews"].as_array().cloned().unwrap_or_default();
@@ -178,6 +301,51 @@ impl Model {
     }
 }
 
+/// Puts faces that share corners next to each other, because a graphics chip remembers only the
+/// last few corners. After Sander, Nehab and Barczak, "Fast triangle reordering", 2007.
+fn order(index: &[u32]) -> Vec<u32> {
+    const KEPT: usize = 16;
+    let count = index.iter().max().map_or(0, |m| *m as usize + 1);
+    let mut faces = vec![vec![]; count];
+    index.iter().enumerate().for_each(|(i, v)| faces[*v as usize].push(i / 3));
+    let mut left: Vec<usize> = faces.iter().map(Vec::len).collect();
+    let (mut used, mut time, mut now) = (vec![false; index.len() / 3], vec![0; count], KEPT + 1);
+    let (mut out, mut trail, mut next) = (Vec::with_capacity(index.len()), vec![], 0);
+    let mut at = index.first().map(|v| *v as usize);
+    while let Some(v) = at {
+        let mut near = vec![];
+        for &f in &faces[v] {
+            if std::mem::replace(&mut used[f], true) {
+                continue;
+            }
+            for &c in &index[f * 3..f * 3 + 3] {
+                out.push(c);
+                let c = c as usize;
+                near.push(c);
+                left[c] -= 1;
+                if now - time[c] > KEPT {
+                    time[c] = now;
+                    now += 1;
+                }
+            }
+        }
+        // The oldest corner that is still remembered when its faces are done.
+        let age = |c: usize| if now - time[c] + 2 * left[c] <= KEPT { now - time[c] } else { 0 };
+        at = near.iter().copied().filter(|c| left[*c] > 0).max_by_key(|c| age(*c));
+        trail.extend(near);
+        while at.is_none()
+            && let Some(c) = trail.pop()
+        {
+            at = (left[c] > 0).then_some(c);
+        }
+        while at.is_none() && next < count {
+            at = (left[next] > 0).then_some(next);
+            next += 1;
+        }
+    }
+    out
+}
+
 /// A model without its pictures, and the pictures.
 fn model(keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
     let mut m = Model::read(bytes)?;
@@ -191,6 +359,10 @@ fn model(keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>
         out.push((format!("{folder}/{file}"), pack(keep, &b, most)?));
         m.json["images"][i] = json!({ "uri": file });
     }
+    if name.starts_with("village/") && FAR.iter().any(|f| name.contains(f)) {
+        m.thin(CELL)?;
+    }
+    m.sort();
     out.push((name.to_string(), m.write()?));
     Ok(out)
 }
@@ -260,6 +432,53 @@ pub fn run(from: &Path, to: &Path) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordered_faces_stay_the_same_faces() {
+        // A sheet of 20 by 20 squares with its faces in a scattered order.
+        let faces: Vec<[u32; 3]> = (0..400)
+            .flat_map(|i| {
+                let a = i / 20 * 21 + i % 20;
+                [[a, a + 1, a + 21], [a + 1, a + 22, a + 21]]
+            })
+            .collect();
+        let index: Vec<u32> = (0..800).flat_map(|i| faces[i * 307 % 800]).collect();
+        let shaded = |index: &[u32]| {
+            let mut kept = std::collections::VecDeque::new();
+            for v in index {
+                if !kept.iter().take(16).any(|k| k == v) {
+                    kept.push_front(*v);
+                }
+            }
+            kept.len()
+        };
+        let made = order(&index);
+        let set = |index: &[u32]| index.chunks(3).map(<[u32]>::to_vec).collect::<BTreeSet<_>>();
+        assert_eq!((made.len(), set(&made)), (2400, set(&index)));
+        assert!(shaded(&index) > 1800 && shaded(&made) < 700, "{} {}", shaded(&index), shaded(&made));
+    }
+
+    #[test]
+    fn close_corners_become_one() {
+        // A big square of two triangles whose shared corners lie a little apart, and a tiny triangle.
+        let at =
+            [[0.0f32, 0.0], [4.0, 0.0], [4.0, 4.0], [0.01, 0.0], [4.01, 4.0], [0.0, 4.0], [2.0, 2.0], [2.01, 2.0], [2.0, 2.01]];
+        let mut bin: Vec<u8> = at.iter().flat_map(|p| [p[0], 0.0, p[1]]).flat_map(f32::to_le_bytes).collect();
+        bin.extend(at.iter().flat_map(|_| [0.0f32, 1.0, 0.0]).flat_map(f32::to_le_bytes));
+        bin.extend((0..9u16).flat_map(u16::to_le_bytes));
+        let list = |v: usize, n: u32, t: &str| json!({ "bufferView": v, "componentType": n, "count": 9, "type": t });
+        let json = json!({
+            "bufferViews": [{ "byteLength": 108 }, { "byteOffset": 108, "byteLength": 108 }, { "byteOffset": 216, "byteLength": 18 }],
+            "accessors": [list(0, 5126, "VEC3"), list(1, 5126, "VEC3"), list(2, 5123, "SCALAR")],
+            "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1 }, "indices": 2 }] }],
+        });
+        let mut m = Model { json, bin };
+        m.thin(0.25).unwrap();
+        let p = m.json["meshes"][0]["primitives"][0].clone();
+        let count = |i: &Value| m.json["accessors"][i.as_u64().unwrap() as usize]["count"].clone();
+        assert_eq!((count(&p["attributes"]["POSITION"]), count(&p["indices"])), (json!(4), json!(6)));
+        assert_eq!(m.bin.len(), 4 * 24 + 12);
+    }
 
     #[test]
     fn a_model_gives_up_its_pictures() {

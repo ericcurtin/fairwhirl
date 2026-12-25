@@ -76,7 +76,7 @@ fn manifest(version: &str) -> String {
       android:hasCode="false" android:extractNativeLibs="false" android:appCategory="game" android:allowBackup="true">
     <activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask"
         android:screenOrientation="sensorLandscape" android:resizeableActivity="false"
-        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|locale">
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|locale|mcc|mnc|touchscreen|colorMode|fontWeightAdjustment">
       <meta-data android:name="android.app.lib_name" android:value="fairwhirl" />
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

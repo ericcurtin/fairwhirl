@@ -10,7 +10,7 @@
 //! club 1 | aim -3 | shape 0.5 0.2
 //! swing 0.95 line=2 tempo=0.1 | best
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
-//! safe 110,0,30,0 | safe off
+//! safe 110,0,30,0 | safe off | away | back | lost | memory | census
 //! set text=1.3 units=metres calm=1 | quit
 //! tap Play golf | monkey 60 seed=3
 //! ```
@@ -23,7 +23,7 @@ use crate::{
     pipes::Pipes,
     play::{Feeling, Game, Moment, Motion, input::Fake},
     portraits::{self, Sitting},
-    quality::{Quality, Tier},
+    quality::{self, Quality, Tier},
     roster::Roster,
     ui, world,
 };
@@ -31,12 +31,13 @@ use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
     camera::{ImageRenderTarget, RenderTarget},
     log::{DEFAULT_FILTER, LogPlugin},
+    pbr::PbrPlugin,
     prelude::*,
     render::{
         RenderPlugin,
         gpu_readback::{Readback, ReadbackComplete},
         render_resource::{TextureFormat, TextureUsages},
-        settings::{MemoryHints, WgpuFeatures, WgpuSettings},
+        settings::{InstanceFlags, MemoryHints, WgpuFeatures, WgpuSettings},
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
@@ -80,6 +81,10 @@ pub struct Args {
     pub watch: bool,
     /// Says no matter what the settings say: in a window, or not.
     pub windowed: Option<bool>,
+    /// The graphics card sorts what to draw, on phones too.
+    pub sort: bool,
+    /// Every material is handed over by itself, as on graphics cards that cannot choose one.
+    pub split: bool,
     pub help: bool,
 }
 
@@ -91,6 +96,9 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --size WxH    picture size, --fps N film speed
   --windowed    start in a window, as scripts do; --fullscreen fills the screen
   --scale N     pixels for each unit of the interface, 2.6 on a phone
+  --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
+  --gpu-sort    phones: the graphics card sorts what to draw
+  --split       phones: materials one by one, as older graphics chips need them
   --pace        log every late frame and why
   --memory      log the memory in use every ten seconds
   --watch       log what must never be seen, such as a club in somebody
@@ -125,6 +133,8 @@ impl Args {
             memory: false,
             watch: false,
             windowed: None,
+            sort: false,
+            split: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -143,6 +153,10 @@ impl Args {
                 }
                 "--script" => a.demo = Some(lines(&v())),
                 "--headless" => a.headless = true,
+                "--gpu-sort" => a.sort = true,
+                "--split" => a.split = true,
+                "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
+                "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),
                 "--out" => a.out = v(),
                 "--film" => a.film = Some(v()),
                 "--fps" => a.fps = v().parse().unwrap_or(60).clamp(10, 120),
@@ -200,17 +214,23 @@ pub fn engine(app: &mut App, args: &Args) {
         ..default()
     };
     let mut plugins = DefaultPlugins.set(assets).set(log).set(threads());
+    let mut card = WgpuSettings::default();
+    // Only DirectX needs this, and it costs a pass and buffers for every view.
+    if !cfg!(windows) {
+        card.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
+    }
     if crate::bundle::phone() {
-        // Blocks of graphics memory are 256 MB otherwise, and mostly empty.
+        // Blocks of graphics memory are up to 256 MB otherwise, and mostly empty.
+        card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
         // computer that shows the bundle for phones should do the same.
-        let small = WgpuSettings {
-            memory_hints: MemoryHints::MemoryUsage,
-            disabled_features: Some(WgpuFeatures::DEPTH_CLIP_CONTROL),
-            ..default()
-        };
-        plugins = plugins.set(RenderPlugin { render_creation: small.into(), ..default() });
+        let mut without = WgpuFeatures::DEPTH_CLIP_CONTROL;
+        without.set(WgpuFeatures::PARTIALLY_BOUND_BINDING_ARRAY, args.split);
+        card.disabled_features = Some(without);
+        // Steps on the graphics card that sort what to draw cost more here than they save.
+        plugins = plugins.set(PbrPlugin { use_gpu_instance_buffer_builder: args.sort, ..default() });
     }
+    plugins = plugins.set(RenderPlugin { render_creation: card.into(), ..default() });
     if args.headless {
         app.add_plugins(
             plugins
@@ -296,19 +316,25 @@ struct Reel {
     monkey: Option<(f32, f32, fairwhirl_core::Rng)>,
 }
 
-fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, args: Res<Args>, q: Res<Quality>) {
+fn setup(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut pictures: ResMut<Assets<camera::Picture>>,
+    args: Res<Args>,
+    q: Res<Quality>,
+) {
     let (w, h) = args.size;
     if args.headless {
         let mut img = Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None);
         img.texture_descriptor.usage |= TextureUsages::COPY_SRC;
         let target = ImageRenderTarget { handle: images.add(img), scale_factor: args.scale };
-        camera::spawn(&mut commands, &mut images, &q, Some(target.clone()), UVec2::new(w, h));
+        camera::spawn(&mut commands, &mut images, &mut pictures, &q, Some(target.clone()), UVec2::new(w, h));
         commands.insert_resource(Target(target.clone()));
         if args.film.is_some() {
             commands.spawn(Readback::texture(target.handle)).observe(frame);
         }
     } else {
-        camera::spawn(&mut commands, &mut images, &q, None, UVec2::new(1600, 1000));
+        camera::spawn(&mut commands, &mut images, &mut pictures, &q, None, UVec2::new(1600, 1000));
     }
 }
 
@@ -378,6 +404,33 @@ fn bare(mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without
     roots.iter_mut().for_each(|mut v| _ = v.set_if_neq(Visibility::Hidden));
 }
 
+fn census(w: &mut World) {
+    let mut all = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    let mut seen = w.query::<(&Mesh3d, &ViewVisibility)>();
+    let (server, meshes) = (w.resource::<AssetServer>(), w.resource::<Assets<Mesh>>());
+    for (m, _) in seen.iter(w).filter(|s| s.1.get()) {
+        let name = server.get_path(m.0.id()).map_or("made here".into(), |p| p.path().display().to_string());
+        let size = meshes.get(&m.0).and_then(|m| m.try_attribute(Mesh::ATTRIBUTE_POSITION).ok()).map_or(0, |a| a.len());
+        let e = all.entry(name).or_default();
+        *e = (e.0 + size, e.1 + 1);
+    }
+    let mut all: Vec<_> = all.into_iter().collect();
+    all.sort_by_key(|a| std::cmp::Reverse(a.1));
+    info!("{} models on the screen", all.iter().map(|a| a.1.1).sum::<usize>());
+    all.iter().take(24).for_each(|(n, (v, k))| info!("{:6} thousand corners in {k} of {n}", v / 1000));
+    type Paint = (Has<ImageNode>, Has<BackgroundGradient>, Has<BoxShadow>, Has<Text>);
+    let mut flat = w.query::<(&ComputedNode, &InheritedVisibility, Option<&BackgroundColor>, Paint)>();
+    let mut flat: Vec<_> = (flat.iter(w).filter(|n| n.1.get()))
+        .map(|(n, _, b, p)| (n.size, b.map_or(0.0, |b| b.0.alpha()), p))
+        .filter(|(_, b, p)| *b > 0.0 || p.0 || p.1 || p.2 || p.3)
+        .collect();
+    flat.sort_by_key(|n| std::cmp::Reverse(n.0.element_product() as u32));
+    info!("{} painted pieces of the interface", flat.len());
+    for (size, back, (image, slope, shadow, text)) in flat.iter().take(24) {
+        info!("{size} back {back:.2} image {image} slope {slope} shadow {shadow} text {text}");
+    }
+}
+
 fn hide(w: &mut World, what: &str) {
     if what == "hud" {
         w.insert_resource(Bare);
@@ -392,6 +445,8 @@ fn hide(w: &mut World, what: &str) {
         "foliage" => of::<world::kit::FoliageMaterial>(w),
         "water" => of::<world::water::WaterMaterial>(w),
         "sky" => of::<world::sky::SkyMaterial>(w),
+        "woods" => of::<world::woods::WoodsMaterial>(w),
+        "skin" => of::<crate::people::skin::SkinMaterial>(w),
         _ => of::<StandardMaterial>(w),
     };
     info!("hiding {} of {what}", list.len());
@@ -663,15 +718,7 @@ fn run(
         }
         // Where the time of a frame goes, in milliseconds.
         "stats" => commands.queue(|w: &mut World| {
-            let mut all: Vec<_> = w
-                .resource::<bevy::diagnostic::DiagnosticsStore>()
-                .iter()
-                .filter(|d| d.measurement().is_some_and(|m| m.time.elapsed().as_secs_f32() < 1.0))
-                .filter_map(|d| Some((d.average()?, d.path().to_string())))
-                .filter(|d| d.0 > 0.15 && (d.1.ends_with("elapsed_gpu") || d.1.ends_with("elapsed_cpu") || d.1.contains("count")))
-                .collect();
-            all.sort_by(|a, b| b.0.total_cmp(&a.0));
-            all.iter().take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
+            crate::pace::costs(w.resource());
             // Pictures and shapes still held in memory beside the copies on the graphics card.
             let mb = |n: usize| n as f64 / 1e6;
             let held: usize = w.resource::<Assets<Image>>().iter().filter_map(|i| Some(i.1.data.as_ref()?.len())).sum();
@@ -715,11 +762,26 @@ fn run(
             });
             reel.settle = 3;
         }
+        // Which models have the most corners on the screen.
+        "census" => commands.queue(census),
         // Takes one kind of thing away, to see what it costs.
         "hide" => {
             let what = words.get(1).unwrap_or(&"").to_string();
             commands.queue(move |w: &mut World| hide(w, &what));
         }
+        // As if another app came to the front, and back.
+        "away" => commands.queue(|w: &mut World| {
+            w.insert_resource(crate::away::Always);
+            w.write_message(bevy::window::AppLifecycle::Suspended);
+        }),
+        "back" => commands.queue(|w: &mut World| {
+            w.write_message(bevy::window::AppLifecycle::Running);
+        }),
+        "lost" => crate::away::PRETEND.store(true, Ordering::Relaxed),
+        "memory" => commands.queue(|w: &mut World| {
+            crate::memory::note("this moment", w.get_resource());
+            crate::memory::largest(w.resource(), w.get_resource());
+        }),
         // A phone with a camera hole: pixels from the left, top, right and bottom.
         "safe" => {
             let v: Vec<f32> = words.get(1).unwrap_or(&"").split(',').filter_map(|x| x.parse().ok()).collect();

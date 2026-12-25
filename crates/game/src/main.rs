@@ -4,8 +4,10 @@
 
 mod app;
 mod audio;
+mod away;
 mod bundle;
 mod camera;
+mod cheap;
 mod crash;
 mod director;
 mod display;
@@ -34,7 +36,9 @@ use bevy::{asset::embedded_asset, prelude::*};
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(android: bevy::android::android_activity::AndroidApp) {
-    bevy::android::ANDROID_APP.set(android).ok();
+    if bevy::android::ANDROID_APP.set(android).is_err() {
+        away::android::leave();
+    }
     main();
 }
 
@@ -56,7 +60,7 @@ fn main() -> AppExit {
     if args.help {
         return AppExit::Success;
     }
-    let (pace, watch) = (args.pace, args.watch);
+    let (pace, watch, sort) = (args.pace, args.watch, args.sort);
     if let Some(dir) = store::cache() {
         bevy::shader::keep_composed_in(dir);
     }
@@ -72,6 +76,7 @@ fn main() -> AppExit {
     embedded_asset!(app, "shaders/woods.wesl");
     embedded_asset!(app, "shaders/skin.wesl");
     embedded_asset!(app, "shaders/flow.wesl");
+    embedded_asset!(app, "shaders/picture.wesl");
     app.init_state::<app::Screen>()
         .insert_resource(quality::Quality::new(args.tier.unwrap_or(quality::Tier::High)))
         .add_plugins((
@@ -86,7 +91,14 @@ fn main() -> AppExit {
             sensor::SensorPlugin,
             ui::UiPlugin,
             audio::SoundPlugin,
-            (display::DisplayPlugin, insets::InsetsPlugin, memory::MemoryPlugin, crash::CrashPlugin),
+            (
+                display::DisplayPlugin,
+                insets::InsetsPlugin,
+                memory::MemoryPlugin,
+                crash::CrashPlugin,
+                away::AwayPlugin,
+                cheap::CheapPlugin,
+            ),
             opening::OpeningPlugin,
         ))
         .add_systems(Update, play::input::rumble)
@@ -98,6 +110,7 @@ fn main() -> AppExit {
     if watch {
         app.add_plugins(people::watch::WatchPlugin);
     }
+    cheap::lean(&mut app, sort);
     threads::calm(&mut app);
     app.run()
 }

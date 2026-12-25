@@ -6,13 +6,17 @@ use crate::{
     camera::{self, Eye, Front, Mirror, Small},
     pipes::Pipes,
     play::Game,
-    quality::{Quality, Tier},
+    quality::{FOUR, Quality, Tier},
     studio::{Args, Target},
     world::{Loaded, Order, mips::SMALL},
 };
 use bevy::{
+    light::{DirectionalLightShadowMap, PointLightShadowMap},
     prelude::*,
-    render::{render_resource::Extent3d, renderer::RenderAdapterInfo},
+    render::{
+        render_resource::{Extent3d, TextureFormat},
+        renderer::{RenderAdapter, RenderAdapterInfo},
+    },
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
 use std::{
@@ -24,9 +28,13 @@ pub struct DisplayPlugin;
 
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Gauge>()
+        app.add_plugins(UiMaterialPlugin::<camera::Picture>::default())
+            .init_resource::<Gauge>()
             .insert_resource(Pace { most: FAST, next: None })
+            // No lamp casts a shadow, and the engine keeps 25 MB for it.
+            .insert_resource(PointLightShadowMap { size: 16 })
             .add_systems(PreStartup, begin)
+            .add_systems(Update, shade.run_if(resource_changed::<Quality>))
             .add_systems(Update, (window, choose, measure, apply, resize).chain());
         if cfg!(any(target_os = "android", target_os = "ios")) {
             app.add_systems(Last, rest);
@@ -126,8 +134,23 @@ fn guess(kind: &str) -> Tier {
     }
 }
 
+/// Below Medium the shadows are drawn in less detail.
+fn shade(q: Res<Quality>, mut map: ResMut<DirectionalLightShadowMap>) {
+    map.size = q.shadow_size.min(2048);
+}
+
 /// Before the cameras are made and anything is read.
-fn begin(me: Res<Profile>, args: Res<Args>, card: Option<Res<RenderAdapterInfo>>, mut q: ResMut<Quality>) {
+fn begin(
+    me: Res<Profile>,
+    args: Res<Args>,
+    card: Option<Res<RenderAdapterInfo>>,
+    adapter: Option<Res<RenderAdapter>>,
+    mut q: ResMut<Quality>,
+) {
+    if let Some(a) = adapter {
+        let two = |f| a.get_texture_format_features(f).flags.sample_count_supported(2);
+        FOUR.store(![TextureFormat::Rgba16Float, TextureFormat::Depth32Float].into_iter().all(two), Ordering::Relaxed);
+    }
     let own = if args.headless { Some(q.tier) } else { me.settings.measured };
     let first = || card.map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)));
     let t = args.tier.or(me.settings.quality).or(own).unwrap_or_else(first);
@@ -226,6 +249,7 @@ fn apply(
     target: Option<Res<Target>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
+    mut pictures: ResMut<Assets<camera::Picture>>,
     loaded: Option<Res<Loaded>>,
     order: Option<ResMut<Order>>,
 ) {
@@ -237,7 +261,7 @@ fn apply(
     commands.remove_resource::<camera::MirrorPicture>();
     let size = target.as_ref().and_then(|t| images.get(&t.0.handle)).map(|i| i.size());
     let size = size.or(windows.single().ok().map(|w| w.physical_size())).unwrap_or(UVec2::new(1600, 1000));
-    camera::spawn(&mut commands, &mut images, &q, target.map(|t| t.0.clone()), size);
+    camera::spawn(&mut commands, &mut images, &mut pictures, &q, target.map(|t| t.0.clone()), size);
     if let Some(mut o) = order {
         o.set_changed();
     }

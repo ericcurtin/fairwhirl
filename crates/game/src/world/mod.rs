@@ -18,7 +18,7 @@ pub mod woods;
 
 use crate::{
     camera::{Eye, Mirror},
-    quality::Quality,
+    quality::{Quality, Tier},
 };
 use bevy::{
     ecs::system::SystemParam,
@@ -89,8 +89,11 @@ impl Plugin for WorldPlugin {
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
         .add_systems(Startup, fetch)
-        .add_systems(Update, (stock, prepare, start, finish, settle_light, grass::tend).chain())
-        .add_systems(Update, (life::live, moving::turn))
+        .add_systems(
+            Update,
+            (stock, prepare, start, finish, settle_light, grass::tend).chain().run_if(not(resource_exists::<crate::away::Gone>)),
+        )
+        .add_systems(Update, (life::live, moving::turn, land::refine))
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
 }
@@ -153,7 +156,8 @@ fn stock(
     mut now: Local<Option<usize>>,
 ) {
     let course = order.map(|o| o.course).or(soon.map(|s| s.0)).unwrap_or(0);
-    if *now == Some(course) {
+    // The pictures of the ground are gone after a rest in the background.
+    if *now == Some(course) && art.asked() {
         return;
     }
     *now = Some(course);
@@ -189,20 +193,21 @@ fn prepare(
         let mut nursery = plants::Nursery::new(&kit, &parts, &mut foliage);
         nursery.papers = woods::papers(&server, &mut woods, nursery.cards());
         commands.insert_resource(nursery);
-        commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain, &mut flow));
+        commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain, &mut flow, &q));
         ready.0 = true;
     }
 }
 
-fn start(mut commands: Commands, order: Option<Res<Order>>) {
+fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
     let Some(order) = order.filter(|o| o.is_changed()) else { return };
     let order = *order;
+    let light = q.tier == Tier::Lowest;
     commands.insert_resource(Making(AsyncComputeTaskPool::get().spawn(async move {
         let course = &fairwhirl_content::courses()[order.course];
         let hole = &course.holes[order.hole];
         let seed = fairwhirl_content::hole_seed(course, order.hole);
         let map = HoleMap::new(hole, seed, order.pin);
-        let land = land::build(&map);
+        let land = land::build(&map, light);
         let far = map.scenery(1000.0, 11.0, seed);
         Made { order, map: Arc::new(map), land, far }
     })));
