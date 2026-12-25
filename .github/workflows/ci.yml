@@ -20,7 +20,7 @@ env:
   RUST: 1.97.1
 
 jobs:
-  # Needs neither the assets nor a GPU.
+  # Needs no GPU. The tests look at the real models and fonts.
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -36,7 +36,15 @@ jobs:
       - run: cargo xtask check
       - run: cargo xtask notices --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: assets
+          key: assets-${{ hashFiles('assets.toml') }}
+          restore-keys: assets-
+      - run: cargo xtask assets
       - run: cargo test --locked --workspace
+        env:
+          FAIRWHIRL_ASSETS: ${{ github.workspace }}/assets
 
   licences:
     runs-on: ubuntu-24.04
