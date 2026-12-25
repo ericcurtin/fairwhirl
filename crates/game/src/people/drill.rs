@@ -10,7 +10,7 @@ use super::{
     show, swing_pose,
 };
 use crate::play::{Feeling, Motion, SLAP};
-use bevy::prelude::*;
+use bevy::{math::Affine3A, prelude::*};
 use fairwhirl_content::golfers::{Golfer, SwingStyle, golfers};
 use fairwhirl_core::Club;
 
@@ -20,8 +20,18 @@ const RATES: [f32; 3] = [20.0, 30.0, 144.0];
 const FEELINGS: [Feeling; 6] =
     [Feeling::Record, Feeling::Thrilled, Feeling::Pleased, Feeling::Calm, Feeling::Cross, Feeling::Furious];
 
+/// The bones of a model, and each point of its skin with the bone it follows most.
+type Raw = (Vec<(String, Option<usize>, Transform)>, Vec<(Vec3, usize)>);
+
 /// The skeleton and the size of a model. None without the bundle.
 fn model(name: &str) -> Option<Skeleton> {
+    let (list, skin) = raw(name)?;
+    let mut skel = Skeleton::new(&list)?;
+    skel.wear(&skin);
+    Some(skel)
+}
+
+fn raw(name: &str) -> Option<Raw> {
     let file = std::path::Path::new(&crate::bundle::folder()).join(format!("people/{name}.glb"));
     let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&std::fs::read(file).ok()?).ok()?;
     let blob = blob?;
@@ -45,9 +55,7 @@ fn model(name: &str) -> Option<Skeleton> {
             skin.extend(joints[j[most] as usize].map(|b| (Vec3::from(at), b)));
         }
     }
-    let mut skel = Skeleton::new(&list)?;
-    skel.wear(&skin);
-    Some(skel)
+    Some((list, skin))
 }
 
 /// What is wanted in each frame, and how fast.
@@ -342,6 +350,90 @@ fn clubs_stay_outside_when_cut_short() {
         }
     });
     bad.none();
+}
+
+/// Shoes stand on the ground, also where it rises: never in it, and in the stance not above it, nor do they slide.
+#[test]
+fn feet_stand_on_the_ground() {
+    everybody(|g, name, skel| {
+        let (list, skin) = raw(name).expect("a model");
+        let rest: Vec<Affine3A> = list.iter().fold(vec![], |mut all: Vec<Affine3A>, (_, up, t)| {
+            all.push(up.map_or(Affine3A::IDENTITY, |u| all[u]) * t.compute_affine());
+            all
+        });
+        let shoes = ["_l", "_r"].map(|side| {
+            let on = |b: usize| ["foot", "ball"].iter().any(|n| list[b].0 == format!("{n}{side}"));
+            let points = skin.iter().filter(|(p, b)| on(*b) && p.y < 0.03);
+            points.map(|(p, b)| (rest[*b].inverse().transform_point3(*p), *b)).collect::<Vec<_>>()
+        });
+        assert!(shoes.iter().all(|s| s.len() > 20), "{name} has no shoes");
+        let mut worst = std::collections::BTreeMap::<String, (f32, String)>::new();
+        let mut note = |what: String, size: f32, most: f32, when: String| {
+            let w = worst.entry(what).or_default();
+            if size > most && size > w.0 {
+                *w = (size, when);
+            }
+        };
+        for (i, st) in stances(g, skel).iter().enumerate().filter(|(i, _)| [0, 1, 4].contains(i)) {
+            for (k, slope) in [(0.0, 0.0), (0.08, 0.0), (-0.08, 0.0), (0.0, 0.08), (0.0, -0.08), (0.2, 0.1), (-0.2, -0.1)]
+                .into_iter()
+                .enumerate()
+            {
+                let slope = Vec2::from(slope);
+                let mut st = *st;
+                st.ball.y = slope.dot(st.ball.xz());
+                let feeling = FEELINGS[(i + k) % 6];
+                for left in [false, true] {
+                    let mut now: Option<Pose> = None;
+                    let mut stood: Option<[Vec3; 2]> = None;
+                    for (what, t, want, rate) in shot(&st, DT, 1.0, feeling, k as u32) {
+                        let want = if left { want.mirror() } else { want };
+                        let mut pose = now.filter(|_| rate < 90.0).map_or(want, |old| old.follow(&want, rate, DT));
+                        let slope = if left { Vec2::new(-slope.x, slope.y) } else { slope };
+                        let yaw = Quat::from_rotation_y(pose.root_yaw.to_radians());
+                        let root = pose.root * skel.size;
+                        let base = |p: Vec3| root + yaw * p;
+                        let rise = |v: Vec3| slope.dot(v.xz());
+                        let s = skel.solve_on(
+                            &pose.with(|p| (p.long, p.toe) = (st.make.len, if left { -st.make.toe } else { st.make.toe })),
+                            pose.feet.map(|f| rise(base(f.at * skel.size))),
+                            [Vec2::new(rise(yaw * Vec3::X), rise(yaw * Vec3::Z)); 2],
+                            [Vec2::ZERO; 2],
+                        );
+                        pose.keep(&s, skel.size);
+                        now = Some(pose);
+                        let bones = s.bones.iter().zip(&list).fold(vec![], |mut all: Vec<Affine3A>, (t, (_, up, _))| {
+                            all.push(up.map_or(Affine3A::IDENTITY, |u| all[u]) * t.compute_affine());
+                            all
+                        });
+                        let when = |side: usize| format!("{:?}, left {left}, slope {slope}, {what} {t:.2}, foot {side}", st.club);
+                        let feet = [0, 1].map(|side| {
+                            let at = |(p, b): &(Vec3, usize)| base(bones[*b].transform_point3(*p));
+                            let low = shoes[side].iter().map(|p| at(p).y - rise(at(p))).fold(f32::MAX, f32::min);
+                            note(format!("{name} {what} in the ground"), -low * 1000.0, 8.0, when(side));
+                            if ["address", "again"].contains(&what) && t > 0.6 || st.club == Club::Putter && what == "back" {
+                                note(format!("{name} {what} above the ground"), low * 1000.0, 8.0, when(side));
+                            }
+                            shoes[side].iter().map(at).sum::<Vec3>() / shoes[side].len() as f32
+                        });
+                        if ["address", "again", "back"].contains(&what) && st.club == Club::Putter {
+                            // Once the stance is taken nothing moves.
+                            if what == "address" && t < 0.7 {
+                                continue;
+                            }
+                            let from = *stood.get_or_insert(feet);
+                            for side in 0..2 {
+                                note(format!("{name} {what} slides"), feet[side].distance(from[side]) * 1000.0, 6.0, when(side));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let list: Vec<_> =
+            worst.iter().filter(|w| w.1.0 > 0.0).map(|(k, (mm, when))| format!("{k}: {mm:.0} mm, {when}")).collect();
+        assert!(list.is_empty(), "shoes:\n{}", list.join("\n"));
+    });
 }
 
 /// The bag stands beside the caddie, whatever he does.

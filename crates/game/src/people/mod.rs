@@ -667,12 +667,18 @@ fn act(
             _ => want,
         };
         // The ground under the feet where they are now, not where they are going.
-        let feet = pose.feet.map(|f| {
+        let under = |f: &rig::Foot, off: Vec3| {
             if !matches!(a.who, Who::Golfer(_)) {
                 return 0.0;
             }
-            let p = pose.root + Quat::from_rotation_y(pose.root_yaw.to_radians()) * f.at;
-            (ground(place.translation + place.rotation * p * k) - place.translation.y).clamp(-0.4, 0.4)
+            let p = (pose.root + Quat::from_rotation_y(pose.root_yaw.to_radians()) * f.at) * k;
+            let off = Quat::from_rotation_y(pose.root_yaw.to_radians()) * off;
+            (ground(place.translation + place.rotation * (p + off)) - place.translation.y).clamp(-0.4, 0.4)
+        };
+        let feet = [0, 1].map(|s| under(&pose.feet[s], Vec3::ZERO));
+        let slope = [0, 1].map(|s| {
+            let rise = |way: Vec3| (under(&pose.feet[s], way * 0.1) - under(&pose.feet[s], way * -0.1)) / 0.2;
+            Vec2::new(rise(Vec3::X), rise(Vec3::Z)).clamp_length_max(0.6)
         });
         let mut whole = pose;
         if wrestles {
@@ -707,7 +713,7 @@ fn act(
 
         let base =
             Transform { translation: pose.root * k, rotation: Quat::from_rotation_y(pose.root_yaw.to_radians()), ..default() };
-        let mut s = skel.solve(&whole, feet, a.hair.map(|h| h.0));
+        let mut s = skel.solve_on(&whole, feet, slope, a.hair.map(|h| h.0));
         if whole.long > 0.0 {
             pose.keep(&s, k);
         }
