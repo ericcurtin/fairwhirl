@@ -377,6 +377,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
     .with_children(|p| {
         p.spawn((
             Node {
+                min_width: px(540),
                 max_width: percent(100),
                 max_height: percent(100),
                 padding: UiRect::all(px(if t.small { 14.0 } else { 26.0 })),

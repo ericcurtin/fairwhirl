@@ -323,7 +323,11 @@ fn announce(g: &Gain, book: &Book, who: Option<&str>, toasts: &mut MessageWriter
     for u in &g.unlocks {
         if let Some(a) = book.awards.iter().find(|a| a.id == u.id) {
             let tier = ["Bronze", "Silver", "Gold", "Platinum"].get(u.tier.max(1) as usize - 1).unwrap_or(&"Platinum");
-            say(ToastKind::Award, a.name.clone(), if a.tiers.len() > 1 { (*tier).into() } else { a.text.replace("{}", "1") });
+            say(
+                ToastKind::Award,
+                a.name.clone(),
+                if a.tiers.len() > 1 { (*tier).into() } else { fairwhirl_content::awards::fill(&a.text, "1") },
+            );
         }
     }
     for (i, closed) in g.ring_closed.iter().enumerate() {

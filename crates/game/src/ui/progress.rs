@@ -242,7 +242,7 @@ fn medals(p: &mut Kids, c: &Ctx) {
             let have = pr.value(a.metric);
             let next = a.tiers.get(tier as usize).copied();
             let goal = next.or(a.tiers.last().copied()).unwrap_or(1.0);
-            mid(p, a.text.replace("{}", &amount(a.metric, goal, u)), BODY, Face::Regular, INK_SOFT);
+            mid(p, fairwhirl_content::awards::fill(&a.text, &amount(a.metric, goal, u)), BODY, Face::Regular, INK_SOFT);
             if a.tiers.len() > 1 {
                 mid(p, format!("Tier {tier} of {}", a.tiers.len()), SMALL + 1.0, Face::Bold, CORAL);
             }
