@@ -466,7 +466,8 @@ fn blown(p: Vec3, speed: f32, t: f32) -> Vec3 {
 
 fn flag(
     mut q: Query<(&mut Transform, &Children), With<Flag>>,
-    parts: Query<(&Mesh3d, &Transform), Without<Flag>>,
+    parts: Query<(&Mesh3d, &Transform, &MeshMaterial3d<StandardMaterial>), Without<Flag>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut flat: Local<Option<(AssetId<Mesh>, Vec<Vec3>)>>,
     time: Res<Time>,
@@ -486,13 +487,17 @@ fn flag(
         if !there || far > 90.0 {
             continue;
         }
-        for (mesh, at) in kids.iter().filter_map(|k| parts.get(k).ok()) {
+        for (mesh, at, mat) in kids.iter().filter_map(|k| parts.get(k).ok()) {
             if at.translation.y < 1.0 {
                 continue;
             }
             let Some(mut m) = meshes.get_mut(&mesh.0) else { continue };
             if flat.as_ref().is_none_or(|f| f.0 != mesh.0.id()) {
                 let Some(VertexAttributeValues::Float32x3(v)) = m.attribute(Mesh::ATTRIBUTE_POSITION) else { continue };
+                // Light comes through the cloth.
+                if let Some(mut m) = mats.get_mut(&mat.0) {
+                    m.diffuse_transmission = 0.55;
+                }
                 *flat = Some((mesh.0.id(), v.iter().map(|p| Vec3::from(*p)).collect()));
             }
             let Some((_, rest)) = &*flat else { continue };

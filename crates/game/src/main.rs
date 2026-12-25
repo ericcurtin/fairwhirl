@@ -60,6 +60,8 @@ fn main() -> AppExit {
         bevy::shader::keep_composed_in(dir);
     }
     let mut app = App::new();
+    // A fault in one system is written down and does not end a round.
+    app.set_error_handler(bevy::ecs::error::error);
     studio::engine(&mut app, &args);
     embedded_asset!(app, "shaders/ground.wesl");
     embedded_asset!(app, "shaders/sky.wesl");

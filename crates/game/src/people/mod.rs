@@ -548,6 +548,10 @@ fn act(
                 // The bag stays behind when he steps in.
                 if let Some(mut b) = a.bag.and_then(|e| parts.get_mut(e).ok()) {
                     *b = BAG;
+                    if left {
+                        b.translation.x = -b.translation.x;
+                        b.rotation = b.rotation.inverse();
+                    }
                     if director.friend.is_none() {
                         let gone = post(0.0) - post(near);
                         b.translation += place.rotation.inverse() * gone.with_y(ground(at + gone) - at.y);
