@@ -154,6 +154,17 @@ fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32) -> Layer {
     return o;
 }
 
+// Shadows only need the depth. Many phones cannot leave out this step.
+@if(PREPASS_PIPELINE && !NORMAL_PREPASS)
+@fragment
+fn fragment(in: VertexOutput) -> FragmentOutput {
+    var out: FragmentOutput;
+@if(UNCLIPPED_DEPTH_ORTHO_EMULATION)
+    out.frag_depth = in.unclipped_depth;
+    return out;
+}
+
+@if(!PREPASS_PIPELINE || NORMAL_PREPASS)
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_vertex_output(in, is_front, false);

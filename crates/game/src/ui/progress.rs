@@ -30,7 +30,7 @@ pub fn metal(a: &Achievement, tier: u32) -> usize {
 
 pub fn progress(p: &mut Kids, c: &Ctx) {
     let t = c.t;
-    shade(p, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    shade(p, t, LinearGradient::TO_BOTTOM, 0.5, 60.0);
     let v = if t.small { 14.0 } else { 26.0 };
     p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(14.0) })
         .with_children(|p| {

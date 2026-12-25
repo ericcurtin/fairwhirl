@@ -10,6 +10,7 @@
 //! club 1 | aim -3 | shape 0.5 0.2
 //! swing 0.95 line=2 tempo=0.1 | best
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
+//! safe 110,0,30,0 | safe off
 //! set text=1.3 units=metres calm=1 | quit
 //! ```
 
@@ -17,6 +18,7 @@ use crate::{
     app::{Act, Mode, Plan, Profile, Round, Screen, Seat, Stage},
     camera,
     director::{Director, View},
+    insets::Insets,
     pipes::Pipes,
     play::{Feeling, Game, Moment, Motion, input::Fake},
     quality::{Quality, Tier},
@@ -25,6 +27,7 @@ use crate::{
 };
 use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
+    camera::{ImageRenderTarget, RenderTarget},
     log::{DEFAULT_FILTER, LogPlugin},
     prelude::*,
     render::{
@@ -58,6 +61,8 @@ pub struct Args {
     pub out: String,
     pub film: Option<String>,
     pub size: (u32, u32),
+    /// Pixels in one unit of the interface, as on a phone.
+    pub scale: f32,
     pub fps: u32,
     pub tier: Option<Tier>,
     /// Log late frames.
@@ -71,6 +76,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality low|medium|high|ultra]
   --out DIR     where pictures go
   --film FILE   record to a video file with ffmpeg (with --headless)
   --size WxH    picture size, --fps N film speed
+  --scale N     pixels for each unit of the interface, 2.6 on a phone
   --pace        log every late frame and why
 Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
 
@@ -82,6 +88,7 @@ impl Args {
             out: ".".into(),
             film: None,
             size: (1920, 1200),
+            scale: 1.0,
             fps: 60,
             tier: None,
             pace: false,
@@ -111,6 +118,7 @@ impl Args {
                         a.size = (w.parse().unwrap_or(1920).clamp(64, 7680), h.parse().unwrap_or(1200).clamp(64, 4320));
                     }
                 }
+                "--scale" => a.scale = v().parse().unwrap_or(1.0f32).clamp(0.5, 4.0),
                 "--quality" => a.tier = Tier::named(&v()),
                 "--pace" => a.pace = true,
                 "--help" | "-h" => a.help = true,
@@ -184,7 +192,7 @@ fn course(name: &str) -> usize {
 
 /// The picture everything is drawn to when there is no window.
 #[derive(Resource, Clone)]
-pub struct Target(pub Handle<Image>);
+pub struct Target(pub ImageRenderTarget);
 
 pub struct StudioPlugin(pub Args);
 
@@ -228,11 +236,11 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, args: Res<Ar
     if args.headless {
         let mut img = Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None);
         img.texture_descriptor.usage |= TextureUsages::COPY_SRC;
-        let target = images.add(img);
+        let target = ImageRenderTarget { handle: images.add(img), scale_factor: args.scale };
         camera::spawn(&mut commands, &mut images, &q, Some(target.clone()), UVec2::new(w, h));
         commands.insert_resource(Target(target.clone()));
         if args.film.is_some() {
-            commands.spawn(Readback::texture(target)).observe(frame);
+            commands.spawn(Readback::texture(target.handle)).observe(frame);
         }
     } else {
         camera::spawn(&mut commands, &mut images, &q, None, UVec2::new(1600, 1000));
@@ -517,7 +525,7 @@ fn run(
             info!("{name}: {:.1} ms a frame, one in twenty over {:.1}, {} frames", at(0.5), at(0.95), v.len());
             let file = format!("{}/{name}.png", args.out);
             std::fs::remove_file(&file).ok();
-            let shot = target.map_or_else(Screenshot::primary_window, |t| Screenshot::image(t.0.clone()));
+            let shot = target.map_or_else(Screenshot::primary_window, |t| Screenshot(RenderTarget::Image(t.0.clone())));
             commands.spawn(shot).observe(save_to_disk(file.clone()));
             reel.files.push(file);
             reel.settle = 2;
@@ -582,6 +590,13 @@ fn run(
         "hide" => {
             let what = words.get(1).unwrap_or(&"").to_string();
             commands.queue(move |w: &mut World| hide(w, &what));
+        }
+        // A phone with a camera hole: pixels from the left, top, right and bottom.
+        "safe" => {
+            let v: Vec<f32> = words.get(1).unwrap_or(&"").split(',').filter_map(|x| x.parse().ok()).collect();
+            let v = Insets::new(v.try_into().unwrap_or_default());
+            commands.queue(move |w: &mut World| safe(w, v));
+            reel.settle = 6;
         }
         "film" => {
             let on = words.get(1) != Some(&"off");
@@ -747,7 +762,7 @@ fn run(
 }
 
 /// Fills the roster with people who have played, for pictures of the pages about them.
-fn crew(w: &mut World, n: usize) {
+pub fn crew(w: &mut World, n: usize) {
     use crate::app::{CREW, Past, today};
     use fairwhirl_core::{
         Club, Rng, Surface,
@@ -858,6 +873,39 @@ fn crew(w: &mut World, n: usize) {
         }
         list.for_each(|p| _ = roster.add(&me, p));
     });
+}
+
+#[derive(Component)]
+struct Hole;
+
+/// Draws the hole on the side that has more room for it.
+fn safe(w: &mut World, v: Insets) {
+    w.insert_resource(v);
+    w.query_filtered::<Entity, With<Hole>>().iter(w).collect::<Vec<_>>().into_iter().for_each(|e| _ = w.despawn(e));
+    let far = v.left.max(v.right);
+    if far <= 0.0 {
+        return;
+    }
+    // The interface counts in its own units.
+    let args = w.resource::<Args>();
+    let (unit, high) = (args.scale * w.resource::<UiScale>().0, args.size.1 as f32);
+    let d = far * 0.62;
+    let side = px((far - d) * 0.5 / unit);
+    w.spawn((
+        Hole,
+        GlobalZIndex(100),
+        Node {
+            position_type: PositionType::Absolute,
+            left: if v.left >= v.right { side } else { auto() },
+            right: if v.left >= v.right { auto() } else { side },
+            top: px((high - d) * 0.5 / unit),
+            width: px(d / unit),
+            height: px(d / unit),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(Color::BLACK),
+    ));
 }
 
 fn desk(w: &mut World, [tab, look, versus, line, keys, letters, sure]: [Option<f64>; 7], typed: Option<String>) {

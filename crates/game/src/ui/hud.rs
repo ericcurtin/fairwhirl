@@ -4,6 +4,7 @@
 use super::{Ctx, Desk, Style, Tap, Tapped, Theme, draw::Icon, gallery::Gallery, kit::*};
 use crate::{
     app::{Act, Book, CREW, Hud, Mode, Monitor, Profile, Round, Screen, SensorKind, Stage},
+    insets::Insets,
     play::{Feeling, Moment},
     roster::Roster,
 };
@@ -100,13 +101,13 @@ fn build(
     t: Res<Theme>,
     old: Query<Entity, With<HudRoot>>,
     round: Option<Res<Round>>,
-    mut made: Local<Option<(u64, u32, u32)>>,
+    mut made: Local<Option<(u64, u32, u32, Insets)>>,
 ) {
     let playing = *screen.get() == Screen::Play;
     let key = round
         .as_ref()
         .filter(|_| playing)
-        .map(|r| (r.id, (t.unit * 1000.0) as u32 ^ (t.size.x as u32) << 12, (t.text * 100.0) as u32 + t.safe as u32));
+        .map(|r| (r.id, (t.unit * 1000.0) as u32 ^ (t.size.x as u32) << 12, (t.text * 100.0) as u32 + t.safe as u32, t.rim));
     if *made == key {
         return;
     }
@@ -115,37 +116,35 @@ fn build(
     let (Some(_), Some(round)) = (key, round) else { return };
     let t = &*t;
     let (edge, low) = (t.edge, if t.small { 12.0 } else { 22.0 });
-    commands
-        .spawn((HudRoot, GlobalZIndex(2), pinned(Node { width: percent(100), height: percent(100), ..default() })))
+    commands.spawn((HudRoot, GlobalZIndex(2), t.area())).with_children(|p| {
+        loading(p, t);
+        markers(p, t);
+        // Hole and score.
+        p.spawn((
+            pinned(Node { left: px(edge), top: px(low), align_items: AlignItems::Start, ..col(8.0) }),
+            When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver | Stage::Replay)),
+        ))
+        .with_children(|p| corner(p, t, &round));
+        wind(p, t, edge, low);
+        side(p, t, edge, low);
+        club(p, t, edge, low);
+        gauge(p, t);
+        spin(p, t, edge, low);
+        flight(p, t, low);
+        intro(p, t, edge, low);
+        speech(p, t, low);
+        lesson(p, t, low);
+        sensor(p, t, low);
+        skip(p, t, edge, low);
+        p.spawn((
+            pinned(Node { width: percent(100), top: percent(17), justify_content: JustifyContent::Center, ..row(0.0) }),
+            UiTransform::default(),
+            PopText,
+        ))
         .with_children(|p| {
-            loading(p, t);
-            markers(p, t);
-            // Hole and score.
-            p.spawn((
-                pinned(Node { left: px(edge), top: px(low), align_items: AlignItems::Start, ..col(8.0) }),
-                When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver | Stage::Replay)),
-            ))
-            .with_children(|p| corner(p, t, &round));
-            wind(p, t, edge, low);
-            side(p, t, edge, low);
-            club(p, t, edge, low);
-            gauge(p, t);
-            spin(p, t, edge, low);
-            flight(p, t, low);
-            intro(p, t, edge, low);
-            speech(p, t, low);
-            lesson(p, t, low);
-            sensor(p, t, low);
-            skip(p, t, edge, low);
-            p.spawn((
-                pinned(Node { width: percent(100), top: percent(17), justify_content: JustifyContent::Center, ..row(0.0) }),
-                UiTransform::default(),
-                PopText,
-            ))
-            .with_children(|p| {
-                over_text(p, t, HUGE, Face::Slant, hue(SUN));
-            });
+            over_text(p, t, HUGE, Face::Slant, hue(SUN));
         });
+    });
 }
 
 /// Covers the course while it is made.
@@ -158,11 +157,11 @@ fn loading(p: &mut Kids, t: &Theme) {
             align_items: AlignItems::Center,
             ..col(18.0)
         }),
-        slope(0x1B3A6B, INK),
         GlobalZIndex(5),
         When(|s| s.h.stage == Stage::Loading),
     ))
     .with_children(|p| {
+        p.spawn((t.whole(), slope(0x1B3A6B, INK)));
         let e = image(p, t.emblem.clone(), 120.0, 120.0);
         p.commands_mut().entity(e).insert((UiTransform::default(), Turn(|s| if s.t.calm { 0.0 } else { spin_clock() })));
         live(p, t, TITLE, Face::Slant, Color::WHITE, |s| s.h.hole_name.clone());
@@ -524,7 +523,8 @@ fn gauge(p: &mut Kids, t: &Theme) {
     p.spawn((
         pinned(Node {
             left: percent(50),
-            margin: UiRect::left(px(if t.small { 96.0 } else { 132.0 })),
+            // Beside the golfer, who stands in the middle of the whole screen.
+            margin: UiRect::left(px((t.rim.right - t.rim.left) * 0.5 + if t.small { 96.0 } else { 132.0 })),
             bottom: px(if t.small { 60.0 } else { 104.0 }),
             align_items: AlignItems::Center,
             ..col(8.0)
@@ -1049,7 +1049,12 @@ fn follow(
     m: Res<Monitor>,
     book: Res<Book>,
     g: Res<Gallery>,
-    mut nodes: ParamSet<(Live<When, Node>, Live<Tall, Node>, Query<(&Spot, &mut Node, &mut Visibility)>, Live<Lift, Node>)>,
+    mut nodes: ParamSet<(
+        Live<When, Node>,
+        Live<Tall, Node>,
+        Query<(&Spot, &mut Node, &mut Visibility, &ComputedNode)>,
+        Live<Lift, Node>,
+    )>,
     mut words: Query<(&Words, &mut Text)>,
     mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>)>,
     mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BackgroundColor>)>,
@@ -1075,16 +1080,17 @@ fn follow(
             n.bottom = v;
         }
     }
-    for (f, mut n, mut vis) in &mut nodes.p2() {
+    for (f, mut n, mut vis, own) in &mut nodes.p2() {
         let at = (f.0)(&s)
-            .map(|p| p / t.unit)
+            .map(|p| p / t.unit - Vec2::new(t.rim.left, t.rim.top))
             .filter(|p| p.x > -60.0 && p.x < t.size.x + 60.0 && p.y > -20.0 && p.y < t.size.y + 40.0);
         let show = if at.is_some() { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != show {
             *vis = show;
         }
         if let Some(p) = at {
-            let p = p.clamp(Vec2::new(70.0, 150.0), t.size - Vec2::new(70.0, 40.0));
+            let side = (own.size.x * own.inverse_scale_factor * 0.5 + 8.0).clamp(70.0, t.size.x * 0.5);
+            let p = p.clamp(Vec2::new(side, 150.0), t.size - Vec2::new(side, 40.0));
             (n.left, n.top) = (px(p.x.round()), px(p.y.round()));
         }
     }
@@ -1212,7 +1218,5 @@ fn over(
         monitor: &monitor,
         g: &g,
     };
-    commands
-        .spawn((OverRoot, GlobalZIndex(4), pinned(Node { width: percent(100), height: percent(100), ..default() })))
-        .with_children(|p| super::course::hole_over(p, &c));
+    commands.spawn((OverRoot, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
 }

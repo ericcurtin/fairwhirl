@@ -168,7 +168,7 @@ fn apply(
     let _t = crate::pace::took("new quality");
     old.iter().for_each(|e| commands.entity(e).despawn());
     commands.remove_resource::<camera::MirrorPicture>();
-    let size = target.as_ref().and_then(|t| images.get(&t.0)).map(|i| i.size());
+    let size = target.as_ref().and_then(|t| images.get(&t.0.handle)).map(|i| i.size());
     let size = size.or(windows.single().ok().map(|w| w.physical_size())).unwrap_or(UVec2::new(1600, 1000));
     camera::spawn(&mut commands, &mut images, &q, target.map(|t| t.0.clone()), size);
     if let Some(mut o) = order {

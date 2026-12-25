@@ -5,6 +5,7 @@ use super::{
     Tap,
     draw::{self, Icon},
 };
+use crate::insets::Insets;
 use bevy::{
     platform::collections::HashMap,
     prelude::*,
@@ -57,11 +58,13 @@ pub struct Theme {
     pub dial: Handle<Image>,
     pub needle: Handle<Image>,
     pub ball: Handle<Image>,
-    /// Size of the screen in design units, and how large one unit is.
+    /// Size of the free part of the screen in design units, and how large one unit is.
     pub size: Vec2,
     pub unit: f32,
     /// A phone held sideways.
     pub small: bool,
+    /// What holes, round corners and bars take away around it.
+    pub rim: Insets,
     /// Space kept free at the left and right edge.
     pub edge: f32,
     pub text: f32,
@@ -70,6 +73,23 @@ pub struct Theme {
 }
 
 impl Theme {
+    /// The free part of the screen. Every root holds its text and buttons in one of these.
+    pub fn area(&self) -> Node {
+        let r = self.rim;
+        pinned(Node { left: px(r.left), top: px(r.top), right: px(r.right), bottom: px(r.bottom), ..default() })
+    }
+    /// The whole screen, from inside [`Theme::area`]. For shades and backgrounds only.
+    pub fn whole(&self) -> Node {
+        let r = self.rim;
+        pinned(Node { left: px(-r.left), top: px(-r.top), right: px(-r.right), bottom: px(-r.bottom), ..default() })
+    }
+    /// First free place at the sides, for a root of its own.
+    pub fn left(&self) -> f32 {
+        self.rim.left + self.edge
+    }
+    pub fn right(&self) -> f32 {
+        self.rim.right + self.edge
+    }
     /// Good and bad, never told by colour alone.
     pub fn good(&self) -> u32 {
         if self.safe { 0x1F7AE0 } else { 0x22A45D }

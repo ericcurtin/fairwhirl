@@ -219,6 +219,9 @@ fn banner(
     mut old: Query<(Entity, &mut UiTransform), With<Banner>>,
 ) {
     let Some(t) = t else { return };
+    if t.is_changed() {
+        party.made = false;
+    }
     if party.show.is_none() || !party.made {
         old.iter().for_each(|(e, _)| commands.entity(e).despawn());
     }
@@ -238,21 +241,24 @@ fn banner(
     }
 }
 
-fn build(commands: &mut Commands, t: &Theme, c: &Cheer) {
+pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer) {
     let short = c.size() == Size::Short;
     let k = if t.small { 0.72 / t.text.max(1.0) } else { 1.0 };
     let tall = t.size.x < t.size.y;
     let place = pinned(Node {
-        width: percent(100),
+        left: px(t.rim.left),
+        right: px(t.rim.right),
         // Beside the golfer on wide screens, above on tall ones.
-        height: if short || tall { auto() } else { percent(88) },
-        top: percent(if short {
-            27
-        } else if tall {
-            12
-        } else {
-            6
-        }),
+        bottom: if short || tall { auto() } else { px(t.rim.bottom + t.size.y * 0.06) },
+        top: px(t.rim.top
+            + t.size.y
+                * if short {
+                    0.27
+                } else if tall {
+                    0.12
+                } else {
+                    0.06
+                }),
         padding: UiRect::horizontal(percent(3)),
         justify_content: if short || tall { JustifyContent::Center } else { JustifyContent::Start },
         ..row(0.0)
