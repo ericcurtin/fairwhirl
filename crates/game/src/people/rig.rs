@@ -7,8 +7,10 @@
 use super::{
     body::{self, Line, Part, Placed, Tube},
     grip::{Hold, Kind, Shape},
+    moves::smooth,
 };
 use bevy::{math::Affine3A, platform::collections::HashMap, prelude::*};
+use std::f32::consts::{PI, TAU};
 
 pub const HIP: f32 = 0.985;
 
@@ -65,6 +67,8 @@ pub struct Pose {
     pub left: f32,
     /// 1 keeps the lead arm stretched, wherever the club is.
     pub taut: f32,
+    /// 1 rolls the club with the lead forearm, so that the back of that wrist stays flat.
+    pub flat: f32,
     /// Length of the club and how far its head sticks out, metres. No length: nothing keeps it out of the body.
     pub long: f32,
     pub toe: f32,
@@ -102,6 +106,7 @@ impl Pose {
         self.putt += o.putt * w;
         self.left += o.left * w;
         self.taut += o.taut * w;
+        self.flat += o.flat * w;
         self.long += o.long * w;
         self.toe += o.toe * w;
         self.root += o.root * w;
@@ -167,6 +172,7 @@ impl Pose {
             putt: self.putt,
             left: 1.0 - self.left,
             taut: self.taut,
+            flat: self.flat,
             long: self.long,
             toe: -self.toe,
             root: x(self.root),
@@ -222,6 +228,8 @@ pub struct Skeleton {
     /// Size against the reference person.
     pub size: f32,
     pub arm: f32,
+    /// Size of the clubs that fit: short people play shorter ones.
+    pub fit: f32,
     ids: Ids,
     hands: Option<Hands>,
     body: Vec<Tube>,
@@ -240,7 +248,7 @@ impl Hands {
         let on = [0, 1].map(|left| {
             [Kind::Swing, Kind::Putt].map(|kind| {
                 let (top, a, b) = (top(left == 1), left, 1 - left);
-                let lead = rest[a].lead(side(a), top, kind);
+                let lead = rest[a].lead(side(a), top, kind, 0.0);
                 [lead, rest[b].trail(side(b), top, kind, (&rest[a], &lead))]
             })
         });
@@ -341,7 +349,8 @@ impl Skeleton {
         let size = bones[ids.pelvis].pos.y / HIP;
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
-        let mut me = Self { bones, size, arm, ids, hands: None, body: vec![] };
+        let fit = (1.0 - (0.885 - (bones[ids.upper[0]].pos.y - arm)) / 0.8).clamp(0.86, 1.0);
+        let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![] };
         me.hands = me.ids.fingers.map(|all| {
             Hands::new([0, 1].map(|s| {
                 let (f, a, n, long) = me.palm(s);
@@ -351,7 +360,7 @@ impl Skeleton {
                     // The last bone has no end: it is as long as such fingertips are.
                     [a, b, c, c + (c - b).normalize_or(f) * long * [0.29, 0.26, 0.25, 0.26, 0.20][i]]
                 });
-                Shape { axes: [f, a, n], long, joints }
+                Shape { axes: [f, a, n], long, joints, fit }
             }))
         });
         Some(me)
@@ -404,7 +413,11 @@ impl Skeleton {
         let on = &h.on[lead][usize::from(pose.putt > 0.5)];
         let trail = &on[1];
         Some(if s == lead {
-            on[0]
+            if pose.spread > 0.001 {
+                h.rest[s].lead(side(s), top(left), Kind::Swing, (pose.spread / 0.14).min(1.0))
+            } else {
+                on[0]
+            }
         } else if pose.spread > 0.01 {
             h.rest[s].split(side(s), top(left), trail.down + pose.spread)
         } else {
@@ -620,13 +633,37 @@ impl Skeleton {
                 let wrist = grip + club * hold.wrist;
                 let elbow = self.arm_to(lead, shoulder[lead], wrist, chest, &pose.hands[lead]).0;
                 let fore = (wrist - elbow).normalize_or(Vec3::NEG_Y);
-                let [f, a, n] = hands.rest[lead].axes.map(|x| club * hold.turn * x);
-                let (bend, cock) = (fore.dot(n).atan2(fore.dot(f)), -fore.dot(a).clamp(-1.0, 1.0).asin());
+                let axes = |club: Quat| hands.rest[lead].axes.map(|x| club * hold.turn * x);
+                let free = smooth(free);
+                let flat = pose.flat.clamp(0.0, 1.0);
+                let [f, _, n] = axes(club);
+                let down = club * Vec3::NEG_Y;
+                let (x, y) = (fore.dot(n), fore.dot(down.cross(n)));
+                let (most, want) = (x.hypot(y), x.clamp(BEND.0.sin(), BEND.1.sin()));
+                if flat > 0.0 && most > 1e-4 {
+                    let way = |s: f32| {
+                        let a = y.atan2(x) + s * (want / most).clamp(-1.0, 1.0).acos();
+                        (a + PI).rem_euclid(TAU) - PI
+                    };
+                    let good = |a: f32| fore.dot(Quat::from_axis_angle(down, a) * f);
+                    let (one, two) = (way(1.0), way(-1.0));
+                    let better = good(one) - good(two);
+                    let roll = if better > 0.0 { one } else { two };
+                    // Nothing where both ways are as good or half a turn is asked for, so it never flips.
+                    let sure = smooth(better.abs() / 0.30) * (1.0 - smooth((roll.abs() - 1.6) / 1.2));
+                    club = (Quat::from_axis_angle(down, roll * free * sure * flat) * club).normalize();
+                }
+                let [f, a, n] = axes(club);
+                // One swing away from the resting way, split in two: this never flips over.
+                let (bend, cock) = (fore.dot(n), -fore.dot(a));
+                let k = fore.dot(f).clamp(-1.0, 1.0).acos() / bend.hypot(cock).max(1e-5);
+                let (bend, cock) = (bend * k, cock * k);
                 // One hand alone holds it more loosely.
                 let more = LOOSE * (1.0 - pose.hands[1 - lead].lock.clamp(0.0, 1.0));
                 let (b, c) = (bend.clamp(BEND.0 - more, BEND.1 + more), cock.clamp(COCK.0 - more, COCK.1 + more));
-                let to = (f * b.cos() + n * b.sin()) * c.cos() - a * c.sin();
-                let ease = Quat::IDENTITY.slerp(Quat::from_rotation_arc(to.normalize(), fore), free * free * (3.0 - 2.0 * free));
+                let far = b.hypot(c);
+                let to = f * far.cos() + (n * b - a * c) * (far.sin() / far.max(1e-5));
+                let ease = Quat::IDENTITY.slerp(Quat::from_rotation_arc(to.normalize(), fore), free);
                 club = (ease * club).normalize();
                 grip = wrist - club * hold.wrist;
             }
@@ -761,6 +798,7 @@ impl Skeleton {
             bones: out,
             grip,
             club,
+            fit: self.fit,
             hands: [at[id.hand[0]], at[id.hand[1]]],
             palms: [0, 1].map(|s| Affine3A::from_rotation_translation(d[id.hand[s]].unwrap_or_default(), at[id.hand[s]])),
             shoulders: shoulder,
@@ -797,12 +835,12 @@ impl Skeleton {
 
 /// How far the lead wrist goes with a club, radians: back and bowed, then
 /// towards the little finger and the thumb.
-const BEND: (f32, f32) = (-0.21, 0.21);
-const COCK: (f32, f32) = (-0.62, 0.56);
+const BEND: (f32, f32) = (0.0, 0.42);
+const COCK: (f32, f32) = (-0.62, 0.90);
 const LOOSE: f32 = 0.35;
 
 /// The fastest turn of a club that is only carried, radians a second.
-const TURN: f32 = 13.0;
+const TURN: f32 = 10.0;
 
 /// Length of the bones round a hem.
 const HEM: f32 = 0.17;
@@ -828,6 +866,8 @@ pub struct Solved {
     /// Club: end of the grip and turn.
     pub grip: Vec3,
     pub club: Quat,
+    /// Its size.
+    pub fit: f32,
     #[allow(dead_code)]
     pub hands: [Vec3; 2],
     pub palms: [Affine3A; 2],

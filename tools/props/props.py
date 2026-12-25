@@ -135,8 +135,8 @@ def club(name, L, lie, fn, kind, end):
         with head(g, L, lie): c = fn(g); M = g.m[-1].copy()
         return [mark_node(c, M)]
     P[name] = b
-club("club_driver_v2", 1.10, 48, lambda g: wood_head(g, .122, .112, .060, 10, 48), "navy", .062)
-club("club_wood_v2", 1.04, 50.5, lambda g: wood_head(g, .104, .086, .040, 15, 50.5), "navy", .058)
+club("club_driver_v3", 1.03, 50, lambda g: wood_head(g, .122, .112, .060, 10, 50), "navy", .062)
+club("club_wood_v3", .99, 52.5, lambda g: wood_head(g, .104, .086, .040, 15, 52.5), "navy", .058)
 club("club_hybrid_v2", .98, 54, lambda g: wood_head(g, .100, .062, .038, 21, 54, hy=1), "navy", .057)
 club("club_iron_v2", .93, 57.5, lambda g: iron_head(g, 33, 57.5), "steel", .07)
 club("club_wedge_v2", .89, 59.5, lambda g: iron_head(g, 56, 59.5, .079, .061, .034, .023, .0055, "raw", "navy", False), "steel", .07)

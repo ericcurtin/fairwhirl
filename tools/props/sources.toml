@@ -51,7 +51,7 @@ source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_driver_v2.glb"
+path = "props/club_driver_v3.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -86,7 +86,7 @@ source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_wood_v2.glb"
+path = "props/club_wood_v3.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []

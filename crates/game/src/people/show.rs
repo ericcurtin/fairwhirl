@@ -450,8 +450,34 @@ pub fn eureka(t: f32) -> Pose {
     )
 }
 
-/// What somebody on show in the menus does, seconds since they came. It starts with standing still.
-pub fn on_show(style: SwingStyle, t: f32) -> Pose {
+/// How somebody arrives in the menus: how long it takes, and the pose at each moment of it.
+/// It moves at once, starts at 0 and may be cut short at any moment.
+pub struct Entrance {
+    pub long: f32,
+    pub pose: fn(f32) -> Pose,
+}
+
+/// Every style has its own.
+pub fn entrance(style: SwingStyle) -> Entrance {
+    match style {
+        SwingStyle::Elegant => Entrance { long: 1.1, pose: turn_round },
+        SwingStyle::SlapShot => Entrance { long: 1.2, pose: skid },
+        SwingStyle::Smooth => Entrance { long: 2.1, pose: jog_in },
+    }
+}
+
+/// What somebody on show in the menus does, seconds since they came, and how fast to follow it.
+/// `quiet` leaves out the entrance.
+pub fn on_show(style: SwingStyle, t: f32, quiet: bool) -> (Pose, f32) {
+    let come = entrance(style);
+    if t < come.long && !quiet {
+        return ((come.pose)(t), 30.0);
+    }
+    (linger(style, if quiet { t } else { t - come.long }), 8.0)
+}
+
+/// Waiting to be chosen.
+fn linger(style: SwingStyle, t: f32) -> Pose {
     let mut p = match style {
         SwingStyle::Elegant => catwalk(t),
         SwingStyle::SlapShot => loiter(t),
@@ -463,6 +489,129 @@ pub fn on_show(style: SwingStyle, t: f32) -> Pose {
     };
     p.face[SMILE] = p.face[SMILE].max(if style == SwingStyle::SlapShot { 0.0 } else { 0.45 });
     p
+}
+
+/// Jogs in, hops round to the camera, spins the club once in front of her, catches it and waves.
+fn jog_in(t: f32) -> Pose {
+    const STOP: f32 = 0.62;
+    const SPIN: (f32, f32) = (0.98, 1.52);
+    let glad = face(&[(SMILE, 1.0), (BROWS, 0.4)]);
+    let base = hold_club().with(|p| p.face = glad);
+    let jog = |t: f32| {
+        let a = 1.2 + t * 13.0;
+        base.with(|p| {
+            let to_go = 1.0 - t / STOP;
+            p.root = v(-0.95 * to_go, 0.05 * (a * 2.0).sin().abs(), -0.10 * to_go);
+            p.root_yaw = 62.0;
+            p.hips.y = -0.05;
+            p.hip.y = 10.0;
+            p.chest = v(9.0 * a.sin(), 8.0, 0.0);
+            for s in 0..2 {
+                let a = a + s as f32 * PI;
+                p.feet[s] = Foot {
+                    at: v(if s == 0 { 0.10 } else { -0.10 }, a.sin().max(0.0) * 0.20, 0.02 + a.cos() * 0.26),
+                    yaw: 0.0,
+                    heel: a.sin().max(0.0) * 50.0,
+                };
+            }
+            p.hands[1] = fist(v(-0.27, 1.05 + 0.06 * a.sin(), 0.14 + 0.18 * a.cos()), v(0.2, 0.5, 0.8));
+            p.grip = v(0.32, 0.93, 0.16 - 0.05 * a.cos());
+            p.look = v(-0.45, 0.02, 0.9);
+        })
+    };
+    // The club upright in front of her, the hand across.
+    let ready = base.with(|p| {
+        p.grip = v(0.08, 1.12, 0.36);
+        p.shaft = v(-0.10, 0.97, 0.22).normalize();
+        p.club_face = v(0.30, -0.18, 0.93);
+        p.hands[0].elbow = v(1.6, 0.4, 0.0);
+        p.hands[1] = open(v(-0.36, 1.00, 0.22), v(0.3, 0.2, 0.9), v(-0.5, 0.6, 0.5));
+        p.look = v(0.05, 0.12, 1.0);
+    });
+    let hop = ready.with(|p| {
+        p.root.y = 0.13;
+        p.root_yaw = 22.0;
+        p.hips.y = -0.03;
+        p.feet[0].heel = 34.0;
+        p.feet[1].heel = 40.0;
+        p.feet[1].at.z = -0.02;
+        p.grip = v(0.20, 1.02, 0.40);
+        p.shaft = v(0.50, 0.55, 0.66).normalize();
+        p.club_face = v(-0.30, -0.60, 0.74);
+    });
+    let land = ready.with(|p| {
+        p.hips.y = -0.07;
+        p.chest.y = 6.0;
+    });
+    if t > SPIN.0 && t < SPIN.1 {
+        let u = (t - SPIN.0) / (SPIN.1 - SPIN.0);
+        let q = Quat::from_rotation_z(-TAU * u);
+        let mid = ready.grip + ready.shaft * 0.42;
+        return ready.with(|p| {
+            let high = 4.0 * u * (1.0 - u);
+            p.hands[0].lock = 0.0;
+            p.hands[0].at = ready.grip + v(0.05, -0.05 - 0.04 * high, -0.08);
+            p.hands[0].palm = v(0.0, 0.3, 0.9);
+            p.hands[0].fingers = v(-0.8, 0.5, 0.2);
+            p.hands[0].curl = 0.35;
+            p.shaft = q * ready.shaft;
+            p.grip = mid + v(0.0, 0.13 * high, 0.24 * high) - p.shaft * 0.42;
+            p.club_face = q * ready.club_face;
+            p.look = v(0.05, 0.12 + 0.10 * high, 1.0);
+            p.hips.y = -0.05 + 0.05 * u;
+            p.face[SURPRISE] = 0.3 * high;
+        });
+    }
+    let wave = |x: f32| {
+        base.with(|p| {
+            p.hands[1] = open(v(-0.38 + x, 1.62, 0.18), v(0.0, 0.0, 1.0), v(x * 2.0, 1.0, 0.0));
+            p.tilt = 7.0;
+            p.look = v(0.0, 0.03, 1.0);
+        })
+    };
+    let aside = ready.with(|p| {
+        p.grip = v(0.30, 1.00, 0.36);
+        p.shaft = v(0.72, 0.10, 0.68).normalize();
+        p.club_face = v(-0.2, -0.95, 0.3);
+        p.hands[0].elbow = v(0.6, 0.0, 0.0);
+        p.hands[1] = open(v(-0.42, 1.40, 0.20), v(0.0, 0.0, 1.0), v(-0.2, 1.0, 0.0));
+    });
+    if t < STOP {
+        return jog(t);
+    }
+    if t < SPIN.0 {
+        return play(&[(STOP, jog(STOP)), (0.76, hop), (0.90, land), (SPIN.0, ready)], t);
+    }
+    play(&[(SPIN.1, ready), (1.66, aside), (1.80, wave(0.05)), (1.95, wave(-0.05)), (2.10, wave(0.05))], t)
+}
+
+/// From over her shoulder to the camera.
+fn turn_round(t: f32) -> Pose {
+    let look = cover(1.0);
+    let away = look.with(|p| {
+        p.root_yaw = 70.0;
+        p.look = v(-0.6, 0.02, 0.8);
+        p.face = face(&[(SMIRK, 0.4), (SMILE, 0.6)]);
+    });
+    play(&[(0.0, away), (0.75, look.with(|p| p.root_yaw = -8.0)), (1.1, look)], t)
+}
+
+/// Slides in sideways and only just stops.
+fn skid(t: f32) -> Pose {
+    let end = loiter(0.0);
+    let low = |x: f32, yaw: f32, lean: f32| {
+        end.with(|p| {
+            p.root.x = x;
+            p.root_yaw = yaw;
+            p.hips.y = -0.13;
+            p.chest.z = lean;
+            p.feet[0].at.x = 0.26;
+            p.feet[1].at.x = -0.26;
+            p.hands[1] = open(v(-0.55, 1.25, 0.05), v(0.0, -1.0, 0.0), v(-1.0, 0.2, 0.0));
+            p.face = face(&[(SURPRISE, 0.6), (JAW, 0.5)]);
+        })
+    };
+    play(&[(0.0, low(-0.9, 40.0, 14.0)), (0.45, low(-0.05, 30.0, 16.0)), (0.7, low(0.04, 8.0, -12.0)), (1.2, end)], t)
 }
 
 /// On the select screen.

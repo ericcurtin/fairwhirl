@@ -366,8 +366,8 @@ pub fn tee_lift(c: Club) -> f64 {
 /// Clubs drawn, one file per kind.
 pub fn club_model(c: Club, putter: &str) -> String {
     match c {
-        Club::Driver => "club_driver_v2".into(),
-        Club::Wood3 | Club::Wood5 => "club_wood_v2".into(),
+        Club::Driver => "club_driver_v3".into(),
+        Club::Wood3 | Club::Wood5 => "club_wood_v3".into(),
         Club::Hybrid4 => "club_hybrid_v2".into(),
         Club::Putter => putter.into(),
         c if c.is_wedge() => "club_wedge_v2".into(),

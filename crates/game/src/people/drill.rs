@@ -2,6 +2,7 @@
 //! Every golfer in every outfit goes through every move, frame by frame, with the real models.
 
 use super::{
+    grip,
     moves::{self, Stance},
     rig::{Pose, Skeleton, Solved},
     show, swing_pose,
@@ -77,7 +78,7 @@ fn shot(st: &Stance, power: f32, f: Feeling, n: u32) -> Script {
     }
     go("down", long + DT, &|t| Motion::Down((long - t).max(0.0), power));
     go("through", 3.6, &|t| Motion::Through(t, power));
-    add(&mut s, "mood", 5.0, |t| (moves::feel(style, f, t, n).with(|p| p.root_yaw += 38.0), 4.0 + 12.0 * t.min(0.5)));
+    add(&mut s, "mood", 5.0, |t| (moves::feel(style, f, t, n).with(|p| p.root_yaw += 38.0), moves::settle(t)));
     s
 }
 
@@ -151,7 +152,7 @@ fn clubs_stay_outside() {
             let mut scripts = vec![];
             if i == 0 {
                 let mut menu = vec![];
-                add(&mut menu, "menu", 34.0, |t| (show::on_show(g.style, t), 8.0));
+                add(&mut menu, "menu", 34.0, |t| show::on_show(g.style, t, false));
                 scripts.push(menu);
                 scripts.extend(turns(&st));
             }
@@ -194,20 +195,114 @@ fn clubs_stay_outside() {
 const DEEP: f32 = 0.012;
 const JUMP: f32 = 48.0;
 
-/// Whoever is chosen in the menu stands still at first, club in hand.
+/// Whoever is chosen in the menus arrives at once, lively, and in an own way.
 #[test]
-fn shows_start_calmly() {
-    for g in golfers() {
-        let (a, b) = (show::on_show(g.style, 0.0), show::on_show(g.style, 0.4));
-        let far = |a: Vec3, b: Vec3| a.distance(b);
-        let moved = (0..2)
-            .map(|s| far(a.hands[s].at, b.hands[s].at).max(far(a.feet[s].at, b.feet[s].at)))
-            .fold(far(a.grip, b.grip).max(far(a.hips, b.hips)), f32::max);
-        assert!(moved < 0.03, "{} moves {moved:.2} m at once", g.id);
-        assert!(
-            a.feet.iter().all(|f| f.at.y < 0.01) && a.hands.iter().any(|h| h.lock > 0.99),
-            "{} is in the middle of something",
-            g.id
-        );
+fn entrances_are_lively() {
+    let far = |a: &Pose, b: &Pose| {
+        let feet = (0..2).map(|s| (a.root + a.feet[s].at).distance(b.root + b.feet[s].at));
+        let hands = (0..2).map(|s| a.hands[s].at.distance(b.hands[s].at) * (1.0 - a.hands[s].lock.max(b.hands[s].lock)));
+        feet.chain(hands).fold((a.root + a.grip).distance(b.root + b.grip), f32::max).max((a.root + a.hips).distance(b.root + b.hips))
+    };
+    let mut seen: Vec<SwingStyle> = golfers().iter().map(|g| g.style).collect();
+    seen.dedup();
+    for (i, style) in seen.iter().enumerate() {
+        let come = show::entrance(*style);
+        let at = |t: f32| show::on_show(*style, t, false).0;
+        assert!((1.0..=2.5).contains(&come.long), "{style:?}: takes {:.1} s", come.long);
+        let first = (0..=18).map(|n| far(&at(0.0), &at(n as f32 / 60.0))).fold(0.0, f32::max);
+        assert!(first > 0.06, "{style:?}: moves only {first:.2} m in 0.3 s");
+        // It is all there from the first moment, and goes over into waiting.
+        assert!(far(&at(0.0), &(come.pose)(0.0)) < 1e-4, "{style:?}: does not begin at the beginning");
+        let ends = far(&(come.pose)(come.long), &at(come.long + 0.01));
+        assert!(ends < 0.9, "{style:?}: jumps {ends:.2} m at the end");
+        for other in &seen[..i] {
+            let same = (0..12)
+                .map(|n| n as f32 * 0.1)
+                .map(|t| far(&at(t), &show::on_show(*other, t, false).0))
+                .fold(0.0, f32::max);
+            assert!(same > 0.15, "{style:?} arrives like {other:?}");
+        }
+        // Less motion: on the spot from the start.
+        let quiet = |t: f32| show::on_show(*style, t, true).0;
+        let walked = (0..=60).map(|n| quiet(n as f32 / 30.0).root.distance(quiet(0.0).root)).fold(0.0, f32::max);
+        assert!(walked < 0.10, "{style:?}: the quiet version wanders {walked:.2} m");
     }
 }
+
+/// Both hands close on every club, for everybody, left- and right-handed: millimetres.
+#[test]
+fn hands_hold_the_club() {
+    everybody(|g, name, skel| {
+        for club in Club::ALL {
+            let mut st = Stance::new(club, &g.putter, skel.size, g.style);
+            st.suit(skel);
+            for left in [false, true] {
+                let who = format!("{name}, {club:?}, left {left}");
+                let side = |p: Pose| if left { p.mirror() } else { p };
+                let (lead, trail) = if left { (1, 0) } else { (0, 1) };
+                let at = side(st.address());
+                let holds = [lead, trail].map(|s| skel.hold(&at, s).expect("hands"));
+                let shapes = [lead, trail].map(|s| skel.shape(s).expect("hands"));
+                let apart = at.spread > 0.001;
+                let mut hands = vec![];
+                for (i, (hold, shape)) in holds.iter().zip(shapes).enumerate() {
+                    let hand = ["lead", "trail"][i];
+                    let parts = shape.parts(hold, &[0, 1, 2, 3, 4]);
+                    for (n, part) in parts.iter().enumerate() {
+                        // The root of the thumb is part of the palm. The little finger of the trail hand lies on the other hand.
+                        let laps = i == 1 && !apart && n >= 12;
+                        let air = shape.air(*part) * 1000.0;
+                        let most = if n == 0 || laps { 45.0 } else { 4.0 };
+                        assert!((-4.0..most).contains(&air), "{who}: {hand} finger {} part {}: {air:.1} from the grip", n / 3, n % 3);
+                    }
+                    for f in 1..4 {
+                        // A finger bends like a trigger, a little away from the others.
+                        let most = if i == 1 && f == 1 { 9.0 } else { 5.0 };
+                        for j in 1..3 {
+                            let gap = grip::gap(parts[f * 3 + j], parts[f * 3 + 3 + j]) * 1000.0;
+                            assert!(gap < most, "{who}: {hand} fingers {f} and {} are {gap:.1} apart", f + 1);
+                        }
+                    }
+                    hands.push(parts);
+                }
+                let between = hands[0].iter().flat_map(|a| hands[1].iter().map(|b| grip::gap(*a, *b))).fold(f32::MAX, f32::min);
+                assert!(apart || between < 0.002, "{who}: hands are {:.1} apart", between * 1000.0);
+                let top = hands[0].iter().map(|p| -p.0.y.max(p.1.y) - p.2).fold(f32::MAX, f32::min) * 1000.0;
+                assert!((-6.0..14.0).contains(&top), "{who}: {top:.0} of the club show above the hands");
+
+                // The face behind the ball, and both hands where the club is, through the whole swing.
+                let hit = if st.slaps() { st.slap_down(1.0, 1.0) } else { st.down(1.0, 1.0) };
+                for (what, pose, near) in [("address", st.address(), 0.012), ("strike", hit, 0.022)] {
+                    let s = skel.solve(&side(pose), [0.0; 2], [Vec2::ZERO; 2]);
+                    let mirror = Vec3::new(1.0, 1.0, if left { -1.0 } else { 1.0 });
+                    let face = s.grip + s.club * ((st.make.in_club()) * mirror);
+                    let ball = st.ball * Vec3::new(if left { -1.0 } else { 1.0 }, 1.0, 1.0) * skel.size + Vec3::Y * BALL;
+                    let off = ball - face;
+                    let (out, wide, up) = (off.x.abs() - BALL, off.z.abs(), off.y.abs());
+                    assert!(
+                        out < near && wide < 0.006 && up < 0.014,
+                        "{who}, {what}: face to ball {:.0} along, {:.0} to the toe, {:.0} up",
+                        out * 1000.0,
+                        wide * 1000.0,
+                        up * 1000.0
+                    );
+                }
+                let mut swing = vec![st.address(), hit];
+                swing.extend([0.3, 0.6, 1.0].map(|k| st.back(k)));
+                swing.extend([0.4, 0.8].map(|k| if st.slaps() { st.slap_down(k, 1.0) } else { st.down(k, 1.0) }));
+                swing.extend([0.05, 0.2].map(|t| st.through(t, 1.0)));
+                for (i, p) in swing.into_iter().enumerate() {
+                    let p = side(p);
+                    let s = skel.solve(&p, [0.0; 2], [Vec2::ZERO; 2]);
+                    for h in [lead, trail] {
+                        let hold = skel.hold(&p, h).expect("hands");
+                        let off = (s.grip + s.club * hold.wrist).distance(s.hands[h]) * 1000.0;
+                        assert!(off < 6.0, "{who}, moment {i}: hand {h} is {off:.0} from the club");
+                    }
+                }
+            }
+        }
+    });
+}
+
+const BALL: f32 = 0.02135;

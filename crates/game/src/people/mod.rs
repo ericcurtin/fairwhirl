@@ -358,7 +358,7 @@ fn react(mut moments: MessageReader<Moment>, mut mood: ResMut<Mood>, time: Res<T
 
 /// How a club is drawn: at an end of the grip, turned, with the target side.
 fn club_place(s: &Solved, left: bool) -> Transform {
-    Transform { translation: s.grip, rotation: s.club, scale: Vec3::new(1.0, 1.0, if left { -1.0 } else { 1.0 }) }
+    Transform { translation: s.grip, rotation: s.club, scale: Vec3::new(1.0, 1.0, if left { -1.0 } else { 1.0 }) * s.fit }
 }
 
 fn act(
@@ -470,7 +470,7 @@ fn act(
                         want = show::wrestle(s);
                     }
                     want.root_yaw += 38.0;
-                    rate = 4.0 + 12.0 * s.min(0.5);
+                    rate = moves::settle(s);
                     if a.style == SwingStyle::Elegant && f == Feeling::Calm {
                         show_phone = (PHONE.0..PHONE.1).contains(&s);
                     }
@@ -623,7 +623,10 @@ fn act(
                 }
             }
             Who::Model => {
-                want = show::on_show(a.style, t - *a.since.get_or_insert(t));
+                // A slow frame does not swallow the entrance.
+                let since = a.since.map_or(0.0, |s| s + dt.min(0.05));
+                a.since = Some(since);
+                (want, rate) = show::on_show(a.style, since, profile.settings.calm);
                 // In the portrait booth, far above the course, eyes stay level.
                 if place.translation.y > BOOTH {
                     want = moves::wait(SwingStyle::Smooth, 0.0);
@@ -651,7 +654,7 @@ fn act(
         };
         let mut whole = pose;
         if let Some(c) = club.filter(|_| thrown.is_none() && !wrestles) {
-            let make = Make::of(c, &book.golfer(&a.id).putter);
+            let make = Make::of(c, &book.golfer(&a.id).putter).sized(skel.fit);
             (whole.long, whole.toe) = (make.len, if left { -make.toe } else { make.toe });
         }
         whole.face[0] = whole.face[0].max(shut);
@@ -742,7 +745,7 @@ fn act(
         if let Some(e) = a.spare
             && let Ok(mut b) = parts.get_mut(e)
         {
-            let head = s.grip + s.club * Vec3::NEG_Y * 0.90;
+            let head = s.grip + s.club * Vec3::NEG_Y * 0.90 * s.fit;
             b.translation = match spare {
                 Some(act::Spare::Over(h)) => base.transform_point(head) + Vec3::Y * (0.045 + h),
                 Some(act::Spare::At(p)) => base.transform_point(if left { Vec3::new(-p.x, p.y, p.z) } else { p } * k),
