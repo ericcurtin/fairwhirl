@@ -1184,13 +1184,21 @@ fn toasts(
         commands.spawn((Notes, GlobalZIndex(30), pinned(col(10.0))));
         return;
     };
-    // Under the score in play, between title and level in the menus.
+    // Under the score in play, clear of the golfer's face after a hole, between title and level in the menus.
     let play = *screen.get() == Screen::Play;
-    let (left, right, top) = if play { (px(t.edge), auto(), px(156)) } else { (px(0), px(0), px(18)) };
+    let over = play && game.as_ref().is_some_and(|g| g.stage == Stage::HoleOver);
+    let (left, right, top, bottom) = match (over, play) {
+        (true, _) => (px(t.edge), auto(), auto(), px(t.edge)),
+        (_, true) => (px(t.edge), auto(), px(156), auto()),
+        _ => (px(0), px(0), px(18), auto()),
+    };
     if place.top != top {
-        (place.left, place.right, place.top) = (left, right, top);
-        notes.iter().for_each(|(e, ..)| commands.entity(e).despawn());
-        place.align_items = if play { AlignItems::Start } else { AlignItems::Center };
+        (place.left, place.right, place.top, place.bottom) = (left, right, top, bottom);
+        let side = if play { AlignItems::Start } else { AlignItems::Center };
+        if place.align_items != side {
+            notes.iter().for_each(|(e, ..)| commands.entity(e).despawn());
+            place.align_items = side;
+        }
     }
     for (e, mut n, mut tr) in &mut notes {
         n.0 += time.delta_secs().min(0.05);

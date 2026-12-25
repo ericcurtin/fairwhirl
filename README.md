@@ -4,11 +4,11 @@ Arcade golf in 3D with real ball physics, written in Rust. Play with a mouse, to
 
 No accounts, no ads, no purchases.
 
-![Saige Marinac on the 15th tee of Porto Velara](https://github.com/ericcurtin/fairwhirl/releases/download/progress/2026-12-25-0745-ready.jpg)
+![Saige Marinac on the 7th tee of Porto Velara](https://github.com/ericcurtin/fairwhirl/releases/download/progress/2026-12-25-1015-tee.jpg)
 
 More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/progress).
 
-**Status: early development.** All 18 holes can be played on a computer from the source (see [docs/building.md](docs/building.md)), but there is no download yet. This list is kept true to what works.
+**Status: early development.** All 18 holes can be played. Test versions appear on the [releases page](https://github.com/ericcurtin/fairwhirl/releases), each with notes on what is untested. To build from the source, see [docs/building.md](docs/building.md). This list is kept true to what works.
 
 ## Phase 1: one finished course
 
@@ -28,7 +28,7 @@ More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/p
 - [x] Three tees on every course, with scores kept apart
 - [x] Realistic ball flight for launch monitor play, with full shot data on screen
 - [x] Menus, HUD, scorecard and settings
-- [ ] Builds for Linux, Windows, macOS, Android and iOS
+- [x] Builds for Linux, Windows, macOS, Android and iOS (played on Linux only so far)
 
 ## Layout
 

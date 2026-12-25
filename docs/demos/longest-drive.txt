@@ -1,4 +1,4 @@
 # A longest drive: the celebration starts when the ball stops.
 wait 6; mark drive=215
 play hole=2 golfer=crappy seed=7; until aim; wait 2
-film on; wait 1; swing 1; until rest; wait 6.5; film off
+film on; wait 1; swing 1; until rest; wait 4.4; film off

@@ -17,4 +17,4 @@ film on; wait 1.8; swing 1; until rest; wait 4; film off
 play hole=5 golfer=juno seed=3; until aim; drop 6 90; wait 0.5; until aim
 film on; wait 1.5; best; until rest; wait 1.8; film off
 drop 1.5 3; wait 0.5; until aim
-film on; wait 1.5; best; until over; wait 5; film off
+film on; wait 1.5; auto; until over; auto off; wait 5; film off
