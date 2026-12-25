@@ -152,6 +152,8 @@ impl Stance {
         } else {
             (0.99, 7.0, 32.0)
         };
+        // One of his shoes is longer than the other.
+        let shoes = if self.stick() { SHOES + 0.03 } else { SHOES };
         // With the hands apart the lower arm is the straight one, and the upper hand stays clear of the belly.
         let (far, hang) = if self.stick() { ((0.80, 0.95), 11.0) } else { ((lead, lead - 0.018), hang) };
         let side = self.tilt;
@@ -168,11 +170,11 @@ impl Stance {
             let stroke: f32 = way
                 .iter()
                 .map(|p| room(p, &skel.solve(p, [0.0; 2], [Vec2::ZERO; 2])))
-                .map(|[hands, club]| tight(hands, HANDS) + tight(club, SHOES))
+                .map(|[hands, club]| tight(hands, HANDS) + tight(club, shoes))
                 .sum();
             stroke
                 + tight(hands, if putt { HANDS + 0.015 } else { HANDS })
-                + tight(club, SHOES)
+                + tight(club, shoes)
                 + ((r.need[0] - far.0) / if self.stick() { 0.05 } else { 0.005 }).powi(2)
                 + ((r.need[1] - far.1) / 0.010).powi(2)
                 + ((hangs - hang) / 1.5).powi(2)
@@ -332,7 +334,7 @@ impl Stance {
     /// Air between the face and the ball before the swing, so that the player sees the ball
     /// from behind. The blade of the hockey stick is tall and lies further back.
     pub fn behind(&self) -> f32 {
-        if self.stick() && self.club == Club::Putter { 0.075 } else { 0.020 }
+        if self.stick() && self.club == Club::Putter { 0.082 } else { 0.020 }
     }
 
     /// How far the hands are ahead of the ball.

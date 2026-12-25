@@ -134,12 +134,9 @@ impl Pose {
         let t = 1.0 - (-dt * rate).exp();
         let mut p = self.mix(to, t);
         let most = if rate < 50.0 { TURN * dt } else { 9.0 };
-        let way = |a: Vec3, b: Vec3| {
-            let a = a.normalize_or(b);
-            let to = a.lerp(b.normalize_or(a), t).normalize_or(b);
-            a.slerp_to(to, (most / a.angle_between(to).max(1e-4)).min(1.0))
-        };
-        p.shaft = way(self.shaft, to.shaft);
+        let from = self.shaft.normalize_or(to.shaft);
+        let next = from.lerp(to.shaft.normalize_or(from), t).normalize_or(to.shaft);
+        p.shaft = from.slerp_to(next, (most / from.angle_between(next).max(1e-4)).min(1.0));
         // The face goes along with the shaft and rolls about it, also at an even pace.
         let flat = |v: Vec3| v.reject_from(p.shaft).normalize_or(p.shaft.any_orthonormal_vector());
         let now = flat(Quat::from_rotation_arc(self.shaft.normalize_or(p.shaft), p.shaft) * self.club_face);
