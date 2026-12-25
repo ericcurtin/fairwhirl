@@ -18,6 +18,7 @@ mod party;
 mod people;
 mod pipes;
 mod play;
+mod portraits;
 mod quality;
 mod roster;
 mod sensor;

@@ -11,6 +11,7 @@ pub mod grip;
 pub mod moves;
 pub mod rig;
 mod show;
+pub mod sitter;
 mod skin;
 pub mod watch;
 
@@ -637,9 +638,7 @@ fn act(
                 (want, rate) = show::on_show(a.style, since, profile.settings.calm);
                 // In the portrait booth, far above the course, eyes stay level.
                 if place.translation.y > BOOTH {
-                    want = moves::wait(SwingStyle::Smooth, 0.0);
-                    want.face = moves::portrait(a.style);
-                    want.look = Vec3::new(0.06, -0.01, 1.0);
+                    want = sitter::sit(&a.id, a.style, place.rotation);
                 } else {
                     want.look =
                         (place.rotation.inverse() * (eye.translation - place.translation - Vec3::Y * 1.5)).normalize_or(Vec3::Z);

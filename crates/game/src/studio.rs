@@ -22,6 +22,7 @@ use crate::{
     insets::Insets,
     pipes::Pipes,
     play::{Feeling, Game, Moment, Motion, input::Fake},
+    portraits::{self, Sitting},
     quality::{Quality, Tier},
     roster::Roster,
     ui, world,
@@ -249,7 +250,9 @@ impl Plugin for StudioPlugin {
                 let named = first.split_whitespace().find_map(|w| w.strip_prefix("course="));
                 app.insert_resource(world::Soon(named.map_or(0, course)));
             }
-            app.init_resource::<Fake>().init_resource::<Reel>().add_systems(PreUpdate, run);
+            app.init_resource::<Fake>().init_resource::<Reel>();
+            app.add_systems(PreUpdate, run.run_if(not(resource_exists::<Sitting>)));
+            app.add_systems(Update, portraits::take.run_if(resource_exists::<Sitting>));
             app.add_systems(PostUpdate, bare.run_if(resource_exists::<Bare>));
             app.add_plugins((
                 bevy::render::diagnostic::RenderDiagnosticsPlugin,
@@ -614,6 +617,8 @@ fn run(
             reel.files.push(file);
             reel.settle = 2;
         }
+        // Everybody, or those named, one picture each.
+        "portraits" => commands.insert_resource(Sitting::new(&words[1..])),
         // The work of the graphics card on one line.
         "cost" => {
             let name = words.get(1).copied().unwrap_or("cost").to_string();

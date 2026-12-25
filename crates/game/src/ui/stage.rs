@@ -8,6 +8,7 @@ use crate::{
     director::{Director, View},
     opening::{Act, Opening},
     people::{Actor, Arriving, Leaving, Who},
+    portraits::Sitting,
     world::{Loaded, Order, Ready, Soon, kit::Kit},
 };
 use bevy::{
@@ -24,7 +25,8 @@ pub struct StagePlugin;
 
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (scene, arrive, portraits)).add_systems(PostUpdate, look.before(crate::director::direct));
+        app.add_systems(Update, (scene, arrive, portraits.run_if(not(resource_exists::<Sitting>))))
+            .add_systems(PostUpdate, look.before(crate::director::direct));
     }
 }
 
