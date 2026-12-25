@@ -103,7 +103,8 @@ fn sail(a: &Afloat, t: f32) -> Transform {
     }
     let swell = |rate: f32, k: f32| (t * rate + a.phase * k).sin();
     p.translation.y += a.rolls * (0.07 * swell(0.9, 1.0) + 0.04 * swell(1.7, 2.3));
-    p.rotation *= Quat::from_rotation_z(a.rolls * 0.045 * swell(0.75, 1.4)) * Quat::from_rotation_x(a.rolls * 0.025 * swell(1.05, 0.7));
+    p.rotation *=
+        Quat::from_rotation_z(a.rolls * 0.045 * swell(0.75, 1.4)) * Quat::from_rotation_x(a.rolls * 0.025 * swell(1.05, 0.7));
     p
 }
 
