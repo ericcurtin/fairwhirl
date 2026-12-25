@@ -81,6 +81,8 @@ pub struct Args {
     pub watch: bool,
     /// The graphics card sorts what to draw, on phones too.
     pub sort: bool,
+    /// Every material is handed over by itself, as on graphics cards that cannot choose one.
+    pub split: bool,
     pub help: bool,
 }
 
@@ -93,6 +95,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
   --gpu-sort    phones: the graphics card sorts what to draw
+  --split       phones: materials one by one, as older graphics chips need them
   --pace        log every late frame and why
   --memory      log the memory in use every ten seconds
   --watch       log what must never be seen, such as a club in somebody
@@ -127,6 +130,7 @@ impl Args {
             memory: false,
             watch: false,
             sort: false,
+            split: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -146,6 +150,7 @@ impl Args {
                 "--script" => a.demo = Some(lines(&v())),
                 "--headless" => a.headless = true,
                 "--gpu-sort" => a.sort = true,
+                "--split" => a.split = true,
                 "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
                 "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),
                 "--out" => a.out = v(),
@@ -210,7 +215,9 @@ pub fn engine(app: &mut App, args: &Args) {
         card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
         // computer that shows the bundle for phones should do the same.
-        card.disabled_features = Some(WgpuFeatures::DEPTH_CLIP_CONTROL);
+        let mut without = WgpuFeatures::DEPTH_CLIP_CONTROL;
+        without.set(WgpuFeatures::PARTIALLY_BOUND_BINDING_ARRAY, args.split);
+        card.disabled_features = Some(without);
         // Steps on the graphics card that sort what to draw cost more here than they save.
         plugins = plugins.set(PbrPlugin { use_gpu_instance_buffer_builder: args.sort, ..default() });
     }
