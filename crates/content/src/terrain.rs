@@ -3,7 +3,7 @@
 //! the picture, so what you see is what the ball hits.
 
 use crate::{
-    course::{Hole, Kind},
+    course::{Hole, Kind, Site},
     shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth},
 };
 use fairwhirl_core::{Ground, Rng, Surface, ground::Post, round::HoleFacts};
@@ -55,6 +55,8 @@ pub struct Land {
     green: GreenShape,
     /// Back, middle and front. Holes with no room for a shorter one repeat the one behind it.
     tees: Vec<TeeBox>,
+    /// Level ground under big buildings.
+    pads: Vec<TeeBox>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -195,6 +197,7 @@ impl Land {
                 seed: seed % 1000,
             },
             tees: Vec::new(),
+            pads: Vec::new(),
         };
         // Hills lift the whole hole, so a pond rises with its lowest bank.
         for i in 0..land.ponds.len() {
@@ -212,6 +215,16 @@ impl Land {
         for shares in if hole.par == 3 { [(0.09, 0.22), (0.23, 0.40)] } else { [(0.07, 0.15), (0.17, 0.27)] } {
             let next = land.room_for_tee(shares).unwrap_or(land.tees[land.tees.len() - 1]);
             land.tees.push(next);
+        }
+        // The clubhouse has a terrace, so its middle is in front of it.
+        for Site(_, x, y, turn, k) in hole.sites.iter().filter(|s| s.0 == "clubhouse") {
+            let ahead = DVec2::new(libm::sin(turn.to_radians()), -libm::cos(turn.to_radians()));
+            let at = world((*x, *y)) + ahead * 3.4 * *k;
+            let half = DVec2::new(18.0, 12.5) * *k;
+            // Dug in at the back more than built up at the front.
+            let front = [-1.0, 0.0, 1.0].map(|s| at + ahead * half.y + ahead.perp() * half.x * s);
+            let height = front.iter().map(|p| land.spot(*p).height as f64).sum::<f64>() / 3.0 + 0.4;
+            land.pads.push(TeeBox { at, ahead, half, height });
         }
         land
     }
@@ -306,6 +319,13 @@ impl Land {
         let mut h = self.base(p, wild);
         // Gentle banks frame the hole.
         h += 1.3 * smooth(4.0, 26.0, near);
+
+        for b in &self.pads {
+            let t = 1.0 - smooth(0.0, 26.0, b.distance(p));
+            if t > 0.0 {
+                h = mix(h, b.height, t * smooth(2.0, 12.0, near));
+            }
+        }
 
         let g = 1.0 - smooth(0.6, 11.0 + self.green.lift.abs() * 3.5, green);
         for b in &self.tees {

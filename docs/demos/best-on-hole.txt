@@ -1,0 +1,5 @@
+# A new best on a hole: the celebration starts when the ball drops.
+wait 6; mark score=4
+play hole=3 golfer=saige seed=7; until aim; wait 1; best; until rest; wait 2
+drop 0.8 2.6; wait 0.5; until aim; wait 0.5
+film on; wait 1.5; best; until over; wait 7; film off

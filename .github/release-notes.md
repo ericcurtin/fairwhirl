@@ -1,6 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 Fairwhirl is an arcade 3D golf game with real ball physics. No accounts, no ads, no purchases.
 
+**This is an early test version.** One complete 18-hole course, three golfers, named players with their own records, and launch monitor play.
+
+What nobody has tried yet:
+
+- **Launch monitors:** no real device has been connected, the Garmin Approach R10 included. The drivers were tested with made-up and recorded data only.
+- **Windows and macOS:** the program was only started for its help text. Graphics, sound and Bluetooth are untested there.
+- **Linux on ARM:** the same.
+- **Android and iPhone:** the apps build, but have never run on a phone.
+- **Touch and controllers:** not tried on real hardware.
+- **Sound:** nobody has judged it by ear.
+
+It was played and filmed on Linux x86_64 with an integrated AMD graphics chip.
+
 | System | File |
 | --- | --- |
 | Windows 10 and 11 | `windows-x86_64.zip`, or `windows-arm64.zip` for ARM |

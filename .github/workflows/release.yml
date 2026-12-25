@@ -82,6 +82,6 @@ jobs:
           path: packages
           merge-multiple: true
       - run: cd packages && sha256sum -- * >SHA256SUMS.txt && cat SHA256SUMS.txt
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Fairwhirl ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md packages/*
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "Fairwhirl ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md packages/*
         env:
           GH_TOKEN: ${{ github.token }}

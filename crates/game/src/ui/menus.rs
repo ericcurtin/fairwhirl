@@ -759,7 +759,7 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                             (Icon::Swing, "Hit real balls", "Your shot flies in the game exactly as it was measured. No boosts, no luck."),
                             (Icon::Flag, "Putting is optional", "On the green the hole ends by itself and fair putts are added. Change it any time."),
                             (Icon::Check, "Everything counts", "Rings, medals, levels and streaks all work without a single putt."),
-                            (Icon::Radar, "Many monitors work", "Is yours not listed? Open Connect takes shots from most connector programs."),
+                            (Icon::Radar, "Yours is not listed?", "Open Connect takes shots from the connector programs of many other monitors."),
                         ] {
                             p.spawn((Node { padding: UiRect::axes(px(16), px(13)), border_radius: round(16.0), flex_shrink: 0.0, ..row(15.0) }, BackgroundColor(hue(WHITE)))).with_children(|p| {
                                 p.spawn((Node { width: px(46), height: px(46), justify_content: JustifyContent::Center, border_radius: round(15.0), flex_shrink: 0.0, ..row(0.0) }, slope(0x2FCDBF, 0x0F9C8F))).with_children(|p| {

@@ -245,6 +245,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         o = blend(o, layer(PATH, xz, 2.5, d), on_path * edge(-green + 1.0, 0.2) * edge(-tee, 0.2));
     }
 
+    // The bed of a pond, with bare earth at the edge.
+    if shore < 1.2 && p.y > 0.05 && beach < 0.01 {
+        var mud = layer(WET, xz, 4.0, d);
+        mud.colour *= mix(vec3(0.40, 0.40, 0.30), vec3(0.18, 0.22, 0.13), smoothstep(-0.2, -1.4, shore));
+        o = blend(o, mud, edge(shore + 0.1 + (n2.x - 0.5) * 0.9, 0.35));
+    }
+
     // Rock wherever it is steep, beach near the water.
     let steep = 1.0 - smoothstep(0.68, 0.80, normal.y + (n2.x - 0.5) * 0.16);
     if g.has_sea > 0.5 || steep > 0.0 {

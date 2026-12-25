@@ -84,7 +84,7 @@ xcrun simctl launch booted io.github.ericcurtin.fairwhirl
 cargo xtask capture DEMO out/film.mp4
 ```
 
-This plays a demo script without a window and records it. It needs `ffmpeg` and a graphics card.
+This plays a demo script without a window and records it. It needs `ffmpeg` and a graphics card. The film has no sound. There are scripts in [demos](demos).
 
 ## Changing the asset bundle
 

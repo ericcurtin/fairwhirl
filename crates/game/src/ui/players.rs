@@ -103,7 +103,7 @@ pub fn who(p: &mut Kids, c: &Ctx) {
                                             let when =
                                                 if o.last == 0 { "New".to_string() } else { ago((o.last / 86_400) as Day) };
                                             let level = format!("Level {}", o.progress.level());
-                                            let line = if on { level } else { format!("{level}  \u{b7}  {when}") };
+                                            let line = if on { level } else { when };
                                             name_line(p, t, &line, SMALL, Face::Semi, ink.with_alpha(0.72));
                                         });
                                     if let Some(i) = at {

@@ -1,0 +1,20 @@
+# About 75 seconds: menus, three golfers, three holes.
+screen title; wait 12
+film on; wait 3; film off
+crew 4; screen home; wait 1
+film on; wait 2.5; film off
+screen golfers; desk golfer=juno; wait 1
+film on; wait 2
+desk golfer=crappy; wait 2.5
+desk golfer=saige; wait 3; film off
+# Saige over the bay
+play hole=7 golfer=saige seed=7; until fly
+film on; until aim; wait 2.2; best; until rest; wait 3.2; film off
+# Crappy runs at it
+play hole=4 golfer=crappy seed=5; until aim; wait 1
+film on; wait 1.8; swing 1; until rest; wait 4; film off
+# Juno, from the fairway to the cup
+play hole=5 golfer=juno seed=3; until aim; drop 6 90; wait 0.5; until aim
+film on; wait 1.5; best; until rest; wait 1.8; film off
+drop 1.5 3; wait 0.5; until aim
+film on; wait 1.5; best; until over; wait 5; film off

@@ -138,7 +138,8 @@ impl Line {
                 best = Near {
                     distance: d,
                     // World z grows towards the player, so right is this sign.
-                    side: d * ab.perp_dot(off).signum(),
+                    // Past the ends it goes straight on.
+                    side: ab.normalize_or_zero().perp_dot(p - a),
                     along: mix(self.along[i], self.along[i + 1], t),
                     value: mix(self.values[i], self.values[i + 1], t),
                 };
@@ -166,6 +167,7 @@ mod tests {
         let n = l.near(DVec2::new(4.0, -50.0));
         assert!(n.side > 3.9 && (n.along - 50.0).abs() < 0.1 && (n.value - 2.0).abs() < 0.1);
         assert!((l.at(25.0).y + 25.0).abs() < 1e-6);
+        assert!((l.near(DVec2::new(4.0, 30.0)).side - 4.0).abs() < 1e-6);
     }
 
     #[test]

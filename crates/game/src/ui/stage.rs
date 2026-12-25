@@ -33,7 +33,7 @@ const VIEW_HOLE: usize = 6;
 /// Where the golfer stands on each menu, metres to the right of the tee, and how far the camera is.
 fn place(s: Screen) -> Option<(f32, f32)> {
     match s {
-        Screen::Home => Some((0.02, 4.0)),
+        Screen::Home => Some((0.02, 4.3)),
         Screen::Golfers | Screen::Name => Some((-0.72, 4.0)),
         Screen::Results => Some((-1.25, 3.9)),
         _ => None,
@@ -97,8 +97,8 @@ fn look(screen: Res<State<Screen>>, loaded: Option<Res<Loaded>>, me: Res<Profile
         Some((_, far)) => {
             let a = (t * 0.21).sin() * 0.05;
             let eye = Vec3::new(a * far + 0.05, ground + 1.26 + (t * 0.17).sin() * 0.03, far);
-            // The row of golfers is below their shoes.
-            let low = if matches!(s, Screen::Golfers | Screen::Name) { 0.90 } else { 1.10 };
+            // Rows at the bottom are below their shoes.
+            let low = if s == Screen::Results { 1.10 } else { 0.90 };
             View { eye, look: Vec3::new(0.0, ground + low, 0.0), fov: 0.66 }
         }
         None => {

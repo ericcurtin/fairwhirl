@@ -633,7 +633,7 @@ fn run(
         }
         // Tries out light and colour without a rebuild.
         "tune" => {
-            let v = ["sun", "fill", "ev", "reach", "sat", "con", "sky"].map(&knum);
+            let v = ["sun", "fill", "ev", "reach", "sat", "con", "sky", "dark"].map(&knum);
             let tone = key("tone").map(String::from);
             commands.queue(move |w: &mut World| tune(w, v, tone));
             reel.settle = 3;
@@ -846,7 +846,7 @@ fn close(reel: &mut Reel) {
     }
 }
 
-fn tune(w: &mut World, [sun, fill, ev, reach, sat, con, sky]: [Option<f64>; 7], tone: Option<String>) {
+fn tune(w: &mut World, [sun, fill, ev, reach, sat, con, sky, dark]: [Option<f64>; 8], tone: Option<String>) {
     use bevy::{camera::Exposure, core_pipeline::tonemapping::Tonemapping, pbr::*, render::view::ColorGrading};
     if let Some(v) = sun {
         w.query::<&mut DirectionalLight>().iter_mut(w).for_each(|mut l| l.illuminance = v as f32);
@@ -871,6 +871,9 @@ fn tune(w: &mut World, [sun, fill, ev, reach, sat, con, sky]: [Option<f64>; 7], 
             g.shadows.contrast = v as f32;
             g.midtones.contrast = v as f32;
             g.highlights.contrast = v as f32;
+        }
+        if let Some(v) = dark {
+            g.shadows.gamma = v as f32;
         }
     }
     if let Some(v) = sky {

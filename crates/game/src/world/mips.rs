@@ -86,8 +86,12 @@ pub fn add_mips(
 ) {
     for e in news.read() {
         let AssetEvent::Added { id } = e else { continue };
-        // The parts of the ground are packed into one picture first.
+        // The light cube of each hole is worked out from the sky pictures, so those stay as they are.
         let file = server.get_path(*id);
+        if file.as_ref().is_some_and(|p| p.path().starts_with("sky") && p.path().extension().is_some_and(|x| x == "png")) {
+            continue;
+        }
+        // The parts of the ground are packed into one picture first.
         if file.as_ref().is_some_and(|p| p.path().starts_with("ground") && p.path().extension().is_some_and(|x| x == "jpg")) {
             continue;
         }

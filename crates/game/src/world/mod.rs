@@ -192,6 +192,9 @@ fn finish(
 
     let env = lights.0.iter().find(|l| l.0 == weather.mood.file).and_then(|l| s.images.get(&l.1));
     let cube = env.and_then(|i| sky::light_cube(i, weather.turn)).map(|i| s.images.add(i));
+    if cube.is_none() {
+        error!("no light from the sky: {} is missing", weather.mood.file);
+    }
     let [r, g, b] = weather.mood.haze;
     for e in &eye {
         let mut e = commands.entity(e);
