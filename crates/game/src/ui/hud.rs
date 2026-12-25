@@ -338,7 +338,7 @@ fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)),
     ))
     .with_children(|p| {
-        p.spawn((Node { align_items: AlignItems::Center, ..col(4.0) }, When(|s| !s.h.putting || s.h.stage == Stage::Flight)))
+        p.spawn((Node { align_items: AlignItems::Center, ..col(4.0) }, When(|s| !s.h.putting && s.h.club != Some(Club::Putter))))
             .with_children(|p| {
                 p.spawn((ImageNode { image: t.dial.clone(), ..default() }, Node { width: px(78), height: px(78), ..default() }))
                     .with_children(|p| {
@@ -495,7 +495,9 @@ fn slope_words(s: &See) -> String {
             ));
         }
         if rise.abs() >= 2.0 {
-            v.push(format!("{} {:.0} cm", if rise > 0.0 { "uphill" } else { "downhill" }, rise.abs()));
+            let much =
+                if s.u() == Units::Yards { format!("{:.0} in", rise.abs() / 2.54) } else { format!("{:.0} cm", rise.abs()) };
+            v.push(format!("{} {much}", if rise > 0.0 { "uphill" } else { "downhill" }));
         }
         let mut out = v.join(", ");
         if out.is_empty() {

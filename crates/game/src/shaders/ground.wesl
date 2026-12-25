@@ -298,7 +298,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var glow = vec3(0.0);
     if g.grid > 0.0 && green < 1.5 {
         let cell = abs(fract(xz) - 0.5);
-        let w = max(px * 1.2, 0.012);
+        let w = max(px * 0.9, 0.006);
         let line = max(smoothstep(0.5 - w * 2.0, 0.5 - w, cell.x), smoothstep(0.5 - w * 2.0, 0.5 - w, cell.y));
         let fall = normal.xz / normal.y;
         let pct = length(fall) * 100.0;
@@ -306,11 +306,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // Beads run downhill along the grid.
         let run = vec2(fract(xz.x - globals.time * fall.x * 14.0), fract(xz.y - globals.time * fall.y * 14.0));
         let bead = max(
-            smoothstep(0.16, 0.05, abs(run.x - 0.5)) * smoothstep(0.5 - w * 3.5, 0.5 - w, cell.y) * step(0.004, abs(fall.x)),
-            smoothstep(0.16, 0.05, abs(run.y - 0.5)) * smoothstep(0.5 - w * 3.5, 0.5 - w, cell.x) * step(0.004, abs(fall.y)),
+            smoothstep(0.16, 0.05, abs(run.x - 0.5)) * smoothstep(0.5 - w * 3.0, 0.5 - w, cell.y) * step(0.004, abs(fall.x)),
+            smoothstep(0.16, 0.05, abs(run.y - 0.5)) * smoothstep(0.5 - w * 3.0, 0.5 - w, cell.x) * step(0.004, abs(fall.y)),
         );
         let fade = g.grid * edge(green, 0.4) * smoothstep(40.0, 18.0, away);
-        o.colour = mix(o.colour, tone, line * 0.45 * fade);
+        o.colour = mix(o.colour, tone, line * 0.38 * fade);
         glow = tone * bead * 0.9 * fade;
     }
 

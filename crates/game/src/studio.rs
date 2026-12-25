@@ -415,6 +415,24 @@ fn run(
             let power = num(1).unwrap_or(guide);
             *fake = Fake::swing(power, knum("line").unwrap_or(0.0), knum("tempo").unwrap_or(0.0));
         }
+        // Puts the ball so many metres right of and in front of the pin.
+        "drop" => {
+            let (x, z) = (num(1).unwrap_or(0.0), num(2).unwrap_or(6.0));
+            commands.queue(move |w: &mut World| {
+                let turn = w.resource::<Round>().turn;
+                if let Some(mut g) = w.get_resource_mut::<Game>() {
+                    let at = g.map.pin + glam::DVec2::new(x, z);
+                    let y = g.map.height(at.x, at.y);
+                    let lie = g.map.surface(at.x, at.y);
+                    let play = &mut g.plays[turn];
+                    (play.ball, play.lie) = (glam::DVec3::new(at.x, y, at.y), lie);
+                    play.strokes = play.strokes.max(1);
+                    g.stage = Stage::Rest;
+                }
+                w.write_message(Act::Next);
+            });
+            reel.settle = 3;
+        }
         "hold" => {
             let n: Vec<f32> = words.get(1).unwrap_or(&"").split(',').filter_map(|x| x.parse().ok()).collect();
             director.hold = match (n.len() >= 6, loaded) {

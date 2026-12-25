@@ -13,7 +13,7 @@
             pure: ["That one goes in the book.", "Exactly as calculated."],
             bad: ["Interesting. Wrong, but interesting.", "I will need a bigger error bar."],
             water: ["Hypothesis: golf balls sink. Confirmed."],
-            birdie: ["One under. The theory holds!", "Underline that twice."],
+            birdie: ["Under par. The theory holds!", "Underline that twice."],
             bogey: ["A useful result. Not a nice one.", "Next hole, new page."],
         ),
     ),

@@ -320,8 +320,18 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
             if g.clock < wait { (d.kind, v, 0.0) } else { (Kind::Rest, joy(d), 0.0) }
         }
         Stage::Rest if d.kind == Kind::Rest || g.cheer.is_some_and(|s| s > Size::Short) => (Kind::Rest, joy(d), 0.0),
+        // After a putt too, once the ball has been seen to stop.
+        Stage::Rest if g.clock > 1.1 => (Kind::Rest, joy(d), 0.0),
         Stage::Rest => (d.kind, d.now, 0.0),
-        Stage::HoleOver => (Kind::Card, reaction(g, turn, left, (d.sun, d.tall), g.clock + 1.0), 0.0),
+        Stage::HoleOver => {
+            let mut v = reaction(g, turn, left, (d.sun, d.tall), g.clock + 1.0);
+            if d.aspect > 1.2 {
+                // The card is on the right.
+                let aside = (v.look - v.eye).cross(Vec3::Y).normalize_or_zero() * 0.42;
+                (v.eye, v.look) = (v.eye + aside, v.look + aside);
+            }
+            (Kind::Card, v, 0.0)
+        }
         Stage::Replay => replay(g, d.now),
     };
     if !matches!(kind, Kind::Landing | Kind::Rest) {
@@ -359,7 +369,10 @@ fn reaction(g: &Game, turn: usize, left: bool, (sun, tall): (Vec3, f32), t: f32)
     let body = from - r * 0.75;
     // From the front, on whichever side the sun is.
     let dir = |a: f32| f * a.cos() + r * a.sin();
-    let a = if dir(-0.5).dot(sun) > dir(0.9).dot(sun) + 0.15 { -0.5 + t * 0.05 } else { 0.9 - t * 0.06 };
+    // After a putt they stand more side on.
+    let putt = g.live.as_ref().is_some_and(|l| l.club == Club::Putter);
+    let (one, two) = if putt { (0.0, 1.15) } else { (-0.5, 0.9) };
+    let a = if dir(one).dot(sun) > dir(two).dot(sun) + 0.15 { one + t * 0.05 } else { two - t * 0.06 };
     let k = tall / 1.75;
     let eye = above(&g.map, body + dir(a) * 3.25 * k + Vec3::Y * 1.35, 1.0);
     // Room above the head for what they say.
