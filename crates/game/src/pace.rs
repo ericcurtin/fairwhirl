@@ -60,26 +60,35 @@ impl Plugin for PacePlugin {
         if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
             app.add_plugins(RenderDiagnosticsPlugin);
         }
-        app.add_systems(Last, move |screen: Res<State<crate::app::Screen>>, pipes: Res<crate::pipes::Pipes>, store: Res<DiagnosticsStore>| {
-            let now = Instant::now();
-            let ms = (now - last).as_secs_f32() * 1000.0;
-            last = now;
-            let mut work = WORK.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default();
-            all.push(ms);
-            if (now - told).as_secs() >= 10 {
-                told = now;
-                all.sort_by(f32::total_cmp);
-                let at = |k: f32| all[((all.len() - 1) as f32 * k) as usize];
-                info!("{:?}: {:.0} ms a frame, one in twenty over {:.0}, {} frames in 10 s", screen.get(), at(0.5), at(0.95), all.len());
-                costs(&store);
-                all.clear();
-            }
-            if ms > late {
-                work.retain(|w| w.1 > 2.0);
-                let list: Vec<_> = work.iter().map(|(n, t)| format!("{n} {t:.0}")).collect();
-                let at = (now - born).as_secs_f32();
-                info!("{at:6.2} s {:?}: {ms:.0} ms, {} shaders waiting, {}", screen.get(), pipes.waiting(), list.join(", "));
-            }
-        });
+        app.add_systems(
+            Last,
+            move |screen: Res<State<crate::app::Screen>>, pipes: Res<crate::pipes::Pipes>, store: Res<DiagnosticsStore>| {
+                let now = Instant::now();
+                let ms = (now - last).as_secs_f32() * 1000.0;
+                last = now;
+                let mut work = WORK.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default();
+                all.push(ms);
+                if (now - told).as_secs() >= 10 {
+                    told = now;
+                    all.sort_by(f32::total_cmp);
+                    let at = |k: f32| all[((all.len() - 1) as f32 * k) as usize];
+                    info!(
+                        "{:?}: {:.0} ms a frame, one in twenty over {:.0}, {} frames in 10 s",
+                        screen.get(),
+                        at(0.5),
+                        at(0.95),
+                        all.len()
+                    );
+                    costs(&store);
+                    all.clear();
+                }
+                if ms > late {
+                    work.retain(|w| w.1 > 2.0);
+                    let list: Vec<_> = work.iter().map(|(n, t)| format!("{n} {t:.0}")).collect();
+                    let at = (now - born).as_secs_f32();
+                    info!("{at:6.2} s {:?}: {ms:.0} ms, {} shaders waiting, {}", screen.get(), pipes.waiting(), list.join(", "));
+                }
+            },
+        );
     }
 }

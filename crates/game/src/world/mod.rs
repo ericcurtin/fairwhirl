@@ -89,7 +89,10 @@ impl Plugin for WorldPlugin {
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
         .add_systems(Startup, fetch)
-        .add_systems(Update, (stock, prepare, start, finish, settle_light, grass::tend).chain().run_if(not(resource_exists::<crate::away::Gone>)))
+        .add_systems(
+            Update,
+            (stock, prepare, start, finish, settle_light, grass::tend).chain().run_if(not(resource_exists::<crate::away::Gone>)),
+        )
         .add_systems(Update, (life::live, moving::turn))
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
