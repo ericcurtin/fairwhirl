@@ -9,6 +9,7 @@ mod camera;
 mod director;
 mod display;
 mod fx;
+mod insets;
 mod opening;
 mod pace;
 mod party;
@@ -76,7 +77,7 @@ fn main() -> AppExit {
             sensor::SensorPlugin,
             ui::UiPlugin,
             audio::SoundPlugin,
-            display::DisplayPlugin,
+            (display::DisplayPlugin, insets::InsetsPlugin),
             opening::OpeningPlugin,
         ))
         .add_systems(Update, play::input::rumble)

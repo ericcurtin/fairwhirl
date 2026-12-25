@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Lays out every screen on three phones and looks for text or buttons under the camera hole.
+
+use super::*;
+use crate::{
+    app::{Here, HoleEnd, LastShot, Player},
+    party::{self, Cheer},
+    play::Moment,
+};
+use bevy::{
+    audio::AudioPlugin,
+    camera::{ImageRenderTarget, RenderTarget},
+    log::LogPlugin,
+    render::{RenderPlugin, render_resource::TextureFormat, settings::WgpuSettings},
+    time::TimeUpdateStrategy,
+    winit::WinitPlugin,
+};
+use fairwhirl_core::{
+    Club, Surface,
+    progress::Gain,
+    round::{Card, HoleResult},
+};
+use std::time::Duration;
+
+const STAGES: [Stage; 8] =
+    [Stage::Loading, Stage::Flyover, Stage::Aim, Stage::Swing, Stage::Flight, Stage::Rest, Stage::HoleOver, Stage::Replay];
+
+fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
+    let mut app = App::new();
+    let none = WgpuSettings { backends: None, ..default() };
+    app.add_plugins(
+        DefaultPlugins
+            .set(AssetPlugin { file_path: crate::bundle::folder(), ..default() })
+            .set(WindowPlugin { primary_window: None, ..default() })
+            .set(RenderPlugin { render_creation: none.into(), ..default() })
+            .disable::<WinitPlugin>()
+            .disable::<LogPlugin>()
+            .disable::<AudioPlugin>(),
+    )
+    .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(50)))
+    .insert_resource(insets)
+    .init_state::<Screen>()
+    .init_resource::<Desk>()
+    .init_resource::<Places>()
+    .init_resource::<Gallery>()
+    .init_resource::<Hud>()
+    .init_resource::<Monitor>()
+    .init_resource::<Roster>()
+    .add_message::<Tapped>()
+    .add_message::<Play>()
+    .add_message::<Act>()
+    .add_message::<Moment>()
+    .add_message::<Toast>()
+    .add_plugins(hud::HudPlugin)
+    .add_systems(Startup, theme)
+    .add_systems(PreUpdate, fit)
+    .add_systems(Update, (pages, toasts).chain());
+    app.insert_resource(Book {
+        courses: fairwhirl_content::courses(),
+        golfers: fairwhirl_content::golfers(),
+        awards: fairwhirl_content::awards::achievements(),
+    });
+    let mut me = Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), ..default() };
+    me.settings.calm = true;
+    app.insert_resource(me);
+    app.finish();
+    app.cleanup();
+    let image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
+    let handle = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+    let target = RenderTarget::Image(ImageRenderTarget { handle, scale_factor });
+    app.world_mut().spawn((Camera2d, Front, IsDefaultUiCamera, target));
+    app.update();
+    crate::studio::crew(app.world_mut(), 5);
+    let fonts = app.world().resource::<Theme>().fonts.clone();
+    if std::path::Path::new(&crate::bundle::folder()).join("fonts").exists() {
+        let started = std::time::Instant::now();
+        while !fonts.iter().all(|f| app.world().resource::<Assets<Font>>().contains(f)) {
+            assert!(started.elapsed().as_secs() < 60, "the fonts did not load");
+            app.update();
+        }
+    }
+    app
+}
+
+/// Four players after a full round, everything there is to show.
+fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mode) {
+    let w = app.world_mut();
+    let me = w.resource::<Profile>().clone();
+    let all: Vec<Profile> = w.resource::<Roster>().list(&me).into_iter().cloned().collect();
+    let book = w.resource::<Book>();
+    let line = book.courses[0].holes.iter().take(holes);
+    let result = |par: u32| HoleResult {
+        par,
+        score: par + 1,
+        putts: 2,
+        penalties: 0,
+        gir: true,
+        fairway: Some(true),
+        putting: Putting::OnScreen,
+    };
+    let card = Card { holes: line.map(|h| result(h.par)).collect() };
+    let players: Vec<Player> = all
+        .iter()
+        .take(players)
+        .map(|p| Player {
+            who: p.id,
+            name: p.name.clone(),
+            colour: p.colour,
+            golfer: p.golfer.clone(),
+            card: card.clone(),
+            number: 1,
+            gain: Gain { xp: 120, ..default() },
+            level: (3, 40, 250),
+            whole: true,
+            rules: vec![],
+            tees: Tees::Back,
+        })
+        .collect();
+    let seats = players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
+    let plan = Plan { course: 0, first: 0, holes, players: seats, mode, seed: 7 };
+    let id = w.get_resource::<Round>().map_or(1, |r| r.id + 1);
+    w.insert_resource(Round { id, players, turn: 0, hole: 0, rule: me.settings.rule, with_sensor: sensor, plan });
+}
+
+fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
+    Hud {
+        stage,
+        hole: 18,
+        hole_name: "The Long Way Home".into(),
+        par: 5,
+        length: 512.0,
+        to_pin: if putting { 7.0 } else { 187.0 },
+        rise: 4.0,
+        strokes: if stage == Stage::Aim && !putting { 0 } else { 2 },
+        to_par: -3,
+        wind: 6.0,
+        lie: if putting { Surface::Green } else { Surface::DeepRough },
+        lie_keeps: 0.7,
+        club: Some(if putting { Club::Putter } else { Club::Driver }),
+        carry: 231.0,
+        guide: 0.9,
+        slope: (6.0, 4.0),
+        shape: 0.5,
+        spin: -0.5,
+        putting,
+        putt_break: 4.0,
+        putt_rise: 20.0,
+        flown: 201.0,
+        apex: 31.0,
+        ball_speed: 70.0,
+        last: Some(LastShot {
+            club: Club::Driver,
+            carry: 231.0,
+            total: 251.0,
+            offline: -12.0,
+            ball_speed: 70.0,
+            launch: 12.1,
+            spin: 2600.0,
+            axis: -4.0,
+            direction: 1.5,
+            descent: 38.0,
+            club_speed: Some(47.0),
+            path: Some(1.0),
+            face: Some(-1.0),
+            apex: 31.0,
+            measured: sensor.then_some([true; 5]),
+        }),
+        // Things in the world may be right at the edge.
+        flag: Some(Vec2::new(4.0, size.y * 0.4)),
+        mark: Some((Vec2::new(size.x - 4.0, size.y * 0.5), 231.0)),
+        best_line: Some((Vec2::new(size.x * 0.4, size.y - 2.0), 240.0, Some(251.0))),
+        speech: Some(("Bruno".into(), "It is uphill and into the wind, so take one more club than you think you need.".into())),
+        over: Some(HoleEnd { score: 4, par: 5, name: "Birdie", given: Some(2), gain: Gain { xp: 60, ..default() } }),
+        here: Here { score: Some(4), drive: Some(240.0) },
+        again: true,
+        ..default()
+    }
+}
+
+/// Text and buttons that reach outside the free part, by more than a hair.
+fn outside(app: &mut App, size: UVec2, at: &str, bad: &mut Vec<String>) {
+    (0..3).for_each(|_| app.update());
+    let w = app.world_mut();
+    let i = *w.resource::<Insets>();
+    let free = Rect::from_corners(Vec2::new(i.left, i.top), size.as_vec2() - Vec2::new(i.right, i.bottom)).inflate(1.0);
+    let mut all = w.query::<(
+        &ComputedNode,
+        &UiGlobalTransform,
+        &InheritedVisibility,
+        Option<&CalculatedClip>,
+        Option<&Text>,
+        Option<&Press>,
+    )>();
+    let mut seen = 0;
+    for (n, g, visible, clip, text, press) in all.iter(w) {
+        if !visible.get() || (text.is_none() && press.is_none()) || n.size.min_element() < 1.0 {
+            continue;
+        }
+        let mut r = Rect::from_center_size(g.translation, n.size);
+        match clip {
+            Some(CalculatedClip::FullyClipped) => continue,
+            Some(CalculatedClip::Rects(list)) => {
+                for c in list {
+                    let back = c.world_to_clip_local.inverse();
+                    // A part that only scrolls up and down has no end to the sides.
+                    let [a, b] =
+                        [c.rect.min, c.rect.max].map(|p| back.transform_point2(p.clamp(Vec2::splat(-1e5), Vec2::splat(1e5))));
+                    r = r.intersect(Rect::from_corners(a, b));
+                }
+            }
+            None => {}
+        }
+        if r.is_empty() {
+            continue;
+        }
+        seen += 1;
+        if !(free.contains(r.min) && free.contains(r.max)) {
+            let what = text.map_or_else(|| format!("{:?}", press.map(|p| p.tap)), |t| t.0.clone());
+            let (a, b) = (r.min.round(), r.max.round());
+            bad.push(format!("{size} {at}: {what:?} from {a} to {b}, free is {} to {}", free.min, free.max));
+        }
+    }
+    assert!(seen > 0, "{at} is empty");
+}
+
+fn go(app: &mut App, s: Screen) {
+    app.world_mut().resource_mut::<NextState<Screen>>().set(s);
+}
+
+fn every_screen(size: UVec2, scale: f32, insets: Insets) -> Vec<String> {
+    let mut app = phone(size, scale, insets);
+    let mut bad = vec![];
+    round(&mut app, 18, 4, false, Mode::Stroke);
+    app.world_mut().write_message(Toast {
+        kind: ToastKind::Record,
+        title: "Longest drive".into(),
+        text: "262 yd, was 255 yd".into(),
+    });
+    use Screen::*;
+    for (s, tabs) in [
+        (Loading, 1),
+        (Title, 1),
+        (Home, 1),
+        (Golfers, 1),
+        (Who, 1),
+        (Name, 1),
+        (Players, 1),
+        (Courses, 1),
+        (Results, 1),
+        (Progress, 4),
+        (Settings, 5),
+        (Sensor, 1),
+    ] {
+        go(&mut app, s);
+        for tab in 0..tabs {
+            app.world_mut().resource_mut::<Desk>().tab = tab;
+            outside(&mut app, size, &format!("{s:?} {tab}"), &mut bad);
+        }
+    }
+    // One person's numbers, and a name typed on the screen.
+    let who = app.world().resource::<Profile>().id;
+    (0..4).for_each(|tab| {
+        go(&mut app, Players);
+        let mut d = app.world_mut().resource_mut::<Desk>();
+        (d.look, d.tab) = (Some(who), tab);
+        outside(&mut app, size, &format!("one player {tab}"), &mut bad);
+    });
+    go(&mut app, Name);
+    app.world_mut().resource_mut::<Desk>().keys = true;
+    outside(&mut app, size, "keyboard", &mut bad);
+    go(&mut app, Play);
+    let logical = size.as_vec2() / scale;
+    for sensor in [false, true] {
+        let mut m = app.world_mut().resource_mut::<Monitor>();
+        m.kind = if sensor { SensorKind::Simulated } else { SensorKind::Off };
+        m.status.message = "Looking for the monitor. Switch it on and keep it close.".into();
+        for players in [1, 4] {
+            round(&mut app, 18, players, sensor, Mode::Stroke);
+            for stage in STAGES {
+                for putting in [false, true] {
+                    app.insert_resource(hud(stage, logical, putting, sensor));
+                    let at = format!("{stage:?}, {players} players, putting {putting}, sensor {sensor}");
+                    outside(&mut app, size, &at, &mut bad);
+                }
+            }
+            app.world_mut().resource_mut::<Hud>().paused = true;
+            outside(&mut app, size, &format!("pause, {players} players"), &mut bad);
+        }
+    }
+    round(&mut app, 1, 1, false, Mode::Lesson);
+    let mut h = hud(Stage::Aim, logical, false, false);
+    h.lesson = Some(("Pull down until the bar reaches the yellow mark, then flick up through the ball.".into(), 2, 6));
+    app.insert_resource(h);
+    outside(&mut app, size, "lesson", &mut bad);
+    for feat in [Size::Short, Size::Biggest] {
+        let line = |a: &str| party::Line { title: a.into(), new: "262 yd".into(), old: "was 255 yd".into(), size: feat };
+        let c = Cheer { who: Some(("Sam".into(), 2)), lines: vec![line("Longest drive"), line("New best on hole 18")] };
+        let t = app.world().resource::<Theme>().clone();
+        party::build(&mut app.world_mut().commands(), &t, &c);
+        outside(&mut app, size, &format!("banner {feat:?}"), &mut bad);
+    }
+    bad
+}
+
+#[test]
+fn nothing_to_read_or_press_is_under_the_camera_hole() {
+    let wide = UVec2::new(2400, 1080);
+    let mut bad = every_screen(wide, 2.6, Insets::new([110.0, 0.0, 32.0, 0.0]));
+    bad.extend(every_screen(wide, 2.6, Insets::new([32.0, 0.0, 110.0, 48.0])));
+    bad.extend(every_screen(UVec2::new(1280, 720), 1.0, Insets::new([60.0, 0.0, 20.0, 0.0])));
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}

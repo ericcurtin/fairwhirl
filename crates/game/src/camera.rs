@@ -2,7 +2,7 @@
 use crate::{quality::Quality, world::water::MAIN_ONLY};
 use bevy::{
     anti_alias::fxaa::Fxaa,
-    camera::{Exposure, Hdr, RenderTarget, ShadowLodOrigin, visibility::RenderLayers},
+    camera::{Exposure, Hdr, ImageRenderTarget, RenderTarget, ShadowLodOrigin, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     light::ShadowFilteringMethod,
     pbr::ScreenSpaceAmbientOcclusion,
@@ -37,7 +37,7 @@ pub struct MirrorPicture(pub Handle<Image>);
 pub const FOV: f32 = 0.82;
 
 /// Makes the cameras. Without a target the picture goes to the window.
-pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, target: Option<Handle<Image>>, size: UVec2) {
+pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, target: Option<ImageRenderTarget>, size: UVec2) {
     let lens = Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.08, far: 20000.0, ..default() });
     let exposure = Exposure { ev100: 11.35 };
     let eye_id = commands
@@ -70,7 +70,7 @@ pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, t
     if picture == size {
         eye.insert((Front, IsDefaultUiCamera));
         if let Some(t) = target {
-            eye.insert(RenderTarget::Image(t.into()));
+            eye.insert(RenderTarget::Image(t));
         }
     } else {
         let mut img = Image::new_target_texture(picture.x, picture.y, TextureFormat::Rgba8UnormSrgb, None);
@@ -80,7 +80,7 @@ pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, t
         let mut front =
             commands.spawn((Front, IsDefaultUiCamera, Camera2d, Camera { order: 1, ..default() }, Msaa::Off, Tonemapping::None));
         if let Some(t) = target {
-            front.insert(RenderTarget::Image(t.into()));
+            front.insert(RenderTarget::Image(t));
         }
         let front = front.id();
         commands.spawn((

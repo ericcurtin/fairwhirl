@@ -3,6 +3,8 @@
 
 mod course;
 pub mod draw;
+#[cfg(test)]
+mod fits;
 pub mod gallery;
 mod hud;
 pub mod kit;
@@ -17,6 +19,7 @@ use crate::{
         ToastKind,
     },
     camera::Front,
+    insets::Insets,
     play::{Game, input::Busy},
     quality::Tier,
     roster::Roster,
@@ -290,6 +293,7 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
         size: Vec2::new(1280.0, 800.0),
         unit: 1.0,
         small: false,
+        rim: default(),
         edge: 24.0,
         text: 1.0,
         calm: false,
@@ -298,16 +302,24 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
 }
 
 /// Keeps the interface the same size to the eye on every screen.
-fn fit(mut t: ResMut<Theme>, mut scale: ResMut<UiScale>, eye: Query<&Camera, With<Front>>, profile: Res<Profile>) {
-    let Some(size) = eye.single().ok().and_then(|c| c.logical_target_size()) else { return };
+fn fit(
+    mut t: ResMut<Theme>,
+    mut scale: ResMut<UiScale>,
+    eye: Query<&Camera, With<Front>>,
+    profile: Res<Profile>,
+    insets: Res<Insets>,
+) {
+    let Some(c) = eye.single().ok() else { return };
+    let (Some(full), Some(dense)) = (c.logical_target_size(), c.target_scaling_factor()) else { return };
+    let rim = insets.scaled(1.0 / dense);
+    let size = rim.inside(full);
     let small = size.y < 560.0;
     let unit =
         if small { (size.x / 1000.0).min(size.y / 470.0).max(0.55) } else { (size.x / 1280.0).min(size.y / 780.0).max(0.62) };
     let s = &profile.settings;
-    let new = (size / unit, unit, small, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
-    if (t.size, t.unit, t.small, t.text, t.calm, t.safe) != new {
-        (t.size, t.unit, t.small, t.text, t.calm, t.safe) = new;
-        t.edge = if size.x / size.y > 1.9 { 46.0 } else { 24.0 };
+    let new = (size / unit, unit, rim.scaled(1.0 / unit), small, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
+    if (t.size, t.unit, t.rim, t.small, t.text, t.calm, t.safe) != new {
+        (t.size, t.unit, t.rim, t.small, t.text, t.calm, t.safe) = new;
         scale.0 = unit;
     }
 }
@@ -748,10 +760,7 @@ fn pages(
         Screen::Play if paused => course::pause,
         Screen::Play => return,
     };
-    let page = commands
-        .spawn((Page, GlobalZIndex(10), pinned(Node { width: percent(100), height: percent(100), ..default() })))
-        .with_children(|p| build(p, &c))
-        .id();
+    let page = commands.spawn((Page, GlobalZIndex(10), t.area())).with_children(|p| build(p, &c)).id();
     let kept: std::collections::HashMap<&'static str, f32> = if news { default() } else { places.0.clone() };
     commands.queue(move |w: &mut World| {
         // Lists stay where they were; panels only slide in on a new screen.
@@ -1203,11 +1212,11 @@ fn toasts(
     let play = *screen.get() == Screen::Play;
     let over = play && game.as_ref().is_some_and(|g| g.stage == Stage::HoleOver);
     let (left, right, top, bottom) = match (over, play) {
-        (true, _) => (px(t.edge), auto(), auto(), px(t.edge)),
-        (_, true) => (px(t.edge), auto(), px(156), auto()),
-        _ => (px(0), px(0), px(18), auto()),
+        (true, _) => (px(t.left()), auto(), auto(), px(t.rim.bottom + t.edge)),
+        (_, true) => (px(t.left()), auto(), px(t.rim.top + 156.0), auto()),
+        _ => (px(t.rim.left), px(t.rim.right), px(t.rim.top + 18.0), auto()),
     };
-    if place.top != top {
+    if (place.top, place.left, place.right, place.bottom) != (top, left, right, bottom) {
         (place.left, place.right, place.top, place.bottom) = (left, right, top, bottom);
         let side = if play { AlignItems::Start } else { AlignItems::Center };
         if place.align_items != side {

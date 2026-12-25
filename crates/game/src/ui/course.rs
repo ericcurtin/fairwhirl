@@ -24,7 +24,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
     let v = if t.small { 14.0 } else { 26.0 };
     let units = c.me.settings.units;
     let far = |i: usize| c.g.lengths.get(i).map_or(0.0, |l| l[c.me.settings.rule.tees as usize]);
-    shade(p, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    shade(p, t, LinearGradient::TO_BOTTOM, 0.5, 60.0);
     p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(14.0) })
         .with_children(|p| {
             top(p, t, &course.name, |p| level_chip(p, c));
@@ -321,6 +321,16 @@ fn score(p: &mut Kids, t: &Theme, r: Option<&HoleResult>, s: f32) {
     });
 }
 
+/// The part of a card that scrolls when four players are too many for the screen. The buttons stay.
+fn scroller(p: &mut Kids, name: &'static str, gap: f32, fill: impl FnOnce(&mut Kids)) {
+    p.spawn((
+        Node { flex_shrink: 1.0, min_height: px(0), overflow: Overflow::scroll_y(), ..col(gap) },
+        Scroll(name),
+        ScrollPosition::default(),
+    ))
+    .with_children(fill);
+}
+
 /// Every hole and every player.
 pub fn scorecard(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player]) {
     let t = c.t;
@@ -379,7 +389,7 @@ fn pars(c: &Ctx) -> Vec<(usize, u32)> {
 pub fn pause(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let Some(r) = c.round else { return };
-    p.spawn((pinned(Node { width: percent(100), height: percent(100), ..default() }), BackgroundColor(fade(INK, 0.62)), Solid));
+    p.spawn((t.whole(), BackgroundColor(fade(INK, 0.62)), Solid));
     p.spawn(Node {
         width: percent(100),
         height: percent(100),
@@ -408,20 +418,22 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                 let e = button(p, t, Style::Main, Some(Icon::Play), "Carry on", Tap::Act(Act::Resume));
                 p.commands_mut().entity(e).insert(Begin);
             });
-            if r.plan.mode == Mode::Stroke {
-                scorecard(p, c, &pars(c), &r.players);
-            }
-            if r.plan.mode != Mode::Lesson {
-                let rule = r.rule.putting;
-                pick(
-                    p,
-                    t,
-                    &format!("Putting: {}", rule.label().to_lowercase()),
-                    &rule.rule(c.me.settings.units),
-                    Tap::Rule(-1),
-                    Tap::Rule(1),
-                );
-            }
+            scroller(p, "pause", if t.small { 9.0 } else { 14.0 }, |p| {
+                if r.plan.mode == Mode::Stroke {
+                    scorecard(p, c, &pars(c), &r.players);
+                }
+                if r.plan.mode != Mode::Lesson {
+                    let rule = r.rule.putting;
+                    pick(
+                        p,
+                        t,
+                        &format!("Putting: {}", rule.label().to_lowercase()),
+                        &rule.rule(c.me.settings.units),
+                        Tap::Rule(-1),
+                        Tap::Rule(1),
+                    );
+                }
+            });
             p.spawn(Node { justify_content: JustifyContent::Center, flex_wrap: FlexWrap::Wrap, row_gap: px(10), ..row(10.0) })
                 .with_children(|p| {
                     if c.hud.again {
@@ -437,7 +449,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
 fn gain_line(p: &mut Kids, t: &Theme, name: Option<&str>, g: &Gain, (level, have, need): (u32, u64, u64)) {
     p.spawn(row(12.0)).with_children(|p| {
         if let Some(n) = name {
-            p.spawn(Node { width: px(120.0 * t.text), min_width: px(0), ..default() })
+            p.spawn(Node { width: px(if t.small { 90.0 } else { 120.0 } * t.text), min_width: px(0), ..default() })
                 .with_children(|p| name_line(p, t, n, SMALL + 1.0, Face::Heavy, hue(INK)));
         }
         chip(p, t, Some(Icon::Bolt), &format!("+{} XP", g.xp), hue(SUN), hue(INK));
@@ -586,7 +598,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let Some(r) = c.round else { return };
     let v = if t.small { 14.0 } else { 26.0 };
-    shade(p, LinearGradient::TO_LEFT, 0.5, 70.0);
+    shade(p, t, LinearGradient::TO_LEFT, 0.5, 70.0);
     p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(12.0) })
         .with_children(|p| {
             top(p, t, "Round over", |p| level_chip(p, c));
@@ -645,62 +657,72 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                             text(p, t, format!("{} shots", first.card.total()), SMALL + 1.0, Face::Semi, hue(MUTED));
                         });
                     });
-                    let card = &first.card;
-                    scorecard(p, c, &pars(c), &r.players);
-                    // How it was done.
-                    let h = &card.holes;
-                    let share = |n: usize, of: usize| if of == 0 { "\u{2013}".into() } else { format!("{n}/{of}") };
-                    let fair: Vec<bool> = h.iter().filter_map(|x| x.fairway).collect();
-                    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
-                        let cells = [
-                            ("Fairways", share(fair.iter().filter(|x| **x).count(), fair.len())),
-                            ("Greens in time", share(h.iter().filter(|x| x.gir).count(), h.len())),
-                            ("Under par", h.iter().filter(|x| x.to_par() < 0).count().to_string()),
-                            ("Putts", h.iter().map(|x| x.putts).sum::<u32>().to_string()),
-                            ("Penalties", h.iter().map(|x| x.penalties).sum::<u32>().to_string()),
-                        ];
-                        for (name, v) in cells {
-                            p.spawn(Node { align_items: AlignItems::Center, ..col(0.0) }).with_children(|p| {
-                                text(p, t, v, 25.0, Face::Slant, hue(INK));
-                                text(p, t, name, SMALL, Face::Semi, hue(MUTED));
-                            });
-                        }
-                    });
-                    let group = r.players.len() > 1;
-                    for x in r.players.iter().filter(|x| x.gain.xp > 0) {
-                        gain_line(p, t, group.then_some(x.name.as_str()), &x.gain, x.level);
-                    }
-                    for x in r.players.iter().filter(|x| x.gain.feats.iter().any(|f| f.kind == Kind::Beat)) {
-                        if group {
-                            text(p, t, format!("{}\u{2019}s new bests", x.name), BODY, Face::Heavy, hue(INK));
-                        }
-                        let set: Vec<Feat> = x.gain.feats.iter().filter(|f| f.kind == Kind::Beat).cloned().collect();
-                        marks(p, c, &set);
-                    }
-                    if !first.gain.unlocks.is_empty() {
-                        p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(10.0) }).with_children(|p| {
-                            for u in first.gain.unlocks.iter().rev().take(if t.small { 4 } else { 6 }) {
-                                let Some(a) = c.book.awards.iter().find(|a| a.id == u.id) else { continue };
-                                p.spawn((
-                                    Node {
-                                        padding: UiRect { left: px(5), right: px(14), top: px(4), bottom: px(4) },
-                                        border_radius: round(16.0),
-                                        ..row(7.0)
-                                    },
-                                    BackgroundColor(hue(SAND)),
-                                ))
-                                .with_children(|p| {
-                                    let i =
-                                        c.g.medals
-                                            .get(&(metric_icon(a.metric), super::progress::metal(a, u.tier)))
-                                            .cloned()
-                                            .unwrap_or_default();
-                                    image(p, i, 40.0, 40.0);
-                                    text(p, t, a.name.clone(), SMALL, Face::Bold, hue(INK));
+                    scroller(p, "results", if t.small { 9.0 } else { 15.0 }, |p| {
+                        let card = &first.card;
+                        scorecard(p, c, &pars(c), &r.players);
+                        // How it was done.
+                        let h = &card.holes;
+                        let share = |n: usize, of: usize| if of == 0 { "\u{2013}".into() } else { format!("{n}/{of}") };
+                        let fair: Vec<bool> = h.iter().filter_map(|x| x.fairway).collect();
+                        p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
+                            let cells = [
+                                ("Fairways", share(fair.iter().filter(|x| **x).count(), fair.len())),
+                                ("Greens in time", share(h.iter().filter(|x| x.gir).count(), h.len())),
+                                ("Under par", h.iter().filter(|x| x.to_par() < 0).count().to_string()),
+                                ("Putts", h.iter().map(|x| x.putts).sum::<u32>().to_string()),
+                                ("Penalties", h.iter().map(|x| x.penalties).sum::<u32>().to_string()),
+                            ];
+                            for (name, v) in cells {
+                                p.spawn(Node { align_items: AlignItems::Center, ..col(0.0) }).with_children(|p| {
+                                    text(p, t, v, 25.0, Face::Slant, hue(INK));
+                                    text(p, t, name, SMALL, Face::Semi, hue(MUTED));
                                 });
                             }
                         });
-                    }
+                        let group = r.players.len() > 1;
+                        // On a phone two beside each other, so that four are seen without scrolling.
+                        let pairs = if group && t.small { 2 } else { 1 };
+                        let gains: Vec<_> = r.players.iter().filter(|x| x.gain.xp > 0).collect();
+                        for line in gains.chunks(pairs) {
+                            p.spawn(row(22.0)).with_children(|p| {
+                                for x in line {
+                                    p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) })
+                                        .with_children(|p| gain_line(p, t, group.then_some(x.name.as_str()), &x.gain, x.level));
+                                }
+                            });
+                        }
+                        for x in r.players.iter().filter(|x| x.gain.feats.iter().any(|f| f.kind == Kind::Beat)) {
+                            if group {
+                                text(p, t, format!("{}\u{2019}s new bests", x.name), BODY, Face::Heavy, hue(INK));
+                            }
+                            let set: Vec<Feat> = x.gain.feats.iter().filter(|f| f.kind == Kind::Beat).cloned().collect();
+                            marks(p, c, &set);
+                        }
+                        if !first.gain.unlocks.is_empty() {
+                            p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(10.0) }).with_children(|p| {
+                                for u in first.gain.unlocks.iter().rev().take(if t.small { 4 } else { 6 }) {
+                                    let Some(a) = c.book.awards.iter().find(|a| a.id == u.id) else { continue };
+                                    p.spawn((
+                                        Node {
+                                            padding: UiRect { left: px(5), right: px(14), top: px(4), bottom: px(4) },
+                                            border_radius: round(16.0),
+                                            ..row(7.0)
+                                        },
+                                        BackgroundColor(hue(SAND)),
+                                    ))
+                                    .with_children(|p| {
+                                        let i =
+                                            c.g.medals
+                                                .get(&(metric_icon(a.metric), super::progress::metal(a, u.tier)))
+                                                .cloned()
+                                                .unwrap_or_default();
+                                        image(p, i, 40.0, 40.0);
+                                        text(p, t, a.name.clone(), SMALL, Face::Bold, hue(INK));
+                                    });
+                                }
+                            });
+                        }
+                    });
                     p.spawn(Node { justify_content: JustifyContent::End, ..row(12.0) }).with_children(|p| {
                         button(p, t, Style::Light, Some(Icon::Home), "Home", Tap::Go(crate::app::Screen::Home));
                         let e = button(p, t, Style::Main, Some(Icon::Replay), "Play again", Tap::Again);

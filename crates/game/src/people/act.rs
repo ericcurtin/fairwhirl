@@ -712,7 +712,7 @@ fn float(
                 for (_, mut f, _) in shown.iter_mut().filter(|x| x.1.chat) {
                     f.up += line;
                 }
-                let place = pinned(Node { left: px(t.edge + 22.0), bottom: percent(27), ..row(0.0) });
+                let place = pinned(Node { left: px(t.left() + 22.0), bottom: percent(27), ..row(0.0) });
                 let (mut f, u, i, z) = floats(4.2, 0.0, 0.0, false);
                 f.chat = true;
                 (f.up, f.lift) = (fresh * line, fresh * line);
@@ -730,7 +730,7 @@ fn float(
                 });
             }
             Note::Heart(r) => {
-                let place = pinned(Node { right: px(t.edge + 26.0 + r * 110.0), bottom: percent(26), ..row(0.0) });
+                let place = pinned(Node { right: px(t.right() + 26.0 + r * 110.0), bottom: percent(26), ..row(0.0) });
                 let c = [CORAL, 0xFF3F7D, SUN][(r * 29.0) as usize % 3];
                 commands.spawn((floats(2.4 + r, t.size.y * 0.32, 0.5 + r, false), place)).with_children(|p| {
                     icon(p, &t, Icon::Heart, 24.0 + r * 16.0, hue(c));
@@ -753,7 +753,7 @@ fn float(
             }
             Note::Fine { what, much, total } => {
                 sounds.write(Play("ui_go"));
-                let place = pinned(Node { left: px(t.edge), top: percent(55), ..row(0.0) });
+                let place = pinned(Node { left: px(t.left()), top: percent(55), ..row(0.0) });
                 commands.spawn((floats(2.7, 0.0, 0.0, true), place)).with_children(|p| {
                     p.spawn((
                         Node {
@@ -823,7 +823,7 @@ fn dream(
     let s = |x: f32, y: f32, w: f32, h: f32, r: f32| {
         pinned(Node { left: px(x), top: px(y), width: px(w), height: px(h), border_radius: round(r), ..default() })
     };
-    let place = pinned(Node { left: px(t.edge + 26.0), top: percent(20), ..col(0.0) });
+    let place = pinned(Node { left: px(t.left() + 26.0), top: percent(20), ..col(0.0) });
     commands
         .spawn((
             Dream,

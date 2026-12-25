@@ -2900,6 +2900,7 @@ dependencies = [
  "glam",
  "gltf",
  "half",
+ "jni 0.22.5",
  "libc",
  "serde",
  "serde_json",
