@@ -23,7 +23,7 @@ pub struct Folder(pub Option<PathBuf>);
 #[derive(Resource, Default)]
 pub struct Line(pub Vec<u64>);
 
-fn folder() -> Option<PathBuf> {
+pub fn folder() -> Option<PathBuf> {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let dir = if let Some(d) = var("FAIRWHIRL_DATA") {
         d

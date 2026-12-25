@@ -4,7 +4,7 @@
 
 use crate::{
     app::{Profile, Screen},
-    display,
+    display, memory,
     pipes::Pipes,
     quality::{Quality, Tier},
     studio::Args,
@@ -17,6 +17,7 @@ use bevy::{
         Render, RenderApp, RenderSystems,
         mesh::RenderMesh,
         render_asset::{RenderAssetBytesPerFrame, RenderAssetBytesPerFrameLimiter, prepare_assets},
+        renderer::RenderDevice,
         texture::GpuImage,
     },
     ui::UiSystems,
@@ -52,8 +53,9 @@ pub struct Opening {
 }
 
 impl Opening {
-    fn turn(&mut self, act: Act) {
+    fn turn(&mut self, act: Act, card: Option<&RenderDevice>) {
         info!("{act:?} after {:?} took {:.1} s", self.act, self.time);
+        memory::note(&format!("{act:?}"), card);
         (self.act, self.time, self.quiet, self.most) = (act, 0.0, 0, 0);
         self.times.clear();
     }
@@ -64,7 +66,7 @@ pub struct OpeningPlugin;
 impl Plugin for OpeningPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Opening>()
-            .insert_resource(RenderAssetBytesPerFrame::new(LOADING))
+            .insert_resource(RenderAssetBytesPerFrame::new(bytes(true)))
             .add_systems(Update, open.run_if(in_state(Screen::Loading)))
             .add_systems(OnExit(Screen::Loading), curtain)
             .add_systems(Update, lift)
@@ -77,8 +79,11 @@ impl Plugin for OpeningPlugin {
 }
 
 /// Bytes sent to the graphics card per frame, before the title and after it.
-const LOADING: usize = 64 << 20;
-const PLAYING: usize = 16 << 20;
+fn bytes(loading: bool) -> usize {
+    let most = if loading { 64 << 20 } else { 16 << 20 };
+    // They wait in memory twice until they are sent.
+    if crate::bundle::phone() { most / 4 } else { most }
+}
 
 /// Only pictures may wait for a later frame. The engine never draws a thing whose shape came
 /// later than the thing itself (Bevy 0.20.1, `specialize_material_meshes`).
@@ -91,7 +96,7 @@ fn whole_shapes(mut limit: ResMut<RenderAssetBytesPerFrameLimiter>) {
 fn open(
     mut o: ResMut<Opening>,
     (ready, loaded, soon): (Res<Ready>, Option<Res<Loaded>>, Option<Res<Soon>>),
-    (kit, server, g, pipes): (Res<Kit>, Res<AssetServer>, Res<Gallery>, Res<Pipes>),
+    (kit, server, g, pipes, card): (Res<Kit>, Res<AssetServer>, Res<Gallery>, Res<Pipes>, Option<Res<RenderDevice>>),
     actors: Query<&crate::people::Actor>,
     time: Res<Time<Real>>,
     args: Res<Args>,
@@ -99,9 +104,9 @@ fn open(
     mut me: ResMut<Profile>,
     mut order: Option<ResMut<Order>>,
     mut next: ResMut<NextState<Screen>>,
-    mut bytes: ResMut<RenderAssetBytesPerFrame>,
+    mut limit: ResMut<RenderAssetBytesPerFrame>,
 ) {
-    let dt = time.delta_secs();
+    let (dt, card) = (time.delta_secs(), card.as_deref());
     o.time += dt;
     let waiting = pipes.waiting();
     o.quiet = if waiting == 0 { o.quiet + 1 } else { 0 };
@@ -112,7 +117,7 @@ fn open(
     let share = match o.act {
         Act::Read => {
             if ready.0 {
-                o.turn(Act::Build);
+                o.turn(Act::Build, card);
             }
             kit.share(&server) * 0.5
         }
@@ -121,14 +126,14 @@ fn open(
                 // A script starts its own hole.
                 next.set(Screen::Title);
             } else if loaded.is_some_and(|l| order.as_ref().is_some_and(|o| l.order == **o)) {
-                o.turn(Act::Golfer);
+                o.turn(Act::Golfer, card);
             }
             0.55
         }
         Act::Golfer => {
             let here = !actors.is_empty() && actors.iter().all(|a| a.stands());
             if (here || o.time > 15.0) && calm {
-                o.turn(Act::View);
+                o.turn(Act::View, card);
             }
             0.6 + shaders * 0.2
         }
@@ -136,7 +141,7 @@ fn open(
             if calm && g.full() {
                 let known =
                     args.headless || args.tier.is_some() || me.settings.quality.is_some() || me.settings.measured.is_some();
-                o.turn(if known { Act::Settle } else { Act::Measure });
+                o.turn(if known { Act::Settle } else { Act::Measure }, card);
             }
             0.8 + shaders * 0.12
         }
@@ -145,7 +150,7 @@ fn open(
             // The first few frames still carry the work before them.
             if o.times.len() > 40 || o.time > 3.0 {
                 let from = 8.min(o.times.len() - 1);
-                let slow = display::median(&mut o.times[from..]) > display::SLOW;
+                let slow = display::median(&mut o.times[from..]) > display::slow();
                 let lower = Tier::ALL.iter().rev().find(|t| **t < q.tier).copied();
                 if let (true, Some(t)) = (slow, lower) {
                     info!("this computer is slow at {}, trying {}", q.tier.label(), t.label());
@@ -153,10 +158,10 @@ fn open(
                     if let Some(o) = &mut order {
                         o.set_changed();
                     }
-                    o.turn(Act::Build);
+                    o.turn(Act::Build, card);
                 } else {
                     me.settings.measured = Some(q.tier);
-                    o.turn(Act::Settle);
+                    o.turn(Act::Settle, card);
                 }
             }
             0.94
@@ -165,7 +170,7 @@ fn open(
             o.times.push(dt);
             let even = o.times.len() > 5 && o.times.iter().rev().take(5).all(|t| *t < 0.04);
             if even || o.time > 1.5 {
-                bytes.max_bytes = Some(PLAYING);
+                limit.max_bytes = Some(bytes(false));
                 next.set(Screen::Title);
             }
             1.0

@@ -5,6 +5,7 @@ use crate::{
     ID, Result,
     assets::shipped,
     icon::{Picture, Style},
+    phone,
     util::{self, cargo, read, run, write},
 };
 use std::{
@@ -177,8 +178,9 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
     };
     put("lib/arm64-v8a/libfairwhirl.so", &read(&lib)?)?;
     if let Some(dir) = assets {
-        for f in shipped(dir)? {
-            put(&format!("assets/{f}"), &read(&dir.join(&f))?)?;
+        let small = work.join("assets");
+        for f in phone::make(dir, &small, &shipped(dir)?)? {
+            put(&format!("assets/{f}"), &read(&small.join(&f))?)?;
         }
     }
     for (name, bytes) in extra {

@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Tier {
+    /// For phones of the simplest kind.
+    Lowest,
     Low,
     #[default]
     Medium,
@@ -12,9 +14,10 @@ pub enum Tier {
 }
 
 impl Tier {
-    pub const ALL: [Tier; 4] = [Tier::Low, Tier::Medium, Tier::High, Tier::Ultra];
+    pub const ALL: [Tier; 5] = [Tier::Lowest, Tier::Low, Tier::Medium, Tier::High, Tier::Ultra];
     pub fn label(self) -> &'static str {
         match self {
+            Tier::Lowest => "Lowest",
             Tier::Low => "Low",
             Tier::Medium => "Medium",
             Tier::High => "High",
@@ -60,6 +63,26 @@ pub struct Quality {
 impl Quality {
     pub fn new(tier: Tier) -> Self {
         match tier {
+            Tier::Lowest => Self {
+                tier,
+                shadow_size: 1024,
+                cascades: 1,
+                shadow_reach: 34.0,
+                sky_small: true,
+                layer_size: 512,
+                grass: 34.0,
+                grass_reach: 7.0,
+                ao: false,
+                bloom: false,
+                mirror: 0.0,
+                msaa: 2,
+                pixels: 0.5,
+                trees: 0.3,
+                models: 34.0,
+                crowd: 0.2,
+                aniso: 1,
+                soft: false,
+            },
             Tier::Low => Self {
                 tier,
                 shadow_size: 1024,

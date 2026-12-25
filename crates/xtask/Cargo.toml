@@ -13,7 +13,9 @@ publish.workspace = true
 [dependencies]
 fairwhirl-content.workspace = true
 fairwhirl-core.workspace = true
+fairwhirl-texels.workspace = true
 flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

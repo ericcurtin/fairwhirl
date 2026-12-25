@@ -9,6 +9,7 @@ mod icon;
 mod map;
 mod notices;
 mod package;
+mod phone;
 mod util;
 
 use std::{path::Path, process::ExitCode};
@@ -30,6 +31,8 @@ const HELP: &str = "cargo xtask <task>
            Describe a bundle folder in assets.toml
   bundle FOLDER OUT
            Pack new and changed files into the next archive and note its sha256 in assets.toml
+  phone FOLDER OUT
+           Make the bundle for phones: smaller pictures, packed for their graphics chips
   package TARGET [--no-assets] [--profile dist] [--out DIR] [--assets DIR]
            Build the game and pack it for players
   capture DEMO OUT.mp4 [--size 1920x1200] [--fps 60] [--quality high] [--profile release]
@@ -55,6 +58,10 @@ fn main() -> ExitCode {
         Some("bundle") => match &args[1..] {
             [dir, out] => assets::bundle(Path::new(dir), Path::new(out)),
             _ => Err("usage: cargo xtask bundle FOLDER OUT".into()),
+        },
+        Some("phone") => match &args[1..] {
+            [dir, out] => phone::run(Path::new(dir), Path::new(out)),
+            _ => Err("usage: cargo xtask phone FOLDER OUT".into()),
         },
         Some("package") => package::package(&args[1..]),
         Some("capture") => capture::run_demo(&args[1..]),

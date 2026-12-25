@@ -19,6 +19,12 @@ pub fn folder() -> String {
         .map_or_else(|| "assets".into(), |p| p.to_string_lossy().into_owned())
 }
 
+/// Whether this is the bundle for phones, with small pictures made by `cargo xtask phone`.
+pub fn phone() -> bool {
+    static MARK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(target_os = "android") || *MARK.get_or_init(|| PathBuf::from(folder()).join("phone.txt").exists())
+}
+
 /// Files of one kind in a folder of the bundle, as asset paths.
 pub fn list(dir: &str, ext: &str) -> Vec<String> {
     if let Ok(read) = std::fs::read_dir(PathBuf::from(folder()).join(dir)) {

@@ -1150,7 +1150,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::Hand => s.left_handed = !s.left_handed,
         Opt::Assist => s.assist = step(&[Assist::Relaxed, Assist::Standard, Assist::Expert], s.assist, by),
         Opt::Quality => {
-            let all = [None, Some(Tier::Low), Some(Tier::Medium), Some(Tier::High), Some(Tier::Ultra)];
+            let all = [None, Some(Tier::Lowest), Some(Tier::Low), Some(Tier::Medium), Some(Tier::High), Some(Tier::Ultra)];
             s.quality = step(&all, s.quality, by);
         }
         Opt::Window => s.fullscreen = !s.fullscreen,

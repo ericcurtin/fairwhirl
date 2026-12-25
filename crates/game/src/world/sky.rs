@@ -134,7 +134,7 @@ pub fn spawn(
     meshes: &mut Assets<Mesh>,
     skies: &mut Assets<SkyMaterial>,
 ) {
-    let low = if q.sky_small { "_low" } else { "" };
+    let low = if q.sky_small || crate::bundle::phone() { "_low" } else { "" };
     let [r, g, b] = w.mood.haze;
     let dome = skies.add(SkyMaterial {
         haze: LinearRgba::rgb(r, g, b),
