@@ -12,6 +12,7 @@ pub mod moves;
 pub mod rig;
 mod show;
 mod skin;
+pub mod watch;
 
 use crate::{
     app::{Book, Profile, Round, Screen, Stage},

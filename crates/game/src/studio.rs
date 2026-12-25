@@ -52,7 +52,10 @@ use std::{
     io::Write,
     ops::Not,
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
     time::Duration,
 };
 
@@ -72,6 +75,8 @@ pub struct Args {
     pub pace: bool,
     /// Log the memory in use.
     pub memory: bool,
+    /// Log clubs in bodies, feet in the ground and words on words.
+    pub watch: bool,
     pub help: bool,
 }
 
@@ -84,6 +89,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --pace        log every late frame and why
   --memory      log the memory in use every ten seconds
+  --watch       log what must never be seen, such as a club in somebody
 Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
 
 /// What stands behind the program's name. A phone has a file for it instead, which
@@ -113,6 +119,7 @@ impl Args {
             tier: None,
             pace: false,
             memory: false,
+            watch: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -143,6 +150,7 @@ impl Args {
                 "--quality" => a.tier = Tier::named(&v()),
                 "--pace" => a.pace = true,
                 "--memory" => a.memory = true,
+                "--watch" => a.watch = true,
                 "--help" | "-h" => a.help = true,
                 _ => eprintln!("unknown option {k}, see --help"),
             }
@@ -286,6 +294,14 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, args: Res<Ar
     }
 }
 
+static FILMED: AtomicU32 = AtomicU32::new(0);
+static FPS: AtomicU32 = AtomicU32::new(60);
+
+/// Seconds of film so far.
+pub fn filmed() -> f32 {
+    FILMED.load(Ordering::Relaxed) as f32 / FPS.load(Ordering::Relaxed) as f32
+}
+
 /// Sends a finished frame to ffmpeg.
 fn frame(e: On<ReadbackComplete>, mut reel: ResMut<Reel>, args: Res<Args>) {
     if !reel.film {
@@ -320,6 +336,8 @@ fn frame(e: On<ReadbackComplete>, mut reel: ResMut<Reel>, args: Res<Args>) {
     {
         // Rows are padded to a round number of bytes.
         let (row, rows) = (args.size.0 as usize * 4, args.size.1 as usize);
+        FILMED.fetch_add(1, Ordering::Relaxed);
+        FPS.store(args.fps, Ordering::Relaxed);
         let sent = e.data.chunks(e.data.len() / rows).take(rows).try_for_each(|r| i.write_all(&r[..row]));
         if let Err(e) = sent {
             error!("film: {e}");
