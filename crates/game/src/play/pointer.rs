@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use std::time::Instant;
 
-#[cfg(any(windows, test))]
+#[cfg(any(all(windows, feature = "desktop"), test))]
 /// Where the pointer was on the desktop, in pixels, with the button down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
@@ -17,12 +17,12 @@ pub struct Spot {
 
 #[derive(Resource, Default)]
 pub struct Fast {
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "desktop"))]
     spots: Option<std::sync::Mutex<std::sync::mpsc::Receiver<Spot>>>,
     from: Option<Vec2>,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(all(windows, feature = "desktop"), test))]
 /// Seconds before now, and how far from where the drag began.
 pub fn moves(from: &mut Option<Vec2>, spots: impl Iterator<Item = Spot>, now: Instant) -> Vec<(f64, Vec2)> {
     let mut out = Vec::new();
@@ -41,12 +41,12 @@ pub fn moves(from: &mut Option<Vec2>, spots: impl Iterator<Item = Spot>, now: In
 impl Fast {
     /// Everything since the last call. `None` where the thread does not run.
     pub fn take(&mut self, now: Instant) -> Option<Vec<(f64, Vec2)>> {
-        #[cfg(windows)]
+        #[cfg(all(windows, feature = "desktop"))]
         {
             let spots = self.spots.as_ref()?.lock().ok()?;
             return Some(moves(&mut self.from, spots.try_iter(), now));
         }
-        #[cfg(not(windows))]
+        #[cfg(not(all(windows, feature = "desktop")))]
         {
             _ = (now, &mut self.from);
             None
@@ -55,18 +55,18 @@ impl Fast {
 }
 
 pub fn start(mut commands: Commands) {
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "desktop"))]
     {
         let (tx, rx) = std::sync::mpsc::channel();
         let thread = std::thread::Builder::new().name("pointer".into()).spawn(move || watch(tx));
         let spots = thread.ok().map(|_| std::sync::Mutex::new(rx));
         commands.insert_resource(Fast { spots, from: None });
     }
-    #[cfg(not(windows))]
+    #[cfg(not(all(windows, feature = "desktop")))]
     commands.init_resource::<Fast>();
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 fn watch(tx: std::sync::mpsc::Sender<Spot>) {
     use std::time::Duration;
     use windows_sys::Win32::{

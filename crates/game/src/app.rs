@@ -2,7 +2,7 @@
 //! What the screens and the round share. Screens read [`Hud`], [`Profile`] and
 //! [`Round`], and send [`Act`]. They never change a round themselves.
 
-use crate::quality::Tier;
+use crate::{platform::here, quality::Tier};
 use bevy::prelude::*;
 use fairwhirl_content::{Course, Golfer};
 use fairwhirl_core::{
@@ -534,17 +534,10 @@ pub struct Play(pub &'static str);
 
 /// Today in local time.
 pub fn today() -> Day {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    (now + zone()).div_euclid(86_400) as Day
+    (now() + here().zone()).div_euclid(86_400) as Day
 }
 
 /// Seconds since 1970.
 pub fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
-}
-
-/// Seconds that local time is ahead of UTC.
-fn zone() -> i64 {
-    use chrono::Offset;
-    chrono::Local::now().offset().fix().local_minus_utc() as i64
+    here().now()
 }

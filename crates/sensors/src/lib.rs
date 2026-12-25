@@ -31,6 +31,7 @@
 #[cfg(any(feature = "flightscope", feature = "square", feature = "exputt"))]
 mod drivers;
 mod link;
+#[cfg(feature = "open-connect")]
 mod open_connect;
 #[cfg(all(feature = "r10", any(windows, target_os = "macos", target_os = "linux")))]
 mod r10;
@@ -40,9 +41,11 @@ mod sim;
 use std::net::IpAddr;
 
 pub use link::{Driver, Event, Hand, Hint, Link, Sensor, Setup, State, Status};
-pub use open_connect::DEFAULT_PORT;
 pub use shot::{Measurements, Origin, Reading, Reject, Shot};
 pub use sim::{Simulation, simulate};
+
+/// The usual port of Open Connect.
+pub const DEFAULT_PORT: u16 = 921;
 
 /// What to listen to.
 #[derive(Clone, Debug, PartialEq)]
@@ -85,7 +88,8 @@ impl Source {
             Source::SquareOmni => desktop && cfg!(feature = "square"),
             Source::FlightScope { .. } => cfg!(feature = "flightscope"),
             Source::ExPutt { .. } => cfg!(feature = "exputt"),
-            Source::OpenConnect { .. } | Source::Simulated(_) => true,
+            Source::OpenConnect { .. } => cfg!(feature = "open-connect"),
+            Source::Simulated(_) => true,
         }
     }
 }
@@ -95,6 +99,7 @@ impl Driver for Source {
         match self {
             #[cfg(all(feature = "r10", any(windows, target_os = "macos", target_os = "linux")))]
             Source::R10 => r10::run(link),
+            #[cfg(feature = "open-connect")]
             Source::OpenConnect { port, lan } => open_connect::run(link, port, lan),
             #[cfg(feature = "flightscope")]
             Source::FlightScope { outdoors } => drivers::flightscope(link, outdoors),

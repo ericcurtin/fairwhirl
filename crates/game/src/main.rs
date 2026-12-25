@@ -9,5 +9,5 @@ fn android_main(android: bevy::android::android_activity::AndroidApp) {
 }
 
 fn main() -> bevy::app::AppExit {
-    fairwhirl::run()
+    fairwhirl::run(fairwhirl::Desktop)
 }

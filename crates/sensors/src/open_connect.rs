@@ -13,7 +13,6 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
-pub const DEFAULT_PORT: u16 = 921;
 const MAX_CLIENTS: usize = 8;
 /// A message is under 1 KB. More than this without one is garbage.
 const MAX_BUFFER: usize = 64 * 1024;

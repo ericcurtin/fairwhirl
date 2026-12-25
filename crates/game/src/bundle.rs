@@ -7,8 +7,12 @@ use std::path::PathBuf;
 /// Written last, when the bundle for phones is complete.
 const MARK: &str = "phone.txt";
 
-/// `FAIRWHIRL_ASSETS`, then `assets` beside the program, then `assets` here.
 pub fn folder() -> String {
+    crate::platform::here().assets()
+}
+
+/// `FAIRWHIRL_ASSETS`, then `assets` beside the program, then `assets` here.
+pub fn usual() -> String {
     if cfg!(any(target_os = "android")) {
         return "assets".into();
     }

@@ -55,6 +55,9 @@ jobs:
       - run: rustup target add aarch64-unknown-none
       - run: cargo build --locked -p fairwhirl-core --target aarch64-unknown-none
       - run: cargo build --locked -p fairwhirl-content --no-default-features --target aarch64-unknown-none
+      # The game without window, controllers, sound and launch monitors of a desktop.
+      - run: cargo clippy --locked -p fairwhirl --no-default-features -- -D warnings
+      - run: "! cargo tree --locked -p fairwhirl --no-default-features --prefix none | grep -E 'winit|gilrs|cpal|rodio|alsa|wayland|x11|zbus|socket2'"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: assets
