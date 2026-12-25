@@ -58,7 +58,8 @@ const PALM: f32 = 0.118;
 
 /// Radius of a grip or a shaft, `d` metres from its end.
 pub fn radius(d: f32) -> f32 {
-    const AT: [(f32, f32); 6] = [(0.0, 0.0128), (0.013, 0.0128), (0.05, 0.0122), (0.14, 0.0112), (0.266, 0.0098), (0.272, 0.0076)];
+    const AT: [(f32, f32); 6] =
+        [(0.0, 0.0128), (0.013, 0.0128), (0.05, 0.0122), (0.14, 0.0112), (0.266, 0.0098), (0.272, 0.0076)];
     let i = AT.partition_point(|a| a.0 <= d).clamp(1, AT.len() - 1);
     let (a, b) = (AT[i - 1], AT[i]);
     a.1 + (b.1 - a.1) * ((d - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
@@ -77,6 +78,7 @@ pub fn between(a: (Vec3, Vec3), b: (Vec3, Vec3)) -> f32 {
 }
 
 /// Air between a part of a finger, `thick` to its skin, and the grip.
+#[allow(dead_code)]
 pub fn air(a: Vec3, b: Vec3, thick: f32) -> f32 {
     air_over(a, b, thick, 0.0)
 }

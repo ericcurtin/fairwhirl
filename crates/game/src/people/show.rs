@@ -5,7 +5,9 @@ use super::{
     moves::*,
     rig::{Foot, Hand, Pose, play},
 };
+use crate::play::Feeling;
 use bevy::prelude::*;
+use fairwhirl_content::golfers::SwingStyle;
 use std::f32::consts::{PI, TAU};
 
 /// An open hand in the air.
@@ -31,6 +33,7 @@ fn kneel(base: Pose) -> Pose {
 /// Gallops round on the club, then slides on the knees.
 pub fn ride(t: f32) -> Pose {
     const LONG: f32 = 2.5;
+    const MOUNT: f32 = 0.62;
     let glad = face(&[(LAUGH, 1.0), (JAW, 0.8), (BROWS, 0.7)]);
     let horse = |t: f32| {
         let step = t * 11.5;
@@ -49,18 +52,43 @@ pub fn ride(t: f32) -> Pose {
             p.hip.y = 6.0;
             p.chest = v(0.0, 6.0 + 9.0 * (step * 2.0).sin(), 0.0);
             // Astride the shaft, head of the club behind.
-            p.grip = v(0.02, 1.06, 0.46);
-            p.shaft = v(-0.02, -0.40, -0.92).normalize();
+            p.grip = v(0.02, 0.84, 0.42);
+            p.shaft = v(-0.02, -0.38, -0.92).normalize();
             p.club_face = v(0.0, 0.9, -0.4);
             let w = t * 10.0;
             p.hands[1] = fist(v(-0.30 + 0.20 * w.cos(), 1.80, 0.02 + 0.20 * w.sin()), v(0.0, 1.0, 0.0));
             p.look = v(0.05, 0.12, 1.0);
         })
     };
+    // One leg over the club first.
+    let over = |up: f32, side: f32| {
+        horse(0.0).with(|p| {
+            p.grip = v(0.10, 0.84, 0.44);
+            p.shaft = v(-side, -0.42, -0.62).normalize();
+            p.feet[1] = Foot { at: v(-0.26 - 0.10 * up, 0.62 * up, 0.22), yaw: -20.0, heel: 20.0 * up };
+        })
+    };
+    if t < MOUNT {
+        let keys = [
+            (0.0, hold_club().with(|p| p.face = glad)),
+            (0.26, over(1.0, 1.0).with(|p| p.shaft = v(-0.90, -0.42, 0.05))),
+            (0.44, over(1.0, 0.35)),
+            (MOUNT, horse(MOUNT)),
+            (MOUNT + 0.1, horse(MOUNT + 0.1)),
+        ];
+        return play(&keys, t);
+    }
     if t < LONG {
         return horse(t);
     }
-    slide(t - LONG + 0.15).with(|p| p.root.z -= 0.55)
+    if t < LONG + MOUNT {
+        // And off again the way he came.
+        let end = slide(0.15).with(|p| p.root.z -= 0.55);
+        let front = over(1.0, 1.0).with(|p| p.shaft = v(-0.90, -0.42, 0.15));
+        let keys = [(0.0, horse(LONG)), (0.20, over(1.0, 0.35)), (0.40, front), (MOUNT, end)];
+        return play(&keys, t - LONG);
+    }
+    slide(t - LONG - MOUNT + 0.15).with(|p| p.root.z -= 0.55)
 }
 
 /// A run, then down on both knees across the grass.
@@ -422,8 +450,23 @@ pub fn eureka(t: f32) -> Pose {
     )
 }
 
+/// What somebody on show in the menus does, seconds since they came. It starts with standing still.
+pub fn on_show(style: SwingStyle, t: f32) -> Pose {
+    let mut p = match style {
+        SwingStyle::Elegant => catwalk(t),
+        SwingStyle::SlapShot => loiter(t),
+        SwingStyle::Smooth => match t.rem_euclid(9.0) {
+            u if u < 5.0 => wait(style, t),
+            u if u < 7.2 => feel(style, Feeling::Pleased, u - 5.0, 0),
+            u => feel(style, Feeling::Calm, u - 7.2, 0),
+        },
+    };
+    p.face[SMILE] = p.face[SMILE].max(if style == SwingStyle::SlapShot { 0.0 } else { 0.45 });
+    p
+}
+
 /// On the select screen.
-pub fn catwalk(t: f32) -> Pose {
+fn catwalk(t: f32) -> Pose {
     let look = cover(1.0);
     let turned = cover(-1.0).with(|p| {
         // Shoulder first, eyes back to the camera.
@@ -470,8 +513,8 @@ pub fn catwalk(t: f32) -> Pose {
 }
 
 /// He does not know what to do with his hands.
-pub fn loiter(t: f32) -> Pose {
-    let mut base = wait(fairwhirl_content::golfers::SwingStyle::SlapShot, t);
+fn loiter(t: f32) -> Pose {
+    let mut base = wait(SwingStyle::SlapShot, t);
     base.face = face(&[(SMIRK, 1.0), (SMILE, 0.6)]);
     let scratch = |s: f32| {
         base.with(|p| {

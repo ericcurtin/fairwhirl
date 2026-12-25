@@ -2,7 +2,10 @@
 //! Golfers, the caddie and the crowd: who is on screen and what they do.
 
 pub mod act;
+mod body;
 mod cloth;
+#[cfg(test)]
+mod drill;
 mod gallery;
 pub mod grip;
 pub mod moves;
@@ -23,11 +26,15 @@ use crate::{
     },
 };
 use bevy::{
-    camera::visibility::NoFrustumCulling, gltf::Gltf, mesh::morph::MorphWeights, platform::collections::HashMap, prelude::*,
+    camera::visibility::NoFrustumCulling,
+    gltf::Gltf,
+    mesh::{VertexAttributeValues, morph::MorphWeights, skinning::SkinnedMesh},
+    platform::collections::HashMap,
+    prelude::*,
 };
 use fairwhirl_content::golfers::SwingStyle;
 use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
-use moves::{PHONE, Stance, THROW, Watch};
+use moves::{Make, PHONE, Stance, THROW, Watch};
 use rig::{FACE, Pose, Skeleton, Solved};
 
 pub struct PeoplePlugin;
@@ -39,7 +46,7 @@ impl Plugin for PeoplePlugin {
             .init_resource::<Crew>()
             .add_systems(Startup, fetch)
             .add_systems(Update, (cast, wake, skin::dress, react).chain())
-            .add_systems(PostUpdate, act.after(crate::director::direct).before(TransformSystems::Propagate));
+            .add_systems(PostUpdate, (act, relieve).chain().after(crate::director::direct).before(TransformSystems::Propagate));
     }
 }
 
@@ -54,6 +61,10 @@ pub enum Who {
         seed: u32,
     },
 }
+
+/// Somebody on show who goes as soon as the next one stands there.
+#[derive(Component)]
+pub struct Leaving;
 
 #[derive(Component)]
 pub struct Actor {
@@ -71,6 +82,8 @@ pub struct Actor {
     cloth: cloth::Cloth,
     /// Stands on the ground beside the caddie.
     bag: Option<Entity>,
+    /// When somebody on show came.
+    since: Option<f32>,
     last: Vec3,
     blink: f32,
     skip: u8,
@@ -100,6 +113,7 @@ impl Actor {
             hair: default(),
             cloth: default(),
             bag: None,
+            since: None,
             last: Vec3::ZERO,
             blink: 1.0,
             skip: 0,
@@ -178,7 +192,9 @@ fn cast(
     }
     let mut put = |who: Who, id: &str, model: &str, style: SwingStyle, at: Transform| {
         let s = scene(model).here()?;
-        let e = commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root))).id();
+        // Players are seen once they stand as they should.
+        let vis = if matches!(who, Who::Golfer(_)) { Visibility::Hidden } else { Visibility::default() };
+        let e = commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, vis, ChildOf(l.root))).id();
         // The slap shot keeps his own bag at hand, to kick.
         if who == Who::Caddie
             && id != "moss"
@@ -232,7 +248,8 @@ fn wake(
     kids: Query<&Children>,
     names: Query<(&Name, &Transform)>,
     morphs: Query<&MorphWeights>,
-    skins: Query<&Mesh3d>,
+    skins: Query<(&Mesh3d, &SkinnedMesh)>,
+    meshes: Res<Assets<Mesh>>,
     mut crew: ResMut<Crew>,
 ) {
     let _t = crate::pace::took("wake");
@@ -258,11 +275,19 @@ fn wake(
                 todo.extend(c.iter().map(|c| (c, Some(me))));
             }
         }
-        let Some(skel) = Skeleton::new(&list) else {
+        let Some(mut skel) = Skeleton::new(&list) else {
             error!("{} has an unknown skeleton", a.id);
             commands.entity(root).try_despawn();
             continue;
         };
+        if matches!(a.who, Who::Golfer(_) | Who::Model) {
+            let parts = kids.iter_descendants(root).filter_map(|e| skins.get(e).ok());
+            let skin: Vec<_> = parts.flat_map(|(m, s)| meshes.get(&m.0).map(|m| points(m, s, &bones))).flatten().collect();
+            if skin.is_empty() {
+                warn!("{} cannot be measured, the club may touch the body", a.id);
+            }
+            skel.wear(&skin);
+        }
         a.skel = Some(skel);
         a.bones = bones;
         a.faces = kids.iter_descendants(root).filter(|e| morphs.get(*e).is_ok_and(|m| m.weights().len() == FACE.len())).collect();
@@ -273,6 +298,40 @@ fn wake(
         }
     }
 }
+
+/// Some points of the skin at rest, each with the bone it follows most.
+fn points(mesh: &Mesh, skin: &SkinnedMesh, bones: &[Entity]) -> Vec<(Vec3, usize)> {
+    let (Some(at), Some(VertexAttributeValues::Uint16x4(joints)), Some(VertexAttributeValues::Float32x4(weights))) = (
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3()),
+        mesh.attribute(Mesh::ATTRIBUTE_JOINT_INDEX),
+        mesh.attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT),
+    ) else {
+        return vec![];
+    };
+    let ids: Vec<Option<usize>> = skin.joints.iter().map(|e| bones.iter().position(|b| b == e)).collect();
+    let step = at.len() / 5000 + 1;
+    (0..at.len())
+        .step_by(step)
+        .filter_map(|i| {
+            let most = (0..4).max_by(|a, b| weights[i][*a].total_cmp(&weights[i][*b]))?;
+            Some((Vec3::from(at[i]), (*ids.get(joints[i][most] as usize)?)?))
+        })
+        .collect()
+}
+
+/// The one before leaves when the next one is there.
+fn relieve(mut commands: Commands, all: Query<(Entity, &Actor, &Transform, &Visibility, Has<Leaving>)>) {
+    let there =
+        all.iter().any(|(_, a, t, v, gone)| !gone && a.who == Who::Model && *v != Visibility::Hidden && t.translation.y < BOOTH);
+    for (e, _, _, v, gone) in &all {
+        if gone && (there || *v == Visibility::Hidden) {
+            commands.entity(e).try_despawn();
+        }
+    }
+}
+
+/// Portraits are taken above this height.
+const BOOTH: f32 = 4000.0;
 
 /// The crowd follows the play.
 fn react(mut moments: MessageReader<Moment>, mut mood: ResMut<Mood>, time: Res<Time>) {
@@ -330,6 +389,7 @@ fn act(
         let mut want;
         let mut rate = 8.0;
         let mut club: Option<Club> = None;
+        let was = place.translation;
         let mut feet = [0.0f32; 2];
         let mut show_phone = false;
         let mut thrown: Option<f32> = None;
@@ -346,6 +406,8 @@ fn act(
                     *vis = if on { Visibility::Inherited } else { Visibility::Hidden };
                 }
                 if !on {
+                    // The next turn starts afresh.
+                    a.pose = None;
                     a.skel = Some(skel);
                     continue;
                 }
@@ -373,7 +435,11 @@ fn act(
                 let mut at = ball - turn * mirror(st.ball) * k;
                 at.y = ground(at);
                 st.ball.y = (ball.y - at.y) / k;
-                st.tee = if shot.is_none_or(|s| s.from == Surface::Tee) && c != Club::Putter { crate::play::tee_lift(c) as f32 } else { 0.0 };
+                st.tee = if shot.is_none_or(|s| s.from == Surface::Tee) && c != Club::Putter {
+                    crate::play::tee_lift(c) as f32
+                } else {
+                    0.0
+                };
                 let motion = if replay {
                     let t = g.clock - 0.8;
                     let p = shot.map_or(1.0, |s| s.power as f32);
@@ -404,6 +470,7 @@ fn act(
                         want = show::wrestle(s);
                     }
                     want.root_yaw += 38.0;
+                    rate = 4.0 + 12.0 * s.min(0.5);
                     if a.style == SwingStyle::Elegant && f == Feeling::Calm {
                         show_phone = (PHONE.0..PHONE.1).contains(&s);
                     }
@@ -425,6 +492,10 @@ fn act(
                 }
                 place.translation = at;
                 place.rotation = turn;
+                // Nobody slides over the course: at another ball the pose starts afresh.
+                if at.distance(was) > 1.0 {
+                    a.pose = None;
+                }
                 let spread = |s: usize| {
                     let p = at + turn * (want.root + Quat::from_rotation_y(want.root_yaw.to_radians()) * want.feet[s].at) * k;
                     (ground(p) - at.y).clamp(-0.4, 0.4)
@@ -552,18 +623,9 @@ fn act(
                 }
             }
             Who::Model => {
-                want = match a.style {
-                    SwingStyle::Elegant => show::catwalk(t),
-                    SwingStyle::SlapShot => show::loiter(t),
-                    SwingStyle::Smooth => match (t * 0.11 + a.id.len() as f32 * 0.3).fract() {
-                        c if c < 0.55 => moves::wait(a.style, t),
-                        c if c < 0.80 => moves::feel(a.style, Feeling::Pleased, (c - 0.55) / 0.11, 0),
-                        c => moves::feel(a.style, Feeling::Calm, (c - 0.80) / 0.11, 0),
-                    },
-                };
-                want.face[2] = want.face[2].max(if a.style == SwingStyle::SlapShot { 0.0 } else { 0.45 });
+                want = show::on_show(a.style, t - *a.since.get_or_insert(t));
                 // In the portrait booth, far above the course, eyes stay level.
-                if place.translation.y > 4000.0 {
+                if place.translation.y > BOOTH {
                     want = moves::wait(SwingStyle::Smooth, 0.0);
                     want.face = moves::portrait(a.style);
                     want.look = Vec3::new(0.06, -0.01, 1.0);
@@ -572,6 +634,7 @@ fn act(
                         (place.rotation.inverse() * (eye.translation - place.translation - Vec3::Y * 1.5)).normalize_or(Vec3::Z);
                 }
                 club = book.golfers.iter().find(|g| g.id == a.id).map(|g| g.favourite);
+                *vis = Visibility::Inherited;
             }
         }
 
@@ -581,37 +644,53 @@ fn act(
             a.blink = 2.2 + (t * 7.7).sin().abs() * 2.6;
         }
         let shut = (1.0 - ((a.blink - 0.07).abs() / 0.07)).clamp(0.0, 1.0);
-        let pose = match &a.pose {
-            Some(old) if rate < 90.0 => old.mix(&want, 1.0 - (-dt * rate).exp()),
+        let fresh = a.pose.is_none();
+        let mut pose = match &a.pose {
+            Some(old) if rate < 90.0 => old.follow(&want, rate, dt),
             _ => want,
         };
-        a.pose = Some(pose);
         let mut whole = pose;
+        if let Some(c) = club.filter(|_| thrown.is_none() && !wrestles) {
+            let make = Make::of(c, &book.golfer(&a.id).putter);
+            (whole.long, whole.toe) = (make.len, if left { -make.toe } else { make.toe });
+        }
         whole.face[0] = whole.face[0].max(shut);
         whole.face[1] = whole.face[1].max(shut);
 
         // Hair lags behind the head.
         let head =
             place.translation + Vec3::Y * 1.5 + pose.hips + Quat::from_rotation_y(pose.chest.x.to_radians()) * Vec3::Z * 0.2;
-        let speed = (head - a.last) / dt.max(1e-3);
+        // Hair and cloth hang still when somebody appears.
+        let speed = if fresh { Vec3::ZERO } else { (head - a.last) / dt.max(1e-3) };
         a.last = head;
         let speed = if speed.length() > 12.0 { Vec3::ZERO } else { place.rotation.inverse() * speed };
         let wind = place.rotation.inverse() * Vec3::new(l.order.wind.x, 0.0, l.order.wind.y);
         let gust = 0.6 + 0.4 * (t * 1.9).sin();
         let aim = Vec2::new(-(wind.z * 0.035 * gust - speed.z * 0.22), wind.x * 0.05 * gust - speed.x * 0.22);
-        let mut to = aim.clamp(Vec2::splat(-0.9), Vec2::splat(0.9));
-        for ((h, v), (pull, drag)) in a.hair.iter_mut().zip([(60.0, 7.0), (42.0, 4.0)]) {
-            *v += (to - *h) * pull * dt - *v * drag * dt;
-            *h = (*h + *v * dt).clamp(Vec2::splat(-1.0), Vec2::splat(1.0));
-            to = *h * 1.25;
+        let calm = if fresh { 120 } else { 1 };
+        let dt = if fresh { 1.0 / 60.0 } else { dt };
+        for _ in 0..calm {
+            let mut to = aim.clamp(Vec2::splat(-0.9), Vec2::splat(0.9));
+            for ((h, v), (pull, drag)) in a.hair.iter_mut().zip([(60.0, 7.0), (42.0, 4.0)]) {
+                *v += (to - *h) * pull * dt - *v * drag * dt;
+                *h = (*h + *v * dt).clamp(Vec2::splat(-1.0), Vec2::splat(1.0));
+                to = *h * 1.25;
+            }
         }
 
         let base =
             Transform { translation: pose.root * k, rotation: Quat::from_rotation_y(pose.root_yaw.to_radians()), ..default() };
         let mut s = skel.solve(&whole, feet, a.hair.map(|h| h.0));
+        if whole.long > 0.0 {
+            pose.keep(&s, k);
+        }
+        a.pose = Some(pose);
         if !s.hem.is_empty() {
             let blow = Vec3::new(l.order.wind.x, 0.0, l.order.wind.y);
-            let by = a.cloth.hang(&s.hem, place.mul_transform(base), blow, t, dt);
+            let mut by = vec![];
+            for _ in 0..calm {
+                by = a.cloth.hang(&s.hem, place.mul_transform(base), blow, t, dt);
+            }
             skel.sway(&mut s, &by);
         }
         for (i, e) in a.bones.iter().enumerate() {
@@ -628,21 +707,22 @@ fn act(
         // The club in hand.
         if let Some(c) = club {
             let name = if wrestles { "flagstick".into() } else { club_model(c, &book.golfer(&a.id).putter) };
+            let mut held = base * club_place(&s, left);
+            if wrestles {
+                held = held * Transform::from_xyz(0.0, -1.05, 0.0);
+            }
             if a.club.as_ref().is_none_or(|x| x.0 != name) {
                 if let Some((_, e)) = a.club.take() {
                     commands.entity(e).try_despawn();
                 }
-                if let Some(e) = yard.put(&mut commands, root, &name, Transform::default()) {
+                if let Some(e) = yard.put(&mut commands, root, &name, held) {
                     a.club = Some((name, e));
                 }
             }
             if let Some((_, e)) = &a.club
                 && let Ok(mut b) = parts.get_mut(*e)
             {
-                *b = base * club_place(&s, left);
-                if wrestles {
-                    *b = *b * Transform::from_xyz(0.0, -1.05, 0.0);
-                }
+                *b = held;
                 if let Some(u) = thrown {
                     let u = u.min(THROW.1);
                     let from = base * Transform::from_translation(Vec3::new(0.1, 1.35, 0.7) * k);

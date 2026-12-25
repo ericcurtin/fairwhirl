@@ -428,7 +428,7 @@ pub fn before(style: SwingStyle, g: &Game, round: &Round, ball: Vec3, p: Pose) -
         SwingStyle::SlapShot => {
             // The ball gets a talking-to after a bad one.
             let cross = matches!(g.feeling, Feeling::Cross | Feeling::Furious) && !first;
-            (cross && u < 2.7).then(|| {
+            (cross && u < 3.5).then(|| {
                 let p = show::nose_to_nose(u + 0.40).with(|p| {
                     p.root.x = ball.x - 0.02;
                     p.root.z = ball.z - 0.80;

@@ -7,7 +7,7 @@ use crate::{
     camera::{Eye, FOV},
     director::{Director, View},
     opening::{Act, Opening},
-    people::{Actor, Who},
+    people::{Actor, Leaving, Who},
     world::{Loaded, Order, Ready, Soon, kit::Kit},
 };
 use bevy::{
@@ -52,6 +52,7 @@ fn scene(
     (round, opening): (Option<Res<Round>>, Res<Opening>),
     (gltfs, server, soon): (Res<Assets<Gltf>>, Res<AssetServer>, Option<Res<Soon>>),
     mut shown: Local<Option<(Entity, String, Screen, Entity)>>,
+    leaving: Query<Entity, With<Leaving>>,
 ) {
     let s = *screen.get();
     if order.is_none() && soon.is_none() && ready.0 && s != Screen::Play {
@@ -74,15 +75,23 @@ fn scene(
     if same {
         return;
     }
-    if let Some((_, _, _, e)) = shown.take() {
-        commands.entity(e).try_despawn();
+    if let Some((_, was, at, e)) = shown.take() {
+        // On the same menu somebody stands there until the next one is ready.
+        if at == s || want.as_ref().is_some_and(|w| w.0 == was) {
+            commands.entity(e).try_insert(Leaving);
+        } else {
+            commands.entity(e).try_despawn();
+        }
     }
-    let Some((worn, id, x)) = want else { return };
+    let Some((worn, id, x)) = want else {
+        leaving.iter().for_each(|e| commands.entity(e).try_despawn());
+        return;
+    };
     let Some(model) = kit.person(&server, &gltfs, &worn).here() else { return };
     let y = l.map.height(x as f64, 0.0) as f32;
     let at = Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_y(-x * 0.16 + 0.12));
     let actor = Actor::new(Who::Model, &id, book.golfer(&id).style);
-    let e = commands.spawn((actor, WorldAssetRoot(model), at, Visibility::default(), ChildOf(l.root))).id();
+    let e = commands.spawn((actor, WorldAssetRoot(model), at, Visibility::Hidden, ChildOf(l.root))).id();
     *shown = Some((l.root, worn, s, e));
 }
 
@@ -168,7 +177,7 @@ fn portraits(
             Actor::new(Who::Model, id, *style),
             WorldAssetRoot(model),
             Transform::from_xyz(0.0, up, 0.0),
-            Visibility::default(),
+            Visibility::Hidden,
         ));
         commands.spawn((
             Booth,

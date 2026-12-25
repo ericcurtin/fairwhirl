@@ -2898,6 +2898,7 @@ dependencies = [
  "fairwhirl-sensors",
  "fontique",
  "glam",
+ "gltf",
  "half",
  "libc",
  "serde",

@@ -57,6 +57,8 @@ pub struct Make {
     pub loft: f32,
     /// Middle of the face: ahead of the shaft, up from the ground, out to the toe.
     pub face: Vec3,
+    /// How far the head sticks out from the shaft.
+    pub toe: f32,
 }
 
 impl Make {
@@ -64,7 +66,7 @@ impl Make {
         // Loft, then the middle of the face in the frame of the club.
         let make = |len: f32, lie: f32, loft: f32, x: f32, down: f32, out: f32| {
             let (s, c) = lie.to_radians().sin_cos();
-            Self { len, lie, loft, face: v(x, (len - down) * s + out * c, out * s - (len - down) * c) }
+            Self { len, lie, loft, face: v(x, (len - down) * s + out * c, out * s - (len - down) * c), toe: out * 2.0 }
         };
         match club {
             Club::Driver => make(1.10, 48.0, 10.0, 0.0140, 1.0984, 0.0431),
@@ -955,6 +957,12 @@ fn throw_club(t: f32) -> Pose {
         p.face = face(&[(ANGRY, 1.0), (JAW, 0.8)]);
         p.look = v(0.3, 0.2, 0.9);
     });
+    // Up in front of the body, not through it.
+    let lift = up.with(|p| {
+        p.grip = v(-0.02, 1.28, 0.42);
+        p.shaft = v(-0.20, 0.90, 0.30);
+        p.chest = v(-10.0, 0.0, 0.0);
+    });
     let gone = base.with(|p| {
         p.hands[0].lock = 0.0;
         p.hands[1].lock = 0.0;
@@ -988,8 +996,9 @@ fn throw_club(t: f32) -> Pose {
     play(
         &[
             (0.0, base),
-            (0.45, up),
-            (0.62, up),
+            (0.24, lift),
+            (0.50, up),
+            (0.64, up),
             (0.80, gone),
             (1.15, gone),
             (1.75, sorry),
