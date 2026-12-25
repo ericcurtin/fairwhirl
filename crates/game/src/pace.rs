@@ -4,6 +4,7 @@
 
 use bevy::{diagnostic::DiagnosticsStore, prelude::*, render::diagnostic::RenderDiagnosticsPlugin};
 use std::{
+    collections::BTreeMap,
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
@@ -41,10 +42,31 @@ pub fn costs(store: &DiagnosticsStore) {
         .iter()
         .filter(|d| d.measurement().is_some_and(|m| m.time.elapsed().as_secs_f32() < 1.0))
         .filter_map(|d| Some((d.average()?, d.path().to_string())))
-        .filter(|d| d.0 > 0.15 && (d.1.ends_with("elapsed_gpu") || d.1.ends_with("elapsed_cpu") || d.1.contains("count")))
         .collect();
     all.sort_by(|a, b| b.0.total_cmp(&a.0));
-    all.iter().take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
+    let work = |n: &str| ["elapsed_gpu", "elapsed_cpu", "count"].iter().any(|k| n.ends_with(k));
+    all.iter().filter(|d| d.0 > 0.05 && work(&d.1)).take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
+    let size = |n: &str| ["fragment_shader_invocations", "vertex_shader_invocations"].iter().any(|k| n.ends_with(k));
+    all.iter().filter(|d| d.0 > 2000.0 && size(&d.1)).take(16).for_each(|(v, n)| info!("{:8.0} thousand {n}", v / 1000.0));
+}
+
+/// Processor time of every kind of thread so far, in milliseconds.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn threads() -> BTreeMap<String, f32> {
+    let mut out = BTreeMap::new();
+    for t in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
+        let Ok(s) = std::fs::read_to_string(t.path().join("stat")) else { continue };
+        let (Some(a), Some(b)) = (s.find('('), s.rfind(')')) else { continue };
+        let name = s[a + 1..b].trim_end_matches(|c: char| c.is_ascii_digit() || " ()".contains(c)).to_string();
+        let v: Vec<f32> = s[b + 2..].split(' ').skip(11).take(2).filter_map(|v| v.parse().ok()).collect();
+        // The clock of the kernel ticks a hundred times a second.
+        *out.entry(name).or_default() += v.iter().sum::<f32>() * 10.0;
+    }
+    out
+}
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn threads() -> BTreeMap<String, f32> {
+    BTreeMap::new()
 }
 
 pub struct PacePlugin;
@@ -55,6 +77,7 @@ impl Plugin for PacePlugin {
         let born = Instant::now();
         let (mut last, mut told) = (born, born);
         let mut all: Vec<f32> = vec![];
+        let mut before = threads();
         // On a phone every frame may take this long.
         let late = if crate::bundle::phone() { 50.0 } else { 25.0 };
         if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
@@ -79,6 +102,16 @@ impl Plugin for PacePlugin {
                         at(0.95),
                         all.len()
                     );
+                    let now = threads();
+                    let mut busy: Vec<_> = now
+                        .iter()
+                        .map(|(n, t)| ((t - before.get(n).unwrap_or(&0.0)) / all.len() as f32, n))
+                        .filter(|b| b.0 > 0.1)
+                        .collect();
+                    busy.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    let list: Vec<_> = busy.iter().map(|(t, n)| format!("{n} {t:.1}")).collect();
+                    info!("processor time in a frame: {}", list.join(", "));
+                    before = now;
                     costs(&store);
                     all.clear();
                 }
