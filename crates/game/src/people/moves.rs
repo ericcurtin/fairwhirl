@@ -919,6 +919,8 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
     if style != SwingStyle::SlapShot {
         // From the finish the hands go out to the side first, clear of neck and hair.
         p.grip += v(0.08, 0.26, -0.30) * (1.0 - smooth(t / 0.30));
+        // The free hand goes round the front.
+        p.hands[1].at += v(-0.12, 0.10, 0.30) * (1.0 - smooth(t / 0.55)) * (1.0 - p.hands[1].lock.clamp(0.0, 1.0));
     }
     manner(style, &mut p);
     p
@@ -1055,8 +1057,11 @@ fn throw_club(t: f32) -> Pose {
     let up = base.with(|p| {
         p.hands[0].lock = 1.0;
         p.hands[1].lock = 1.0;
-        p.grip = v(-0.26, 1.66, -0.12);
-        p.shaft = v(-0.45, 0.35, -0.82);
+        // In front of the shoulder, the lead elbow up: that arm goes round the chest.
+        p.grip = v(-0.24, 1.66, 0.22);
+        p.shaft = v(-0.45, 0.45, -0.77);
+        p.hands[0].elbow = v(0.6, 0.9, 0.9);
+        p.hands[1].elbow = v(-1.2, 0.2, 0.3);
         p.chest = v(-38.0, -8.0, 0.0);
         p.feet[0].at = v(0.2, 0.0, 0.26);
         p.feet[1].at = v(-0.18, 0.0, -0.04);
@@ -1065,7 +1070,7 @@ fn throw_club(t: f32) -> Pose {
     });
     // Up in front of the body, not through it.
     let lift = up.with(|p| {
-        p.grip = v(-0.02, 1.28, 0.42);
+        p.grip = v(0.02, 1.30, 0.50);
         p.shaft = v(-0.20, 0.90, 0.30);
         p.chest = v(-10.0, 0.0, 0.0);
     });
@@ -1099,6 +1104,22 @@ fn throw_club(t: f32) -> Pose {
         p.face = face(&[(SURPRISE, 0.8), (SAD, 0.6), (JAW, 0.4)]);
         p.look = v(0.2, 0.05, 1.0);
     });
+    // To the head and down again on the outside, past face and shirt.
+    let wide = |y: f32, z: f32| {
+        sorry.with(|p| {
+            for s in 0..2 {
+                let k = if s == 0 { 1.0 } else { -1.0 };
+                p.hands[s] = Hand {
+                    at: v(0.42 * k, y, z),
+                    palm: v(-0.6 * k, -0.6, 0.0),
+                    fingers: v(0.1 * k, 0.5, 0.8),
+                    curl: 0.2,
+                    ..default()
+                };
+                p.hands[s].elbow = v(0.6 * k, 0.0, 0.0);
+            }
+        })
+    };
     play(
         &[
             (0.0, base),
@@ -1107,8 +1128,10 @@ fn throw_club(t: f32) -> Pose {
             (0.64, up),
             (0.80, gone),
             (1.15, gone),
+            (1.45, wide(1.56, 0.26)),
             (1.75, sorry),
             (3.2, sorry),
+            (3.65, wide(1.30, 0.26)),
             (4.2, stand()),
             (9.0, stand()),
         ],
@@ -1160,7 +1183,6 @@ fn star(t: f32) -> Pose {
 
 fn wink(t: f32) -> Pose {
     let base = poised().with(|p| {
-        p.hands[1] = hip_hand(1);
         p.hip.z = -4.0;
         p.hips.x = -0.02;
         p.face = face(&[(SMILE, 0.8)]);
@@ -1225,7 +1247,6 @@ fn shrug(t: f32) -> Pose {
         p.face = face(&[(SMIRK, 0.9), (BROWS, 0.8), (FROWN, 0.2)]);
     });
     let hip = base.with(|p| {
-        p.hands[1] = hip_hand(1);
         p.tilt = -4.0;
         p.look = v(0.2, -0.1, 1.0);
         p.face = face(&[(SMIRK, 0.6)]);

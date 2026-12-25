@@ -52,8 +52,10 @@ pub fn ride(t: f32) -> Pose {
             p.hip.y = 6.0;
             p.chest = v(0.0, 6.0 + 9.0 * (step * 2.0).sin(), 0.0);
             // Astride the shaft, head of the club behind.
-            p.grip = v(0.02, 0.84, 0.42);
-            p.shaft = v(-0.02, -0.38, -0.92).normalize();
+            p.grip = v(0.05, 0.84, 0.50);
+            p.shaft = v(-0.05, -0.38, -0.92).normalize();
+            // That arm goes round the open shirt.
+            p.hands[0].elbow = v(1.6, 0.5, 0.0);
             p.club_face = v(0.0, 0.9, -0.4);
             let w = t * 10.0;
             p.hands[1] = fist(v(-0.30 + 0.20 * w.cos(), 1.80, 0.02 + 0.20 * w.sin()), v(0.0, 1.0, 0.0));
@@ -234,7 +236,8 @@ pub fn snap(t: f32) -> Pose {
             p.feet[0].heel = 22.0;
             p.feet[1] = Foot { at: v(-0.10, 0.48, 0.18), yaw: 0.0, heel: 40.0 };
             p.hands[1] =
-                Hand { at: v(-0.14, 0.90, 0.36), palm: v(0.2, -0.8, -0.5), fingers: v(0.8, -0.3, 0.2), curl: 0.6, ..default() };
+                Hand { at: v(-0.285, 0.91, 0.36), palm: v(1.0, -0.2, 0.0), fingers: v(-0.05, -0.2, 1.0), curl: 0.3, ..default() };
+            p.hands[1].elbow = v(-1.4, 0.4, -0.2);
             p.chest = v(0.0, 24.0, 6.0 * s);
             p.look = v(0.2 * s, 0.35, 1.0);
             p.face = face(&[(SAD, 0.7), (JAW, 1.0), (SURPRISE, 0.4)]);
@@ -243,6 +246,11 @@ pub fn snap(t: f32) -> Pose {
         })
     };
     let low = |s: f32| hop(s).with(|p| p.root.y = 0.0);
+    // The hand leaves the club over the knee, and comes to it from outside.
+    let over = bang.mix(&hop(1.0), 0.4).with(|p| {
+        p.hands[1] = Hand { lock: 0.0, at: v(-0.42, 1.12, 0.42), ..hop(1.0).hands[1] };
+        p.feet[1].at.y = 0.34;
+    });
     play(
         &[
             (0.0, base),
@@ -251,7 +259,8 @@ pub fn snap(t: f32) -> Pose {
             (0.50, up),
             (0.65, up),
             (0.78, bang),
-            (0.95, bang),
+            (0.90, bang),
+            (1.05, over),
             (1.2, hop(1.0)),
             (1.4, low(0.6)),
             (1.6, hop(-1.0)),
@@ -311,7 +320,7 @@ pub fn composure(t: f32) -> Pose {
     let base = cover(1.0);
     let hide = base.with(|p| {
         p.hands[1] = Hand {
-            at: v(-0.05, 1.60, 0.20),
+            at: v(-0.05, 1.60, 0.235),
             palm: v(0.1, 0.0, -1.0),
             fingers: v(0.75, 0.65, 0.0),
             curl: 0.12,
@@ -798,7 +807,8 @@ pub fn boot(t: f32) -> Pose {
                 Foot { at: v(-0.06, 0.56, 0.24), yaw: 24.0, heel: 20.0 },
             ];
             p.hands[1] =
-                Hand { at: v(-0.12, 0.70, 0.30), palm: v(0.3, -0.9, 0.0), fingers: v(0.3, -0.2, 0.9), curl: 0.7, ..default() };
+                Hand { at: v(-0.26, 0.66, 0.24), palm: v(1.0, -0.1, 0.1), fingers: v(0.2, -0.6, 0.8), curl: 0.5, ..default() };
+            p.hands[1].elbow = v(-1.4, 0.3, 0.0);
             p.face = face(&[(SURPRISE, 0.6), (SAD, 0.7), (JAW, 0.8)]);
         })
     };
