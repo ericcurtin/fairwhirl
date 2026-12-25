@@ -112,17 +112,17 @@ SAIGE = dict(
 
 # The same head on the newer body: proportions and necklines adjusted.
 SAIGE_3 = dict(SAIGE,
-    fit=dict(SAIGE["fit"], main=dict(short_col="f0ece3", neck=("deep", .222), half=.080), crop=dict(short_col="e2356c", neck=("deep", .195), half=.082), club=dict(short_col="175f67", arm=.044, neck=("open", .165), half=.072)),
+    fit=dict(SAIGE["fit"], follow=.62, main=dict(short_col="f0ece3", neck=("deep", .222), half=.080), crop=dict(short_col="e2356c", neck=("deep", .195), half=.082), club=dict(short_col="175f67", arm=.044, neck=("open", .165), half=.072)),
     shape=[
         ("scale", "spine-4", (0, .075, 0), (.40, .085, .40), (.89, 1, .94)),
-        ("move", "l-upper-leg", (.070, .000, .02), (.075, .125, .12), (.013, 0, 0)),
-        ("move", "l-upper-leg", (-.005, .020, -.095), (.085, .085, .075), (.003, .013, -.023)),
-        ("move", "l-upper-leg", (-.005, -.090, -.080), (.080, .045, .060), (0, .006, .004)),
+        ("move", "l-upper-leg", (.070, .000, .02), (.075, .125, .12), (.010, 0, 0)),
+        ("move", "l-upper-leg", (-.005, .020, -.095), (.085, .085, .075), (.002, .004, .015)),
+        ("move", "l-upper-leg", (-.005, -.090, -.080), (.080, .045, .060), (0, .006, .001)),
         ("move", "l-shoulder", (-.085, -.105, .09), (.075, .065, .08), (-.006, .012, .014)),
-        ("scale", "l-upper-leg", (.010, -.190, 0), (.10, .17, .13), (1.085, 1, 1.085)),
-        ("scale", "l-knee", (0, .02, 0), (.09, .08, .10), (.985, 1, .985)),
-        ("scale", "l-knee", (.004, -.135, -.015), (.08, .10, .09), (1.13, 1, 1.12)), ("move", "l-knee", (.004, -.12, -.05), (.05, .08, .05), (.003, 0, -.007)),
-        ("scale", "l-ankle", (0, .05, 0), (.07, .07, .08), (.96, 1, .97)),
+        ("scale", "l-upper-leg", (.010, -.190, 0), (.10, .18, .13), (1.15, 1, 1.14)),
+        ("scale", "l-knee", (0, .02, 0), (.09, .08, .10), (1.03, 1, 1.02)),
+        ("scale", "l-knee", (.004, -.135, -.015), (.08, .11, .09), (1.23, 1, 1.20)), ("move", "l-knee", (.004, -.12, -.05), (.05, .08, .05), (.003, 0, -.007)),
+        ("scale", "l-ankle", (0, .05, 0), (.07, .07, .08), (.98, 1, .99)),
     ])
 
 BASE = people.CRAPPY
