@@ -4,6 +4,7 @@
 pub mod act;
 mod cloth;
 mod gallery;
+pub mod grip;
 pub mod moves;
 pub mod rig;
 mod show;
@@ -358,18 +359,8 @@ fn act(
                 let mut st = match a.stance {
                     Some(s) if s.club == c => s,
                     _ => {
-                        let mut s = Stance::new(c, club_length(c, &book.golfer(&a.id).putter), k, a.style);
-                        // Closer to the ball, and lower, until the arms reach it.
-                        let most = if a.style == SwingStyle::SlapShot { 52.0 } else { 47.0 };
-                        for _ in 0..14 {
-                            s.lean = skel.fit(s.address(), most);
-                            let want = s.address();
-                            if skel.solve(&want, [0.0; 2], [Vec2::ZERO; 2]).grip.distance(want.grip * k) < 0.012 {
-                                break;
-                            }
-                            s.ball.z -= 0.028;
-                            s.dip += if s.style == SwingStyle::SlapShot { 0.008 } else { 0.004 };
-                        }
+                        let mut s = Stance::new(c, &book.golfer(&a.id).putter, k, a.style);
+                        s.suit(&skel);
                         a.stance = Some(s);
                         s
                     }
@@ -381,8 +372,8 @@ fn act(
                 let mirror = |v: Vec3| if left { Vec3::new(-v.x, v.y, v.z) } else { v };
                 let mut at = ball - turn * mirror(st.ball) * k;
                 at.y = ground(at);
-                st.ball.y = (ball.y - at.y) / k
-                    + if shot.is_none_or(|s| s.from == Surface::Tee) && c != Club::Putter { 0.012 } else { 0.0 };
+                st.ball.y = (ball.y - at.y) / k;
+                st.tee = if shot.is_none_or(|s| s.from == Surface::Tee) && c != Club::Putter { crate::play::tee_lift(c) as f32 } else { 0.0 };
                 let motion = if replay {
                     let t = g.clock - 0.8;
                     let p = shot.map_or(1.0, |s| s.power as f32);
@@ -710,19 +701,6 @@ const BAG: Transform = Transform {
     rotation: Quat::from_xyzw(0.0, 0.342_898, 0.0, 0.939_373),
     scale: Vec3::ONE,
 };
-
-/// Shaft length from the end of the grip to the face, metres.
-fn club_length(c: Club, putter: &str) -> f32 {
-    match c {
-        Club::Driver => 1.131,
-        Club::Wood3 | Club::Wood5 => 1.06,
-        Club::Hybrid4 => 1.01,
-        Club::Putter if putter == "putter_stick" => 1.02,
-        Club::Putter => 0.86,
-        c if c.is_wedge() => 0.90,
-        _ => 0.94,
-    }
-}
 
 /// Pose and how fast to reach it.
 fn swing_pose(st: &Stance, style: SwingStyle, m: Motion, t: f32) -> (Pose, f32) {

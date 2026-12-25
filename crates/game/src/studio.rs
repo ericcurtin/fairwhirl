@@ -693,6 +693,21 @@ fn run(
             commands.queue(move |w: &mut World| tune(w, v, tone));
             reel.settle = 3;
         }
+        // One moment of a swing, held: `freeze back 1`, `freeze down 0`, `freeze through 0.9`.
+        "freeze" => {
+            let (k, power) = (num(2).unwrap_or(0.0) as f32, num(3).unwrap_or(1.0) as f32);
+            let motion = match words.get(1).copied().unwrap_or("back") {
+                "down" => Motion::Down(k, power),
+                "through" => Motion::Through(k, power),
+                _ => Motion::Back(k),
+            };
+            commands.queue(move |w: &mut World| {
+                if let Some(mut g) = w.get_resource_mut::<Game>() {
+                    g.go(Stage::HoleOver);
+                    g.motion = motion;
+                }
+            });
+        }
         // A mood without the shot for it: `feel record`, seen from in front.
         "feel" => {
             let f = match words.get(1).copied().unwrap_or("record") {

@@ -4,6 +4,7 @@
 //! A person faces +Z with their own left at +X. All sizes in a [`Pose`] are for
 //! a person with hips at [`HIP`] metres and are scaled to each skeleton.
 
+use super::grip::{Hold, Kind, Shape};
 use bevy::{math::Affine3A, platform::collections::HashMap, prelude::*};
 
 pub const HIP: f32 = 0.985;
@@ -56,6 +57,11 @@ pub struct Pose {
     pub club_face: Vec3,
     /// How far down the grip the trail hand slides, metres.
     pub spread: f32,
+    /// 1 holds the club as for a putt, and 1 with the right hand above the left.
+    pub putt: f32,
+    pub left: f32,
+    /// 1 keeps the lead arm stretched, wherever the club is.
+    pub taut: f32,
     /// The whole person moved and turned (degrees) from the usual place.
     pub root: Vec3,
     pub root_yaw: f32,
@@ -87,6 +93,9 @@ impl Pose {
         self.shaft += o.shaft * w;
         self.club_face += o.club_face * w;
         self.spread += o.spread * w;
+        self.putt += o.putt * w;
+        self.left += o.left * w;
+        self.taut += o.taut * w;
         self.root += o.root * w;
         self.root_yaw += o.root_yaw * w;
         for (a, b) in self.face.iter_mut().zip(&o.face) {
@@ -127,6 +136,9 @@ impl Pose {
             shaft: x(self.shaft),
             club_face: x(self.club_face),
             spread: self.spread,
+            putt: self.putt,
+            left: 1.0 - self.left,
+            taut: self.taut,
             root: x(self.root),
             root_yaw: -self.root_yaw,
             face,
@@ -181,6 +193,37 @@ pub struct Skeleton {
     pub size: f32,
     pub arm: f32,
     ids: Ids,
+    hands: Option<Hands>,
+}
+
+/// Both hands at rest, and on the club: lead and trail hand for right and left
+/// handed players, for a swing and for a putt.
+#[derive(Clone, Debug)]
+struct Hands {
+    rest: [Shape; 2],
+    on: [[[Hold; 2]; 2]; 2],
+}
+
+impl Hands {
+    fn new(rest: [Shape; 2]) -> Self {
+        let on = [0, 1].map(|left| {
+            [Kind::Swing, Kind::Putt].map(|kind| {
+                let (top, a, b) = (top(left == 1), left, 1 - left);
+                let lead = rest[a].lead(side(a), top, kind);
+                [lead, rest[b].trail(side(b), top, kind, (&rest[a], &lead))]
+            })
+        });
+        Self { rest, on }
+    }
+}
+
+fn side(s: usize) -> f32 {
+    if s == 0 { 1.0 } else { -1.0 }
+}
+
+/// The front of the grip, in the frame of the club.
+fn top(left: bool) -> Vec3 {
+    if left { Vec3::NEG_Z } else { Vec3::Z }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -224,23 +267,6 @@ fn turn(from: (Vec3, Vec3), to: (Vec3, Vec3)) -> Quat {
 }
 
 impl Skeleton {
-    /// Finds the forward lean, up to `most`, that lets both hands reach the club.
-    pub fn fit(&self, mut p: Pose, most: f32) -> f32 {
-        let mut best = (f32::MAX, p.chest.y);
-        for i in 0..22 {
-            p.chest.y = (14.0 + i as f32 * 2.0).min(most);
-            let s = self.solve(&p, [0.0; 2], [Vec2::ZERO; 2]);
-            let miss = s.grip.distance(p.grip * self.size) * 100.0 + (p.chest.y - 33.0).abs() * 0.05;
-            // Arms should hang nearly straight, not folded.
-            let hand = (s.hands[0].distance(s.shoulders[0]) / self.arm).min(1.0);
-            let cost = miss + (0.965 - hand).max(0.0) * 30.0;
-            if cost < best.0 {
-                best = (cost, p.chest.y);
-            }
-        }
-        best.1
-    }
-
     /// `list` holds name, parent and resting transform, parents first.
     pub fn new(list: &[(String, Option<usize>, Transform)]) -> Option<Self> {
         let mut names: HashMap<String, usize> = default();
@@ -284,7 +310,40 @@ impl Skeleton {
         let size = bones[ids.pelvis].pos.y / HIP;
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
-        Some(Self { bones, size, arm, ids })
+        let mut me = Self { bones, size, arm, ids, hands: None };
+        me.hands = me.ids.fingers.map(|all| {
+            Hands::new([0, 1].map(|s| {
+                let (f, a, n, long) = me.palm(s);
+                let wrist = me.bones[me.ids.hand[s]].pos;
+                let joints = [0, 1, 2, 3, 4].map(|i| {
+                    let [a, b, c] = all[s][i].map(|j| me.bones[j].pos - wrist);
+                    // The last bone has no end: it is as long as such fingertips are.
+                    [a, b, c, c + (c - b).normalize_or(f) * long * [0.29, 0.26, 0.25, 0.26, 0.20][i]]
+                });
+                Shape { axes: [f, a, n], long, joints }
+            }))
+        });
+        Some(me)
+    }
+
+    /// How a hand holds the club now, in the frame of the club.
+    pub fn hold(&self, pose: &Pose, s: usize) -> Option<Hold> {
+        let h = self.hands.as_ref()?;
+        let left = pose.left > 0.5;
+        let lead = usize::from(left);
+        let on = &h.on[lead][usize::from(pose.putt > 0.5)];
+        let trail = &on[1];
+        Some(if s == lead {
+            on[0]
+        } else if pose.spread > 0.01 {
+            h.rest[s].split(side(s), top(left), trail.down + pose.spread)
+        } else {
+            *trail
+        })
+    }
+
+    pub fn shape(&self, s: usize) -> Option<&Shape> {
+        Some(&self.hands.as_ref()?.rest[s])
     }
 
     fn palm(&self, s: usize) -> (Vec3, Vec3, Vec3, f32) {
@@ -303,6 +362,15 @@ impl Skeleton {
         let across = (p(index[0]) - p(pinky[0])).reject_from(fingers).normalize();
         let n = fingers.cross(across) * side;
         (fingers, across, n, f.length())
+    }
+
+    /// Elbow and wrist of an arm, and the way the elbow points: down, a little out and back.
+    fn arm_to(&self, s: usize, shoulder: Vec3, wrist: Vec3, chest: Quat, h: &Hand) -> (Vec3, Vec3, Vec3) {
+        let (b, id) = (&self.bones, &self.ids);
+        let pole = (chest * Vec3::new(side(s) * (0.45 - 0.30 * h.lock.clamp(0.0, 1.0)), -0.75, -0.50) + h.elbow).normalize_or(Vec3::NEG_Y);
+        let len = (b[id.upper[s]].pos.distance(b[id.lower[s]].pos), b[id.lower[s]].pos.distance(b[id.hand[s]].pos));
+        let (elbow, wrist) = two_bone(shoulder, wrist, len, pole);
+        (elbow, wrist, pole)
     }
 
     /// Bone transforms for a pose. `ground` is the height under each foot, and
@@ -361,6 +429,7 @@ impl Skeleton {
 
         // Shoulders first, so the club can be brought within reach of both arms.
         let mut shoulder = [Vec3::ZERO; 2];
+        let mut blade = [chest; 2];
         for s in 0..2 {
             place(&mut at, &d, id.clavicle[s]);
             let c = id.clavicle[s];
@@ -371,27 +440,73 @@ impl Skeleton {
             let lift = Quat::from_rotation_arc(rest.normalize(), want);
             let (axis, angle) = lift.to_axis_angle();
             let q = Quat::from_axis_angle(axis, (angle * 0.20).min(0.42));
-            d[c] = Some(chest * q);
+            blade[s] = chest * q;
+            d[c] = Some(blade[s]);
             shoulder[s] = at[c] + chest * q * rest;
         }
         let shaft = pose.shaft.normalize_or(Vec3::NEG_Y);
         let club_face = pose.club_face.reject_from(shaft).normalize_or(shaft.any_orthonormal_vector());
         let mut grip = pose.grip * k;
         let palm = [self.palm(0), self.palm(1)];
-        let mut holds = [HOLD[0] * k.max(0.9), HOLD[1] * k.max(0.9)];
-        holds[1] += pose.spread;
+        let mut club = turn((Vec3::NEG_Y, Vec3::X), (shaft, club_face));
+        let holds = [0, 1].map(|s| if pose.hands[s].lock > 0.0 { self.hold(pose, s) } else { None });
         let locked = |s: usize| pose.hands[s].lock > 0.5;
-        for _ in 0..6 {
+        let lead = usize::from(pose.left > 0.5);
+        if let Some(hold) = &holds[lead] {
+            let v = grip + club * hold.wrist - shoulder[lead];
+            grip += v.normalize_or_zero() * (self.arm * 0.985 - v.length()) * pose.taut.clamp(0.0, 1.0);
+        }
+        let blades = shoulder;
+        let mut wrists = shoulder;
+        let mut need = [0.0; 2];
+        for round in 0..4 {
+            // The shoulders come forward for a club that is far away.
             for s in 0..2 {
-                if !locked(s) {
-                    continue;
+                let Some(hold) = holds[s].filter(|_| locked(s)) else { continue };
+                let c = id.clavicle[s];
+                let wrist = grip + club * hold.wrist;
+                let (from, to) = ((blades[s] - at[c]).normalize_or(Vec3::Y), (wrist - at[c]).normalize_or(Vec3::Y));
+                let far = |more: f32| (at[c] + from.slerp_to(to, more) * blades[s].distance(at[c])).distance(wrist);
+                let most = (0.36 / from.angle_between(to).max(0.36)).min(1.0);
+                let (mut lo, mut hi) = (0.0, most);
+                for _ in 0..8 {
+                    let mid = (lo + hi) * 0.5;
+                    if far(mid) > self.arm * if s == lead { 0.990 } else { 0.975 } { lo = mid } else { hi = mid }
                 }
-                let p = grip + shaft * holds[s];
-                let v = p - shoulder[s];
-                let most = self.arm * 0.992 + palm[s].3 * 0.62;
-                if v.length() > most {
-                    grip -= v.normalize() * (v.length() - most) * 0.9;
+                let q = Quat::IDENTITY.slerp(Quat::from_rotation_arc(from, to), hi);
+                shoulder[s] = at[c] + q * (blades[s] - at[c]);
+                d[c] = Some(q * blade[s]);
+                if round == 0 {
+                    wrists[s] = wrist;
+                    need[s] = wrist.distance(shoulder[s]) / self.arm;
                 }
+            }
+            for _ in 0..8 {
+                for s in 0..2 {
+                    let Some(hold) = holds[s].filter(|_| locked(s)) else { continue };
+                    let v = grip + club * hold.wrist - shoulder[s];
+                    let most = self.arm * 0.997;
+                    if v.length() > most {
+                        grip -= v.normalize() * (v.length() - most) * 0.95;
+                    }
+                }
+            }
+            // A wrist bends only so far: off the ground the club follows the lead arm.
+            if round < 3
+                && let (Some(hold), Some(hands), true) = (holds[lead], &self.hands, locked(lead))
+            {
+                let head = (grip + shaft * 0.95).y;
+                let free = ((head - 0.12) / 0.35).clamp(0.0, 1.0);
+                let wrist = grip + club * hold.wrist;
+                let elbow = self.arm_to(lead, shoulder[lead], wrist, chest, &pose.hands[lead]).0;
+                let fore = (wrist - elbow).normalize_or(Vec3::NEG_Y);
+                let [f, a, n] = hands.rest[lead].axes.map(|x| club * hold.turn * x);
+                let (bend, cock) = (fore.dot(n).atan2(fore.dot(f)), -fore.dot(a).clamp(-1.0, 1.0).asin());
+                let (b, c) = (bend.clamp(BEND.0, BEND.1), cock.clamp(COCK.0, COCK.1));
+                let to = (f * b.cos() + n * b.sin()) * c.cos() - a * c.sin();
+                let ease = Quat::IDENTITY.slerp(Quat::from_rotation_arc(to.normalize(), fore), free * free * (3.0 - 2.0 * free));
+                club = (ease * club).normalize();
+                grip = wrist - club * hold.wrist;
             }
         }
 
@@ -400,36 +515,17 @@ impl Skeleton {
             let side = if s == 0 { 1.0 } else { -1.0 };
             let (f0, a0, n0, long) = palm[s];
             let lock = h.lock.clamp(0.0, 1.0);
-            // The usual place for an elbow: down, a little out and back.
-            let pole = (chest * Vec3::new(side * 0.45, -0.75, -0.50) + h.elbow).normalize_or(Vec3::NEG_Y);
-            let len = (b[id.upper[s]].pos.distance(b[id.lower[s]].pos), b[id.lower[s]].pos.distance(b[id.hand[s]].pos));
-            let bend = |wrist: Vec3| two_bone(shoulder[s], wrist, len, pole);
 
-            let mut fingers = h.fingers.normalize_or(Vec3::NEG_Y);
-            let mut palm_n = h.palm.reject_from(fingers).normalize_or(fingers.any_orthonormal_vector());
-            let mut centre = h.at * k;
-            if lock > 0.0 {
-                let on = grip + shaft * holds[s];
-                // The lead palm turns a little over the top of the grip.
-                let roll = if s == 0 { 0.30 } else { -0.22 };
-                let n = Quat::from_axis_angle(shaft, roll) * club_face * -side;
-                let e = shaft.cross(n) * side;
-                // The hand follows the forearm as far as the shaft allows.
-                let mut fore = (on - shoulder[s]).normalize_or(Vec3::NEG_Y);
-                let mut fg = shaft;
-                for _ in 0..3 {
-                    let t = fore.dot(shaft).clamp(0.17, 0.90).asin();
-                    fg = shaft * t.sin() + e * t.cos();
-                    let wrist = on - fg * long * 0.74 - n * long * 0.26;
-                    let (elbow, w) = bend(wrist);
-                    fore = (w - elbow).normalize_or(fore);
-                }
-                centre = centre.lerp(on - n * long * 0.26, lock);
-                fingers = fingers.lerp(fg, lock).normalize_or(fg);
-                palm_n = palm_n.lerp(n, lock).reject_from(fingers).normalize_or(n);
+            let fingers = h.fingers.normalize_or(Vec3::NEG_Y);
+            let palm_n = h.palm.reject_from(fingers).normalize_or(fingers.any_orthonormal_vector());
+            let mut wrist = h.at * k - fingers * long * 0.74;
+            let mut dh = turn((f0, a0), (fingers, palm_n.cross(fingers) * side));
+            let own = dh;
+            if let Some(hold) = &holds[s] {
+                wrist = wrist.lerp(grip + club * hold.wrist, lock);
+                dh = dh.slerp(club * hold.turn, lock);
             }
-            let wrist = centre - fingers * long * 0.74;
-            let (elbow, wrist) = bend(wrist);
+            let (elbow, wrist, pole) = self.arm_to(s, shoulder[s], wrist, chest, h);
             let u = (elbow - shoulder[s]).normalize_or(Vec3::NEG_Y);
             let l = (wrist - elbow).normalize_or(u);
             let (iu, il, ih) = (id.upper[s], id.lower[s], id.hand[s]);
@@ -445,9 +541,7 @@ impl Skeleton {
             let sign = if u0.cross(l0).dot(hinge0) >= 0.0 { 1.0 } else { -1.0 };
             let du = turn((u0, hinge0 * sign), (u, hinge));
             let dl = turn((l0, hinge0 * sign), (l, hinge));
-            let across = palm_n.cross(fingers) * side;
-            let dh = turn((f0, a0), (fingers, across));
-            debug_assert!((dh * n0).dot(palm_n) > 0.5);
+            debug_assert!((own * n0).dot(palm_n) > 0.5);
             at[iu] = shoulder[s];
             at[il] = elbow;
             at[ih] = wrist;
@@ -467,36 +561,17 @@ impl Skeleton {
                 d[id.upper_twist[s]] = Some(du);
             }
             d[ih] = Some(dh);
-            let curl = h.curl + (0.92 - h.curl) * lock;
-            if let (Some(f), true) = (&id.fingers, lock > 0.6) {
-                // The thumb lies down the top of the grip.
-                let on = grip + shaft * holds[s];
-                let top = (fingers - shaft * fingers.dot(shaft)).normalize_or(fingers) * -1.0;
-                let [a, m, t] = f[s][0];
-                let goal = [on + shaft * 0.022 + top * 0.030 - palm_n * 0.006, on + shaft * 0.062 + top * 0.023 + palm_n * 0.002];
-                let mut q = dh;
-                let mut p = wrist + dh * (b[a].pos - b[ih].pos);
-                for (j, (bone, next)) in [(a, Some(m)), (m, Some(t)), (t, None)].into_iter().enumerate() {
-                    let rest = next.map_or(b[bone].rot * Vec3::Y * 0.03, |n| b[n].pos - b[bone].pos);
-                    let aim = goal.get(j).map_or(shaft - top * 0.25, |g| *g - p).normalize_or(shaft);
-                    q = Quat::from_rotation_arc((q * rest).normalize_or(shaft), aim) * q;
-                    d[bone] = Some(q);
-                    p += q * rest;
-                }
-            }
-            let skip = usize::from(lock > 0.6);
-            for (fi, joints) in id.fingers.iter().flat_map(|f| f[s].iter()).enumerate().skip(skip) {
+            for (fi, joints) in id.fingers.iter().flat_map(|f| f[s].iter()).enumerate() {
                 let mut q = dh;
                 for (j, bone) in joints.iter().enumerate() {
                     let step = if fi == 0 {
-                        // The thumb lies along the grip.
-                        Quat::from_axis_angle(f0.cross(n0), [0.16, 0.30, 0.22][j] * curl)
-                            * Quat::from_axis_angle(n0 * side, -[0.10, 0.06, 0.0][j] * curl)
+                        Quat::from_axis_angle(f0.cross(n0), [0.16, 0.30, 0.22][j] * h.curl)
+                            * Quat::from_axis_angle(n0 * side, -[0.10, 0.06, 0.0][j] * h.curl)
                     } else {
-                        Quat::from_axis_angle(f0.cross(n0), [1.02, 1.42, 0.86][j] * curl * if fi == 1 { 0.86 } else { 1.0 })
+                        Quat::from_axis_angle(f0.cross(n0), [1.02, 1.42, 0.86][j] * h.curl * if fi == 1 { 0.86 } else { 1.0 })
                     };
                     q *= step;
-                    d[*bone] = Some(q);
+                    d[*bone] = Some(holds[s].map_or(q, |hold| q.slerp(club * hold.fingers[fi][j], lock)));
                 }
             }
         }
@@ -585,10 +660,12 @@ impl Skeleton {
         Solved {
             bones: out,
             grip,
-            club: turn((Vec3::NEG_Y, Vec3::X), (shaft, club_face)),
+            club,
             hands: [at[id.hand[0]], at[id.hand[1]]],
             palms: [0, 1].map(|s| Affine3A::from_rotation_translation(d[id.hand[s]].unwrap_or_default(), at[id.hand[s]])),
             shoulders: shoulder,
+            wrists,
+            need,
             hem,
             seat: (at[id.pelvis], d[id.pelvis].unwrap_or_default() * b[id.pelvis].rot),
         }
@@ -612,8 +689,10 @@ impl Skeleton {
     }
 }
 
-/// Where the hands hold the grip, metres from its end.
-pub const HOLD: [f32; 2] = [0.060, 0.150];
+/// How far the lead wrist goes with a club, radians: back and bowed, then
+/// towards the little finger and the thumb.
+const BEND: (f32, f32) = (-0.21, 0.21);
+const COCK: (f32, f32) = (-0.62, 0.56);
 
 /// Length of the bones round a hem.
 const HEM: f32 = 0.17;
@@ -642,6 +721,10 @@ pub struct Solved {
     pub hands: [Vec3; 2],
     pub palms: [Affine3A; 2],
     pub shoulders: [Vec3; 2],
+    /// Where the club wants the wrists.
+    pub wrists: [Vec3; 2],
+    /// How far each arm has to stretch to the club, 1 is straight.
+    pub need: [f32; 2],
     pub hem: Vec<Hem>,
     seat: (Vec3, Quat),
 }

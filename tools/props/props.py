@@ -118,6 +118,7 @@ def iron_head(g, loft, lie, Lh=.078, toe=.058, heel=.030, sole=.019, topl=.0055,
     cs, ch = Lh * .5, top * .42; ins = lambda p, k: (p[0] + (cs - p[0]) * k, p[1] + (ch - p[1]) * k); th = lambda h: topl + (sole - topl) * max(0, 1 - h / (top * .62)) ** 1.35
     face = [f(*ins(p, .025), 0) for p in pts]; edge = [f(*p, .0012) for p in pts]; back = [f(p[0], p[1], th(p[1])) for p in pts]; low = min(p.z for p in back); back = [p + V((0, 0, max(0, .0004 - p.z))) for p in back]
     back2 = [f(*ins(p, .03), th(p[1]) + .0008) for p in pts]; b3 = [f(*ins(p, .15 if cav else .2), th(p[1]) + .0008) for p in pts]; b4 = [f(*ins(p, .22 if cav else .3), min(th(p[1]), .0042) if cav else th(p[1]) + .0008) for p in pts]
+    up = lambda q: [p + V((0, 0, max(0, .0006 - p.z))) for p in q]; back2, b3, b4 = up(back2), up(b3), up(b4)       # nothing below the sole
     uvf = lambda p: (.06 + p[0] / .090, .05 + p[1] / .060 * .82)
     g.poly([p for p in face][::-1], "face", [uvf(ins(p, .025)) for p in pts][::-1], [nf] * n); grid(g, [face, edge, back, back2, b3], fin, True, flip=False, sharp=48); grid(g, [b3, b4], fin if not cav else "darksteel", True, sharp=30)
     g.poly(b4, "darksteel" if cav else fin)
@@ -134,14 +135,14 @@ def club(name, L, lie, fn, kind, end):
         with head(g, L, lie): c = fn(g); M = g.m[-1].copy()
         return [mark_node(c, M)]
     P[name] = b
-club("club_driver", 1.14, 58, lambda g: wood_head(g, .122, .112, .060, 10, 58), "navy", .058)
-club("club_wood", 1.07, 58.5, lambda g: wood_head(g, .104, .086, .040, 15, 58.5), "navy", .055)
-club("club_hybrid", 1.02, 59.5, lambda g: wood_head(g, .100, .062, .038, 21, 59.5, hy=1), "navy", .055)
-club("club_iron", .95, 62.5, lambda g: iron_head(g, 33, 62.5), "steel", .07)
-club("club_wedge", .90, 64, lambda g: iron_head(g, 56, 64, .079, .061, .034, .023, .0055, "raw", "navy", False), "steel", .07)
+club("club_driver_v2", 1.10, 48, lambda g: wood_head(g, .122, .112, .060, 10, 48), "navy", .062)
+club("club_wood_v2", 1.04, 50.5, lambda g: wood_head(g, .104, .086, .040, 15, 50.5), "navy", .058)
+club("club_hybrid_v2", .98, 54, lambda g: wood_head(g, .100, .062, .038, 21, 54, hy=1), "navy", .057)
+club("club_iron_v2", .93, 57.5, lambda g: iron_head(g, 33, 57.5), "steel", .07)
+club("club_wedge_v2", .89, 59.5, lambda g: iron_head(g, 56, 59.5, .079, .061, .034, .023, .0055, "raw", "navy", False), "steel", .07)
 @piece
-def club_putter(g):
-    L, lie = .87, 70; shaft(g, L, "white", end=.125, tip=.0045, grip=.28)
+def club_putter_v2(g):
+    L, lie = .85, 69; shaft(g, L, "white", end=.125, tip=.0045, grip=.28)
     with head(g, L, lie):
         W, H = .108, .0255; y1 = .024; yc = y1 - W / 2; xf = .006; lf = math.tan(math.radians(3)); n = 44; dd = .072
         # mallet outline seen from above, front edge straight

@@ -3,7 +3,7 @@
 //! from address (1) over the top (4) and impact (7) to the finish (10).
 
 use super::{
-    rig::{Foot, Hand, Pose, play},
+    rig::{Foot, Hand, Pose, Skeleton, play},
     show,
 };
 use crate::play::Feeling;
@@ -44,65 +44,172 @@ pub fn hold_club() -> Pose {
     })
 }
 
+/// Radius of the ball, metres.
+const BALL: f32 = 0.02135;
+
+/// A club as its model is made: the sole is flat on the ground when the shaft
+/// stands at `lie`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Make {
+    /// End of the grip to where the shaft would meet the ground, metres.
+    pub len: f32,
+    pub lie: f32,
+    pub loft: f32,
+    /// Middle of the face: ahead of the shaft, up from the ground, out to the toe.
+    pub face: Vec3,
+}
+
+impl Make {
+    pub fn of(club: Club, putter: &str) -> Self {
+        // Loft, then the middle of the face in the frame of the club.
+        let make = |len: f32, lie: f32, loft: f32, x: f32, down: f32, out: f32| {
+            let (s, c) = lie.to_radians().sin_cos();
+            Self { len, lie, loft, face: v(x, (len - down) * s + out * c, out * s - (len - down) * c) }
+        };
+        match club {
+            Club::Driver => make(1.10, 48.0, 10.0, 0.0140, 1.0984, 0.0431),
+            Club::Wood3 | Club::Wood5 => make(1.04, 50.5, 15.0, 0.0140, 1.0386, 0.0297),
+            Club::Hybrid4 => make(0.98, 54.0, 21.0, 0.0140, 0.9764, 0.0273),
+            Club::Putter if putter == "putter_stick" => make(1.0, 66.0, 0.0, 0.0080, 1.0187, 0.1230),
+            Club::Putter => make(0.85, 69.0, 3.0, 0.0060, 0.8488, 0.0326),
+            c if c.is_wedge() => make(0.89, 59.5, 56.0, 0.0084, 0.8951, 0.0342),
+            _ => make(0.93, 57.5, 33.0, 0.0090, 0.9313, 0.0365),
+        }
+    }
+}
+
 /// Sizes of one swing for one person and club.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stance {
     pub club: Club,
-    /// Club length and ball place, for the reference person.
-    pub len: f32,
+    pub make: Make,
+    /// Size of the person. Everything below is for the reference person.
+    pub size: f32,
     pub ball: Vec3,
+    /// How far the ball is off the ground, on a tee.
+    pub tee: f32,
     pub lean: f32,
     /// How much lower the hips are, for short arms.
     pub dip: f32,
+    /// The same at the strike.
+    pub sink: f32,
+    /// Degrees the shoulders lean away from the target.
+    pub tilt: f32,
     pub style: SwingStyle,
 }
 
 impl Stance {
-    pub fn new(club: Club, length: f32, size: f32, style: SwingStyle) -> Self {
-        let len = length / size;
-        let (x, lie, hands): (f32, f32, f32) = match club {
-            Club::Putter => (0.05, 71.0, 0.30),
-            Club::Driver => (0.17, 50.0, 0.35),
-            c if c.is_wood() => (0.13, 52.0, 0.34),
-            Club::Hybrid4 => (0.09, 55.0, 0.33),
-            c if c.is_wedge() => (0.0, 60.0, 0.30),
-            _ => (0.04, 57.0, 0.32),
+    pub fn new(club: Club, putter: &str, size: f32, style: SwingStyle) -> Self {
+        let x = match club {
+            Club::Putter => -0.01,
+            Club::Driver => 0.05,
+            c if c.is_wood() => 0.025,
+            Club::Hybrid4 => 0.0,
+            c if c.is_wedge() => -0.06,
+            _ => -0.035,
         };
-        // With a hockey grip the shaft lies flatter.
-        let lie = if style == SwingStyle::SlapShot { lie - 7.0 } else { lie };
-        Self { club, len, ball: v(x, 0.0, hands + len * lie.to_radians().cos()), lean: 34.0, dip: 0.0, style }
+        let tilt = if club == Club::Putter {
+            -5.0
+        } else if club.is_wood() {
+            -11.0
+        } else {
+            -8.0
+        };
+        let make = Make::of(club, putter);
+        let mut s = Self { club, make, size, ball: v(x, 0.0, 0.0), tee: 0.0, lean: 34.0, dip: 0.0, sink: 0.0, tilt, style };
+        s.stand_off(0.30);
+        s
     }
 
-    fn head(&self) -> Vec3 {
-        // The face stands just behind the ball.
-        self.ball - v(0.035, 0.0, 0.0)
+    /// The stance that suits a person's arms: hands hang under the shoulders,
+    /// the lead arm is nearly straight and the trail arm a little softer.
+    pub fn suit(&mut self, skel: &Skeleton) {
+        let putt = self.club == Club::Putter;
+        let (lead, hang, lean) = if putt { (0.965, 17.0, 40.0) } else { (0.993, 14.0, 35.0) };
+        // With the hands apart the lower arm is the straight one.
+        let far = if self.stick() { (0.80, 0.95) } else { (lead, lead - 0.018) };
+        let side = self.tilt;
+        let cost = |s: &Self| {
+            let r = skel.solve(&s.address(), [0.0; 2], [Vec2::ZERO; 2]);
+            let mid = (r.shoulders[0] + r.shoulders[1]) * 0.5;
+            let hands = r.wrists[0].midpoint(r.wrists[1]);
+            let hangs = (hands.z - mid.z).atan2(mid.y - hands.y).to_degrees();
+            ((r.need[0] - far.0) / if self.stick() { 0.05 } else { 0.005 }).powi(2)
+                + ((r.need[1] - far.1) / 0.010).powi(2)
+                + ((hangs - hang) / 2.5).powi(2)
+                + ((s.lean - lean) / 5.0).powi(2)
+                + ((s.dip - 0.015) / 0.03).powi(2)
+                + ((s.tilt - side) / 3.0).powi(2)
+        };
+        let mut now = [self.lean, self.dip, 0.30, self.tilt];
+        let mut step = [5.0, 0.03, 0.06, 4.0];
+        let set = |s: &Self, n: [f32; 4]| {
+            let mut s = *s;
+            (s.lean, s.dip, s.tilt) = (n[0].clamp(18.0, 52.0), n[1].clamp(-0.03, 0.16), n[3].clamp(-20.0, 0.0));
+            s.stand_off(n[2]);
+            s
+        };
+        let mut best = cost(&set(self, now));
+        for _ in 0..40 {
+            let mut moved = false;
+            for (i, d) in step.into_iter().enumerate().flat_map(|(i, d)| [(i, d), (i, -d)]) {
+                let mut n = now;
+                n[i] += d;
+                let c = cost(&set(self, n));
+                if c < best {
+                    (now, best, moved) = (n, c, true);
+                }
+            }
+            if !moved {
+                step = step.map(|d| d * 0.5);
+            }
+        }
+        *self = set(self, now);
+        self.sink = self.dip;
+        for _ in 0..24 {
+            let hit = if self.slaps() { self.slap_down(1.0, 1.0) } else { self.key(7) };
+            let r = skel.solve(&hit, [0.0; 2], [Vec2::ZERO; 2]);
+            if putt || r.need[0].max(r.need[1]) < 0.985 {
+                break;
+            }
+            self.sink += 0.008;
+        }
     }
 
-    /// Club held so that its head is at the ball, with the grip at `x`.
+    /// Puts the ball where the club reaches with the end of the grip `off` ahead of the ankles.
+    fn stand_off(&mut self, off: f32) {
+        self.ball.z = off + (self.make.len * self.angle().cos() + self.make.face.z) / self.size;
+    }
+
+    /// Club laid to the ball with the sole flat and the middle of the face
+    /// behind it, and the end of the grip at `x`.
     fn at_ball(&self, p: &mut Pose, x: f32) {
-        let h = self.head();
-        let hands = h.z - self.len * self.angle().cos();
-        let dx = h.x - x;
-        let dz = h.z - hands;
-        let dy = (self.len * self.len - dx * dx - dz * dz).max(0.05).sqrt();
-        p.grip = v(x, h.y + dy, hands);
-        p.shaft = (h - p.grip).normalize();
-        p.club_face = Vec3::X;
+        self.meet(p, x, 0.0, 0.004);
+    }
+
+    /// `lift` raises the club to a ball on a tee, `gap` is the air before the ball.
+    fn meet(&self, p: &mut Pose, x: f32, lift: f32, gap: f32) {
+        let (m, k) = (&self.make, 1.0 / self.size);
+        let (s, c) = self.angle().sin_cos();
+        let middle = self.ball.y * self.size + self.tee + BALL;
+        let mut press = Quat::IDENTITY;
+        let mut foot = Vec3::ZERO;
+        for _ in 0..4 {
+            let face = press * m.face + Vec3::Y * lift;
+            let n = press * v(m.loft.to_radians().cos(), m.loft.to_radians().sin(), 0.0);
+            let high = middle - self.ball.y * self.size - face.y;
+            let ahead = ((BALL + gap) - high * n.y) / n.x;
+            foot = v(self.ball.x - (face.x + ahead) * k, self.ball.y + lift * k, self.ball.z - face.z * k);
+            let a = ((x - foot.x) / (m.len * s * k)).clamp(-0.35, 0.35).asin();
+            press = Quat::from_rotation_z(-a);
+        }
+        p.shaft = press * v(0.0, -s, c);
+        p.grip = foot - p.shaft * m.len * k;
+        p.club_face = press * Vec3::X;
     }
 
     fn angle(&self) -> f32 {
-        ((self.ball.z
-            - match self.club {
-                Club::Putter => 0.30,
-                Club::Driver => 0.35,
-                c if c.is_wood() => 0.34,
-                Club::Hybrid4 => 0.33,
-                c if c.is_wedge() => 0.30,
-                _ => 0.32,
-            })
-            / self.len)
-            .clamp(0.1, 0.95)
-            .acos()
+        self.make.lie.to_radians()
     }
 
     fn width(&self) -> f32 {
@@ -133,36 +240,53 @@ impl Stance {
         let w = self.width();
         let putt = self.club == Club::Putter;
         let mut p = stand().with(|p| {
-            p.hips = v(0.0, -0.055, -0.105);
+            p.hips = v(0.005, -0.055, -0.105);
             p.hip = v(0.0, 17.0, 0.0);
-            p.chest = v(0.0, self.lean, if putt { 0.0 } else { -4.0 });
+            p.chest = v(if putt { 3.0 } else { 7.0 }, self.lean, self.tilt);
             p.look = self.see_ball();
             p.feet = [
-                Foot { at: v(w, 0.0, 0.10), yaw: if putt { 4.0 } else { 20.0 }, heel: 0.0 },
-                Foot { at: v(-w, 0.0, 0.10), yaw: if putt { -4.0 } else { -10.0 }, heel: 0.0 },
+                Foot { at: v(w - 0.06, 0.0, 0.10), yaw: if putt { 4.0 } else { 20.0 }, heel: 0.0 },
+                Foot { at: v(-w - 0.06, 0.0, 0.10), yaw: if putt { -4.0 } else { -10.0 }, heel: 0.0 },
             ];
             p.hands[0].lock = 1.0;
             p.hands[1].lock = 1.0;
+            p.putt = f32::from(putt);
         });
         if self.stick() {
             // Low and wide, the bottom hand far down the shaft.
             p.spread = if putt { 0.30 } else { 0.18 };
-            p.hips = v(-0.03, -0.21, -0.12);
+            p.hips = v(-0.03, -0.15, -0.12);
             p.hip = v(if putt { 14.0 } else { 4.0 }, 22.0, 0.0);
             p.chest.x = if putt { 8.0 } else { -6.0 };
-            p.chest.z = -15.0;
+            p.chest.z = self.tilt - 6.0;
             p.tilt = -5.0;
             p.feet = [
-                Foot { at: v(w + 0.11, 0.0, 0.05), yaw: 26.0, heel: 0.0 },
-                Foot { at: v(-w - 0.12, 0.0, 0.14), yaw: -20.0, heel: 0.0 },
+                Foot { at: v(w + 0.05, 0.0, 0.05), yaw: 26.0, heel: 0.0 },
+                Foot { at: v(-w - 0.17, 0.0, 0.14), yaw: -20.0, heel: 0.0 },
             ];
             p.hips.y -= self.dip;
-            self.at_ball(&mut p, if putt { 0.10 } else { 0.04 });
+            self.at_ball(&mut p, self.ball.x + 0.02);
             return p;
         }
         p.hips.y -= self.dip;
-        self.at_ball(&mut p, if putt { 0.05 } else { 0.07 });
+        self.at_ball(&mut p, self.ball.x + self.ahead());
         p
+    }
+
+    /// How far the hands are ahead of the ball.
+    fn ahead(&self) -> f32 {
+        match self.club {
+            Club::Putter => 0.012,
+            Club::Driver => -0.02,
+            c if c.is_wood() => 0.0,
+            c if c.is_wedge() => 0.035,
+            _ => 0.03,
+        }
+    }
+
+    /// How far the club comes up to a ball on a tee.
+    fn lift(&self) -> f32 {
+        (self.tee + BALL - self.make.face.y).max(0.0)
     }
 
     fn stick(&self) -> bool {
@@ -179,12 +303,13 @@ impl Stance {
         };
         let set = |hips: Vec3, hip: Vec3, chest: Vec3, grip: Vec3, shaft: Vec3| {
             a.with(|p| {
-                p.hips = hips;
+                p.hips = hips - Vec3::Y * self.dip * if n < 7 { 1.0 } else { 0.0 };
                 p.hip = v(hip.x * full, hip.y, hip.z);
                 p.chest = v(chest.x * full, chest.y + self.lean - 34.0, chest.z);
                 p.grip = grip;
                 p.shaft = shaft.normalize();
                 p.club_face = self.face(p.shaft);
+                p.taut = 1.0;
             })
         };
         let trail = |p: &mut Pose, heel: f32, yaw: f32, x: f32| {
@@ -225,7 +350,9 @@ impl Stance {
             .with(|p| trail(p, 8.0, -6.0, 0.0)),
             7 => {
                 let mut p = set(v(0.10, -0.03, -0.07), v(40.0, 11.0, -4.0), v(12.0, 35.0, -15.0), Vec3::ZERO, Vec3::NEG_Y);
-                self.at_ball(&mut p, if self.club.is_wood() { 0.16 } else { 0.15 });
+                p.taut = 0.0;
+                p.hips.y -= self.sink;
+                self.meet(&mut p, self.ball.x + self.ahead() + if self.club.is_wood() { 0.03 } else { 0.07 }, self.lift(), 0.0);
                 trail(&mut p, 18.0, 0.0, 0.01);
                 p
             }
@@ -238,6 +365,7 @@ impl Stance {
                 }),
             _ => set(v(0.16, 0.012, -0.02), v(92.0, 0.0, 2.0), v(114.0, 3.0, -2.0), v(0.14, 1.60, -0.16), v(-0.62, -0.42, 0.55))
                 .with(|p| {
+                    p.taut = 0.0;
                     trail(p, 76.0, 52.0, 0.09);
                     p.look = v(1.0, 0.16, 0.02);
                     p.feet[0].yaw = 34.0;
@@ -409,13 +537,13 @@ impl Stance {
         });
         let mut hit = self.key(7).with(|p| {
             p.spread = wide;
-            p.hips = v(0.15, -0.17, -0.08);
+            p.hips = v(0.15, -0.17 - self.sink, -0.08);
             p.chest = v(24.0, 36.0 + self.lean - 34.0, -18.0);
             p.hip = v(48.0, 13.0, -5.0);
             p.face[ANGRY] = 1.0;
             p.face[JAW] = 0.7;
         });
-        self.at_ball(&mut hit, 0.17);
+        self.meet(&mut hit, 0.17, self.lift(), 0.0);
         let keys = [
             (0.0, start),
             (0.50, high),

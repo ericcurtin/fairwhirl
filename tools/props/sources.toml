@@ -51,42 +51,42 @@ source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_driver.glb"
+path = "props/club_driver_v2.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_hybrid.glb"
+path = "props/club_hybrid_v2.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_iron.glb"
+path = "props/club_iron_v2.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_putter.glb"
+path = "props/club_putter_v2.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_wedge.glb"
+path = "props/club_wedge_v2.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_wood.glb"
+path = "props/club_wood_v2.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []

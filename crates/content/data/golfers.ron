@@ -4,7 +4,7 @@
         id: "juno", name: "Juno Abara", title: "The Calculator", home: "Porto Velara",
         bio: "Physics student, weekend caddie, owner of eleven notebooks. Juno treats every shot as an experiment and writes down the result.",
         story: "She is testing a theory: that anyone can win the Tour if they measure enough.",
-        model: "people/juno.glb", putter: "club_putter", style: Smooth, favourite: Iron7, height: 1.68, colour: (232, 170, 38),
+        model: "people/juno.glb", putter: "club_putter_v2", style: Smooth, favourite: Iron7, height: 1.68, colour: (232, 170, 38),
         start: (strength: 0.89, control: 0.60, spin: 0.50, recovery: 0.55, putting: 0.65),
         peak: (strength: 0.97, control: 0.90, spin: 0.80, recovery: 0.85, putting: 0.95),
         lines: (
@@ -98,7 +98,7 @@
         id: "saige", name: "Saige Marinac", title: "The Headliner", home: "Coral Point",
         bio: "Thirty, two college titles, four seasons on the mini tours and the best sand wedge you will ever stand next to. She also owns the ring light, the channel and every joke about herself. People come for the look and stay for the short game.",
         story: "A stuffed shirt at the Tour office called her a poster, not a player. She framed the letter, put it on the channel and entered every event on the calendar. The camera stays on, and nothing gets cut.",
-        model: "people/saige.glb", putter: "club_putter", style: Elegant, favourite: Sand, height: 1.73, colour: (240, 98, 84),
+        model: "people/saige.glb", putter: "club_putter_v2", style: Elegant, favourite: Sand, height: 1.73, colour: (240, 98, 84),
         start: (strength: 0.88, control: 0.78, spin: 0.85, recovery: 0.75, putting: 0.65),
         peak: (strength: 0.95, control: 0.98, spin: 1.0, recovery: 1.0, putting: 0.92),
         lines: (
