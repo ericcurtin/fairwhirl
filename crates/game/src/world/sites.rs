@@ -14,7 +14,7 @@ pub type Made = Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>;
 
 /// Metres from which a building with a plainer version shows that one.
 fn plain(q: &Quality) -> f32 {
-    if q.tier == Tier::Lowest { 60.0 } else { 140.0 }
+    if q.tier == Tier::Lowest { 40.0 } else { 140.0 }
 }
 
 #[derive(Resource)]
