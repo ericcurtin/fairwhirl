@@ -241,7 +241,6 @@ impl Game {
             end_time: ahead.time,
             land_time: land_time.unwrap_or(ahead.time),
             land: ahead.landed.unwrap_or(ahead.ball.pos),
-            ends_in: ahead.ball.phase,
             sim,
             club: self.club,
             launch,
@@ -728,8 +727,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     };
     g.feeling = feeling;
     g.motion = Motion::Feel(feeling, 0.0);
-    let golfer = round.players[turn].golfer.clone();
-    let tape = Tape { live: l, golfer };
+    let tape = Tape { live: l };
     if feeling == Feeling::Thrilled {
         g.best_tape = Some(tape.clone());
     }
@@ -926,7 +924,6 @@ pub fn report(
                     path: l.measured.and_then(|m| m.path),
                     face: l.measured.and_then(|m| m.face),
                     apex: l.sim.apex,
-                    outcome: s.map_or(Outcome::InPlay, |s| s.outcome),
                     measured: l.measured.map(|m| m.guessed),
                 });
             }

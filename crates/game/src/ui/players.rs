@@ -449,7 +449,6 @@ pub struct Tally {
     pub recent: Option<f64>,
     pub fairways: Option<f64>,
     pub greens: Option<f64>,
-    pub putts: Option<f64>,
 }
 
 /// To par for 18 holes.
@@ -470,7 +469,6 @@ pub fn tally(o: &Profile, sensor: bool) -> Tally {
         average: mean(long),
         fairways: share(holes.iter().filter_map(|h| h.fairway).collect()),
         greens: share(holes.iter().map(|h| h.gir).collect()),
-        putts: mean(holes.iter().map(|h| h.putts as f64 * 18.0).collect()),
     }
 }
 

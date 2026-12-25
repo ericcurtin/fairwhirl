@@ -3,7 +3,7 @@
 
 use super::{
     Tap,
-    draw::{self, Icon, Ink},
+    draw::{self, Icon},
 };
 use bevy::{
     platform::collections::HashMap,
@@ -45,14 +45,13 @@ pub enum Face {
     Semi,
     Bold,
     Heavy,
-    Black,
     Slant,
 }
 
 /// Everything needed to draw the interface.
 #[derive(Resource, Clone)]
 pub struct Theme {
-    pub fonts: [Handle<Font>; 6],
+    pub fonts: [Handle<Font>; 5],
     pub icons: HashMap<Icon, Handle<Image>>,
     pub emblem: Handle<Image>,
     pub dial: Handle<Image>,
@@ -77,9 +76,6 @@ impl Theme {
     }
     pub fn bad(&self) -> u32 {
         if self.safe { 0xE8890C } else { 0xE5484D }
-    }
-    pub fn ring_inks(&self) -> [Ink; 3] {
-        [draw::hex(CORAL), draw::hex(SUN), draw::hex(TEAL)]
     }
     pub fn font(&self, f: Face, size: f32) -> TextFont {
         TextFont {

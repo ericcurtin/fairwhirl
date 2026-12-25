@@ -9,7 +9,7 @@ use fairwhirl_core::{
     Club, Surface,
     ground::Lies,
     progress::{Achievement, Day, Gain, Progress},
-    round::{Card, Outcome, PuttRule, Putting},
+    round::{Card, PuttRule, Putting},
     swing::{Assist, Contact},
     units::Units,
 };
@@ -418,7 +418,6 @@ pub struct LastShot {
     pub path: Option<f64>,
     pub face: Option<f64>,
     pub apex: f64,
-    pub outcome: Outcome,
     /// These came from a launch monitor. `true` in a slot marks an estimate:
     /// launch, spin, axis, club speed.
     pub measured: Option<[bool; 5]>,

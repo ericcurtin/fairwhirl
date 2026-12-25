@@ -20,7 +20,7 @@ use fairwhirl_content::{
     golfers::SwingStyle,
 };
 use fairwhirl_core::{
-    Air, BallEvent, Club, Launch, Phase, Rng, Sim, Surface,
+    Air, BallEvent, Club, Launch, Rng, Sim, Surface,
     bests::{Kind, Size, What},
     flight::Turf,
     ground::Lies,
@@ -108,7 +108,6 @@ pub struct Live {
     pub end_time: f64,
     pub land_time: f64,
     pub land: DVec3,
-    pub ends_in: Phase,
     pub measured: Option<Reading>,
     pub before: DVec3,
     spare: f64,
@@ -128,7 +127,6 @@ impl Live {
 #[derive(Clone)]
 pub struct Tape {
     pub live: Live,
-    pub golfer: String,
 }
 
 #[derive(Resource)]

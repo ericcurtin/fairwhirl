@@ -5,6 +5,7 @@
 use bevy::prelude::*;
 use std::time::Instant;
 
+#[cfg(any(windows, test))]
 /// Where the pointer was on the desktop, in pixels, with the button down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
@@ -21,6 +22,7 @@ pub struct Fast {
     from: Option<Vec2>,
 }
 
+#[cfg(any(windows, test))]
 /// Seconds before now, and how far from where the drag began.
 pub fn moves(from: &mut Option<Vec2>, spots: impl Iterator<Item = Spot>, now: Instant) -> Vec<(f64, Vec2)> {
     let mut out = Vec::new();

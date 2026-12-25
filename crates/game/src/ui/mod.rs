@@ -86,7 +86,6 @@ pub enum Tap {
     Start,
     Lesson,
     Again,
-    Card,
     Set(Opt, i32),
     Sensor(SensorKind),
     Fire,
@@ -154,7 +153,6 @@ pub struct Desk {
     pub rule: u8,
     /// Exported players found on this device.
     pub files: Vec<std::path::PathBuf>,
-    pub card: bool,
     pub from: Screen,
 }
 
@@ -196,7 +194,6 @@ impl Default for Desk {
             sure: None,
             rule: 0,
             files: vec![],
-            card: false,
             from: Screen::Home,
         }
     }
@@ -269,7 +266,7 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
     ];
     let font = |n: &str| server.load(format!("fonts/Aileron-{n}.otf"));
     commands.insert_resource(Theme {
-        fonts: ["Regular", "SemiBold", "Bold", "Heavy", "Black", "BlackItalic"].map(font),
+        fonts: ["Regular", "SemiBold", "Bold", "Heavy", "BlackItalic"].map(font),
         icons: all.into_iter().map(|i| (i, images.add(draw::icon(i)))).collect(),
         emblem: images.add(draw::emblem(512)),
         dial: images.add(draw::dial()),
@@ -1073,7 +1070,6 @@ fn serve(
                     go(Screen::Play, &mut focus);
                 }
             }
-            Tap::Card => desk.card = !desk.card,
             Tap::Set(o, by) => {
                 sound = "ui_toggle";
                 set(&mut me, o, by);

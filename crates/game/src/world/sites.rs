@@ -36,10 +36,6 @@ impl Yard {
         Self { models }
     }
 
-    pub fn has(&self, name: &str) -> bool {
-        self.models.contains_key(name)
-    }
-
     pub fn parts(&self, name: &str) -> Option<&Made> {
         self.models.get(name)
     }
