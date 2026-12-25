@@ -13,7 +13,10 @@ use crate::{
 use bevy::{
     light::{DirectionalLightShadowMap, PointLightShadowMap},
     prelude::*,
-    render::{render_resource::{Extent3d, TextureFormat}, renderer::{RenderAdapter, RenderAdapterInfo}},
+    render::{
+        render_resource::{Extent3d, TextureFormat},
+        renderer::{RenderAdapter, RenderAdapterInfo},
+    },
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
 use std::{

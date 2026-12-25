@@ -90,7 +90,14 @@ fn main() -> AppExit {
             sensor::SensorPlugin,
             ui::UiPlugin,
             audio::SoundPlugin,
-            (display::DisplayPlugin, insets::InsetsPlugin, memory::MemoryPlugin, crash::CrashPlugin, away::AwayPlugin, cheap::CheapPlugin),
+            (
+                display::DisplayPlugin,
+                insets::InsetsPlugin,
+                memory::MemoryPlugin,
+                crash::CrashPlugin,
+                away::AwayPlugin,
+                cheap::CheapPlugin,
+            ),
             opening::OpeningPlugin,
         ))
         .add_systems(Update, play::input::rumble)

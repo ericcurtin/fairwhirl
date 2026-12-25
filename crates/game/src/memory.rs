@@ -6,7 +6,12 @@ use crate::{studio::Args, world::Loaded};
 use bevy::{
     prelude::*,
     render::{
-        Render, RenderApp, mesh::allocator::{MeshAllocator, MeshAllocatorSettings}, render_asset::RenderAssets, renderer::RenderDevice, slab_allocator::SlabAllocatorSettings, texture::GpuImage,
+        Render, RenderApp,
+        mesh::allocator::{MeshAllocator, MeshAllocatorSettings},
+        render_asset::RenderAssets,
+        renderer::RenderDevice,
+        slab_allocator::SlabAllocatorSettings,
+        texture::GpuImage,
     },
 };
 use std::sync::{

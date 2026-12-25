@@ -12,7 +12,8 @@ use bevy::{
         batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport},
         init_gpu_resource,
     },
-    shader::{Shader, ShaderDefVal}};
+    shader::{Shader, ShaderDefVal},
+};
 
 const LIGHT: &str = include_str!("shaders/cheap.wesl");
 const ORIGINAL: &str = "fn apply_pbr_lighting(";
