@@ -219,6 +219,22 @@ fn version_record(version: &str) -> Vec<u8> {
     )
 }
 
+/// The icon as an `.ico` file, for the Windows installer.
+pub fn ico() -> Result<Vec<u8>> {
+    let sizes = [16usize, 24, 32, 48, 64, 128, 256];
+    let mut head: Vec<u8> = [0, 1, sizes.len() as u16].into_iter().flat_map(u16::to_le_bytes).collect();
+    let mut body = Vec::new();
+    for size in sizes {
+        let png = Picture::draw(size, Style::Tile).png()?;
+        head.extend([size as u8, size as u8, 0, 0, 1, 0, 32, 0]); // 256 is written as 0
+        head.extend((png.len() as u32).to_le_bytes());
+        head.extend(((6 + sizes.len() * 16 + body.len()) as u32).to_le_bytes());
+        body.extend(png);
+    }
+    head.extend(body);
+    Ok(head)
+}
+
 /// A compiled Windows resource file with the icon and version. Linkers take it as it is.
 pub fn res(version: &str) -> Result<Vec<u8>> {
     let mut out = Vec::new();

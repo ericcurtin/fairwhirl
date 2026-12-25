@@ -1,28 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-Fairwhirl is an arcade 3D golf game with real ball physics. No accounts, no ads, no purchases.
+Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. This is an early version: one 18-hole course, three golfers, and play with a launch monitor.
 
-**This is an early test version.** One complete 18-hole course, three golfers, named players with their own records, and launch monitor play.
-
-What nobody has tried yet:
-
-- **Launch monitors:** no real device has been connected, the Garmin Approach R10 included. The drivers were tested with made-up and recorded data only.
-- **Windows and macOS:** the program was only started for its help text. Graphics, sound and Bluetooth are untested there.
-- **Linux on ARM:** the same.
-- **Android and iPhone:** the apps build, but have never run on a phone.
-- **Touch and controllers:** not tried on real hardware.
-- **Sound:** nobody has judged it by ear.
-
-It was played and filmed on Linux x86_64 with an integrated AMD graphics chip.
-
-| System | File |
+| System | Download |
 | --- | --- |
-| Windows 10 and 11 | `windows-x86_64.zip`, or `windows-arm64.zip` for ARM |
-| macOS on Apple silicon | `macos-arm64.zip` |
-| Linux | `linux-x86_64.tar.gz` or `linux-arm64.tar.gz` |
-| Android 9 and later, arm64 | `android-arm64.apk` |
-| iPhone and iPad | `ios-arm64-unsigned.ipa`, to be signed with your own Apple account |
-| iOS simulator | `ios-simulator-arm64.zip` |
+| Windows 10 and 11 | [Setup](https://github.com/ericcurtin/fairwhirl/releases/download/vVERSION/fairwhirl-windows-x86_64-setup.exe) · [for ARM processors](https://github.com/ericcurtin/fairwhirl/releases/download/vVERSION/fairwhirl-windows-arm64-setup.exe) |
+| Mac with M1 or later | [Disk image](https://github.com/ericcurtin/fairwhirl/releases/download/vVERSION/fairwhirl-macos-arm64.dmg) |
+| Linux | [AppImage](https://github.com/ericcurtin/fairwhirl/releases/download/vVERSION/fairwhirl-linux-x86_64.AppImage) · [for ARM processors](https://github.com/ericcurtin/fairwhirl/releases/download/vVERSION/fairwhirl-linux-arm64.AppImage) |
+| Android 9 and later | [APK](https://github.com/ericcurtin/fairwhirl/releases/download/vVERSION/fairwhirl-android.apk) |
+| iPhone and iPad | [Unsigned app](https://github.com/ericcurtin/fairwhirl/releases/download/vVERSION/fairwhirl-ios-unsigned.ipa), cannot be installed directly |
 
-Unpack the file and read `README.txt`. The programs are not signed, so Windows and macOS warn the first time.
+**[How to install, update and remove it](https://github.com/ericcurtin/fairwhirl/blob/vVERSION/docs/install.md).** The files are not signed with a paid certificate, so most systems warn you the first time. Your players and records stay when you update. On Android, version 0.1.0 has to be removed first, which deletes its players.
 
-`SHA256SUMS.txt` lists the checksums. See the README in the repository for what works and what is untested.
+**Known faults**
+
+- **Android:** 0.1.0 was slow and crashed on a Redmi 13. Newer versions need less memory, but have not run on a phone yet.
+- **Golfers:** a club or the flagstick can shake in the hands, and an arm can go through the body in some moves.
+- **Launch monitor:** the game still counts the club you chose on the screen, so choose the one you hit.
+- **Windows laptops with two graphics chips:** the picture can run at half speed. Switch off "Wait for the screen" in the settings if it does.
+
+**Not tried by anybody yet:** playing on a Mac, on an iPhone or iPad, on Linux or Windows with an ARM processor, and with a game controller. The Approach R10 has worked with real balls on a Windows laptop; how exact it is was not checked. The other launch monitors were tested with recorded or made-up data only.
+
+What changed: see the [list of commits](https://github.com/ericcurtin/fairwhirl/commits/vVERSION).

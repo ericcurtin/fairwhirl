@@ -35,17 +35,19 @@ The game fills the screen. F11 or Alt+Enter (Control+Command+F on macOS) switch 
 
 ## Packages
 
-`cargo xtask package TARGET` builds the game and writes a folder and an archive to `out/`. Add `--profile release` for a faster build that runs a little slower, or `--no-assets` to leave the assets out.
+`cargo xtask package TARGET` builds the game and writes a folder and one file for players to `out/`. Add `--profile release` for a faster build that runs a little slower, or `--no-assets` to leave the assets out.
 
 | Target | Build on | Result |
 | --- | --- | --- |
-| `linux-x86_64`, `linux-arm64` | Linux of the same kind | `.tar.gz` |
-| `windows-x86_64`, `windows-arm64` | Windows | `.zip`, no installer and no extra DLLs |
-| `windows-gnu` | Linux with `mingw-w64` | the same for x86_64 |
-| `macos` | macOS | `.zip` with `Fairwhirl.app` |
+| `linux-x86_64`, `linux-arm64` | Linux of the same kind, with [appimagetool](https://github.com/AppImage/appimagetool) | `.AppImage` |
+| `windows-x86_64`, `windows-arm64` | Windows, with [Inno Setup 6](https://jrsoftware.org/isinfo.php) | `-setup.exe`, needs no extra DLLs |
+| `windows-gnu` | Linux with `mingw-w64`, and `ISCC` set to a script that starts Inno Setup in Wine | the same for x86_64 |
+| `macos` | macOS | `.dmg` with `Fairwhirl.app` |
 | `android` | Linux, macOS or Windows | `.apk` for arm64, Android 9 and later |
 | `ios` | macOS | `.ipa`, not signed |
 | `ios-sim` | macOS on Apple silicon | `.zip` with an app for the simulator |
+
+`.github/setup.sh` shows how the tools are fetched. `APPIMAGETOOL` and `APPIMAGE_RUNTIME` name them if they are not on the path. What players do with these files is in [install.md](install.md): keep it true.
 
 Add the Rust target first, for example `rustup target add aarch64-linux-android`.
 
@@ -59,7 +61,7 @@ Install the SDK command line tools and a JDK, then:
 sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
 export ANDROID_HOME=/path/to/sdk
 cargo xtask package android
-adb install out/fairwhirl-*-android-arm64.apk
+adb install out/fairwhirl-android.apk
 ```
 
 There is no Gradle project. The APK is signed with a test key. To use your own key set `FAIRWHIRL_KEYSTORE` and `FAIRWHIRL_KEYSTORE_PASS`.
@@ -76,7 +78,7 @@ The `.ipa` is not signed, so a phone will not take it as it is. Sign it with you
 
 ```sh
 cargo xtask package ios-sim
-xcrun simctl install booted out/fairwhirl-*-ios-simulator-arm64/Fairwhirl.app
+xcrun simctl install booted out/fairwhirl-ios-simulator/Fairwhirl.app
 xcrun simctl launch booted io.github.ericcurtin.fairwhirl
 ```
 
@@ -97,12 +99,19 @@ cargo xtask bundle FOLDER out
 
 The first command reads `tools/*/sources.toml`, writes `assets.toml` and names files without a source. `tools/packaging/leave_out.txt` lists files that are not shipped. The second packs new and changed files into the next archive (`assets-v2`, `assets-v3` and so on) and notes its checksum in `assets.toml`. Older archives stay as they are, so older commits still build. Upload the archive before you push. The same files always give the same archive.
 
-## Before a release
+## Releases
+
+There is nothing to do by hand. When every job of a CI run on `main` is green, the packages of that run become a release of that commit. One failed or cancelled job, and there is none.
+
+- **Version:** one more than the last release. To begin a new series, raise `version` in `Cargo.toml`, for example to `0.2.0`. `FAIRWHIRL_VERSION` tells the build, and `.github/version.sh` works it out.
+- **Notes:** `.github/release-notes.md`. Keep the known faults true in the same commit that changes them.
+- **Android key:** the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASS`. It has to stay the same for ever, or phones refuse the update. CI compares its fingerprint.
+- **A rerun** never makes a second release, and never puts an older commit in front.
+
+Before a push:
 
 ```sh
 cargo xtask check
 cargo xtask notices
 cargo deny check licenses
 ```
-
-A tag such as `v0.1.0` that matches the version in `Cargo.toml` builds every package and publishes them with checksums.

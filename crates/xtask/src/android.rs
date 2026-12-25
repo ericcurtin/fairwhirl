@@ -90,9 +90,10 @@ fn manifest(version: &str) -> String {
     )
 }
 
-/// 1.2.3 becomes 10203.
+/// 1.2.3 becomes 10020003. Phones only take a higher number than the one they have.
 fn code(version: &str) -> u32 {
-    version.split(['.', '-']).take(3).fold(0, |a, p| a * 100 + p.parse::<u32>().unwrap_or(0)).max(1)
+    let n = |i| version.split(['.', '-']).nth(i).and_then(|p| p.parse::<u32>().ok()).unwrap_or(0);
+    (n(0) * 1000 + n(1)) * 10_000 + n(2).max(1)
 }
 
 const STYLE: &str = r##"<?xml version="1.0" encoding="utf-8"?>
@@ -188,7 +189,7 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
     }
     zip.finish()?;
 
-    let apk = out.join(format!("fairwhirl-{version}-android-arm64.apk"));
+    let apk = out.join("fairwhirl-android.apk");
     let lined = work.join("lined.apk");
     run(kit.tool("zipalign").args(["-f", "-P", "16", "4"]).arg(&loose).arg(&lined))?;
     run(kit
@@ -209,7 +210,9 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
 mod tests {
     #[test]
     fn version_code_grows() {
-        assert_eq!(super::code("0.1.0"), 100);
+        assert_eq!(super::code("1.2.3"), 10_020_003);
+        assert!(super::code("0.1.1") > 100, "0.1.0 had the number 100");
+        assert!(super::code("0.2.0") > super::code("0.1.9999"));
         assert!(super::code("1.0.0") > super::code("0.99.99"));
     }
 }

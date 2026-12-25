@@ -128,7 +128,7 @@ pub fn title(p: &mut Kids, c: &Ctx) {
         });
     });
     p.spawn(pinned(Node { right: px(t.edge), bottom: px(14), ..default() })).with_children(|p| {
-        over(p, t, format!("Version {}", env!("CARGO_PKG_VERSION")), SMALL, Face::Semi, fade(WHITE, 0.85));
+        over(p, t, format!("Version {}", crate::VERSION), SMALL, Face::Semi, fade(WHITE, 0.85));
     });
 }
 

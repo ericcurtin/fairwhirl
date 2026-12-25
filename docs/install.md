@@ -1,0 +1,115 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Install Fairwhirl
+
+Each link always gets the newest version.
+
+| You have | Download |
+| --- | --- |
+| A Windows PC (most of them) | [fairwhirl-windows-x86_64-setup.exe](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-windows-x86_64-setup.exe) |
+| A Windows PC with an ARM processor | [fairwhirl-windows-arm64-setup.exe](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-windows-arm64-setup.exe) |
+| A Mac with an M1 chip or later | [fairwhirl-macos-arm64.dmg](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-macos-arm64.dmg) |
+| Linux on an Intel or AMD processor | [fairwhirl-linux-x86_64.AppImage](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-linux-x86_64.AppImage) |
+| Linux on an ARM processor | [fairwhirl-linux-arm64.AppImage](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-linux-arm64.AppImage) |
+| An Android phone or tablet | [fairwhirl-android.apk](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-android.apk) |
+| An iPhone or iPad | [fairwhirl-ios-unsigned.ipa](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-ios-unsigned.ipa), read [this](#iphone-and-ipad) first |
+
+The game is not signed with a paid certificate, so most systems warn you the first time. The steps below say what you will see. Only go past a warning for a file from [this project's releases](https://github.com/ericcurtin/fairwhirl/releases).
+
+**Your players and records are safe.** They are kept apart from the game. Updating or removing it does not touch them, except on phones, where removing an app removes its data.
+
+## Windows
+
+Windows 10 or 11. Which file? Open **Settings > System > About** and read **System type**. If it says "ARM-based processor", take the ARM file. Otherwise take the first one.
+
+1. Open the downloaded file. If the browser says it is not commonly downloaded, choose **Keep**.
+2. A blue window may say **Windows protected your PC**. Choose **More info**, then **Run anyway**.
+3. Choose **Install**, then **Finish**. The game starts, and is in the Start menu from now on.
+
+You do not need administrator rights.
+
+- **Update:** download and open the newest file. It replaces the old version.
+- **Remove:** **Settings > Apps > Installed apps > Fairwhirl > Uninstall**.
+- **Players and records:** `%APPDATA%\Fairwhirl`. Delete that folder too if you want nothing left.
+- **You had the .zip of version 0.1.0:** install as above, your players are still there. Then delete the unpacked folder.
+
+*Tried:* installing, updating and removing on Windows runs by itself for every version, for both processors. The clicks and warnings above have not been checked by hand yet. An earlier version was played on Windows 11 with an Intel or AMD processor. Nobody has played it on ARM.
+
+## Mac
+
+A Mac with Apple silicon (M1 or later) and macOS 13 or later. Look at **Apple menu > About This Mac**: it must say "Chip Apple M...". Macs with an Intel processor are not supported.
+
+1. Open the downloaded file and drag **Fairwhirl** onto **Applications**.
+2. Open Fairwhirl from Applications. macOS says it could not verify the app. Choose **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**. Confirm it. This is needed once for each version.
+
+- **Update:** download the newest file, drag it onto **Applications** again and choose **Replace**.
+- **Remove:** drag Fairwhirl from Applications to the Bin.
+- **Players and records:** `~/Library/Application Support/Fairwhirl`.
+
+*Tried:* the app is copied out of the file and started for its help text for every version. The warnings are described from [Apple's own page](https://support.apple.com/en-us/102445). Nobody has played the game on a Mac yet.
+
+## Linux
+
+For a desktop from 2024 or later, such as Ubuntu 24.04, Fedora 40 or Debian 13, with a graphics driver for Vulkan. `uname -m` tells the processor: `x86_64` or `aarch64` (ARM).
+
+1. Right-click the downloaded file, choose **Properties** and allow it to run as a program ("Executable as Program" or "Is executable").
+2. Double-click it.
+
+That is all: it is one file and installs nothing. If it does not start, open a terminal in its folder and run:
+
+```sh
+chmod +x fairwhirl-linux-*.AppImage
+./fairwhirl-linux-*.AppImage --appimage-extract-and-run
+```
+
+The last word is only needed on systems without FUSE.
+
+- **Update:** replace the file with the newest one.
+- **Remove:** delete the file.
+- **Players and records:** `~/.local/share/fairwhirl`.
+
+*Tried:* the file starts on a desktop with FUSE 3 only, and with the last word where there is no FUSE. It starts for its help text for every version, on both processors. The game itself was played and filmed on an Intel or AMD computer. Nobody has played it on ARM.
+
+## Android
+
+Android 9 or later, a 64-bit ARM phone (nearly all are) with Vulkan graphics (most phones since 2018). **Expect trouble for now:** version 0.1.0 was slow and crashed on a Redmi 13. Newer versions need less memory, but have not run on a phone yet.
+
+1. Open the link on the phone and open the downloaded file.
+2. The phone asks whether the browser may install apps. Choose **Settings**, switch on **Allow from this source** and go back.
+3. Choose **Install**. Play Protect may say it does not know the developer: choose **More details**, then **Install anyway**.
+
+- **Update:** open the newest file and choose **Update**. Your players stay.
+- **You have version 0.1.0:** it has another key, so the phone refuses the update. Remove 0.1.0 first. **That deletes its players and records.** It is needed only this once.
+- **Remove:** hold the icon and choose **Uninstall**. This deletes your players and records too.
+
+*Tried:* installing 0.1.0 on one phone. These steps and an update have not been tried yet, and the words differ from phone to phone.
+
+## iPhone and iPad
+
+**There is no simple way yet.** Apple only lets a phone install apps that are signed for it, and this file is not signed. What works in principle, with iOS 16 or later:
+
+- You need a computer, an Apple account and a program that signs the file for your own device, such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io). These are not ours. Follow their instructions and choose `fairwhirl-ios-unsigned.ipa`.
+- With a free Apple account the app stops after 7 days and has to be signed again. With a paid developer account it lasts a year.
+- Signing it again over the old one keeps your players and records. Removing the app deletes them.
+
+*Tried:* nothing. The app builds, but has never run on a device.
+
+**Developers:** [fairwhirl-ios-simulator.zip](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-ios-simulator.zip) is for the simulator on a Mac with Apple silicon. Unpack it, then:
+
+```sh
+xcrun simctl install booted Fairwhirl.app
+xcrun simctl launch booted io.github.ericcurtin.fairwhirl
+```
+
+This has not been tried either.
+
+## Launch monitor
+
+You do not need one to play. If you have one, start the game, choose **Launch monitor** and pick yours. An Approach R10 has to be paired with the computer once: see [Launch monitors](sensors.md) for this and for every other device.
+
+## If something goes wrong
+
+- **It does not start, or the picture is wrong:** update the driver of your graphics card. The game needs Vulkan, DirectX 12 or Metal.
+- **It is slow:** choose a lower **Picture** quality in the settings.
+- **Is the download whole?** `SHA256SUMS.txt` in each release lists the checksums.
+- **Tell us:** [open an issue](https://github.com/ericcurtin/fairwhirl/issues) with your system and the version number from the title screen.

@@ -3,13 +3,13 @@
 
 Fairwhirl can take real shots from a launch monitor. The real shot decides the result: there are no stat boosts.
 
-**No real shot has been measured yet.** The Approach R10 has connected to the game on Windows 11 and reported Ready and its battery. Everything else was tested with synthetic data, or frames recorded by the authors of the drivers.
+**One device has measured real shots:** an Approach R10, in a round with real balls on a Windows 11 laptop. Nobody has compared its numbers with another monitor yet. Everything else was tested with synthetic data, or frames recorded by the authors of the drivers.
 
 Fairwhirl is not affiliated with Garmin, GSPro, FlightScope, Square Golf or ExPutt. Their names only say which device or program is meant.
 
 | Sensor | How it connects | Status |
 | --- | --- | --- |
-| Garmin Approach R10 | Bluetooth, directly. Windows, macOS, Linux | Connects on Windows 11. Shots tested on synthetic data only |
+| Garmin Approach R10 | Bluetooth, directly. Windows, macOS, Linux | Tested on hardware on Windows 11, accuracy not checked. macOS and Linux: not tried |
 | Any monitor with a GSPro Open Connect v1 connector | The connector program sends shots over TCP, port 921 | Server tested on synthetic data. Monitors: expected through a connector |
 | FlightScope Xi | Its own Wi-Fi network. All platforms | Tested on recorded data |
 | FlightScope Mevo+, Mevo Gen2 | Its own Wi-Fi network. All platforms | Not tested here. Same driver as the Xi |
@@ -17,7 +17,7 @@ Fairwhirl is not affiliated with Garmin, GSPro, FlightScope, Square Golf or ExPu
 | ExPutt RG (putting only) | Wi-Fi network. All platforms | Tested on synthetic data |
 | Simulated monitor | Built in | For tests and demos |
 
-"Tested on hardware" will only appear here once somebody has done it.
+"Tested on hardware" only appears here once somebody has done it.
 
 ## R10 on Windows 11
 

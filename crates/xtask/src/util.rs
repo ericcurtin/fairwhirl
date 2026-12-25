@@ -58,6 +58,11 @@ pub fn run(cmd: &mut Command) -> Result {
     }
 }
 
+/// The version of this build. A published build gets its own from `FAIRWHIRL_VERSION`, and so does the game.
+pub fn version() -> String {
+    std::env::var("FAIRWHIRL_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())
+}
+
 pub fn cargo() -> Command {
     let mut c = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     c.current_dir(root());

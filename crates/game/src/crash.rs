@@ -65,7 +65,7 @@ pub fn listen() {
         let last = LAST.try_lock().map(|l| Vec::from(l.clone()).join("\n")).unwrap_or_default();
         let text = format!(
             "Fairwhirl {} on {}\n{why}\nin {thread}\n\nThe log before it:\n{last}\n\n{trace}\n",
-            env!("CARGO_PKG_VERSION"),
+            crate::VERSION,
             std::env::consts::OS
         );
         if let Some(f) = file() {

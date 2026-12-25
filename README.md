@@ -4,11 +4,21 @@ Arcade golf in 3D with real ball physics, written in Rust. Play with a mouse, to
 
 No accounts, no ads, no purchases.
 
+**Download and play** ([how to install it, step by step](docs/install.md))
+
+| System | Download |
+| --- | --- |
+| Windows 10 and 11 | [Setup](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-windows-x86_64-setup.exe) · [for ARM processors](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-windows-arm64-setup.exe) |
+| Mac with M1 or later | [Disk image](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-macos-arm64.dmg) |
+| Linux | [AppImage](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-linux-x86_64.AppImage) · [for ARM processors](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-linux-arm64.AppImage) |
+| Android 9 and later | [APK](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-android.apk) |
+| iPhone and iPad | [Unsigned app](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-ios-unsigned.ipa), cannot be installed directly |
+
 ![Saige Marinac on the 7th tee of Porto Velara](https://github.com/ericcurtin/fairwhirl/releases/download/progress/2026-12-25-1015-tee.jpg)
 
 More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/progress).
 
-**Status: early development.** All 18 holes can be played. Test versions appear on the [releases page](https://github.com/ericcurtin/fairwhirl/releases), each with notes on what is untested. To build from the source, see [docs/building.md](docs/building.md). This list is kept true to what works.
+**Status: early development.** All 18 holes can be played. Every change that passes all tests becomes a [release](https://github.com/ericcurtin/fairwhirl/releases) by itself, with notes on known faults and what is untested. To build from the source, see [docs/building.md](docs/building.md). This list is kept true to what works.
 
 ## Phase 1: one finished course
 
@@ -19,8 +29,8 @@ More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/p
 - [x] Course rendering: terrain, water, sky, plants, village (first version)
 - [x] Three golfers and a caddie
 - [x] Swing with mouse, touch, controller and keyboard (touch and controller not yet tried on real hardware)
-- [x] Launch monitor drivers (see [docs/sensors.md](docs/sensors.md); an Approach R10 has connected on Windows 11, no real shot has been measured yet)
-- [x] Launch monitor play inside the game (tried with a simulated monitor only)
+- [x] Launch monitor drivers (see [docs/sensors.md](docs/sensors.md); a round with real balls was played with an Approach R10 on Windows 11; nobody has checked how exact it is)
+- [x] Launch monitor play inside the game
 - [x] Putting options, including no putting
 - [x] Rings, levels, streaks and achievements
 - [x] Named players on one device, each with their own records, history, medals and settings; group rounds, comparison and leaderboards

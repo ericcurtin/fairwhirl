@@ -32,6 +32,12 @@ mod world;
 
 use bevy::{asset::embedded_asset, prelude::*};
 
+/// Published builds get their own number, see `.github/version.sh`.
+pub const VERSION: &str = match option_env!("FAIRWHIRL_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 /// Android starts here, with this program built as a library.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]

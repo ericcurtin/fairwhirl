@@ -53,7 +53,7 @@ fn android() -> Option<PathBuf> {
 /// Composed shaders of this version, so that the next start is quick. Those of other versions go.
 pub fn cache() -> Option<PathBuf> {
     let all = folder()?.join("shaders");
-    let own = all.join(env!("CARGO_PKG_VERSION"));
+    let own = all.join(crate::VERSION);
     for old in std::fs::read_dir(&all).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| *p != own) {
         let _ = std::fs::remove_dir_all(old);
     }

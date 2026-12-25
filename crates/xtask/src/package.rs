@@ -7,7 +7,6 @@ use crate::{
     notices, phone,
     util::{self, cargo, files, option, read, root, run, write},
 };
-use flate2::{Compression, GzBuilder};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -25,63 +24,21 @@ enum Os {
     Simulator,
 }
 
-/// Short name, Rust target, name in the file.
+/// Short name, Rust target, the file without its ending.
 const TARGETS: &[(&str, &str, Os, &str)] = &[
-    ("linux-x86_64", "x86_64-unknown-linux-gnu", Os::Linux, "linux-x86_64"),
-    ("linux-arm64", "aarch64-unknown-linux-gnu", Os::Linux, "linux-arm64"),
-    ("windows-x86_64", "x86_64-pc-windows-msvc", Os::Windows, "windows-x86_64"),
-    ("windows-arm64", "aarch64-pc-windows-msvc", Os::Windows, "windows-arm64"),
-    ("windows-gnu", "x86_64-pc-windows-gnu", Os::Windows, "windows-x86_64"),
-    ("macos", "aarch64-apple-darwin", Os::Mac, "macos-arm64"),
-    ("android", "aarch64-linux-android", Os::Android, "android-arm64"),
-    ("ios", "aarch64-apple-ios", Os::Ios, "ios-arm64-unsigned"),
-    ("ios-sim", "aarch64-apple-ios-sim", Os::Simulator, "ios-simulator-arm64"),
+    ("linux-x86_64", "x86_64-unknown-linux-gnu", Os::Linux, "fairwhirl-linux-x86_64"),
+    ("linux-arm64", "aarch64-unknown-linux-gnu", Os::Linux, "fairwhirl-linux-arm64"),
+    ("windows-x86_64", "x86_64-pc-windows-msvc", Os::Windows, "fairwhirl-windows-x86_64-setup"),
+    ("windows-arm64", "aarch64-pc-windows-msvc", Os::Windows, "fairwhirl-windows-arm64-setup"),
+    ("windows-gnu", "x86_64-pc-windows-gnu", Os::Windows, "fairwhirl-windows-x86_64-setup"),
+    ("macos", "aarch64-apple-darwin", Os::Mac, "fairwhirl-macos-arm64"),
+    ("android", "aarch64-linux-android", Os::Android, "fairwhirl-android"),
+    ("ios", "aarch64-apple-ios", Os::Ios, "fairwhirl-ios-unsigned"),
+    ("ios-sim", "aarch64-apple-ios-sim", Os::Simulator, "fairwhirl-ios-simulator"),
 ];
 
 pub fn names() -> String {
     TARGETS.iter().map(|t| t.0).collect::<Vec<_>>().join(", ")
-}
-
-const README: &str = "Fairwhirl VERSION
-
-Arcade golf with real ball physics.
-
-START
-
-Keep this folder together: the game reads the assets folder beside it.
-
-NEED
-
-A graphics card with Vulkan, DirectX 12 or Metal, and current drivers.
-
-SAVES
-
-HOME
-Set FAIRWHIRL_DATA to use another folder.
-
-LICENCE
-
-Apache License 2.0, see LICENSE. Parts by others are listed in NOTICE,
-THIRD_PARTY.md and LICENCES.txt.
-Source code: https://github.com/ericcurtin/fairwhirl
-
-Fairwhirl is an independent project. It is not affiliated with Garmin or GSPro.
-";
-
-fn readme(os: Os, version: &str) -> String {
-    let (start, home) = match os {
-        Os::Windows => (
-            "Double-click fairwhirl.exe. Windows may warn that the publisher is unknown,\nbecause the program is not signed: choose More info, then Run anyway.",
-            "Your progress is in %APPDATA%\\Fairwhirl.",
-        ),
-        Os::Mac => (
-            "Open Fairwhirl.app. The app is not notarised, so the first time macOS blocks\nit: open System Settings > Privacy & Security and choose Open Anyway.",
-            "Your progress is in ~/Library/Application Support/Fairwhirl.",
-        ),
-        _ => ("Run ./fairwhirl", "Your progress is in ~/.local/share/fairwhirl."),
-    };
-    let t = README.replace("VERSION", version).replace("START\n", &format!("START\n\n{start}\n")).replace("HOME", home);
-    if os == Os::Mac { t.replace("Keep this folder together: the game reads the assets folder beside it.\n\n", "") } else { t }
 }
 
 /// Texts that go with every package.
@@ -216,19 +173,56 @@ fn zip(dir: &Path, top: &str, out: &Path) -> Result {
     Ok(())
 }
 
-fn tar_gz(dir: &Path, top: &str, out: &Path) -> Result {
-    let gz = GzBuilder::new().mtime(0).write(std::io::BufWriter::new(fs::File::create(out)?), Compression::default());
-    let mut t = tar::Builder::new(gz);
-    for f in files(dir)? {
-        let (name, bytes) = (format!("{top}/{f}"), read(&dir.join(&f))?);
-        let mut h = tar::Header::new_gnu();
-        h.set_size(bytes.len() as u64);
-        h.set_mode(mode(&name));
-        h.set_mtime(0);
-        t.append_data(&mut h, &name, &bytes[..])?;
+/// One program that is updated by running a newer one, made by Inno Setup.
+fn setup(dir: &Path, target: &str, version: &str, out: &Path) -> Result {
+    let icon = out.with_extension("ico");
+    write(&icon, icon::ico()?)?;
+    let iscc = std::env::var_os("ISCC").unwrap_or_else(|| r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe".into());
+    let arch = if target.starts_with("aarch64") { "arm64" } else { "x64compatible" };
+    let mut c = Command::new(iscc);
+    c.arg("/Qp").arg(format!("/DVersion={version}")).arg(format!("/DArch={arch}"));
+    c.arg(format!("/DFrom={}", dir.display())).arg(format!("/DIcon={}", icon.display()));
+    c.arg(format!("/O{}", out.parent().ok_or("no folder")?.display()));
+    c.arg(format!("/F{}", out.file_stem().ok_or("no name")?.to_string_lossy()));
+    run(c.arg(root().join("packaging/windows.iss")))?;
+    Ok(fs::remove_file(icon)?)
+}
+
+const DESKTOP: &str = "[Desktop Entry]
+Type=Application
+Name=Fairwhirl
+Comment=Arcade golf with real ball physics
+Exec=fairwhirl
+Icon=fairwhirl
+Categories=Game;SportsGame;
+Terminal=false
+";
+
+/// One file that starts by itself, made by appimagetool.
+fn app_image(dir: &Path, target: &str, out: &Path) -> Result {
+    write(&dir.join("fairwhirl.desktop"), DESKTOP)?;
+    write(&dir.join("fairwhirl.png"), Picture::draw(256, Style::Tile).png()?)?;
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("usr/bin/fairwhirl", dir.join("AppRun"))?;
+    let mut c = Command::new(std::env::var_os("APPIMAGETOOL").unwrap_or_else(|| "appimagetool".into()));
+    c.env("ARCH", target.split('-').next().unwrap_or(target)).env("APPIMAGE_EXTRACT_AND_RUN", "1");
+    if let Some(r) = std::env::var_os("APPIMAGE_RUNTIME") {
+        c.arg("--runtime-file").arg(r);
     }
-    std::io::Write::flush(&mut t.into_inner()?.finish()?)?;
-    Ok(())
+    run(c.arg("--no-appstream").arg(dir).arg(out))
+}
+
+/// A window with the app beside the folder it belongs in.
+fn disk_image(dir: &Path, out: &Path) -> Result {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("/Applications", dir.join("Applications"))?;
+    let make = || {
+        let mut c = Command::new("hdiutil");
+        c.args(["create", "-volname", "Fairwhirl", "-format", "UDZO", "-ov", "-srcfolder"]);
+        run(c.arg(dir).arg(out))
+    };
+    // The disk is busy now and then.
+    make().or_else(|_| make()).or_else(|_| make())
 }
 
 /// Signs for this computer only, so that macOS and the simulator will load it.
@@ -247,30 +241,26 @@ pub fn package(args: &[String]) -> Result {
     if let Some(d) = assets.as_ref().filter(|d| !d.join("sky/sky.json").exists()) {
         return Err(format!("no assets in {}. Run `cargo xtask assets`, or add --no-assets.", d.display()).into());
     }
-    let version = env!("CARGO_PKG_VERSION");
+    let version = &*util::version();
     fs::create_dir_all(&out)?;
     let texts = texts(target)?;
     let done = if os == Os::Android {
         android::package(profile, assets.as_deref(), &texts, version, &out)?
     } else {
         let exe = build(target, os, profile, version)?;
-        let name = format!("fairwhirl-{version}-{label}");
-        let dir = out.join(&name);
+        let dir = out.join(label);
         if dir.exists() {
             fs::remove_dir_all(&dir)?;
         }
         let write_texts = |to: &Path| texts.iter().try_for_each(|(n, b)| write(&to.join(n), b));
         match os {
             Os::Linux | Os::Windows => {
-                place_program(&exe, &dir.join(exe.file_name().ok_or("no program")?))?;
-                write_texts(&dir)?;
-                let mut text = readme(os, version);
-                if os == Os::Windows {
-                    text = text.replace('\n', "\r\n");
-                }
-                write(&dir.join("README.txt"), text)?;
+                let (bin, about) = if os == Os::Linux { ("usr/bin", "usr/share/doc/fairwhirl") } else { ("", "") };
+                let bin = dir.join(bin);
+                place_program(&exe, &bin.join(exe.file_name().ok_or("no program")?))?;
+                write_texts(&dir.join(about))?;
                 if let Some(a) = &assets {
-                    copy_assets(a, &dir.join("assets"))?;
+                    copy_assets(a, &bin.join("assets"))?;
                 }
             }
             Os::Mac => {
@@ -281,8 +271,6 @@ pub fn package(args: &[String]) -> Result {
                 write(&inner.join("PkgInfo"), "APPL????")?;
                 write(&inner.join("Resources/Fairwhirl.icns"), icon::icns()?)?;
                 write_texts(&inner.join("Resources"))?;
-                write_texts(&dir)?;
-                write(&dir.join("README.txt"), readme(os, version))?;
                 if let Some(a) = &assets {
                     copy_assets(a, &inner.join("Resources/assets"))?;
                 }
@@ -305,16 +293,20 @@ pub fn package(args: &[String]) -> Result {
                 }
             }
         }
-        let file = match os {
-            Os::Linux => out.join(format!("{name}.tar.gz")),
-            Os::Ios => out.join(format!("{name}.ipa")),
-            _ => out.join(format!("{name}.zip")),
+        let end = match os {
+            Os::Linux => "AppImage",
+            Os::Windows => "exe",
+            Os::Mac => "dmg",
+            Os::Ios => "ipa",
+            _ => "zip",
         };
+        let file = out.join(format!("{label}.{end}"));
         match os {
-            Os::Linux => tar_gz(&dir, &name, &file)?,
+            Os::Linux => app_image(&dir, target, &file)?,
+            Os::Windows => setup(&dir, target, version, &file)?,
+            Os::Mac => disk_image(&dir, &file)?,
             Os::Ios => zip(&dir.join("Payload"), "Payload", &file)?,
-            Os::Simulator => zip(&dir.join("Fairwhirl.app"), "Fairwhirl.app", &file)?,
-            _ => zip(&dir, &name, &file)?,
+            _ => zip(&dir.join("Fairwhirl.app"), "Fairwhirl.app", &file)?,
         }
         file
     };
@@ -334,14 +326,6 @@ mod tests {
                 assert_eq!(p.matches(&format!("<{tag}>")).count(), p.matches(&format!("</{tag}>")).count(), "{tag}");
             }
             assert!(p.contains("NSBluetoothAlwaysUsageDescription"));
-        }
-    }
-
-    #[test]
-    fn readme_is_filled_in() {
-        for os in [Os::Linux, Os::Windows, Os::Mac] {
-            let t = readme(os, "9.8.7");
-            assert!(t.contains("Fairwhirl 9.8.7") && !t.contains("\nHOME\n") && !t.contains("VERSION"), "{t}");
         }
     }
 }
