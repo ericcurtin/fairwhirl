@@ -52,6 +52,10 @@ impl MaterialExtension for FoliageExt {
     fn prepass_vertex_shader() -> ShaderRef {
         FOLIAGE.into()
     }
+    /// Trees on the way to their simpler model stood as holes in the picture when their depth came first.
+    fn enable_prepass() -> bool {
+        false
+    }
 }
 
 /// Drawable parts of one variant: near, middle and far.

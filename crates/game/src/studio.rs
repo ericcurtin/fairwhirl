@@ -11,7 +11,7 @@
 //! swing 0.95 line=2 tempo=0.1 | best
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
 //! safe 110,0,30,0 | safe off | away | back | lost | memory | census
-//! set text=1.3 units=metres calm=1 | quit
+//! set text=1.3 units=metres calm=1 quality=low | quit
 //! tap Play golf | monkey 60 seed=3
 //! ```
 
@@ -812,6 +812,10 @@ fn run(
             }
             if let Some(u) = key("units") {
                 s.units = if u == "metres" { Units::Metres } else { Units::Yards };
+            }
+            // Only without `--quality`, which holds one for good.
+            if let Some(q) = key("quality") {
+                s.quality = Tier::named(q);
             }
             if key("sensor") == Some("sim") {
                 s.sensor = crate::app::SensorKind::Simulated;
