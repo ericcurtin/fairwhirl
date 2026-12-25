@@ -365,3 +365,60 @@ fn the_monitor_covers_nothing() {
     }
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }
+
+/// The flag goes past behind a golfer who waves: no tag on the golfer, the flag, a panel or another tag, and no jumps.
+#[test]
+fn tags_keep_clear_of_the_golfer() {
+    let mut bad = vec![];
+    for (x, y, scale) in [(1280, 800, 1.0), (1024, 768, 1.0), (2400, 1080, 2.6)] {
+        let size = UVec2::new(x, y);
+        let mut app = phone(size, scale, Insets::default());
+        go(&mut app, Screen::Play);
+        round(&mut app, 18, 1, false, Mode::Stroke);
+        let s = size.as_vec2() / scale;
+        let step = |app: &mut App, flag: Vec2, wave: f32, putting: bool| {
+            let mut h = hud(Stage::Aim, s, putting, false);
+            let body = Rect::new(s.x * 0.24 - s.y * 0.16 * wave, s.y * 0.27, s.x * 0.24 + s.y * 0.15, s.y * 0.9);
+            h.golfer = Some(body);
+            h.flag = Some(flag);
+            h.mark = (!putting).then_some((flag + Vec2::new(s.y * 0.04, s.y * 0.03), 231.0));
+            h.best_line = None;
+            let tall = if putting { 0.5 } else { 0.02 } * s.y;
+            h.pole = Some(Rect::new(flag.x - tall * 0.27, flag.y + tall * 0.1, flag.x + tall * 0.27, flag.y + tall));
+            let mut things: Vec<Rect> = h.golfer.into_iter().chain(h.pole).collect();
+            app.insert_resource(h);
+            app.update();
+            let unit = app.world().resource::<Theme>().unit;
+            things.iter_mut().for_each(|r| *r = Rect { min: r.min / unit, max: r.max / unit });
+            let (tags, firm) = hud::tags(app.world_mut());
+            things.extend(firm);
+            (tags, things)
+        };
+        for at in 0..9 {
+            let flag = Vec2::new(s.x * (0.20 + at as f32 * 0.083), s.y * 0.36);
+            for putting in [false, true] {
+                let flag = if putting { flag.with_y(s.y * 0.12) } else { flag };
+                (0..25).for_each(|_| _ = step(&mut app, flag, 0.0, putting));
+                let mut last: Option<Vec<Rect>> = None;
+                for n in 0..40 {
+                    let wave = (n as f32 * 0.12).sin().max(0.0);
+                    let (tags, things) = step(&mut app, flag, wave, putting);
+                    assert_eq!(tags.len(), if putting { 1 } else { 2 });
+                    for (i, t) in tags.iter().enumerate() {
+                        let hit = things.iter().chain(&tags[..i]).find(|o| {
+                            let both = t.intersect(**o);
+                            both.width() > 3.0 && both.height() > 3.0
+                        });
+                        bad.extend(hit.map(|o| format!("{size} flag at {flag}: {t:?} on {o:?}")));
+                        let jump = last.as_ref().map_or(0.0, |l| l[i].center().distance(t.center()));
+                        if jump > 40.0 {
+                            bad.push(format!("{size} flag at {flag}: jumps {jump:.0}"));
+                        }
+                    }
+                    last = Some(tags);
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(12)].join("\n"));
+}
