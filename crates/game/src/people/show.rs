@@ -481,14 +481,36 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
     let mut p = match style {
         SwingStyle::Elegant => catwalk(t),
         SwingStyle::SlapShot => loiter(t),
-        SwingStyle::Smooth => match t.rem_euclid(9.0) {
-            u if u < 5.0 => wait(style, t),
-            u if u < 7.2 => feel(style, Feeling::Pleased, u - 5.0, 0),
-            u => feel(style, Feeling::Calm, u - 7.2, 0),
+        SwingStyle::Smooth => match t.rem_euclid(9.6) {
+            u if u < 2.0 => on_toes(u, 1.0),
+            u if u < 4.2 => feel(style, Feeling::Pleased, u - 2.0, 0),
+            u if u < 5.2 => wait(style, t),
+            u if u < 7.4 => on_toes(u - 5.2, -1.0),
+            u if u < 9.2 => feel(style, Feeling::Calm, u - 7.4, 0),
+            _ => wait(style, t),
         },
     };
     p.face[SMILE] = p.face[SMILE].max(if style == SwingStyle::SlapShot { 0.0 } else { 0.45 });
     p
+}
+
+/// Cannot wait to play: rocks from foot to foot, the free hand on the hip or swinging along.
+fn on_toes(t: f32, side: f32) -> Pose {
+    let a = t * 7.5;
+    let k = smooth(t / 0.25);
+    hold_club().with(|p| {
+        let rock = a.sin() * side * k;
+        p.root.y = 0.018 * (1.0 - (a * 2.0).cos()) * k;
+        p.hips.x = 0.035 * rock;
+        p.hip.z = 4.0 * rock;
+        p.chest = v(9.0 * rock, 3.0, -3.0 * rock);
+        p.tilt = 5.0 * rock;
+        p.feet[0].heel = 26.0 * (-rock).max(0.0);
+        p.feet[1].heel = 26.0 * rock.max(0.0);
+        p.hands[1] = if side > 0.0 { hip_hand(1) } else { fist(v(-0.30, 1.12 + 0.05 * rock, 0.20), v(0.3, 0.8, 0.5)) };
+        p.look = v(0.12 * rock, 0.02, 1.0);
+        p.face = face(&[(SMILE, 0.9), (BROWS, 0.3)]);
+    })
 }
 
 /// Jogs in, hops round to the camera, spins the club once in front of her, catches it and waves.
@@ -699,30 +721,30 @@ fn loiter(t: f32) -> Pose {
         p.face = face(&[(LAUGH, 0.9), (JAW, 0.8)]);
         p.look.y = 0.1;
     });
-    let u = t.rem_euclid(15.0);
+    let u = t.rem_euclid(10.4);
     play(
         &[
             (0.0, base),
-            (3.0, base),
-            (3.6, scratch(0.0)),
-            (3.8, scratch(1.0)),
-            (4.0, scratch(-1.0)),
-            (4.2, scratch(1.0)),
-            (4.4, scratch(-1.0)),
-            (5.1, base),
-            (7.0, base),
-            (7.6, deke(1.0)),
-            (7.9, deke(-1.0)),
-            (8.2, deke(1.0)),
-            (8.5, deke(-1.0)),
-            (8.8, deke(1.0)),
-            (9.1, deke(-1.0)),
-            (9.7, base),
-            (11.4, base),
-            (11.8, salute),
-            (13.0, salute),
-            (13.7, base),
-            (15.0, base),
+            (0.5, scratch(0.0)),
+            (0.7, scratch(1.0)),
+            (0.9, scratch(-1.0)),
+            (1.1, scratch(1.0)),
+            (1.3, scratch(-1.0)),
+            (1.9, base),
+            (2.7, base),
+            (3.3, deke(1.0)),
+            (3.6, deke(-1.0)),
+            (3.9, deke(1.0)),
+            (4.2, deke(-1.0)),
+            (4.5, deke(1.0)),
+            (4.8, deke(-1.0)),
+            (5.4, base),
+            (6.4, base),
+            (6.8, salute),
+            (8.0, salute),
+            (8.7, base),
+            (9.6, base.with(|p| p.look = v(0.7, 0.05, 0.7))),
+            (10.4, base),
         ],
         u,
     )
