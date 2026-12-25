@@ -38,7 +38,12 @@ pub fn run() -> Result {
         }
         let text = String::from_utf8_lossy(&bytes);
         let source = name.ends_with("Cargo.toml") || name.ends_with(".rs") || name.ends_with(".wgsl") || name.ends_with(".py");
-        if source && !text.lines().take(3).any(|l| l.contains("SPDX-License-Identifier: Apache-2.0")) {
+        let licence = if name.starts_with("vendor/") {
+            "SPDX-License-Identifier: MIT OR Apache-2.0"
+        } else {
+            "SPDX-License-Identifier: Apache-2.0"
+        };
+        if source && !text.lines().take(3).any(|l| l.contains(licence)) {
             bad.push(format!("{name}: no SPDX line"));
         }
     }

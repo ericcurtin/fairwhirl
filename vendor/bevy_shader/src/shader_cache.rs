@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 use crate::shader::*;
 use alloc::borrow::Cow;
 use alloc::sync::Arc;
