@@ -35,7 +35,9 @@ use bevy::{asset::embedded_asset, prelude::*};
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(android: bevy::android::android_activity::AndroidApp) {
-    bevy::android::ANDROID_APP.set(android).ok();
+    if bevy::android::ANDROID_APP.set(android).is_err() {
+        away::android::leave();
+    }
     main();
 }
 

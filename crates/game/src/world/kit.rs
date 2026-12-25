@@ -64,6 +64,10 @@ impl Kit {
             _ => Person::Coming,
         }
     }
+    /// Lets go of the people who are not on the screen.
+    pub fn dismiss(&mut self) {
+        self.guests.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
+    }
     pub fn load_crowd(&mut self, server: &AssetServer) {
         for f in crate::bundle::list("people", ".glb").into_iter().filter(|f| f.contains("/crowd_") || f.contains("/extra_")) {
             let name = f.trim_end_matches(".glb").to_string();

@@ -11,6 +11,7 @@ use crate::{
     world::{Loaded, Order, mips::SMALL},
 };
 use bevy::{
+    light::{DirectionalLightShadowMap, PointLightShadowMap},
     prelude::*,
     render::{render_resource::Extent3d, renderer::RenderAdapterInfo},
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
@@ -26,7 +27,10 @@ impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Gauge>()
             .insert_resource(Pace { most: FAST, next: None })
+            // No lamp casts a shadow, and the engine keeps 25 MB for it.
+            .insert_resource(PointLightShadowMap { size: 16 })
             .add_systems(PreStartup, begin)
+            .add_systems(Update, shade.run_if(resource_changed::<Quality>))
             .add_systems(Update, (window, choose, measure, apply, resize).chain());
         if cfg!(any(target_os = "android", target_os = "ios")) {
             app.add_systems(Last, rest);
@@ -93,6 +97,11 @@ fn guess(kind: &str) -> Tier {
         "Cpu" => Tier::Low,
         _ => Tier::Medium,
     }
+}
+
+/// Below Medium the shadows are drawn in less detail.
+fn shade(q: Res<Quality>, mut map: ResMut<DirectionalLightShadowMap>) {
+    map.size = q.shadow_size.min(2048);
 }
 
 /// Before the cameras are made and anything is read.

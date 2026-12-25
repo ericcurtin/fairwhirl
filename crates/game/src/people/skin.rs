@@ -49,7 +49,7 @@ pub fn dress(
     new: Query<(Entity, &MeshMaterial3d<StandardMaterial>, &GltfMaterialName), Added<GltfMaterialName>>,
     plain: Res<Assets<StandardMaterial>>,
     mut skins: ResMut<Assets<SkinMaterial>>,
-    mut done: Local<HashMap<AssetId<StandardMaterial>, Handle<SkinMaterial>>>,
+    mut done: Local<HashMap<AssetId<StandardMaterial>, AssetId<SkinMaterial>>>,
 ) {
     for (e, m, name) in &new {
         let look = match name.0.as_str() {
@@ -60,7 +60,8 @@ pub fn dress(
             _ => continue,
         };
         let Some(base) = plain.get(&m.0) else { continue };
-        let skin = done.entry(m.0.id()).or_insert_with(|| {
+        let known = done.get(&m.0.id()).and_then(|s| skins.get_strong_handle(*s));
+        let skin = known.unwrap_or_else(|| {
             let mut base = base.clone();
             if look == SKIN {
                 base.perceptual_roughness = base.perceptual_roughness.max(0.55);
@@ -79,6 +80,7 @@ pub fn dress(
             }
             skins.add(SkinMaterial { base, extension: SkinExt { look } })
         });
-        commands.entity(e).try_remove::<MeshMaterial3d<StandardMaterial>>().try_insert(MeshMaterial3d(skin.clone()));
+        done.insert(m.0.id(), skin.id());
+        commands.entity(e).try_remove::<MeshMaterial3d<StandardMaterial>>().try_insert(MeshMaterial3d(skin));
     }
 }

@@ -10,7 +10,7 @@
 //! club 1 | aim -3 | shape 0.5 0.2
 //! swing 0.95 line=2 tempo=0.1 | best
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
-//! safe 110,0,30,0 | safe off | away | back | memory
+//! safe 110,0,30,0 | safe off | away | back | lost | memory
 //! set text=1.3 units=metres calm=1 | quit
 //! tap Play golf | monkey 60 seed=3
 //! ```
@@ -36,7 +36,7 @@ use bevy::{
         RenderPlugin,
         gpu_readback::{Readback, ReadbackComplete},
         render_resource::{TextureFormat, TextureUsages},
-        settings::{MemoryHints, WgpuFeatures, WgpuSettings},
+        settings::{InstanceFlags, MemoryHints, WgpuFeatures, WgpuSettings},
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
@@ -191,17 +191,19 @@ pub fn engine(app: &mut App, args: &Args) {
         ..default()
     };
     let mut plugins = DefaultPlugins.set(assets).set(log).set(threads());
+    let mut card = WgpuSettings::default();
+    // Only DirectX needs this, and it costs a pass and buffers for every view.
+    if !cfg!(windows) {
+        card.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
+    }
     if crate::bundle::phone() {
-        // Blocks of graphics memory are 256 MB otherwise, and mostly empty.
+        // Blocks of graphics memory are up to 256 MB otherwise, and mostly empty.
+        card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
         // computer that shows the bundle for phones should do the same.
-        let small = WgpuSettings {
-            memory_hints: MemoryHints::MemoryUsage,
-            disabled_features: Some(WgpuFeatures::DEPTH_CLIP_CONTROL),
-            ..default()
-        };
-        plugins = plugins.set(RenderPlugin { render_creation: small.into(), ..default() });
+        card.disabled_features = Some(WgpuFeatures::DEPTH_CLIP_CONTROL);
     }
+    plugins = plugins.set(RenderPlugin { render_creation: card.into(), ..default() });
     if args.headless {
         app.add_plugins(
             plugins
@@ -707,7 +709,11 @@ fn run(
         "back" => commands.queue(|w: &mut World| {
             w.write_message(bevy::window::AppLifecycle::Running);
         }),
-        "memory" => commands.queue(|w: &mut World| crate::memory::note("this moment", w.get_resource())),
+        "lost" => crate::away::PRETEND.store(true, std::sync::atomic::Ordering::Relaxed),
+        "memory" => commands.queue(|w: &mut World| {
+            crate::memory::note("this moment", w.get_resource());
+            crate::memory::largest(w.resource(), w.get_resource());
+        }),
         // A phone with a camera hole: pixels from the left, top, right and bottom.
         "safe" => {
             let v: Vec<f32> = words.get(1).unwrap_or(&"").split(',').filter_map(|x| x.parse().ok()).collect();

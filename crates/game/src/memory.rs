@@ -6,7 +6,7 @@ use crate::{studio::Args, world::Loaded};
 use bevy::{
     prelude::*,
     render::{
-        Render, RenderApp, mesh::allocator::MeshAllocator, render_asset::RenderAssets, renderer::RenderDevice, texture::GpuImage,
+        Render, RenderApp, mesh::allocator::{MeshAllocator, MeshAllocatorSettings}, render_asset::RenderAssets, renderer::RenderDevice, slab_allocator::SlabAllocatorSettings, texture::GpuImage,
     },
 };
 use std::sync::{
@@ -26,6 +26,11 @@ impl Plugin for MemoryPlugin {
         app.add_systems(Update, watch);
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             r.add_systems(Render, count);
+            if crate::bundle::phone() {
+                // Buffers for shapes otherwise grow to 40 MB and stay while anything in them does.
+                let all = SlabAllocatorSettings { max_slab_size: 12 << 20, large_threshold: 6 << 20, ..default() };
+                r.insert_resource(MeshAllocatorSettings { slab_allocator_settings: all, ..default() });
+            }
         }
     }
 }
@@ -57,7 +62,7 @@ fn count(images: Res<RenderAssets<GpuImage>>, shapes: Option<Res<MeshAllocator>>
         .collect();
     PICTURES.store(all.iter().map(|a| a.0).sum(), Relaxed);
     all.sort_by_key(|a| std::cmp::Reverse(a.0));
-    all.truncate(24);
+    all.truncate(300);
     if let Ok(mut l) = LARGEST.lock() {
         *l = all;
     }
@@ -110,7 +115,35 @@ fn watch(
     }
     *next = time.elapsed_secs() + 10.0;
     note(&format!("{:.0} s", time.elapsed_secs()), card);
-    for (n, id, what) in LARGEST.lock().map(|l| l.clone()).unwrap_or_default() {
+    largest(&server, card);
+}
+
+pub fn largest(server: &AssetServer, card: Option<&RenderDevice>) {
+    if let Some(r) = card.and_then(|c| c.wgpu_device().generate_allocator_report()) {
+        let mut all = bevy::platform::collections::HashMap::<String, (u64, usize)>::new();
+        for a in &r.allocations {
+            let e = all.entry(a.name.clone()).or_default();
+            *e = (e.0 + a.size, e.1 + 1);
+        }
+        let mut all: Vec<_> = all.into_iter().collect();
+        all.sort_by_key(|a| std::cmp::Reverse(a.1.0));
+        info!("  {} blocks", r.blocks.len());
+        for (n, (b, k)) in all.into_iter().take(24) {
+            info!("  {:5.1} MB in {k} of {n}", b as f64 / 1e6);
+        }
+    }
+    let all = LARGEST.lock().map(|l| l.clone()).unwrap_or_default();
+    let mut same = bevy::platform::collections::HashMap::<&str, (u64, usize)>::new();
+    for (n, _, what) in all.iter().filter(|p| server.get_path(p.1).is_none()) {
+        let e = same.entry(what).or_default();
+        *e = (e.0 + n, e.1 + 1);
+    }
+    let mut same: Vec<_> = same.into_iter().collect();
+    same.sort_by_key(|a| std::cmp::Reverse(a.1.0));
+    for (what, (n, k)) in same.into_iter().take(12) {
+        info!("  {:5.1} MB in {k} drawn here, {what}", n as f64 / 1e6);
+    }
+    for (n, id, what) in all.into_iter().take(16) {
         info!("  {:5.1} MB {what} {}", n as f64 / 1e6, server.get_path(id).map_or(String::new(), |p| p.to_string()));
     }
 }

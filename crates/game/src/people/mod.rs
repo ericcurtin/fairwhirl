@@ -12,7 +12,7 @@ pub mod moves;
 pub mod rig;
 mod show;
 pub mod sitter;
-mod skin;
+pub mod skin;
 pub mod watch;
 
 use crate::{
