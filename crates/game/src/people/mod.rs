@@ -48,7 +48,10 @@ impl Plugin for PeoplePlugin {
             .init_resource::<Crew>()
             .add_systems(Startup, fetch)
             .add_systems(Update, (cast, wake, skin::dress, react).chain())
-            .add_systems(PostUpdate, (act, relieve).chain().after(crate::director::direct).before(TransformSystems::Propagate));
+            .add_systems(
+                PostUpdate,
+                (gallery::stand, act, relieve).chain().after(crate::director::direct).before(TransformSystems::Propagate),
+            );
     }
 }
 
@@ -97,6 +100,8 @@ pub struct Actor {
     skip: u8,
     spot: Option<gallery::Spot>,
     manner: act::Manner,
+    /// Came with the golfer.
+    own: bool,
     /// A ball to play with.
     spare: Option<Entity>,
 }
@@ -132,13 +137,14 @@ impl Actor {
             skip: 0,
             spot: None,
             manner: default(),
+            own: false,
             spare: None,
         }
     }
 
     /// A spectator with a part to play, and something in the hand.
     fn acting(mut self, m: act::Manner, holds: Option<Entity>) -> Self {
-        (self.manner, self.phone) = (m, holds);
+        (self.manner, self.phone, self.own) = (m, holds, true);
         self
     }
 
@@ -589,7 +595,7 @@ fn act(
                 let turn = round.as_ref().map_or(0, |r| r.turn);
                 let mut walks = None;
                 if let Some(s) = &mut a.spot {
-                    walks = s.follow(game.as_deref(), turn, seed, dt);
+                    walks = s.follow(game.as_deref(), turn, dt);
                     s.place(&mut place, ground);
                 }
                 // Whoever is out of the picture stands still, and starts afresh when seen again.

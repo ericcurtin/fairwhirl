@@ -128,12 +128,24 @@ fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
     eye
 }
 
+/// The camera behind the ball for a full shot and for a putt: metres back, to the side and up, and the angle of view.
+pub const ADDRESS: [(f32, f32, f32, f32); 2] = [(3.75, 0.28, 1.60, FOV), (3.1, 0.60, 1.50, 0.80)];
+
+/// How far the camera has gone round the golfer `t` seconds after a shot, from the way of the shot.
+pub fn turned(putt: bool, t: f32) -> f32 {
+    // After a putt they stand more side on.
+    if putt { 1.15 - t * 0.06 } else { 0.9 - t * 0.06 }
+}
+
+/// The first camera of a replay: metres to the right and ahead.
+pub const REPLAY: (f32, f32) = (1.6, 4.2);
+
 fn address(g: &Game, turn: usize, left: bool) -> View {
     let ball = g.play(turn).ball.as_vec3();
     let f = g.aim_dir();
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
     let putt = g.club == Club::Putter;
-    let (back, side, up, fov) = if putt { (3.1, 0.60, 1.50, 0.80) } else { (3.75, 0.28, 1.60, FOV) };
+    let (back, side, up, fov) = ADDRESS[putt as usize];
     let eye = above(&g.map, ball - f * back + r * side + Vec3::Y * up, 1.05);
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.
@@ -429,9 +441,7 @@ fn reaction(g: &Game, turn: usize, left: bool, tall: f32, t: f32) -> View {
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
     let body = from - r * 0.75;
     let dir = |a: f32| f * a.cos() + r * a.sin();
-    // After a putt they stand more side on.
-    let putt = g.live.as_ref().is_some_and(|l| l.club == Club::Putter);
-    let a = if putt { 1.15 } else { 0.9 } - t * 0.06;
+    let a = turned(g.live.as_ref().is_some_and(|l| l.club == Club::Putter), t);
     let k = tall / 1.75;
     let eye = above(&g.map, body + dir(a) * 3.25 * k + Vec3::Y * 1.35, 1.0);
     // Room above the head for what they say.
@@ -449,7 +459,7 @@ fn replay(g: &Game, now: View) -> (Kind, View, f32) {
     let at = at_time(l, t - 0.8);
     if t < 2.6 && l.end_time > 3.0 {
         // Low, from in front, looking back at the strike.
-        let eye = above(&g.map, from + h * 4.2 + r * 1.6 + Vec3::Y * 0.55, 0.45);
+        let eye = above(&g.map, from + h * REPLAY.1 + r * REPLAY.0 + Vec3::Y * 0.55, 0.45);
         return (Kind::Replay(0), View { eye, look: from + Vec3::Y * 0.9, fov: 0.75 }, 0.0);
     }
     let land = l.land_time as f32;

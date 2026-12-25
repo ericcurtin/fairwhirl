@@ -916,7 +916,7 @@ impl HoleMap {
     }
 
     /// Whether a spectator may stand here.
-    fn stands(&self, q: DVec2) -> bool {
+    pub fn stands(&self, q: DVec2) -> bool {
         let s = self.spot(q.x, q.y);
         let up = DVec3::new(q.x, self.height(q.x, q.y) + 0.6, q.y);
         s.fairway > 2.5
