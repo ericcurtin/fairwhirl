@@ -3,8 +3,8 @@
 
 [bundle]
 url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v1/fairwhirl-assets-v1.tar.gz"
-sha256 = "f8e0435870ec0b05e02bcaa54db37aa6d7f8b4229e9634e7274592ae761982e4"
-bytes = 146231139
+sha256 = ""
+bytes = 0
 
 [[file]]
 path = "fonts/Aileron-Black.otf"
@@ -1296,8 +1296,8 @@ made_by = "tools/nature/plants.py"
 
 [[file]]
 path = "props/ball.glb"
-sha256 = "9155698b165329280585318f603b96bfdcac0dedd08249edeba027f72d0302ba"
-bytes = 202960
+sha256 = "3b954f2dda13dc7e7d8c4f3db9db2213fc49016dcbcce90070996f44f8a1cb10"
+bytes = 29716
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1305,8 +1305,8 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/ball_washer.glb"
-sha256 = "48403f7122ccf3c97cba0da76c0c3ef9bdd544388bdb01e911ec4fd01bdb7d03"
-bytes = 125920
+sha256 = "b5fea0a204011ba5b91cb9ee3b20fd0457893ba8d3efdf6915de0c22c924f900"
+bytes = 113452
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1314,44 +1314,44 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/balloon.glb"
-sha256 = "5bbf97b53d3e0613b77314655365f668c0f4a067c662411cd09a96843221518b"
-bytes = 276172
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "0c47e7d6a576396f2f298bd762fff8520ddc755ece0b42d607f747518d8f6a31"
+bytes = 196456
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/beach_set.glb"
-sha256 = "9984a275be9f7ee8c0f7334b6e0730a47735d9f9f1084c687d6ece7dff16f883"
-bytes = 316700
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dimitrios Savva (Poly Haven)"
+sha256 = "b52e38c6036a0d1aa9fb339672bab9272d6daad207b96459dfbdc0fe5fa09ccb"
+bytes = 188900
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030", "https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/bench.glb"
-sha256 = "eb10a8282ad82d7af47ed8048491c5aff668e2c2896a00fb8b1b36c8b29a2a56"
-bytes = 107928
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "b6c7003d3b52c89fd1f8a7ff35b0053d5e185d0ecadcfee9743c81c02729096d"
+bytes = 83428
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/bin.glb"
-sha256 = "6ae3a48e51d37be8e937dcb1196360edfa1685b5670e01842c9351593aaa0154"
-bytes = 166564
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "4c69b83d42ce03f023628b840576ddf1104561ca6f3d3feb0751180a3a0b4da3"
+bytes = 142064
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/camera_tripod.glb"
-sha256 = "9fa3ed103acaf2e9b1f185bc4675453a917dfdd4a26c81682dc4f9e28a4e45a6"
-bytes = 220560
+sha256 = "68a0eddb722657c6d118f4b91fee2702ddad6bb2f3350afeb834697d09b47936"
+bytes = 211000
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1359,8 +1359,8 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/club_driver.glb"
-sha256 = "e3c40e424168f1d71902c0b5677c1edee9e50a2f959f798015f59c31f3fc59f8"
-bytes = 246964
+sha256 = "5333e46d155e32b77c7d751c0a8ab2e9b4089bd9314be894e72108f4b07fc283"
+bytes = 199148
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1368,8 +1368,8 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/club_hybrid.glb"
-sha256 = "ddb11efa4a1bbc81ded5f7baacf1f28f6c5d0b6ed99290e0c907f9af592f6596"
-bytes = 246972
+sha256 = "b1958f400fce99c897052a74506a8d6e868d5bd9fe566e6da20430d6eebb018b"
+bytes = 199152
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1377,8 +1377,8 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/club_iron.glb"
-sha256 = "273be8eede5e3ac6ee745ff45aa8dce5bd5a5e57c909e01cfcf7622045ce7be9"
-bytes = 254464
+sha256 = "a25ca5726e0820fec0fa3b345f562956ca0d7e412b4b566de2bf9abe032f1fbf"
+bytes = 137020
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1386,8 +1386,8 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/club_putter.glb"
-sha256 = "e491185bb94f34349973b4ddf4b5addb475af6fdf07fddab74eea6a430104c93"
-bytes = 272804
+sha256 = "4b237068b77159d2de4154122342871b1ca9ebcb6b7f4ec059f4d079ffebf5a5"
+bytes = 155348
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1395,8 +1395,8 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/club_wedge.glb"
-sha256 = "7b21b8f67346133ad23a340164dbe435af2f98f50842669254d41588220e3e1d"
-bytes = 253036
+sha256 = "7a73e32b6048faca072234958973a03cf926a290afe4f8aad3a5307ec3571377"
+bytes = 135596
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1404,8 +1404,8 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/club_wood.glb"
-sha256 = "19a27a657329b7102661a8aac340771e2673e71f8cde3b89e236b19060c29eda"
-bytes = 246792
+sha256 = "cce52b05fc2a16c36055ad154b5871482177ab0eb92159ca147568d7c2b97542"
+bytes = 198976
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1413,71 +1413,71 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/fishing_boat.glb"
-sha256 = "a3bac0bd48dec141341a7590042edd7e519097f9739af52909837bb257be1aa0"
-bytes = 369872
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "34fe4eb07a7f2e914c4ad8b4b8c0508a4139dfd6bf0dbf0171663ecada1a7290"
+bytes = 337664
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/flagstick.glb"
-sha256 = "adba260822fd63326985b93f13f0f8b2c76bfb6d2714dadaff3c321f0bc1ad71"
-bytes = 89296
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+sha256 = "cd4c9719763d240473ea9565c7e7f76471e513d25f288afd107172c6921c9513"
+bytes = 65972
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/golf_bag.glb"
-sha256 = "09002d4b7c9a279d224aebb1bec8dd4cc1328495876bfd99863db6c280c5f606"
-bytes = 999544
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+sha256 = "a70fda99432e233810ebf98a157915750c3abc1cb1fedb3246926eea893afdba"
+bytes = 551056
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/golf_cart.glb"
-sha256 = "b672fe87e403f234da9a519322ca817ac8cbf21debf616cb2cf745453f6ad9f2"
-bytes = 1402056
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+sha256 = "978bd9c65442c42de2bdc1fe1ffa3f7d21872a486499022e591c1d4cd28edcb1"
+bytes = 1296236
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/hole_sign.glb"
-sha256 = "28892da53148da20d80fdc718b19f6c3d7f98f5ce1275068be3664ec00f31745"
-bytes = 73124
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "4d7e9a5abc6fb59d664d6956e28f094d9e638ef703b80507d137c677ecf4e5cc"
+bytes = 48624
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/motor_yacht.glb"
-sha256 = "1ea3fefe4330c0c148db1262e40583263fc3b452aba1418f18f44b75083aff6c"
-bytes = 360372
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "3486314291550343c2358021606518108526e7de3848ef8420b48a58fa8f4d30"
+bytes = 345468
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/parasol.glb"
-sha256 = "070c5a6c3f278221a360ea02ec75948b902cfd6e99d55d4906f83945fea12950"
-bytes = 195636
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+sha256 = "5eaaea421805a0e19beeacefa24887e5ceecca1b8f8ea2e5e60e570f44f696ef"
+bytes = 85600
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/phone.glb"
-sha256 = "9b28e7b862b735a2869fa8de63b93bdd0a75d347450e35e3ca129e2140af0e36"
-bytes = 82012
+sha256 = "4b3bab30d00dec8a56aab70dc9e5e67c8627b4a4a5bad22612aecd1e5863f4a0"
+bytes = 63568
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1485,26 +1485,26 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/putter_stick.glb"
-sha256 = "fa0d8663832e17c9b36e1d22e9777ae83252fcf791d8585a2669da539e5dc2c1"
-bytes = 256256
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven); Lennart Demes (ambientCG)"
+sha256 = "87e48dfb4236c9e29fc7d43cfefbd6f8cde8f03203eb8146e45e622554d0d65d"
+bytes = 128928
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter", "https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/rake.glb"
-sha256 = "855a232759027b57c549b0a01f8f57f7795024701af07301ce1989dfe92a482e"
-bytes = 63756
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "7b5fd64676c6dadf2c8afc73236c8d0b521adab1b146b936f54abf93408366ea"
+bytes = 46816
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/rope_4m.glb"
-sha256 = "6bf72b7975bdcbf8453843717d1d025a0c7d3d1e0e8beb355e1166a32b8f123f"
-bytes = 16756
+sha256 = "fc1b55cc7a7cb98c91d0b3396a52691c9b9024cedf2e69d3f3e3b230c44ae32c"
+bytes = 10948
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1512,7 +1512,7 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/rope_post.glb"
-sha256 = "c855fb8b2317e109dd2cfbb454dbc5da7e3e9f866ff2712ce8a30bd3f4dac101"
+sha256 = "654111dd14b6429727c8331ef7d70989ee14a3226107a7b4714624ec9912e1b1"
 bytes = 32156
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
@@ -1521,25 +1521,25 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/sailboat_dinghy.glb"
-sha256 = "7d0f7316d488e9d9b8c9839a2c1b4e3a158b0ae026b22e7becace914064f1781"
-bytes = 210288
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "59bea614affbd13c76c37a8e182fb0e36a57618468f4f4ec4249c0065561202b"
+bytes = 167320
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/sailboat_sloop.glb"
-sha256 = "36a3d2678c51d1e6e178c93d90a68375cdb34a602c7e7a2eb4ae14d5d57758e1"
-bytes = 404908
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+sha256 = "753bc4eb06cfd05598fbecb1077b5835b0b98c072b785b83671c33dfa8bc5870"
+bytes = 363116
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/seagull.glb"
-sha256 = "34a528ddc2b351379c8daea286bcead375fdfe5a7d6c8dbef41dbb5597edd9d6"
+sha256 = "8601c436e6435e62ae52c4e80a537cdbc421030467f878830a1d8d673a6bd37f"
 bytes = 74152
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
@@ -1548,7 +1548,7 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/tee.glb"
-sha256 = "82bdd89e44e82a50bb10c9832ad414ff3cceee61da83456e357029e0de66a40f"
+sha256 = "20a18cde95c8eeb24eaa954933b7c81fe6fd62c1c5312078e8687ff32e18cf76"
 bytes = 19956
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
@@ -1557,11 +1557,209 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/tee_marker.glb"
-sha256 = "2d5d10003c695470088d33cf2acc5621ada7d328aad8ac244c526994116ad260"
-bytes = 90524
+sha256 = "241fed118b49462b02acb3d4768216ce48ecca0c7c7113a3e89e78bf80cc6091"
+bytes = 80964
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/bag_c.jpg"
+sha256 = "d7c6f9c7fb16748de203a43600ff14ccc7cc52b6aaec23b1c648d56d42992362"
+bytes = 69542
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/ball_c.jpg"
+sha256 = "90ee421f897643a4dbf4a3af651cdcd3a2ff55b0ba55cc629393e62548e9a0ca"
+bytes = 22131
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/ball_n.jpg"
+sha256 = "5838610f49a19c9b3e0be1efc084b498e31202dd2fcd38abda8f4f83802f9678"
+bytes = 73194
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/balloon.jpg"
+sha256 = "47f96cdf477998c99308b184430a6f539779ea9bf8fc46e8bdc86dfdfe3a6426"
+bytes = 33425
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/fabric_n.jpg"
+sha256 = "84ac885ede38b718f158851e9aace68bb52860ec0441548fe6760563d7313436"
+bytes = 109945
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/face_c.jpg"
+sha256 = "0206917cb1f8505bb280510f08e89547a6b12f0a92b9d75123f47bab5aa010b8"
+bytes = 22499
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/face_n.jpg"
+sha256 = "cc98abcae4538f03a46a451fa0d695b9413c7dc75208f249238ac05f37f89f45"
+bytes = 37109
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/face_wood.jpg"
+sha256 = "6f0e6bbf7f2661907091d5325b9c36d1d9752342a5d8751a28f46110e5ae54e2"
+bytes = 10030
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/flag_c.jpg"
+sha256 = "492531c170869989c5e3d1286117541ebbf87bbc01af676cd19776d35f581d02"
+bytes = 23253
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/grip_c.jpg"
+sha256 = "b8a20ae6aca08ab561f60adceb403778c93c9ac7e309a2e31f071afc2bcc803a"
+bytes = 8829
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/grip_n.jpg"
+sha256 = "2e6417074a32a4a43c1464e00af87e7ab8c72766ed2235cf84c3397c66409dcd"
+bytes = 19188
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/mark.jpg"
+sha256 = "0b13fb7811e5d387f093b0d3116a48d54f586fe242952396e245c6bf84f60a17"
+bytes = 9523
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/mark_navy.jpg"
+sha256 = "781bb9ed77ac6656bad97d1fdf922e647dabdbfed233e5923bff65ce1de65fd2"
+bytes = 9493
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/phone.jpg"
+sha256 = "c7eb18b69bdf403a6a270ba023ec38a8cb70093b42ca43beebe99ca7ca833c9c"
+bytes = 8815
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/rope.jpg"
+sha256 = "7703ea9a14a89c62e5e703c33771d6ddf0a370dab71a16ad928c210ba8556aaf"
+bytes = 5740
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/sail_blue.jpg"
+sha256 = "8ff97ff613911fa9a230db046bb00605d2f9a92809cf11b39a5588911dc91083"
+bytes = 16372
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/sail_coral.jpg"
+sha256 = "a6ab775adb427b93d31585a14882ed4f9e6404f3cc9fdaddb402f2ff1250027f"
+bytes = 16189
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/sail_white.jpg"
+sha256 = "81988ba0958debb135c9be1121cf8e1adb313c2ca8f598bde785ff03dd2c0cf2"
+bytes = 11560
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/teak_c.jpg"
+sha256 = "707952aa6ba60cb7cb38d2deee4e185f054bc6057738537c7660656cacfc1efe"
+bytes = 14835
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/towel.jpg"
+sha256 = "84a36d96ea9436f60104ce69f88c3c3036933cf99f0b847f202402e02ce2f5a4"
+bytes = 2801
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/wicker.jpg"
+sha256 = "173791e51346f8880181fdab6c5e73b04b61bfda4f6b6f113dfafb53972f365a"
+bytes = 16127
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/wood_c.jpg"
+sha256 = "6fec0654952653a4083955414ca912f2fa5a545b9bd6f9bac91eea21f71f0d86"
+bytes = 17234
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
 made_by = "tools/props/build.sh"
 
 [[file]]
@@ -2367,170 +2565,179 @@ made_by = "tools/sound/build.sh"
 
 [[file]]
 path = "village/aqueduct.glb"
-sha256 = "931c481466df0ebc74b14c4d68240659c866601abcd441c61a82d5dad0198ff3"
-bytes = 400960
-author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven); Rob Tuytel (Poly Haven)"
+sha256 = "8a91372e1af282a7ce592c03a22a08a1d21822a8f2977d492028699954fff9bf"
+bytes = 38448
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/sandstone_blocks_05"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/bridge.glb"
-sha256 = "6f79f15975666429a00653c7219cbd91f5a0fb4210d0de43c7706c1b2825e878"
-bytes = 1276968
-author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven); Rob Tuytel (Poly Haven)"
+sha256 = "db920ed5a9eb19c0ebde006342b06fce269407536864f9c7213ffdc3512302e6"
+bytes = 258904
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/cobblestone_floor_08", "https://polyhaven.com/a/sandstone_blocks_05"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/church.glb"
-sha256 = "5b2475d717f604293e919eacb2cc4e0de05b79ff9e693a384bdc2c365a684a03"
-bytes = 2622684
-author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Dimitrios Savva (Poly Haven)"
+sha256 = "d3e2866dc18b73dccf3102b734f1c7654fa6f4f0ad980b38bd1c9a43967f26ba"
+bytes = 1286088
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/terracotta_floor_tiles"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/clubhouse.glb"
-sha256 = "45c40fc0026bc1f50f690ce140adf51ed02b8aafe5d2feba38d79b8825ca0327"
-bytes = 4963032
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven); Dimitrios Savva (Poly Haven); Rob Tuytel (Poly Haven)"
+sha256 = "026b2aed88c3b50654bdff3ac8884a9b96b5f8a1fc6616aee813d9f8ec9b6f5b"
+bytes = 3161264
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/terracotta_floor_tiles", "https://polyhaven.com/a/sandstone_blocks_05"]
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/clubhouse_lod1.glb"
+sha256 = "837e2bd8d10cbda2f726f4d44e35919c3ce1cbf2e3902916f2e5d3d4c048b1d7"
+bytes = 673612
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/drywall_4m.glb"
-sha256 = "db85862e1c8cab24581fe4bb6c9fd2c4b2abca5367c9114fb81f69dd9818b9f9"
-bytes = 256140
-author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+sha256 = "ce8f9e6494090e81fd3b431de3d1aaa040b7ec283fe57d8a574710a3fce36a12"
+bytes = 78744
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/stone_wall"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/drywall_4m_b.glb"
-sha256 = "380366acd74040db5fd539baeef33c7973d69a66b9a9f11d5236caccad09cc5d"
-bytes = 255940
-author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+sha256 = "ad5ef166c376820481c21a2ef98a3b782effafe74ab86949170657c907964c63"
+bytes = 78544
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/stone_wall"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_01.glb"
-sha256 = "552e504373c654f4ccd74da499f0c94ea8db6c1ca3fdcf12a37c1a0eea432342"
-bytes = 1962764
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+sha256 = "b306746b83f9b28b98147ea85c1fff4ab2dd86b7f929ab854d5985f4acb79310"
+bytes = 415196
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_02.glb"
-sha256 = "3a2124402e8f4b53a2033a063258cc0d3dec6d09249b7b38d812e5e00fd95665"
-bytes = 2105376
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+sha256 = "97819a18c7427c8f1f804d330d5032a26399fb793138d9907390fea828ee9a59"
+bytes = 557808
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_03.glb"
-sha256 = "14dc1a5209a408c0cdf1a197a43652b1667f0a256c148792f4b467a394111b2c"
-bytes = 2233120
-author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven)"
+sha256 = "f96cc4bf921138f7e5e4a3103e262a35a38e1e663e2b950c0a19751c2ed4ea78"
+bytes = 677844
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_04.glb"
-sha256 = "4e2ace74977c6a32547e9ff1f4cab4be99ca857b758d59c88a5c5a0289a69ba2"
-bytes = 2026496
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven); Dimitrios Savva (Poly Haven)"
+sha256 = "28e4bbc4f0a2f19a9b1eb54fb4faa3b882c70cc345a713d249ffb6d37bd8d7a2"
+bytes = 409816
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/terracotta_floor_tiles"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_05.glb"
-sha256 = "17737e99acb8773bdabead03d21d27487f4ffb01b982a79aef992fc1e1665545"
-bytes = 2068548
-author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven)"
+sha256 = "060eb40e456386bba5ead75a3995665d7fba769c5cbe5dfea36c7791a7b99add"
+bytes = 513272
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_06.glb"
-sha256 = "754f013d2252a5c8157ca9e7f39a73ea99cb768fe82da489d92a2f04fd51c34e"
-bytes = 2125268
-author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven)"
+sha256 = "7d66afdf37fe97a7115d19b7ee66eed36fc01a4e7b77ca8a5feff99a374c4f09"
+bytes = 569996
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_07.glb"
-sha256 = "85a0a05985f669158eddbe0bf9dd4a38ade562edce6e27ed410e2d16f1da294d"
-bytes = 2314580
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+sha256 = "9c69865893135e102f6fc1b99bcead7fe86173c7c2be7850f5020147ca87e96e"
+bytes = 767008
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_08.glb"
-sha256 = "9c1e140aa8982c1b44dad40ae350a99c6a732349ecff7d2883e1c11189e23a12"
-bytes = 1852348
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+sha256 = "9374153d1dafbd24ecac9dc3464e9b5cc1d509deb3009aa220a96a8794f4e1f7"
+bytes = 304780
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_09.glb"
-sha256 = "5cf346e6a5e95bba534029715b31f94ee961c333338669e6a2f0bdbd70a660fa"
-bytes = 2272192
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven); Rob Tuytel (Poly Haven)"
+sha256 = "a2e77344304b9a803aa97e9611c002ab8826f445be615f3f727c9f5fd1b2ee3b"
+bytes = 539508
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/sandstone_blocks_05"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_10.glb"
-sha256 = "eed05af4d45931fb6dfa337d57971259f641dcc51baeb00d8eed697c1030f7fa"
-bytes = 2446800
-author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven)"
+sha256 = "23e9b36c9913ad54b194adef9622cc2351695f3dc621d88afdfdf5ae837a0626"
+bytes = 891524
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_11.glb"
-sha256 = "9d198ee3b109a78df2edd2098371b473565ebce621173e31b79e2b25425e8239"
-bytes = 2110092
-author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven); Lennart Demes (ambientCG); Rob Tuytel (Poly Haven); Amal Kumar (Poly Haven)"
+sha256 = "15b7c2b2b54ba3ef70bb65758c9ea290133307fbedad7abb5adfb84fef36dc4e"
+bytes = 377412
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/stone_wall", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/sandstone_blocks_05", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/house_12.glb"
-sha256 = "f91f8dc787e3b205646a8f199570ca358c48b878198afdd7ec6cf73c3a72e9a2"
-bytes = 1843744
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Dimitrios Savva (Poly Haven)"
+sha256 = "01e59a024588f5ae6537d0edc96b88e3df7ca1d31924d82fcd4339fe69f908c2"
+bytes = 316984
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/terracotta_floor_tiles"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/jetty.glb"
-sha256 = "0648cd2e7c7977782dc670d28beb6638685e5b3f55bd61b6fb1d1afe94dfe22e"
-bytes = 836436
+sha256 = "ff51d42067efa1c5b505907ded6ce574e2dddf8b6a66b3cbf6ccf04025adc4f3"
+bytes = 148180
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -2538,45 +2745,243 @@ made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/lighthouse.glb"
-sha256 = "0805023dc343a034156193b51a5ae39cf8e13c53e9cd41ed7bb398bf41de56c8"
-bytes = 2393560
-author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+sha256 = "de1752f8c15e2a653ec7166164f7b4194a01b891839736013887ca4b562734f1"
+bytes = 660864
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/pergola.glb"
-sha256 = "7df674dfecff02dbd44db8f445eb6a8f4522fb69d6539cbddbdc65d34cbb82c3"
-bytes = 1908208
-author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG)"
+sha256 = "363b573c88ad3150654de85c93a64153f81748c9a47df08515df70446141af2c"
+bytes = 293996
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/cobblestone_floor_08"]
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/block_c.jpg"
+sha256 = "b4635854ae1427895f03a78500b20205e661b986f0528b0a6b899bf92f7263b3"
+bytes = 84308
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/block_n.jpg"
+sha256 = "510ee2e6b2400fd4a6864cb6ab177bc2507ecbd43b1e3adcea2aff95941f87a1"
+bytes = 100655
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/cobble_c.jpg"
+sha256 = "9aa6167b224ded89a5564e98b4fe5ad79f6e9811165bdedcb0c4ebce68ba13f3"
+bytes = 73165
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/cobblestone_floor_08"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/cobble_n.jpg"
+sha256 = "c0efb52fe5f1800f98206fa34f0a05240904df12c8403cc197f1e640334660d7"
+bytes = 75543
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/cobblestone_floor_08"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/dome_c.jpg"
+sha256 = "f833229e51cc146a21ff304016e01f99c691ec2edb52e35178dc606854c65153"
+bytes = 83972
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/dome_n.jpg"
+sha256 = "040243afef5056dc32722ba20d046066edf32d9b7fcce880ebabc27d1ef882ba"
+bytes = 134812
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/far_c.jpg"
+sha256 = "7681eb2ecadcec143f4eb389ab607c30d84b88dc5fa79b854d0a478495edde11"
+bytes = 332166
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Sơn Nguyễn (Poly Haven); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/yellow_stone_wall", "https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/far_n.jpg"
+sha256 = "32b025f461995b75de2a988f089c063e5d6abf76bb01071c7c1f8b68c2d968f4"
+bytes = 129811
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Sơn Nguyễn (Poly Haven); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/yellow_stone_wall", "https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/far_r.jpg"
+sha256 = "76e8936a7dda2205cbd6b7fac1a7d01eeddef5b37e613e3adc982db12d839707"
+bytes = 24240
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Sơn Nguyễn (Poly Haven); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/yellow_stone_wall", "https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/leaf_c.png"
+sha256 = "cc5c341d05537bb595fc2efb11a509926fb3f6ae8bc7c0827ba4f5507fb96d2c"
+bytes = 156269
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/paint_c.jpg"
+sha256 = "60f938ef2908c040ce8587f7e25bf660ca1718baa179dd86b756af678862886c"
+bytes = 85200
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/paint_n.jpg"
+sha256 = "8f65e39f33b3346617758f7522ffed6980d8e001ae2e85b5230ec0178d9defb4"
+bytes = 115278
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/paint_r.jpg"
+sha256 = "82b2fcd4571e7bc7d2392c89b32e01000cd57b7f35c8109c1c907771c79bb97a"
+bytes = 54153
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/roof_c.jpg"
+sha256 = "d4f8f6af06f5aa2255b40d3716be39c4cbcedfce94d04fb7068c8d6f3e8efe7d"
+bytes = 50590
+author = "Fairwhirl project (model or synthesis); Amal Kumar (Poly Haven); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/roof_n.jpg"
+sha256 = "67b80b7dcc69edc615bce1b3423cf15555dc38b618b1976e4cd5daf3b3bf64ff"
+bytes = 39175
+author = "Fairwhirl project (model or synthesis); Amal Kumar (Poly Haven); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/rubble_c.jpg"
+sha256 = "a820f7120e53972194e1b5d2920bc493571b87e42549b1cd9e4cffdc561e9eab"
+bytes = 73489
+author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/rubble_n.jpg"
+sha256 = "321756766a860b69327371b84973b2bbc279b75ab42cf9d2c7384cd3d8e4306c"
+bytes = 103765
+author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/stone_wall"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/stucco_c.jpg"
+sha256 = "f302db4f4fd9aafb4c70fa45e25b3f746d1905c476207a04578e90928d0a4a66"
+bytes = 34419
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/stucco_n.jpg"
+sha256 = "518b095a9270561f8ff06894134c1e7778aa972f7c93291cd95d20270b27c864"
+bytes = 50719
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/tilefloor_c.jpg"
+sha256 = "1eec05d7ff6b019bb54e52b475e15bf0df61620ca3b831baf5497be6b2aa0150"
+bytes = 42730
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/terracotta_floor_tiles"]
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/tex/tilefloor_n.jpg"
+sha256 = "7b8d7bbbe518b854d65573c6d7b841b4c444fffaa6cfd2a8db48059ff72b8c13"
+bytes = 26237
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/terracotta_floor_tiles"]
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/village_a.glb"
-sha256 = "62e5f40ff9bcd68441f680b0944af0296fd6ccf61aacce89cd891c71b0688c19"
-bytes = 4762448
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Sơn Nguyễn (Poly Haven); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+sha256 = "7314a2663a48ea1ba115b3c2932557359b848d1f0e1123c218f83506591000c1"
+bytes = 3448628
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/yellow_stone_wall", "https://polyhaven.com/a/stone_wall"]
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/village_a_lod1.glb"
+sha256 = "a6cb87b9068390173cd181f40a3080193fcc736ce60b75312ea895b6953b4ced"
+bytes = 2185100
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/village_b.glb"
-sha256 = "6cb5ae8d5991e8f62b3b9e63cffac5bca11f51861e5899a006594fdc8c4f808b"
-bytes = 3662256
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Sơn Nguyễn (Poly Haven); Dario Barresi, Charlotte Baglioni (Poly Haven)"
+sha256 = "13c94f1a238dce4591b093c34ecc9b8a85c24ffe8e8af51566ee200989d87133"
+bytes = 2348436
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/yellow_stone_wall", "https://polyhaven.com/a/stone_wall"]
+source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
 path = "village/watchtower.glb"
-sha256 = "08d6a30e5563beb14b9bf2185c16b69ef483c4ceb65b6b19be4b0e3f7c54f954"
-bytes = 1953332
-author = "Fairwhirl project (model or synthesis); Dario Barresi, Charlotte Baglioni (Poly Haven); Rob Tuytel (Poly Haven)"
+sha256 = "21764637a16720604690df89d19ab07bbaea2fea430b71b6f6280b61f6d61a5e"
+bytes = 246992
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/sandstone_blocks_05", "https://polyhaven.com/a/cobblestone_floor_08"]
+source = []
 made_by = "tools/village/build.sh"

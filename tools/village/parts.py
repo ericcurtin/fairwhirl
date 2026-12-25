@@ -111,7 +111,6 @@ def wall(g, w, z0, z1, ops, mat, plinth=None, lines=()):
 def opening(g, o, mat):
     far = g.far
     if far and o.get("arch"): o = dict(o, seg=6)
-    if g.tiny and o.get("kind", "win") in ("win", "french", "door"): o = dict(o, depth=0.0, seg=4)
     ol = outline(o); n = len(ol); d = o.get("depth", .2); kind = o.get("kind", "win"); x0, x1, zt = o["x"] - o["w"] / 2, o["x"] + o["w"] / 2, o["z"] + o["h"]
     if o.get("arch"):
         P = ol[2:]; h = len(P) // 2

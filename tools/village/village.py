@@ -241,7 +241,7 @@ def clubhouse(g):
     with g.push(T(-HW, -5.6, fz)): vine(g, [(.4, .2), (.35, 1.8), (.5, 3.2), (1.6, 3.65), (3.6, 3.7)], .33, 9); vine(g, [(17.6, .2), (17.6, 1.8), (17.4, 3.2), (16.2, 3.7)], .33, 9)
 def cafe(g, x, y, z, col):
     with g.push(T(x, y, z)):
-        parasol(g, 2.6, 1.5, col); g.lathe([(.25, 0), (.25, .03), (.04, .06), (.04, .7), (.5, .71), (.5, .75), (0, .75)], 14 if not g.far else 6, "paint:white")
+        parasol(g, 2.6, 1.5, col); g.lathe([(.25, 0), (.25, .03), (.04, .06), (.04, .7), (.5, .71), (.5, .75), (0, .75)][4 if g.far else 0:], 14 if not g.far else 6, "paint:white")
         for i in range(4 if not g.far or g.fine else 0):
             with g.push(R(i * pi / 2 + .5) @ T(0, -.85)): chair(g)
 def chair(g):

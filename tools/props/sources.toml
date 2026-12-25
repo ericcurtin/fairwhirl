@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Geometry, marks and most textures are made by our scripts; fabric weave and wood grain come from the listed CC0 photos.
+# Models, marks and most surfaces are made by our scripts; fabric weave and wood grain come from the listed CC0 photos.
 
 [[file]]
 path = "props/ball.glb"
@@ -17,30 +17,30 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/balloon.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/beach_set.glb"
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030", "https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/bench.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/bin.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
@@ -94,51 +94,51 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/fishing_boat.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/flagstick.glb"
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/golf_bag.glb"
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/golf_cart.glb"
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/hole_sign.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/motor_yacht.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/parasol.glb"
-author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
@@ -150,16 +150,16 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/putter_stick.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven); Lennart Demes (ambientCG)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter", "https://ambientcg.com/a/Fabric030"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/rake.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
@@ -178,16 +178,16 @@ made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/sailboat_dinghy.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
 path = "props/sailboat_sloop.glb"
-author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
-source = ["https://polyhaven.com/a/wood_shutter"]
+source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
@@ -209,4 +209,158 @@ path = "props/tee_marker.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/bag_c.jpg"
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/ball_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/ball_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/balloon.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/fabric_n.jpg"
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Fabric030"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/face_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/face_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/face_wood.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/flag_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/grip_c.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/grip_n.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/mark.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/mark_navy.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/phone.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/rope.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/sail_blue.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/sail_coral.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/sail_white.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/teak_c.jpg"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/towel.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/wicker.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/props/build.sh"
+
+[[file]]
+path = "props/tex/wood_c.jpg"
+author = "Fairwhirl project (model or synthesis); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/wood_shutter"]
 made_by = "tools/props/build.sh"
