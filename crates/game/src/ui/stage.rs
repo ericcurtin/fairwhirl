@@ -7,7 +7,7 @@ use crate::{
     camera::{Eye, FOV},
     director::{Director, View},
     people::{Actor, Who},
-    world::{Loaded, Order, Ready, kit::Kit},
+    world::{Loaded, Order, Ready, Soon, kit::Kit},
 };
 use bevy::{
     camera::{Exposure, Hdr, RenderTarget},
@@ -48,11 +48,11 @@ fn scene(
     ready: Res<Ready>,
     (book, me, desk, kit): (Res<Book>, Res<Profile>, Res<Desk>, Res<Kit>),
     round: Option<Res<Round>>,
-    gltfs: Res<Assets<Gltf>>,
+    (gltfs, server, soon): (Res<Assets<Gltf>>, Res<AssetServer>, Option<Res<Soon>>),
     mut shown: Local<Option<(Entity, String, Screen, Entity)>>,
 ) {
     let s = *screen.get();
-    if order.is_none() && ready.0 && s != Screen::Play {
+    if order.is_none() && soon.is_none() && ready.0 && s != Screen::Play {
         commands.insert_resource(Order { course: 0, hole: VIEW_HOLE, pin: 1, wind: Vec2::new(1.5, -2.0) });
     }
     let Some(l) = loaded else { return };
@@ -76,7 +76,7 @@ fn scene(
         commands.entity(e).try_despawn();
     }
     let Some((worn, id, x)) = want else { return };
-    let Some(model) = kit.models.get(&format!("people/{worn}")).and_then(|h| gltfs.get(h)?.default_scene.clone()) else { return };
+    let Some(model) = kit.person(&server, &gltfs, &worn).here() else { return };
     let y = l.map.height(x as f64, 0.0) as f32;
     let at = Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_y(-x * 0.16 + 0.12));
     let actor = Actor::new(Who::Model, &id, book.golfer(&id).style);
@@ -115,12 +115,12 @@ fn look(screen: Res<State<Screen>>, loaded: Option<Res<Loaded>>, me: Res<Profile
 #[derive(Component)]
 struct Booth;
 
-/// Photographs everybody once, high above the course where nothing else is.
+/// Photographs everybody without a portrait in the bundle, high above the course where nothing else is.
 fn portraits(
     mut commands: Commands,
     loaded: Option<Res<Loaded>>,
     book: Res<Book>,
-    kit: Res<Kit>,
+    (kit, server): (Res<Kit>, Res<AssetServer>),
     gltfs: Res<Assets<Gltf>>,
     mut images: ResMut<Assets<Image>>,
     mut g: ResMut<Gallery>,
@@ -137,10 +137,19 @@ fn portraits(
     all.push(("bruno", SwingStyle::Smooth));
     all.extend(book.golfers.iter().flat_map(|g| g.outfits.iter().skip(1).map(|o| (o.model.as_str(), g.style))));
     all.extend(book.golfers.iter().flat_map(|g| g.friends.iter().map(|f| (f.model.as_str(), SwingStyle::Smooth))));
+    if done.0 == 0 && done.1 == 0 {
+        for f in crate::bundle::list("people/face", ".png") {
+            let id = f.trim_start_matches("people/face/").trim_end_matches(".png").to_string();
+            g.faces.entry(id).or_insert_with(|| server.load(f));
+        }
+    }
+    while all.get(done.0).is_some_and(|(id, _)| g.faces.contains_key(*id)) {
+        done.0 += 1;
+    }
     let Some((id, style)) = all.get(done.0) else { return };
     let up = 5000.0 + done.0 as f32 * 40.0;
     if done.1 == 0 && picture.is_none() {
-        let Some(model) = kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone()) else {
+        let Some(model) = kit.person(&server, &gltfs, id).here() else {
             return;
         };
         let size = 256;

@@ -14,7 +14,11 @@ use crate::{
     director::Director,
     play::{Feeling, Game, Moment, Motion, SLAP, club_model},
     quality::Quality,
-    world::{Loaded, kit::Kit, sites::Yard},
+    world::{
+        Loaded,
+        kit::{Kit, Person},
+        sites::Yard,
+    },
 };
 use bevy::{
     camera::visibility::NoFrustumCulling, gltf::Gltf, mesh::morph::MorphWeights, platform::collections::HashMap, prelude::*,
@@ -117,7 +121,7 @@ struct Mood {
 }
 
 fn fetch(server: Res<AssetServer>, mut kit: ResMut<Kit>) {
-    kit.load(&server, "people");
+    kit.load_crowd(&server);
 }
 
 /// Puts people on the hole when it changes.
@@ -127,7 +131,7 @@ fn cast(
     loaded: Option<Res<Loaded>>,
     screen: Res<State<Screen>>,
     (book, profile): (Res<Book>, Res<Profile>),
-    kit: Res<Kit>,
+    (kit, server): (Res<Kit>, Res<AssetServer>),
     gltfs: Res<Assets<Gltf>>,
     q: Res<Quality>,
     old: Query<(Entity, &Actor)>,
@@ -139,15 +143,23 @@ fn cast(
     if *done == Some(key) {
         return;
     }
+    let scene = |id: &str| kit.person(&server, &gltfs, id);
+    // Nobody comes before all are here.
+    if playing && let Some(round) = &round {
+        let all = round.players.iter().map(|p| book.golfer(&p.golfer));
+        let names = all.flat_map(|g| [profile.settings.worn(g), g.caddie.as_str()]);
+        if names.map(scene).filter(|p| matches!(p, Person::Coming)).count() > 0 {
+            return;
+        }
+    }
     *done = Some(key);
     for (e, a) in &old {
         if a.who != Who::Model {
             commands.entity(e).try_despawn();
         }
     }
-    let scene = |id: &str| kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone());
     let mut put = |who: Who, id: &str, model: &str, style: SwingStyle, at: Transform| {
-        let s = scene(model)?;
+        let s = scene(model).here()?;
         let e = commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root))).id();
         // The slap shot keeps his own bag at hand, to kick.
         if who == Who::Caddie

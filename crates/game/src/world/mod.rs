@@ -63,6 +63,10 @@ struct Making(Task<Made>);
 #[derive(Resource)]
 struct Lights(Vec<(String, Handle<Image>)>);
 
+/// The course of a script, so that no other is loaded first.
+#[derive(Resource)]
+pub struct Soon(pub usize);
+
 /// Set once the shared pictures and models are in memory.
 #[derive(Resource, Default)]
 pub struct Ready(pub bool);
@@ -138,13 +142,14 @@ fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) 
 /// Fetches what the next course needs and lets go of the last one.
 fn stock(
     order: Option<Res<Order>>,
+    soon: Option<Res<Soon>>,
     server: Res<AssetServer>,
     mut kit: ResMut<kit::Kit>,
     mut art: ResMut<land::GroundArt>,
     mut ready: ResMut<Ready>,
     mut now: Local<Option<usize>>,
 ) {
-    let course = order.map_or(0, |o| o.course);
+    let course = order.map(|o| o.course).or(soon.map(|s| s.0)).unwrap_or(0);
     if *now == Some(course) {
         return;
     }

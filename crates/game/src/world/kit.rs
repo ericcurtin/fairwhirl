@@ -8,11 +8,30 @@ use bevy::{
     platform::collections::HashMap,
     prelude::*,
 };
+use std::sync::Mutex;
 
 /// Loaded models by name, such as `plants/pine_a`.
 #[derive(Resource, Default)]
 pub struct Kit {
     pub models: HashMap<String, Handle<Gltf>>,
+    /// Golfers and caddies come when they are asked for. The last ones stay.
+    guests: Mutex<Vec<(String, Handle<Gltf>)>>,
+}
+
+/// Two outfits for each of four players, and their caddies.
+const GUESTS: usize = 12;
+
+/// Whether a person can be shown.
+pub enum Person {
+    Here(Handle<WorldAsset>),
+    Coming,
+    Unknown,
+}
+
+impl Person {
+    pub fn here(self) -> Option<Handle<WorldAsset>> {
+        if let Self::Here(h) = self { Some(h) } else { None }
+    }
 }
 
 #[derive(Clone)]
@@ -25,9 +44,26 @@ pub struct Piece {
 }
 
 impl Kit {
-    pub fn load(&mut self, server: &AssetServer, folder: &str) {
-        // The village once more, in one file for editing.
-        for f in crate::bundle::list(folder, ".glb").into_iter().filter(|f| !f.contains("_kit")) {
+    /// The model of a person, loaded on the first call.
+    pub fn person(&self, server: &AssetServer, gltfs: &Assets<Gltf>, id: &str) -> Person {
+        let name = format!("people/{id}");
+        let model = self.models.get(&name).cloned().unwrap_or_else(|| {
+            let mut g = self.guests.lock().unwrap_or_else(|e| e.into_inner());
+            let known = g.iter().position(|(n, _)| *n == name).map(|i| g.remove(i));
+            let guest = known.unwrap_or_else(|| (name.clone(), server.load(format!("{name}.glb"))));
+            let h = guest.1.clone();
+            g.insert(0, guest);
+            g.truncate(GUESTS);
+            h
+        });
+        match server.recursive_dependency_load_state(&model) {
+            s if s.is_loaded() => gltfs.get(&model).and_then(|g| g.default_scene.clone()).map_or(Person::Unknown, Person::Here),
+            s if s.is_failed() => Person::Unknown,
+            _ => Person::Coming,
+        }
+    }
+    pub fn load_crowd(&mut self, server: &AssetServer) {
+        for f in crate::bundle::list("people", ".glb").into_iter().filter(|f| f.contains("/crowd_") || f.contains("/extra_")) {
             let name = f.trim_end_matches(".glb").to_string();
             self.models.entry(name).or_insert_with(|| server.load(f));
         }

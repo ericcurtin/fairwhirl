@@ -148,6 +148,13 @@ pub fn engine(app: &mut App, args: &Args) {
     }
 }
 
+/// A course by its id or number.
+fn course(name: &str) -> usize {
+    let all = fairwhirl_content::courses();
+    let number = || name.parse::<usize>().ok().map(|n| n.saturating_sub(1));
+    all.iter().position(|x| x.id == name).or_else(number).unwrap_or(0).min(all.len() - 1)
+}
+
 /// The picture everything is drawn to when there is no window.
 #[derive(Resource, Clone)]
 pub struct Target(pub Handle<Image>);
@@ -158,6 +165,10 @@ impl Plugin for StudioPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(self.0.clone()).add_systems(Startup, setup);
         if self.0.demo.is_some() {
+            if let Some(first) = self.0.demo.as_ref().and_then(|d| d.front()).filter(|w| w.trim().starts_with("play")) {
+                let named = first.split_whitespace().find_map(|w| w.strip_prefix("course="));
+                app.insert_resource(world::Soon(named.map_or(0, course)));
+            }
             app.init_resource::<Fake>().init_resource::<Reel>().add_systems(PreUpdate, run);
             app.add_systems(PostUpdate, bare.run_if(resource_exists::<Bare>));
             app.add_plugins((
@@ -379,10 +390,7 @@ fn run(
             };
             profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees };
             commands.insert_resource(Plan {
-                course: key("course").map_or(0, |c| {
-                    let all = fairwhirl_content::courses();
-                    all.iter().position(|x| x.id == c).or(c.parse::<usize>().ok().map(|n| n - 1)).unwrap_or(0).min(all.len() - 1)
-                }),
+                course: key("course").map_or(0, course),
                 first: knum("hole").map_or(0, |h| (h as usize).clamp(1, 18) - 1),
                 holes: knum("holes").map_or(1, |h| (h as usize).clamp(1, 18)),
                 mode: match key("mode") {
@@ -494,7 +502,9 @@ fn run(
                 let all = w.resource::<bevy::diagnostic::DiagnosticsStore>();
                 let mut v: Vec<_> = all
                     .iter()
-                    .filter_map(|d| Some((d.path().to_string().strip_suffix("/elapsed_gpu")?.replace("render/", ""), d.average()?)))
+                    .filter_map(|d| {
+                        Some((d.path().to_string().strip_suffix("/elapsed_gpu")?.replace("render/", ""), d.average()?))
+                    })
                     .collect();
                 v.sort_by(|a, b| b.1.total_cmp(&a.1));
                 let sum: f64 = v.iter().map(|x| x.1).sum();
