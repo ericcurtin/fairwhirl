@@ -260,7 +260,7 @@ def crate(g, x, y, z=0, w=.7, d=.5, h=.4, a=0, mat="c:timber", fill=None):
         g.box(-w / 2, -d / 2, 0, w / 2, d / 2, h, mat, 0, skip="t" + "d")
         if not g.far:
             for i in range(3): q = h * i / 3 + .02; g.box(-w / 2 - .012, -d / 2 - .012, q, w / 2 + .012, d / 2 + .012, q + h / 3 - .05, mat, skip="td")
-        g.quad((-w / 2, -d / 2, h - .06), (w / 2, -d / 2, h - .06), (w / 2, d / 2, h - .06), (-w / 2, d / 2, h - .06), fill or "c:darkwood")
+        g.quad((-w / 2, -d / 2, h - .012), (w / 2, -d / 2, h - .012), (w / 2, d / 2, h - .012), (-w / 2, d / 2, h - .012), fill or "c:darkwood")
 def bench(g, x, y, z=0, a=0, w=1.6, mat="c:timber", back=True):
     with g.push(T(x, y, z) @ R(a)):
         for i in range(3): g.box(-w / 2, -.22 + i * .15, .43, w / 2, -.09 + i * .15, .47, mat, .008)
@@ -286,7 +286,7 @@ def creel(g, x, y, z=0, a=0):
     """Lobster pot: arched frame with netting."""
     with g.push(T(x, y, z) @ R(a)):
         g.box(-.34, -.22, 0, .34, .22, .05, "c:timber"); k = 3 if g.far else 5; A = [(.21 * math.cos(pi * i / k), .05 + .33 * math.sin(pi * i / k)) for i in range(k + 1)]
-        for (a0, b0), (a1, b1) in zip(A, A[1:]): g.quad((.33, a0, b0), (.33, a1, b1), (-.33, a1, b1), (-.33, a0, b0), "c:net")
+        for (a0, b0), (a1, b1) in zip(A, A[1:]): g.quad((-.33, a0, b0), (-.33, a1, b1), (.33, a1, b1), (.33, a0, b0), "c:net")
         for s in (-1, 1): q = [(s * .33, p, q_) for p, q_ in A]; g.poly(q if s > 0 else q[::-1], "c:net")
         if not g.far: [g.path([(e, p * 1.06, q_ + .01) for p, q_ in A], .014, "c:tan", 4, False) for e in (-.32, 0, .32)]
 def coil(g, x, y, z=0, r=.3, mat="c:rope"):
@@ -295,6 +295,7 @@ def boat(g, x, y, z=0, a=0, L=4.2, B=1.5, col="c:blue", stripe="c:white", tilt=0
     """Small open boat; z is its waterline."""
     with g.push(T(x, y, z) @ R(a) @ R(tilt, "Y")):
         n, m = (8, 4) if g.far else (12, 6); hull(g, L, B, L * .12, L * .05, col, stripe, boot, "c:timber", n=n, m=m, inside=L * .035)
+        z = lambda t: L * .12 * (1 + .352 * (1 - t) ** 2.2) - .01; w = B / 2 * math.sin(.16 / .62 * pi / 2) ** .8; g.poly([(0, -L * .52, z(0)), (w, -L * .36, z(.14)), (-w, -L * .36, z(.14))], "c:timber")
         for t in (-.12, .12, .34): g.box(-B * .44, L * t - .1, L * .085, B * .44, L * t + .1, L * .085 + .035, "c:timber")
         if not g.far: [g.tube((s * .25, -L * .28, L * .1), (s * .3, L * .36, L * .11), .022, "c:tan", 5) for s in (-1, 1)]
 def fence(g, a, b, h=1.0, step=2.2, mat="c:white", rails=2, z=0, z1=None):
@@ -348,7 +349,7 @@ def column(g, x, y, z0, z1, r=.3, mat="c:stone", seg=14, base=True):
         g.lathe([(r, r * .6), (r * .99, h * .35), (r * .84, h - r * .95), (r * .98, h - r * .9), (r * .86, h - r * .82), (r * 1.15, h - r * .42)], n, mat, sharp=40); g.box(-r * 1.25, -r * 1.25, h - r * .42, r * 1.25, r * 1.25, h, mat)
 def pediment(g, x0, x1, y, z, h, d=.7, mat="c:stone", fill="ashlar:pale", out=.35):
     """Triangle with raking cornices; its face is at y and it is d deep."""
-    xm = (x0 + x1) / 2; q = [(x0, y, z), (x1, y, z), (xm, y, z + h)]; g.poly(q, fill, [(p[0], p[2]) for p in q]); g.box(x0 - out, y - out, z - .16, x1 + out, y + d, z + .1, mat, .03)
+    xm = (x0 + x1) / 2; q = [(x0, y, z), (x1, y, z), (xm, y, z + h)]; g.poly(q, fill, [(p[0], p[2]) for p in q]); b = [(p[0], y + d - .05, p[2]) for p in q[::-1]]; g.poly(b, fill, [(p[0], p[2]) for p in b]); g.box(x0 - out, y - out, z - .16, x1 + out, y + d, z + .1, mat, .03)
     for s, xe in ((1, x0 - out), (-1, x1 + out)):
         L = math.hypot(xm - xe, h + out * h / (xm - x0)); t = math.atan2(h, abs(xm - x0))
         with g.push(T(xe, y, z + .02) @ (S(-1, 1, 1) if s < 0 else S(1)) @ R(-t, "Y")): g.box(0, -out, 0, L, d, .24, mat, .03)

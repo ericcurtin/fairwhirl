@@ -114,9 +114,9 @@ def cottages_a(g):
     g.tube((2.2, -4.45, -.3), (2.2, -4.45, 2.3), .05, "c:greywood", 6); g.tube((6.6, -4.45, -.3), (6.6, -4.45, 2.3), .05, "c:greywood", 6); net(g, (2.2, -4.45, 2.15), (6.6, -4.45, 2.15), 1.5)
 def net(g, a, b, h, sag=.25, n=9):
     """Fishing net hung up to dry."""
-    a, b = V(a), V(b); f = lambda u, v: a.lerp(b, u) + V((0, .16 * math.sin(u * 17 + v * 2), -sag * math.sin(pi * u) - v * h * (1 - .22 * abs(math.sin(u * 9))))); 
+    a, b = V(a), V(b); side = V((a.y - b.y, b.x - a.x, 0)).normalized() * .02; f = lambda u, v: a.lerp(b, u) + side * 8 * math.sin(u * 17 + v * 2) + V((0, 0, -sag * math.sin(pi * u) - v * h * (1 - .22 * abs(math.sin(u * 9))))); 
     for i in range(n):
-        for j in range(2): q = [f(i / n, (j + 1) / 2), f((i + 1) / n, (j + 1) / 2), f((i + 1) / n, j / 2), f(i / n, j / 2)]; [(g.poly(t, "c:net"), g.poly([p + V((0, .02, 0)) for p in t[::-1]], "c:net")) for t in (q[:3], [q[0], q[2], q[3]])]
+        for j in range(2): q = [f(i / n, (j + 1) / 2), f((i + 1) / n, (j + 1) / 2), f((i + 1) / n, j / 2), f(i / n, j / 2)]; [(g.poly(t, "c:net"), g.poly([p + side for p in t[::-1]], "c:net")) for t in (q[:3], [q[0], q[2], q[3]])]
     if not g.far: [g.blob(f(i / 7, 0), .07, "c:orange", 0, 0) for i in range(1, 7)]
 @piece(damp=1.4)
 def cottages_b(g):
@@ -284,7 +284,7 @@ def harbour_small(g):
         with g.push(T(-6.4, 9.4)): block(g, -3, -2.6, 3, 2.6, 0, 2.9, "upright:tarred", {"f": [dict(x=3, z=0, w=2.4, h=2.3, kind="door", pane="c:barn_door", trim="c:white", tw=.1, depth=.12)], "l": win(2.6, 1.0, trim="c:white"), "b": win(3, 1.1, trim="c:white")}, gables="y", pitch=.95, found=0); gable_roof(g, -3, -2.6, 3, 2.6, 2.9, .95, "greyslate", .25, .25, "c:lead", "c:white", .08, "y")
         with g.push(T(19.0, 9.0)): cottage(g, -4.4, 8.8, 6.0, 2.8, "harl:yellow", .95, "door_navy", 4.4, (1.6, 7.2), (2.2, 6.6), y0=-3.0, box=(1.6, 7.2)); [skews(g, x, -3.05, 3.05, 2.8, .95, A, .36) for x in (-4.28, 4.28)]; [stack(g, x, 0, 4.8, 6.6, .8, .75, "harl:white", 2) for x in (-4, 4)]
         # hand crane
-        with g.push(T(-1.2, 4.6) @ R(.35)): g.lathe([(.75, 0), (.75, .3), (.4, .4), (.32, 2.4), (.2, 2.6)], 10, "c:green", sharp=40); g.tube((0, 0, 1.0), (0, -3.9, 4.6), .13, "c:green", 6); g.tube((0, .3, 2.7), (0, -3.8, 4.55), .05, "c:green", 5); g.tube((0, 0, 2.3), (0, .8, 2.9), .08, "c:green", 5); g.tube((0, -3.85, 4.5), (0, -3.85, 1.9), .025, "c:iron", 4); g.box(-.45, .35, .9, .45, .75, 1.7, "c:iron", .04); crate(g, 0, -3.85, 1.3, .9, .8, .6)
+        with g.push(T(-1.2, 4.6) @ R(.35)): g.lathe([(.75, 0), (.75, .3), (.4, .4), (.32, 2.4), (.2, 2.6), (0, 2.62)], 10, "c:green", sharp=40); g.tube((0, 0, 1.0), (0, -3.9, 4.6), .13, "c:green", 6); g.tube((0, .3, 2.7), (0, -3.8, 4.55), .05, "c:green", 5); g.tube((0, 0, 2.3), (0, .8, 2.9), .08, "c:green", 5); g.tube((0, -3.85, 4.5), (0, -3.85, 1.9), .025, "c:iron", 4); g.box(-.45, .35, .9, .45, .75, 1.7, "c:iron", .04); crate(g, 0, -3.85, 1.3, .9, .8, .6)
         for x, y, z in ((-12, 3.9, 0), (-11.2, 4.0, 0), (-10.4, 3.9, 0), (-11.6, 4.0, .38), (-10.8, 3.9, .38), (-12.2, 4.9, 0), (-11.3, 5.0, 0), (4.4, 4.2, 0), (5.2, 4.3, 0), (4.8, 4.3, .38), (17, -10.6, 0), (17.8, -10.4, 0)): creel(g, x, y, z, g.rng.uniform(-.2, .2))
         for x, y in ((1.6, 7.6), (2.3, 7.9), (2.0, 7.1), (-22.6, -9.0)): barrel(g, x, y)
         for x, y, f in ((3.3, 7.5, "c:zinc"), (4.2, 7.7, "c:orange"), (3.7, 8.4, None)): crate(g, x, y, a=g.rng.uniform(-.2, .2), fill=f)
