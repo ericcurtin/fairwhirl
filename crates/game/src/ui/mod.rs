@@ -659,6 +659,12 @@ fn feel(
     }
 }
 
+/// Seconds a slide has been going after a frame of `dt`. It follows real time, and on a
+/// machine that cannot show it smoothly it is over at once.
+fn glide(now: f32, dt: f32, whole: f32) -> f32 {
+    if dt > 0.05 { (now + dt).max(whole) } else { now + dt }
+}
+
 fn enter(
     mut commands: Commands,
     mut list: Query<(Entity, &Enter, &mut UiTransform)>,
@@ -668,8 +674,10 @@ fn enter(
 ) {
     clock.retain(|e, _| list.contains(*e));
     for (e, from, mut tr) in &mut list {
+        let fresh = !clock.contains_key(&e);
         let c = clock.entry(e).or_insert(-from.1);
-        *c += time.delta_secs().min(0.05);
+        // Nothing moves before its first frame.
+        *c = if fresh { *c } else { glide(*c, time.delta_secs(), 0.34) };
         let k = if t.calm { 1.0 } else { (*c / 0.34).clamp(0.0, 1.0) };
         let left = (1.0 - k).powi(3);
         tr.translation = Val2::px(from.0.x * left, from.0.y * left);
@@ -1208,7 +1216,7 @@ fn toasts(
         }
     }
     for (e, mut n, mut tr) in &mut notes {
-        n.0 += time.delta_secs().min(0.05);
+        n.0 = if n.0 < 0.30 { glide(n.0, time.delta_secs(), 0.30) } else { n.0 + time.delta_secs() };
         let k = if t.calm { 1.0 } else { (n.0 / 0.30).min(1.0) };
         let out = ((n.0 - 4.2) / 0.30).clamp(0.0, 1.0);
         tr.translation = {
@@ -1277,4 +1285,25 @@ fn toasts(
             });
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slides_follow_the_clock() {
+        let run = |dt: f32| {
+            let (mut c, mut real) = (0.0, 0.0);
+            while c < 0.34 {
+                c = glide(c, dt, 0.34);
+                real += dt;
+            }
+            real
+        };
+        assert!((run(1.0 / 60.0) - 0.34).abs() < 0.02);
+        // Slow frames: one step, not seconds of creeping.
+        assert_eq!(run(0.4), 0.4);
+        assert_eq!(run(0.06), 0.06);
+    }
 }

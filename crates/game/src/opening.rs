@@ -168,7 +168,7 @@ fn fill(
     mut notes: Query<&mut Text, With<Note>>,
     mut shown: Local<f32>,
 ) {
-    let step = time.delta_secs().min(0.05) * 4.0;
+    let step = time.delta_secs() * 4.0;
     *shown += (o.share - *shown).max(0.0) * step.min(1.0);
     bars.iter_mut().for_each(|mut n| n.width = percent(*shown * 100.0));
     let word = match o.act {
@@ -195,7 +195,7 @@ fn curtain(mut commands: Commands, args: Res<Args>) {
 
 fn lift(mut commands: Commands, time: Res<Time<Real>>, mut all: Query<(Entity, &mut Curtain)>) {
     for (e, mut c) in &mut all {
-        c.0 -= time.delta_secs().min(0.034) / LIFT;
+        c.0 -= time.delta_secs() / LIFT;
         if c.0 <= 0.0 {
             commands.entity(e).despawn();
         } else {
