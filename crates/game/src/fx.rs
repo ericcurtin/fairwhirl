@@ -368,14 +368,18 @@ fn flag(
     time: Res<Time>,
     eye: Query<&Transform, (With<Eye>, Without<Flag>)>,
     loaded: Option<Res<Loaded>>,
+    game: Option<Res<Game>>,
 ) {
     let (Ok(eye), Some(l)) = (eye.single(), loaded) else { return };
     let t = time.elapsed_secs();
+    let portrait = game.is_some_and(|g| matches!(g.stage, Stage::Rest | Stage::HoleOver));
     let speed = l.order.wind.length();
     for (mut root, kids) in &mut q {
         // The flag stays readable from the tee.
         let far = root.translation.distance(eye.translation);
-        root.scale = Vec3::splat((far / 95.0).clamp(1.0, 2.6));
+        // Somebody has pulled it out when it would stand before a golfer's face.
+        let there = !(portrait && far < 7.0);
+        root.scale = Vec3::splat((far / 95.0).clamp(1.0, 2.6) * there as u32 as f32);
         for k in kids {
             if let Ok(mut p) = parts.get_mut(*k)
                 && p.translation.y > 1.0

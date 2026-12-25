@@ -578,6 +578,7 @@ impl HoleMap {
     fn gather(&mut self, seed: u64) {
         let mut r = Rng::new(seed).fork(0xC20D);
         for (x, d, n) in self.hole.crowd.clone() {
+            let n = n * 3 / 2;
             let c = world((x, d));
             let spread = 1.4 * (n as f64).sqrt();
             let mut placed: Vec<DVec2> = Vec::new();

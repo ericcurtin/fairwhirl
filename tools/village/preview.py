@@ -41,5 +41,7 @@ sun = bpy.data.lights.new("s", "SUN"); sun.energy = 4.6; sun.angle = .01; sun.co
 cam = bpy.data.cameras.new("c"); cam.lens = float(os.environ.get("LENS", 50)); co = bpy.data.objects.new("c", cam); s.collection.objects.link(co); s.camera = co; cam.clip_end = 5000; cam.clip_start = .01
 d = V((math.sin(math.radians(az)) * math.cos(math.radians(el)), -math.cos(math.radians(az)) * math.cos(math.radians(el)), math.sin(math.radians(el)))); fov = 2 * math.atan(18 / cam.lens); t = os.environ.get("AT")
 if t: c = V([float(v) for v in t.split(",")]); c = V((c.x, -c.z, c.y))
-co.location = c + d * r / math.sin(fov / 2 * H / W * 1.15 if W > H else fov / 2) / zoom; co.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+co.location = c + d * r / math.sin(fov / 2 * H / W * 1.15 if W > H else fov / 2) / zoom
+if os.environ.get("DIST"): co.location = c + d * float(os.environ["DIST"])            # metres from the middle
+co.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
 s.view_settings.view_transform = "AgX" if os.environ.get("AGX") else "Standard"; s.view_settings.exposure = float(os.environ.get("EXP", 0)); s.render.resolution_x, s.render.resolution_y = W, H; s.render.filepath = out; s.render.image_settings.file_format = "PNG"; bpy.ops.render.render(write_still=True)

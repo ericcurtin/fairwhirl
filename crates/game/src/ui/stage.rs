@@ -124,6 +124,7 @@ fn portraits(
     mut g: ResMut<Gallery>,
     old: Query<Entity, With<Booth>>,
     bones: Query<(&Name, &GlobalTransform)>,
+    pipes: Res<crate::pipes::Pipes>,
     mut camera: Query<&mut Transform, (With<Booth>, With<Camera3d>)>,
     eye: Query<&Exposure, With<Eye>>,
     mut done: Local<(usize, u32)>,
@@ -134,7 +135,7 @@ fn portraits(
     all.push(("bruno", SwingStyle::Smooth));
     let Some((id, style)) = all.get(done.0) else { return };
     let up = 5000.0 + done.0 as f32 * 40.0;
-    if done.1 == 0 {
+    if done.1 == 0 && picture.is_none() {
         let Some(model) = kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone()) else {
             return;
         };
@@ -169,7 +170,10 @@ fn portraits(
         let side = l.weather.to_sun().x.signum() * 0.28;
         *c = Transform::from_translation(at + Vec3::new(side, 0.02, 1.0).normalize() * 1.85).looking_at(at, Vec3::Y);
     }
-    done.1 += 1;
+    // Nothing is drawn until the shaders are ready.
+    if pipes.waiting() == 0 {
+        done.1 += 1;
+    }
     if done.1 > 45 {
         old.iter().for_each(|e| commands.entity(e).try_despawn());
         if let Some((id, img)) = picture.take() {

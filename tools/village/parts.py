@@ -14,7 +14,7 @@ def outline(o, grow=0.0):
 
 def leafy_box(g, x, y, z, w, kind="geranium", box="paint:clay"):
     g.box(x - w / 2, y - .22, z, x + w / 2, y, z + .2, box, .015, skip="" if not g.far else "bd")
-    if g.far: g.blob((x, y - .11, z + .3), w * .3, "paint:bush_red" if kind == "geranium" else "paint:bush_pink", 1, .3, .6, x); return
+    if g.far and not g.fine: g.blob((x, y - .11, z + .3), w * .3, "paint:bush_red" if kind == "geranium" else "paint:bush_pink", 1, .3, .6, x); return
     with g.push(T(x, y - .11, z + .26)): g.clump((0, -.03, 0), w * .5, .13, .15, int(10 * w) + 3, .42, "leaf:" + kind)
 
 def shutters(g, o, col, ang, d=.045):
@@ -42,6 +42,12 @@ def balustrade(g, a, b, h=.95, mat="paint:trim", posts=True):
     """Turned stone balusters under a coping."""
     a, b = V(a), V(b); d = b - a; L = d.length; ang = math.atan2(d.y, d.x)
     with g.push(Matrix.Translation(a) @ R(ang)):
+        if g.fine:
+            g.box(0, -.11, 0, L, .11, .12, mat, skip="d"); g.box(0, -.14, h - .12, L, .14, h, mat); n = max(1, round(L / 2.6)); k = 9
+            for i in range(n + 1): x = L * i / n; g.box(x - .13, -.13, .1, x + .13, .13, h - .1, mat, skip="td")
+            for i in range(n * k):
+                if i % k: x = L * i / n / k; q = [(x - .055, 0, .12), (x + .055, 0, .12), (x + .055, 0, h - .12), (x - .055, 0, h - .12)]; g.poly(q, mat); g.poly([(a, .01, c) for a, _, c in q[::-1]], mat)
+            return
         if g.far: g.box(0, -.1, 0, L, .1, h, mat, skip="d"); return
         g.box(0, -.11, 0, L, .11, .12, mat, .015); g.box(-.02, -.14, h - .12, L + .02, .14, h, mat, .025)
         n = max(1, round(L / 2.6)) if posts else 1
@@ -105,6 +111,7 @@ def wall(g, w, z0, z1, ops, mat, plinth=None, lines=()):
 def opening(g, o, mat):
     far = g.far
     if far and o.get("arch"): o = dict(o, seg=6)
+    if g.tiny and o.get("kind", "win") in ("win", "french", "door"): o = dict(o, depth=0.0, seg=4)
     ol = outline(o); n = len(ol); d = o.get("depth", .2); kind = o.get("kind", "win"); x0, x1, zt = o["x"] - o["w"] / 2, o["x"] + o["w"] / 2, o["z"] + o["h"]
     if o.get("arch"):
         P = ol[2:]; h = len(P) // 2
@@ -140,7 +147,7 @@ def opening(g, o, mat):
     if o.get("balc"): balcony(g, o["x"], o["z"], o.get("bw", o["w"] + 1.3), o.get("bd", .95), o.get("rail", "iron"), o["balc"] if isinstance(o["balc"], str) else None)
     if o.get("box"): leafy_box(g, o["x"], -.1, o["z"] - .02, o["w"] * 1.05, o["box"])
     if o.get("awn"): awning(g, o["x"], zt + .35, o["w"] + .7, 1.3, o["awn"])
-    if o.get("hood") and not far: g.box(x0 - .25, -.32, zt + .16, x1 + .25, 0, zt + .26, "paint:trim", .02, skip="b"); g.box(x0 - .18, -.2, zt + .08, x1 + .18, 0, zt + .17, "paint:trim", .02, skip="b")
+    if o.get("hood") and (g.fine or not far): g.box(x0 - .25, -.32, zt + .16, x1 + .25, 0, zt + .26, "paint:trim", .02, skip="b"); g.box(x0 - .18, -.2, zt + .08, x1 + .18, 0, zt + .17, "paint:trim", .02, skip="b")
 
 # ---------- roofs ----------
 WAVE = ((0, 0), (.16, .62), (.5, 1), (.84, .62))
@@ -217,6 +224,9 @@ def roof(g, x0, y0, x1, y1, z, kind="hip", pitch=.42, oe=.45, og=.28, wallmat=No
     return zr
 
 def chimney(g, x, y, z, h=1.1, mat="stucco:cream", w=.55):
+    if g.fine:
+        for s in (-1, 1): g.poly([(x - s * (w / 2 + .1), y - s * .34, z + h + .24), (x + s * (w / 2 + .1), y - s * .34, z + h + .24), (x + s * (w / 2 + .1), y, z + h + .45), (x - s * (w / 2 + .1), y, z + h + .45)], "roof")
+        g.box(x - w / 2, y - .2, z - 1, x + w / 2, y + .2, z + h + .24, mat, skip="d"); return
     if g.far: g.box(x - w / 2, y - .2, z - 1, x + w / 2, y + .2, z + h, mat, skip="d"); g.box(x - w / 2 - .06, y - .26, z + h, x + w / 2 + .06, y + .26, z + h + .12, "paint:clay", skip="d"); return
     g.box(x - w / 2, y - .22, z - 1, x + w / 2, y + .22, z + h, mat, .03, skip="d"); g.box(x - w / 2 - .05, y - .27, z + h - .08, x + w / 2 + .05, y + .27, z + h, "paint:trim", .02)
     for s in (-1, 0, 1): g.box(x + s * (w / 2 - .05) - .05, y - .2, z + h, x + s * (w / 2 - .05) + .05, y + .2, z + h + .22, mat, skip="td")
@@ -277,13 +287,13 @@ def stairs(g, w, n, rise=.17, run=.3, mat="block", side="stucco:cream", solid=Tr
 def pot(g, x, y, z=0, r=.24, kind="lemon", h=.5, plant=.45):
     with g.push(T(x, y, z)):
         g.lathe([(r * .62, 0), (r * .95, h * .8), (r * 1.08, h * .82), (r * 1.08, h), (r * .92, h), (r * .9, h * .9), (0, h * .9)], 12 if not g.far else 6, "paint:clay")
-        if g.far: g.blob((0, 0, h + plant * .7), plant, "paint:bush", 1); return
+        if g.far and not g.fine: g.blob((0, 0, h + plant * .7), plant, "paint:bush", 1); return
         if kind == "cypress": 
             for i in range(9): f = i / 9; g.clump((0, 0, h + .15 + i * plant * .36), .26 * (1 - f * .75), .26 * (1 - f * .75), .2, 6, .42 * (1 - f * .45), "leaf:cypress")
         else: g.tube((0, 0, h * .85), (0, 0, h + plant * .7), .025, "paint:woodd", 5, caps=False); g.clump((0, 0, h + plant * .9), plant * .7, plant * .7, plant * .65, 26, plant * .95, "leaf:" + kind)
 def vine(g, pts, r=.35, dens=9, kind="bougain", size=.55, depth=.16):
     """Climber on a wall at y = 0 along (x, z) points."""
-    if g.far:
+    if g.far and not g.fine:
         for x, z in pts: g.blob((x, -.05, z), r * 1.5, "paint:bush_pink", 1, .3, .8, x)
         return
     P = [V((x, -.05, z)) for x, z in pts]; g.path(P, .03, "paint:woodd", 5)

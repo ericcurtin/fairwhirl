@@ -3,7 +3,7 @@
 //! and replays.
 
 use crate::{
-    app::{Hud, Profile, Round, Screen, Stage},
+    app::{Book, Hud, Profile, Round, Screen, Stage},
     camera::{Eye, FOV},
     play::{Game, Live, Moment, Motion},
     world::Loaded,
@@ -39,6 +39,8 @@ pub struct Director {
     pub menu: Option<View>,
     land: Option<View>,
     sun: Vec3,
+    /// Metres tall, the golfer whose turn it is.
+    tall: f32,
 }
 
 /// A soft lamp beside the camera for close views against the sun.
@@ -110,9 +112,9 @@ fn address(g: &Game, turn: usize, left: bool) -> View {
     let f = g.aim_dir();
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
     let putt = g.club == Club::Putter;
-    let (back, side, up, fov) = if putt { (3.1, 0.55, 1.42, 0.80) } else { (3.55, 0.42, 1.42, FOV) };
+    let (back, side, up, fov) = if putt { (3.1, 0.55, 1.42, 0.80) } else { (3.75, 0.16, 1.46, FOV) };
     let eye = above(&g.map, ball - f * back + r * side + Vec3::Y * up, 1.05);
-    let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 + Vec3::Y * 0.6 };
+    let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.
     let tilt = if putt { 0.0 } else { ((g.map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
     View { eye: clear(&g.map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov }
@@ -193,7 +195,7 @@ pub fn direct(
     screen: Option<Res<State<Screen>>>,
     time: Res<Time>,
     mut moments: MessageReader<Moment>,
-    loaded: Option<Res<Loaded>>,
+    (loaded, book): (Option<Res<Loaded>>, Res<Book>),
     mut eye: Query<(&mut Transform, &mut Projection), With<Eye>>,
 ) {
     let Ok((mut t, mut lens)) = eye.single_mut() else { return };
@@ -211,6 +213,9 @@ pub fn direct(
     d.shake = (d.shake - dt * 2.4).max(0.0);
     if let Some(l) = loaded {
         d.sun = l.weather.to_sun();
+    }
+    if let Some(r) = &round {
+        d.tall = book.golfer(&r.players[r.turn].golfer).height as f32;
     }
     let playing = screen.is_some_and(|s| *s.get() == Screen::Play);
     let view = if let Some(v) = d.hold {
@@ -298,11 +303,15 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         },
         Stage::Rest if d.kind == Kind::Landing || d.kind == Kind::Follow => {
             let v = d.now;
-            if g.clock < 1.0 { (d.kind, v, 0.0) } else { (Kind::Rest, reaction(g, turn, left, d.sun, g.clock - 1.0), 0.0) }
+            if g.clock < 1.0 {
+                (d.kind, v, 0.0)
+            } else {
+                (Kind::Rest, reaction(g, turn, left, (d.sun, d.tall), g.clock - 1.0), 0.0)
+            }
         }
-        Stage::Rest if d.kind == Kind::Rest => (Kind::Rest, reaction(g, turn, left, d.sun, g.clock - 1.0), 0.0),
+        Stage::Rest if d.kind == Kind::Rest => (Kind::Rest, reaction(g, turn, left, (d.sun, d.tall), g.clock - 1.0), 0.0),
         Stage::Rest => (d.kind, d.now, 0.0),
-        Stage::HoleOver => (Kind::Card, reaction(g, turn, left, d.sun, g.clock + 1.0), 0.0),
+        Stage::HoleOver => (Kind::Card, reaction(g, turn, left, (d.sun, d.tall), g.clock + 1.0), 0.0),
         Stage::Replay => replay(g, d.now),
     };
     if !matches!(kind, Kind::Landing | Kind::Rest) {
@@ -317,7 +326,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
 }
 
 /// Close on the golfer's face and hands after the shot.
-fn reaction(g: &Game, turn: usize, left: bool, sun: Vec3, t: f32) -> View {
+fn reaction(g: &Game, turn: usize, left: bool, (sun, tall): (Vec3, f32), t: f32) -> View {
     let from = g.live.as_ref().map_or(g.play(turn).ball, |l| l.before).as_vec3();
     let h = g.live.as_ref().map_or(g.heading, |l| l.heading);
     let f = Vec3::new(h.sin() as f32, 0.0, -h.cos() as f32);
@@ -326,9 +335,11 @@ fn reaction(g: &Game, turn: usize, left: bool, sun: Vec3, t: f32) -> View {
     // From the front, on whichever side the sun is.
     let dir = |a: f32| f * a.cos() + r * a.sin();
     let a = if dir(-0.5).dot(sun) > dir(0.9).dot(sun) + 0.15 { -0.5 + t * 0.05 } else { 0.9 - t * 0.06 };
-    let eye = body + dir(a) * 3.0 + Vec3::Y * 1.35;
-    let eye = above(&g.map, eye, 1.0);
-    View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look: body + Vec3::Y * 1.12, fov: 0.62 }
+    let k = tall / 1.75;
+    let eye = above(&g.map, body + dir(a) * 3.25 * k + Vec3::Y * 1.35, 1.0);
+    // Room above the head for what they say.
+    let look = body + Vec3::Y * (tall * 0.70);
+    View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look, fov: 0.62 }
 }
 
 fn replay(g: &Game, now: View) -> (Kind, View, f32) {

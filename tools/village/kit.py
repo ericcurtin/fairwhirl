@@ -22,7 +22,8 @@ def S(x, y=None, z=None): return Matrix.Diagonal((x, x if y is None else y, x if
 
 class Geo:
     """Collects polygons as (points, uvs, material, normals). Tiled materials keep their uvs in metres."""
-    tiny = False                                        # with far: leaves out what is under a pixel from 150 m
+    tiny = False                                        # with far: flat windows and shutters, for whole towns from 150 m
+    fine = False                                        # with far: keeps thin and colourful parts, for one building from 150 m
     def __init__(g, seed=1, far=False): g.p = []; g.m = [Matrix()]; g.rng = random.Random(seed); g.far = far
     def push(g, m): g.m.append(g.m[-1] @ m); return g
     def __enter__(g): return g
@@ -259,11 +260,14 @@ def mesh(name, polys, ao=2.5, rays=48, ground=True, ao_floor=.38, shadow=None, c
 def seen(polys, rays=90):
     """The faces that can be seen from outside, from a little below the horizon up to steep views."""
     vs, fs = [], []
-    for p in polys: fs.append(range(len(vs), len(vs) + len(p[0]))); vs += p[0]
+    leafy = lambda p: p[2].startswith("leaf")
+    for p in polys:
+        if not leafy(p): fs.append(range(len(vs), len(vs) + len(p[0]))); vs += p[0]
     bv = BVHTree.FromPolygons(vs, [list(f) for f in fs]); dirs = []
     for i in range(rays): z = -.25 + 1.22 * (i + .5) / rays; a = i * 2.39996; r = math.sqrt(1 - z * z); dirs.append(V((r * math.cos(a), r * math.sin(a), z)))
     def open_(p):
         n = Geo.normal(p[0]); c = sum(p[0], V((0, 0, 0))) / len(p[0])
+        if leafy(p) or any(abs((x - c).dot(n)) > .002 for x in p[0]): return True   # the test needs flat faces
         for q in [c] + [c.lerp(x, .94) for x in p[0]] + [c.lerp((a + b) / 2, .94) for a, b in zip(p[0], p[0][1:] + p[0][:1])]:
             for d in dirs:
                 if n.dot(d) > .01 and bv.ray_cast(q + n * .004, d)[0] is None: return True

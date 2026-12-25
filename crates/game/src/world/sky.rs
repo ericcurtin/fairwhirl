@@ -57,13 +57,13 @@ pub fn mood(kind: Kind) -> Mood {
         Kind::Gold => Mood {
             file: "gold",
             sun: (220.6, 4.75),
-            light: 19.0,
-            sun_colour: [1.0, 0.74, 0.44],
-            lux: 14500.0,
+            light: 25.0,
+            sun_colour: [1.0, 0.79, 0.52],
+            lux: 23000.0,
             haze: [0.74, 0.55, 0.36],
             haze_reach: 6000.0,
-            sky: 0.95,
-            fill: 1050.0,
+            sky: 1.0,
+            fill: 1650.0,
         },
     }
 }

@@ -121,7 +121,14 @@ fn cast(
     let scene = |id: &str| kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone());
     let mut put = |who: Who, id: &str, style: SwingStyle, at: Transform| {
         let s = scene(id)?;
-        Some(commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root))).id())
+        let e = commands.spawn((Actor::new(who, id, style), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root))).id();
+        if who == Who::Caddie
+            && let Some(bag) = kit.models.get("props/golf_bag").and_then(|h| gltfs.get(h)?.default_scene.clone())
+        {
+            let at = Transform::from_xyz(0.46, 0.0, 0.16).with_rotation(Quat::from_rotation_y(0.7));
+            commands.spawn((WorldAssetRoot(bag), at, Visibility::default(), ChildOf(e)));
+        }
+        Some(e)
     };
     if playing && let Some(round) = &round {
         for (i, p) in round.players.iter().enumerate() {

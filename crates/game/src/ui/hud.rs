@@ -378,12 +378,7 @@ fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                         ));
                         live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
                             let lost = (1.0 - s.h.lie.feel().speed) * 100.0;
-                            let name = format!("{:?}", s.h.lie);
-                            let name = match s.h.lie {
-                                Surface::Sand => "Bunker".into(),
-                                Surface::DeepRough => "Deep rough".into(),
-                                _ => name,
-                            };
+                            let name = s.h.lie.label().to_string();
                             if lost > 1.0 { format!("{name}  \u{2212}{lost:.0}%") } else { name }
                         });
                     });

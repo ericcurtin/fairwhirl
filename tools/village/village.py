@@ -242,17 +242,18 @@ def clubhouse(g):
 def cafe(g, x, y, z, col):
     with g.push(T(x, y, z)):
         parasol(g, 2.6, 1.5, col); g.lathe([(.25, 0), (.25, .03), (.04, .06), (.04, .7), (.5, .71), (.5, .75), (0, .75)], 14 if not g.far else 6, "paint:white")
-        for i in range(4 if not g.far else 0):
+        for i in range(4 if not g.far or g.fine else 0):
             with g.push(R(i * pi / 2 + .5) @ T(0, -.85)): chair(g)
 def chair(g):
+    if g.far: g.box(-.22, -.22, .4, .22, .22, .46, "paint:woodl"); g.box(-.22, -.24, .5, .22, -.2, .88, "paint:woodl", skip="d"); return
     m = "paint:woodl"; g.box(-.22, -.22, .42, .22, .22, .46, m); g.box(-.22, -.24, .62, .22, -.2, .86, m)
     for a in (-1, 1):
         g.box(a * .2 - .018, -.24, 0, a * .2 + .018, -.2, .88, m); g.box(a * .2 - .018, .18, 0, a * .2 + .018, .22, .43, m)
 def parasol(g, h, r, col="coral", col2="linen", n=8, tilt=0):
     """Scalloped market umbrella."""
-    g.tube((0, 0, 0), (0, 0, h + .12), .025, "paint:woodl", 6); g.lathe([(0, h + .1), (.05, h + .12), (.04, h + .2), (0, h + .24)], 6, "paint:brass"); zr = h - r * .36
+    g.tube((0, 0, 0), (0, 0, h + .12), .025, "paint:woodl", 4 if g.far else 6); g.far or g.lathe([(0, h + .1), (.05, h + .12), (.04, h + .2), (0, h + .24)], 6, "paint:brass"); zr = h - r * .36
     for i in range(n):
-        a, b = 2 * pi * i / n, 2 * pi * (i + 1) / n; m = "paint:" + (col if i % 2 else col2); f = lambda t, q, dz=0: V((r * q * math.sin(t), -r * q * math.cos(t), h - (h - zr) * q ** 1.25 + dz)); k = 4
+        a, b = 2 * pi * i / n, 2 * pi * (i + 1) / n; m = "paint:" + (col if i % 2 else col2); f = lambda t, q, dz=0: V((r * q * math.sin(t), -r * q * math.cos(t), h - (h - zr) * q ** 1.25 + dz)); k = 2 if g.far else 4
         for j in range(k):
             q0, q1 = 1 - j / k, 1 - (j + 1) / k; s = lambda q: -.04 * q * math.sin(pi * .5); c = [f(a, q0), (f(a, q0) + f(b, q0)) / 2 + V((0, 0, -.05 * q0)), f(b, q0)]; d = [f(a, q1), (f(a, q1) + f(b, q1)) / 2 + V((0, 0, -.05 * q1)), f(b, q1)]
             for u in (0, 1):
@@ -447,7 +448,7 @@ def cluster(seed, rows, landmark, rise=.6):
             with g.push(T(sx, F(sx) - .1) @ R(pi / 2)): 
                 nst = 10; hs = (z - zz) / nst
                 for i in range(nst): g.box(-1.3, -3.2 + i * .55, z - 7, 0, -3.2 + (i + 1) * .55 + .01, zz + (i + 1) * hs, "stone", skip="dbr")
-    landmark(g, rise)
+    t, g.tiny = g.tiny, False; landmark(g, rise); g.tiny = t
     # hillside skin: scrub and rock, falls away at the edges so it can sink into the terrain
     ex = [(min(xo - 34 for _, xo, _ in rows)), max(xo + 34 for _, xo, _ in rows)]; y1 = rows[-1][2] + 16; x0 = 8 * math.floor((ex[0] - 14) / 8); nx = math.ceil((ex[1] + 14 - x0) / 8); ny = math.ceil((y1 + 16) / 8); q = lambda i, j: (x0 + 8 * i, -16 + 8 * j)
     def hz(x, y): e = max(0, abs(x - (ex[0] + ex[1]) / 2) - (ex[1] - ex[0]) / 2 + 4); return rise * (y + arc(x) * .8) - 3.4 - .05 * e * e - .06 * max(0, y - y1 + 14) ** 2 + 2.4 * noise.noise(V((x * .11, y * .11, seed))) + (1.4 if e else 0) - 6 * max(0, (-y - 6) / 7)
@@ -475,7 +476,7 @@ def village_b(g0):
     return cluster(29, [(5, 14, 0), (7, 4, 10.5), (7, -2, 21), (6, 3, 31.5), (3, 14, 41.5)], lm)
 
 FAR = {"village_a", "village_b"}
-LOD1 = {"clubhouse": 0, "village_a": 1}                  # own files, node lod1, for 150 m and beyond
+LOD1 = {"clubhouse": "fine", "village_a": "tiny"}                  # own files, node lod1, for 150 m and beyond
 def glassy(): return kit.material("lantern_glass", None, (.55, .75, .85, 1), rough=.05)
 def lampy(): return kit.material("lantern_lamp", None, (1, .85, .5, 1), rough=.3, emit=(1, .75, .35, 1))
 kit.CUSTOM.update({"glass": glassy, "lamp": lampy})
@@ -487,13 +488,13 @@ def main():
         if n in FAR: g, cnt = P[n](g); polys = to_atlas(g.p); ob = mesh(n, polys, ao=5, rays=32, ground=False, ao_floor=.3); info[n] = {"houses": cnt}
         else: P[n](g); ob = mesh(n, g.p); info[n] = {}
         export(OUT + n + ".glb", [ob]); d = [round(v, 2) for v in ob.dimensions]; info[n].update(tris=tris(ob), size_kb=os.path.getsize(OUT + n + ".glb") // 1024, dims=[d[0], d[2], d[1]], materials=[m.name for m in ob.data.materials]); print("PIECE", n, json.dumps(info[n]), flush=True)
-    for n, tiny in LOD1.items():
+    for n, how in LOD1.items():
         f = n + "_lod1"
         if ONLY and f not in ONLY: continue
-        clear(); setup(TEXD, col, "" if n in FAR else "_s"); Geo.tiny = bool(tiny); g = Geo(sum(map(ord, n)), far=True)
+        clear(); setup(TEXD, col, "" if n in FAR else "_s"); setattr(Geo, how, True); g = Geo(sum(map(ord, n)), far=True)
         if n in FAR: g, _ = P[n](g); ob = mesh("lod1", to_atlas(seen(g.p)), ao=5, rays=32, ground=False, ao_floor=.3)
         else: P[n](g); ob = mesh("lod1", seen(g.p))
-        Geo.tiny = False; export(OUT + f + ".glb", [ob]); print("PIECE", f, json.dumps({"tris": tris(ob), "materials": [m.name for m in ob.data.materials]}), flush=True)
+        setattr(Geo, how, False); export(OUT + f + ".glb", [ob]); print("PIECE", f, json.dumps({"tris": tris(ob), "materials": [m.name for m in ob.data.materials]}), flush=True)
     if not ONLY or "kit" in ONLY:                       # every near piece in one file so textures are shared
         clear(); setup(TEXD, col, "_s"); obs = []
         for n in P:
