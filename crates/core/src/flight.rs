@@ -383,14 +383,12 @@ impl Sim {
             v += pull * (5.0 / 7.0) * STEP;
         }
         let s = v.length();
-        // Grass holds a fast ball harder: it keeps hopping through the blades.
-        let slow = feel.roll * (1.0 + (s / 9.0).powi(2)) * G * STEP;
-        // A ball that comes to a stop sinks between the blades, and a slope must be steep to start it again.
-        let hold = match ground.surface(p.x, p.z) {
-            Surface::Tee | Surface::Fairway | Surface::FirstCut => feel.roll * 2.0,
-            _ => feel.roll,
-        };
-        if s <= slow.max(hold * G * STEP) && !sliding {
+        // Grass holds a fast ball harder: it keeps hopping through the blades. A slow one sinks
+        // between them, so a slope must be steep to start it again.
+        let sinks = matches!(ground.surface(p.x, p.z), Surface::Tee | Surface::Fairway | Surface::FirstCut) as u8 as f64;
+        let hold = feel.roll * (1.0 + sinks);
+        let slow = feel.roll * (1.0 + (s / 9.0).powi(2) + sinks * libm::exp(-(s / 0.8).powi(2))) * G * STEP;
+        if s <= slow && !sliding {
             // Stays put unless the slope beats the grass.
             if pull.length() * 5.0 / 7.0 < hold * G * 1.05 || s < 1e-9 {
                 self.settle(ground, event);
@@ -539,7 +537,8 @@ mod tests {
         }
         // How far it comes back from the highest place it reached.
         let back = |on, steep| {
-            let l = Launch { speed: 5.0, ..Default::default() };
+            // A little to the side, so it turns round without ever standing still.
+            let l = Launch { speed: 5.0, direction: 4.0, ..Default::default() };
             let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
             let mut far = 0.0f64;
             for _ in 0..(20.0 / STEP) as usize {
