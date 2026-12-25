@@ -17,14 +17,27 @@ use bevy::{
 };
 use fairwhirl_content::{Kind, terrain::Plant};
 
+/// Where the card can choose the material by itself, all plants are drawn in one go.
 #[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
+#[data(100, FoliageLook, binding_array(102))]
+#[bindless(index_table(range(100..101), binding(101)))]
 pub struct FoliageExt {
     /// Wind x, z, strength, 1 for leaves.
-    #[uniform(100)]
     pub wind: Vec4,
     /// Colour scale, then how much it varies.
-    #[uniform(100)]
     pub tint: Vec4,
+}
+
+#[derive(ShaderType, Clone, Default)]
+pub struct FoliageLook {
+    wind: Vec4,
+    tint: Vec4,
+}
+
+impl From<&FoliageExt> for FoliageLook {
+    fn from(f: &FoliageExt) -> Self {
+        Self { wind: f.wind, tint: f.tint }
+    }
 }
 
 const FOLIAGE: &str = "embedded://fairwhirl/shaders/foliage.wesl";

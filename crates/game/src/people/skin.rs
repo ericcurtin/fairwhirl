@@ -13,10 +13,22 @@ use bevy::{
 pub type SkinMaterial = ExtendedMaterial<StandardMaterial, SkinExt>;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
+#[data(100, SkinLook, binding_array(102))]
+#[bindless(index_table(range(100..101), binding(101)))]
 pub struct SkinExt {
     /// Soft edge of shadows, fill, sheen at the outline, light through hair.
-    #[uniform(100)]
     pub look: Vec4,
+}
+
+#[derive(ShaderType, Clone, Default)]
+pub struct SkinLook {
+    look: Vec4,
+}
+
+impl From<&SkinExt> for SkinLook {
+    fn from(s: &SkinExt) -> Self {
+        Self { look: s.look }
+    }
 }
 
 impl MaterialExtension for SkinExt {

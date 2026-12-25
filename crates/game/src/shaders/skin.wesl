@@ -3,6 +3,7 @@
 // never sinks into the dark.
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
+    mesh_bindings::mesh,
     mesh_view_bindings::{lights, view},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
@@ -14,10 +15,19 @@ struct Skin {
     look: vec4<f32>,
 }
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> s: Skin;
+@if(BINDLESS) {
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage> skin_places: array<u32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var<storage> skins: array<Skin>;
+}
+@else
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> skin: Skin;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+@if(BINDLESS)
+    let s = skins[skin_places[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu]];
+@else
+    let s = skin;
     var pbr = pbr_input_from_standard_material(in, is_front);
     pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
     // Fine lashes and brows stay dark although they are thinner than a pixel.

@@ -3,6 +3,7 @@
 // Vertex colour: r sway, g phase, b light reaching the leaf.
 import bevy_pbr::render::{
     mesh_functions,
+    mesh_bindings::mesh,
     pbr_types,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, visibility_range_dither},
@@ -30,12 +31,21 @@ struct Foliage {
     tint: vec4<f32>,
 }
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> f: Foliage;
+@if(BINDLESS) {
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage> foliage_places: array<u32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var<storage> foliages: array<Foliage>;
+}
+@else
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> foliage: Foliage;
 
 @vertex
 fn vertex(input: Vertex) -> VertexOutput {
     var out: VertexOutput;
     let v = decompress_vertex(input, input.instance_index);
+@if(BINDLESS)
+    let f = foliages[foliage_places[mesh[input.instance_index].material_and_lightmap_bind_group_slot & 0xffffu]];
+@else
+    let f = foliage;
     let m = mesh_functions::get_world_from_local(input.instance_index);
     var p = mesh_functions::mesh_position_local_to_world(m, vec4(v.position, 1.0));
 @if(VERTEX_COLORS) {
@@ -90,6 +100,10 @@ fn fragment(in_v: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragme
     phase = in.color.g;
     in.color = vec4(1.0);
 }
+@if(BINDLESS)
+    let f = foliages[foliage_places[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu]];
+@else
+    let f = foliage;
     let leaf = f.wind.w;
     // Crown normals point outwards already, so the back of a leaf keeps them.
     var pbr = pbr_input_from_standard_material(in, is_front || leaf > 0.5);
