@@ -14,12 +14,13 @@
 //! ```
 
 use crate::{
-    app::{Act, Mode, Plan, Profile, Round, Screen, Stage},
+    app::{Act, Mode, Plan, Profile, Round, Screen, Seat, Stage},
     camera,
     director::{Director, View},
     pipes::Pipes,
     play::{Game, input::Fake},
     quality::{Quality, Tier},
+    roster::Roster,
     world,
 };
 use bevy::{
@@ -263,7 +264,7 @@ fn run(
     mut reel: ResMut<Reel>,
     mut fake: ResMut<Fake>,
     mut director: ResMut<Director>,
-    mut profile: ResMut<Profile>,
+    (mut profile, mut roster): (ResMut<Profile>, ResMut<Roster>),
     mut acts: MessageWriter<Act>,
     mut next: ResMut<NextState<Screen>>,
     mut exit: MessageWriter<AppExit>,
@@ -290,7 +291,8 @@ fn run(
             Stage::Aim if did == 1 && t > 0.9 => {
                 let p = g.play(r.turn);
                 info!(
-                    "shot {} {:?} from {:?}, {:.0} m left",
+                    "{}: shot {} {:?} from {:?}, {:.0} m left",
+                    r.players[r.turn].name,
                     p.strokes + 1,
                     g.club,
                     p.lie,
@@ -372,7 +374,7 @@ fn run(
                     Some("lesson") => Mode::Lesson,
                     _ => Mode::Stroke,
                 },
-                players: key("golfer").unwrap_or("juno").split(',').map(String::from).collect(),
+                players: seats(&mut profile, &mut roster, key("golfer").unwrap_or("juno")),
                 seed: knum("seed").map_or(7, |s| s as u64),
             });
             next.set(Screen::Play);
@@ -382,6 +384,9 @@ fn run(
             let to = match words.get(1).copied().unwrap_or("home") {
                 "title" => Screen::Title,
                 "golfers" => Screen::Golfers,
+                "who" => Screen::Who,
+                "name" => Screen::Name,
+                "players" => Screen::Players,
                 "courses" => Screen::Courses,
                 "results" => Screen::Results,
                 "progress" => Screen::Progress,
@@ -474,6 +479,19 @@ fn run(
                 profile.progress.xp = x as u64;
             }
         }
+        // Friends with a month of golf behind them.
+        "crew" => {
+            let n = num(1).unwrap_or(4.0) as usize;
+            commands.queue(move |w: &mut World| crew(w, n));
+            reel.settle = 3;
+        }
+        // The menus' own choices: `desk tab=1 look=2 versus=1 line=3 type=Sam keys=1`.
+        "desk" => {
+            let v = ["tab", "look", "versus", "line", "keys", "letters", "sure"].map(&knum);
+            let typed = key("type").map(|s| s.replace('_', " "));
+            commands.queue(move |w: &mut World| desk(w, v, typed));
+            reel.settle = 3;
+        }
         // Tries out light and colour without a rebuild.
         "tune" => {
             let v = ["sun", "fill", "ev", "reach", "sat", "con", "sky"].map(&knum);
@@ -494,6 +512,146 @@ fn run(
         }
         w => warn!("unknown command {w}"),
     }
+}
+
+/// Fills the roster with people who have played, for pictures of the pages about them.
+fn crew(w: &mut World, n: usize) {
+    use crate::app::{CREW, Past, today};
+    use fairwhirl_core::{
+        Club, Rng, Surface,
+        progress::{Fact, Stamp},
+        round::{Card, HoleResult, Outcome, ShotRecord},
+        swing::Contact,
+    };
+    let book = w.remove_resource::<crate::app::Book>().expect("read at the start");
+    let course = &book.courses[0];
+    let people =
+        [("Eric", 1.8, 225.0), ("Sam", 0.4, 248.0), ("Mia", 0.9, 212.0), ("Zo\u{eb}", 2.6, 190.0), ("Bj\u{f8}rn", 1.4, 236.0)];
+    let mut made = Vec::new();
+    for (i, (name, skill, far)) in people.into_iter().take(n).enumerate() {
+        let mut r = Rng::new(41 + i as u64);
+        let golfer = book.golfers[(i + 1) % book.golfers.len()].id.clone();
+        let mut p = Profile {
+            name: name.into(),
+            colour: (i % CREW.len()) as u8,
+            golfer: golfer.clone(),
+            last: crate::app::now() - 86_400 * i as i64,
+            taught: true,
+            ..default()
+        };
+        for round in 0..(14 - i as u64 * 2) {
+            let day = today() - 2 * (14 - round as i32);
+            let mut card = Card::default();
+            let mut n = 0;
+            let mut tell = |p: &mut Profile, f: &Fact| {
+                p.progress.apply(Stamp { round, n, day }, f, &book.awards);
+                n += 1;
+            };
+            for h in &course.holes {
+                let tired = 1.0 - round as f64 * 0.03;
+                let over = (r.normal() * 0.9 + skill * 0.55 * tired - 0.2).round().clamp(-2.0, 4.0) as i32;
+                let score = (h.par as i32 + over).max(2) as u32;
+                for (club, carry) in [(Club::Driver, far), (Club::Iron7, far * 0.63), (Club::Sand, far * 0.33)] {
+                    let carry = carry * r.range(0.86, 1.06);
+                    let shot = ShotRecord {
+                        club,
+                        carry,
+                        total: carry * 1.06,
+                        offline: r.normal() * 9.0,
+                        speed: carry * 0.29,
+                        from: if club == Club::Driver { Surface::Tee } else { Surface::Fairway },
+                        end: Surface::Fairway,
+                        left: r.range(2.0, 14.0),
+                        outcome: Outcome::InPlay,
+                    };
+                    let stroke = if club == Club::Driver { 1 } else { 2 };
+                    let contact = if r.unit() < 0.6 { Contact::Great } else { Contact::Fair };
+                    tell(&mut p, &Fact::Shot { shot, contact, sensor: false, range: false, par: h.par, stroke, pin: false });
+                }
+                let result = HoleResult {
+                    par: h.par,
+                    score,
+                    putts: 1 + r.below(2) as u32,
+                    penalties: 0,
+                    gir: over <= 0 && r.unit() < 0.8,
+                    fairway: (h.par > 3).then(|| r.unit() < 0.75 - skill * 0.12),
+                    putting: Putting::OnScreen,
+                };
+                card.holes.push(result);
+                tell(&mut p, &Fact::Hole { result });
+            }
+            tell(
+                &mut p,
+                &Fact::Round {
+                    card: card.clone(),
+                    golfer: golfer.clone(),
+                    course: course.id.clone(),
+                    wind: 2.0,
+                    sensor: false,
+                    holes_on_course: 18,
+                },
+            );
+            p.history.insert(0, Past { day, course: course.id.clone(), golfer: golfer.clone(), card, sensor: false });
+        }
+        made.push(p);
+    }
+    w.insert_resource(book);
+    w.resource_scope(|w, mut roster: Mut<Roster>| {
+        let mut me = w.resource_mut::<Profile>();
+        let mut list = made.into_iter();
+        if let Some(first) = list.next() {
+            let (id, settings) = (me.id, me.settings.clone());
+            *me = Profile { id, settings, ..first };
+        }
+        list.for_each(|p| _ = roster.add(&me, p));
+    });
+}
+
+fn desk(w: &mut World, [tab, look, versus, line, keys, letters, sure]: [Option<f64>; 7], typed: Option<String>) {
+    w.resource_scope(|w, roster: Mut<Roster>| {
+        let me = w.resource::<Profile>();
+        let list: Vec<Seat> = roster.list(me).iter().map(|p| Seat { who: p.id, golfer: p.golfer.clone() }).collect();
+        let who = |v: Option<f64>| v.and_then(|v| list.get((v as usize).checked_sub(1)?)).map(|s| s.who);
+        let mut d = w.resource_mut::<crate::ui::Desk>();
+        if let Some(t) = tab {
+            d.tab = t as u8;
+        }
+        if look.is_some() {
+            d.look = who(look);
+        }
+        if versus.is_some() {
+            d.versus = who(versus);
+        }
+        if sure.is_some() {
+            d.sure = who(sure);
+        }
+        if let Some(n) = line {
+            d.line = list.iter().take(n as usize).cloned().collect();
+        }
+        if let Some(k) = keys {
+            d.keys = k > 0.0;
+        }
+        if let Some(k) = letters {
+            d.letters = k as u8;
+        }
+        if let Some(s) = typed {
+            d.typed = s;
+        }
+    });
+}
+
+/// The first is whoever is in play, the others are made up as needed.
+fn seats(me: &mut Profile, roster: &mut Roster, golfers: &str) -> Vec<Seat> {
+    let mut out = Vec::new();
+    for (i, g) in golfers.split(',').enumerate() {
+        let known: Vec<u64> = roster.list(me).iter().map(|p| p.id).filter(|id| *id != me.id).collect();
+        let who = match i {
+            0 => me.id,
+            i => known.get(i - 1).copied().unwrap_or_else(|| roster.guest(me, g)),
+        };
+        out.push(Seat { who, golfer: g.into() });
+    }
+    out
 }
 
 fn close(reel: &mut Reel) {

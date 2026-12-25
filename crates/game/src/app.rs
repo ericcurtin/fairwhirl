@@ -22,6 +22,12 @@ pub enum Screen {
     Title,
     Home,
     Golfers,
+    /// Who's playing?
+    Who,
+    /// A new player, or a change to one.
+    Name,
+    /// Everybody's numbers.
+    Players,
     /// Course, holes, putting rule, then play.
     Courses,
     Play,
@@ -46,10 +52,23 @@ impl Book {
     }
 }
 
-/// Everything that is saved.
+/// One person: everything that is theirs. The one in play is a resource, the
+/// rest wait in [`crate::roster::Roster`].
 #[derive(Resource, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
+    /// Never changes, unlike the name.
+    pub id: u64,
+    pub name: String,
+    /// Index into [`CREW`].
+    pub colour: u8,
+    /// Seconds since 1970 of the last round.
+    pub last: i64,
+    /// The day it was deleted. It can come back for [`KEPT`] days.
+    pub gone: Option<Day>,
+    /// Never written to a file.
+    #[serde(skip)]
+    pub guest: bool,
     pub progress: Progress,
     pub settings: Settings,
     pub golfer: String,
@@ -57,8 +76,63 @@ pub struct Profile {
     pub taught: bool,
     /// Rounds started, used to number them.
     pub rounds: u64,
-    /// The last finished rounds, newest first: day, course, golfer, card.
-    pub history: Vec<(Day, String, String, Card)>,
+    /// The last finished rounds, newest first.
+    pub history: Vec<Past>,
+}
+
+impl Profile {
+    /// Not one hole played and no name given.
+    pub fn blank(&self) -> bool {
+        self.name.is_empty() && self.progress.xp == 0 && self.history.is_empty()
+    }
+    /// What to call them, also before they have said.
+    pub fn called(&self) -> &str {
+        if self.name.is_empty() { "Player" } else { &self.name }
+    }
+}
+
+/// Days a deleted player can be brought back.
+pub const KEPT: Day = 30;
+/// Finished rounds kept for each player.
+pub const ROUNDS_KEPT: usize = 300;
+
+/// Colours that tell players apart, always together with the name.
+pub const CREW: [u32; 8] = [0xF2463A, 0x2E8BFF, 0xFFB51F, 0x12A594, 0x8B5CF6, 0xEC4899, 0x5E7A12, 0x0E7490];
+
+/// A finished round.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "AnyPast")]
+pub struct Past {
+    pub day: Day,
+    pub course: String,
+    pub golfer: String,
+    pub card: Card,
+    /// Hit with real clubs.
+    pub sensor: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AnyPast {
+    New {
+        day: Day,
+        course: String,
+        golfer: String,
+        card: Card,
+        #[serde(default)]
+        sensor: bool,
+    },
+    /// As the first version wrote it.
+    Old(Day, String, String, Card),
+}
+
+impl From<AnyPast> for Past {
+    fn from(a: AnyPast) -> Self {
+        match a {
+            AnyPast::New { day, course, golfer, card, sensor } => Self { day, course, golfer, card, sensor },
+            AnyPast::Old(day, course, golfer, card) => Self { day, course, golfer, card, sensor: false },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +174,13 @@ pub struct Settings {
     pub tee_distance: Option<f64>,
     /// Metres above the sea where you play, for a monitor that wants it.
     pub altitude: f64,
+}
+
+impl Settings {
+    /// Takes over what belongs to a person. The rest belongs to the device.
+    pub fn own(&mut self, o: &Settings) {
+        (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
+    }
 }
 
 impl Default for Settings {
@@ -152,6 +233,13 @@ pub enum Mode {
     Lesson,
 }
 
+/// A player in a round, and the golfer they play as.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Seat {
+    pub who: u64,
+    pub golfer: String,
+}
+
 /// What to play. Insert it, then go to [`Screen::Play`].
 #[derive(Resource, Clone, Debug)]
 pub struct Plan {
@@ -160,21 +248,31 @@ pub struct Plan {
     pub first: usize,
     pub holes: usize,
     pub mode: Mode,
-    /// Golfer ids, one for each player, up to 4.
-    pub players: Vec<String>,
+    /// Up to 4.
+    pub players: Vec<Seat>,
     pub seed: u64,
 }
 
 /// One player's round so far.
 #[derive(Clone, Debug)]
 pub struct Player {
+    pub who: u64,
+    pub name: String,
+    pub colour: u8,
     pub golfer: String,
     pub card: Card,
+    /// The number of this round in their own book.
+    pub number: u64,
+    /// Everything earned in this round.
+    pub gain: Gain,
+    /// Level, XP into it and XP it takes.
+    pub level: (u32, u64, u64),
 }
 
 /// The round being played, or the last one played.
 #[derive(Resource, Clone, Debug)]
 pub struct Round {
+    /// Rises by one for each round since the game started.
     pub id: u64,
     pub plan: Plan,
     pub players: Vec<Player>,
@@ -183,8 +281,6 @@ pub struct Round {
     /// Hole on the course, from 0.
     pub hole: usize,
     pub rule: PuttRule,
-    /// Everything earned in this round.
-    pub gain: Gain,
     pub with_sensor: bool,
 }
 
@@ -357,6 +453,11 @@ pub struct Play(pub &'static str);
 pub fn today() -> Day {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     (now + zone()).div_euclid(86_400) as Day
+}
+
+/// Seconds since 1970.
+pub fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
 /// Seconds that local time is ahead of UTC.

@@ -1,0 +1,796 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Who's playing, naming a player, and everybody's numbers.
+
+use super::{
+    Begin, Ctx, Enter, Style, Tap,
+    draw::Icon,
+    kit::*,
+    menus::{face, section, shade, sheet, tabs, top},
+};
+use crate::app::{CREW, Past, Profile, Screen, today};
+use bevy::prelude::*;
+use fairwhirl_core::{
+    Club,
+    progress::{Day, Metric},
+    round::par_text,
+};
+
+/// The golfer's face in the player's colour.
+pub fn badge(p: &mut Kids, c: &Ctx, golfer: &str, colour: u8, s: f32) {
+    let edge = (s * 0.075).max(3.0);
+    p.spawn((
+        Node { padding: UiRect::all(px(edge)), border_radius: round(s), flex_shrink: 0.0, ..default() },
+        BackgroundColor(hue(CREW[colour as usize % CREW.len()])),
+    ))
+    .with_children(|p| face(p, c, golfer, s - edge * 2.0));
+}
+
+/// A name on one line, cut off where the room ends.
+pub fn name_line(p: &mut Kids, t: &Theme, s: &str, size: f32, f: Face, ink: Color) {
+    p.spawn(Node { min_width: px(0), overflow: Overflow::clip(), ..default() }).with_children(|p| {
+        let e = text(p, t, s, size, f, ink);
+        p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+    });
+}
+
+pub fn ago(day: Day) -> String {
+    match today() - day {
+        ..=0 => "Today".into(),
+        1 => "Yesterday".into(),
+        n @ 2..=13 => format!("{n} days ago"),
+        n @ 14..=60 => format!("{} weeks ago", n / 7),
+        n => format!("{} months ago", n / 30),
+    }
+}
+
+fn frame(p: &mut Kids, t: &Theme, fill: impl FnOnce(&mut Kids)) {
+    let v = if t.small { 14.0 } else { 26.0 };
+    p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(14.0) })
+        .with_children(fill);
+}
+
+fn small_button(p: &mut Kids, t: &Theme, i: Icon, tap: Tap) {
+    let n = Node {
+        width: px(46),
+        height: px(46),
+        justify_content: JustifyContent::Center,
+        border_radius: round(14.0),
+        flex_shrink: 0.0,
+        ..row(0.0)
+    };
+    pad(p, Style::Off, n, tap, |p| {
+        icon(p, t, i, 19.0, hue(INK));
+    });
+}
+
+pub fn who(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    shade(p, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    frame(p, t, |p| {
+        top(p, t, "Who's playing?", |p| {
+            button(p, t, Style::Light, Some(Icon::Chart), "Everybody's numbers", Tap::Go(Screen::Players));
+        });
+        p.spawn(Node {
+            flex_grow: 1.0,
+            min_height: px(0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Start,
+            ..row(16.0)
+        })
+        .with_children(|p| {
+            let wide = if t.small { 540.0 } else { 760.0 };
+            p.spawn(Node { width: px(wide), max_height: percent(100), min_height: px(0), ..col(0.0) }).with_children(|p| {
+                sheet(p, t, "who", wide, |p| {
+                    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(10), flex_shrink: 0.0, ..row(10.0) }).with_children(
+                        |p| {
+                            let cell = Node {
+                                width: px(if t.small { 244.0 } else { 232.0 }),
+                                min_height: px(if t.small { 68.0 } else { 88.0 }),
+                                padding: UiRect::axes(px(12), px(8)),
+                                border_radius: round(20.0),
+                                ..row(12.0)
+                            };
+                            for o in c.crew.list(c.me) {
+                                let at = c.desk.line.iter().position(|s| s.who == o.id);
+                                let on = at.is_some();
+                                let ink = if on { Color::WHITE } else { hue(INK) };
+                                pad(p, if on { Style::On } else { Style::Light }, cell.clone(), Tap::Seat(o.id), |p| {
+                                    badge(p, c, &o.golfer, o.colour, if t.small { 48.0 } else { 60.0 });
+                                    p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(1.0) })
+                                        .with_children(|p| {
+                                            name_line(p, t, &o.name, LEAD - 2.0, Face::Heavy, ink);
+                                            let when =
+                                                if o.last == 0 { "New".to_string() } else { ago((o.last / 86_400) as Day) };
+                                            let level = format!("Level {}", o.progress.level());
+                                            let line = if on { level } else { format!("{level}  \u{b7}  {when}") };
+                                            name_line(p, t, &line, SMALL, Face::Semi, ink.with_alpha(0.72));
+                                        });
+                                    if let Some(i) = at {
+                                        order(p, t, i);
+                                    }
+                                });
+                            }
+                            let wash = |p: &mut Kids, i, a: &str, b: &str, tap| {
+                                pad(p, Style::Off, cell.clone(), tap, |p| {
+                                    p.spawn((
+                                        Node {
+                                            width: px(48),
+                                            height: px(48),
+                                            justify_content: JustifyContent::Center,
+                                            border_radius: round(24.0),
+                                            flex_shrink: 0.0,
+                                            ..row(0.0)
+                                        },
+                                        BackgroundColor(fade(INK, 0.10)),
+                                    ))
+                                    .with_children(|p| {
+                                        icon(p, t, i, 24.0, hue(INK));
+                                    });
+                                    p.spawn(Node { flex_shrink: 1.0, ..col(1.0) }).with_children(|p| {
+                                        text(p, t, a, BODY, Face::Heavy, hue(INK));
+                                        text(p, t, b, SMALL, Face::Semi, hue(MUTED));
+                                    });
+                                });
+                            };
+                            wash(p, Icon::Plus, "New player", "Type a name", Tap::NewPlayer);
+                            wash(p, Icon::Person, "Guest", "Nothing is saved", Tap::AddGuest);
+                        },
+                    );
+                });
+            });
+            // The line-up.
+            p.spawn((
+                Node {
+                    width: px(if t.small { 350.0 } else { 400.0 }),
+                    max_height: percent(100),
+                    padding: UiRect::all(px(if t.small { 12.0 } else { 18.0 })),
+                    border_radius: round(26.0),
+                    ..col(if t.small { 6.0 } else { 10.0 })
+                },
+                paper(),
+                Solid,
+                Enter(Vec2::new(80.0, 0.0), 0.05),
+            ))
+            .with_children(|p| {
+                let n = c.desk.line.len();
+                if !t.small {
+                    text(p, t, if n == 1 { "One player" } else { "Taking turns" }, LEAD, Face::Slant, hue(INK));
+                }
+                for (i, s) in c.desk.line.iter().enumerate() {
+                    let Some(o) = c.crew.find(c.me, s.who) else { continue };
+                    p.spawn(row(8.0)).with_children(|p| {
+                        let node = Node {
+                            flex_grow: 1.0,
+                            flex_basis: px(0),
+                            min_width: px(0),
+                            padding: UiRect::axes(px(9), px(if t.small { 4.0 } else { 7.0 })),
+                            border_radius: round(16.0),
+                            ..row(11.0)
+                        };
+                        pad(p, Style::Off, node, Tap::Swap(i), |p| {
+                            badge(p, c, &s.golfer, o.colour, if t.small { 40.0 } else { 50.0 });
+                            p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) }).with_children(
+                                |p| {
+                                    name_line(p, t, &format!("{}  {}", i + 1, o.called()), BODY, Face::Heavy, hue(INK));
+                                    let g = format!("as {}", c.book.golfer(&s.golfer).name);
+                                    name_line(p, t, &g, SMALL, Face::Semi, hue(MUTED));
+                                },
+                            );
+                            icon(p, t, Icon::Swap, 19.0, hue(MUTED));
+                        });
+                        if n > 1 {
+                            small_button(p, t, Icon::Close, Tap::Seat(s.who));
+                        }
+                    });
+                }
+                let words = if n < 4 { "Press a name to add or remove it. Up to 4 can play." } else { "Four is a full group." };
+                text(p, t, words, SMALL, Face::Regular, hue(MUTED));
+                let node = Node {
+                    min_height: px(if t.small { 52.0 } else { 66.0 }),
+                    justify_content: JustifyContent::Center,
+                    border_radius: round(20.0),
+                    ..row(12.0)
+                };
+                let e = pad(p, Style::Main, node, Tap::Go(Screen::Courses), |p| {
+                    text(p, t, "To the course", HEAD - 4.0, Face::Heavy, Color::WHITE);
+                    icon(p, t, Icon::Right, 22.0, Color::WHITE);
+                });
+                p.commands_mut().entity(e).insert(Begin);
+            });
+        });
+    });
+}
+
+/// The place in the order of play.
+fn order(p: &mut Kids, t: &Theme, i: usize) {
+    p.spawn((
+        Node {
+            width: px(30),
+            height: px(30),
+            justify_content: JustifyContent::Center,
+            border_radius: round(15.0),
+            flex_shrink: 0.0,
+            ..row(0.0)
+        },
+        BackgroundColor(hue(SUN)),
+    ))
+    .with_children(|p| {
+        text(p, t, (i + 1).to_string(), BODY / t.text.max(1.0), Face::Heavy, hue(INK));
+    });
+}
+
+/// Pages of the keyboard on screen. A real keyboard can type anything else.
+const LETTERS: [&[&str]; 5] = [
+    &["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM-'"],
+    &["qwertyuiop", "asdfghjkl", "zxcvbnm-'"],
+    &[
+        "\u{e1}\u{e0}\u{e2}\u{e4}\u{e3}\u{e5}\u{e6}\u{e7}\u{10d}\u{107}",
+        "\u{e9}\u{e8}\u{ea}\u{eb}\u{119}\u{11b}\u{ed}\u{ee}\u{ef}\u{142}",
+        "\u{f1}\u{144}\u{f3}\u{f6}\u{f4}\u{f8}\u{159}\u{161}\u{15f}\u{df}",
+        "\u{fa}\u{fc}\u{fb}\u{16f}\u{fd}\u{17e}\u{17c}\u{17a}\u{111}\u{f0}",
+    ],
+    &[
+        "\u{c1}\u{c0}\u{c2}\u{c4}\u{c3}\u{c5}\u{c6}\u{c7}\u{10c}\u{106}",
+        "\u{c9}\u{c8}\u{ca}\u{cb}\u{118}\u{11a}\u{cd}\u{ce}\u{cf}\u{141}",
+        "\u{d1}\u{143}\u{d3}\u{d6}\u{d4}\u{d8}\u{158}\u{160}\u{15e}\u{de}",
+        "\u{da}\u{dc}\u{db}\u{16e}\u{dd}\u{17d}\u{17b}\u{179}\u{110}\u{d0}",
+    ],
+    &["1234567890", "&.!?+#*@_~"],
+];
+
+pub fn name(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    let first = c.me.name.is_empty();
+    shade(p, LinearGradient::TO_LEFT, 0.55, 60.0);
+    frame(p, t, |p| {
+        let head = if first && c.me.progress.xp == 0 {
+            "Welcome"
+        } else if c.desk.edit.is_some() {
+            "Your player"
+        } else {
+            "New player"
+        };
+        top(p, t, head, |_| {});
+        p.spawn(Node {
+            flex_grow: 1.0,
+            min_height: px(0),
+            justify_content: JustifyContent::End,
+            align_items: AlignItems::Center,
+            ..row(0.0)
+        })
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(if t.small { 600.0 } else { 640.0 }),
+                    max_height: percent(100),
+                    padding: UiRect::all(px(if t.small { 14.0 } else { 26.0 })),
+                    border_radius: round(28.0),
+                    ..col(if t.small { 7.0 } else { 14.0 })
+                },
+                paper(),
+                Solid,
+                Enter(Vec2::new(90.0, 0.0), 0.05),
+            ))
+            .with_children(|p| {
+                if !(t.small && c.desk.keys) {
+                    let note = if first && c.me.progress.xp > 0 {
+                        "Players have names now. Everything you have done so far stays yours."
+                    } else {
+                        "Your records, medals and rounds are kept under this name, on this device only."
+                    };
+                    text(p, t, note, BODY, Face::Regular, hue(INK_SOFT));
+                }
+                // The name.
+                p.spawn(row(10.0)).with_children(|p| {
+                    p.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            flex_basis: px(0),
+                            min_width: px(0),
+                            min_height: px(if t.small { 52.0 } else { 66.0 }),
+                            padding: UiRect::axes(px(18), px(6)),
+                            border: UiRect::all(px(3)),
+                            border_radius: round(18.0),
+                            overflow: Overflow::clip(),
+                            ..row(2.0)
+                        },
+                        BackgroundColor(hue(WHITE)),
+                        BorderColor::all(hue(if c.desk.wrong.is_some() { t.bad() } else { SKY })),
+                    ))
+                    .with_children(|p| {
+                        let size = 30.0 / t.text.max(1.0);
+                        let blank = c.desk.typed.is_empty();
+                        if !blank {
+                            let e = text(p, t, c.desk.typed.replace(' ', "\u{a0}"), size, Face::Heavy, hue(INK));
+                            p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                        }
+                        p.spawn((Node { width: px(3), height: px(34), ..default() }, BackgroundColor(hue(CORAL)), Caret));
+                        if blank {
+                            text(p, t, "Type your name", size, Face::Semi, fade(INK, 0.30));
+                        }
+                    });
+                    small_button(p, t, if c.desk.keys { Icon::Down } else { Icon::Grid }, Tap::ShowKeys);
+                });
+                if let Some(w) = c.desk.wrong {
+                    text(p, t, w, BODY, Face::Bold, hue(t.bad()));
+                }
+                if c.desk.keys {
+                    keys(p, c);
+                }
+                if !(t.small && c.desk.keys) {
+                    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|p| {
+                        for (i, ink) in CREW.iter().enumerate() {
+                            let on = i as u8 == c.desk.colour;
+                            p.spawn((
+                                Node {
+                                    width: px(52),
+                                    height: px(52),
+                                    justify_content: JustifyContent::Center,
+                                    border_radius: round(26.0),
+                                    border: UiRect::all(px(4)),
+                                    ..row(0.0)
+                                },
+                                BackgroundColor(hue(*ink)),
+                                BorderColor::all(if on { hue(INK) } else { Color::NONE }),
+                                Press { tap: Tap::Colour(i as u8), grow: 1.08 },
+                                UiTransform::default(),
+                                Outline { width: px(0), offset: px(3), color: hue(SUN) },
+                            ))
+                            .with_children(|p| {
+                                if on {
+                                    icon(p, t, Icon::Check, 24.0, Color::WHITE);
+                                }
+                            });
+                        }
+                    });
+                    p.spawn(row(10.0)).with_children(|p| {
+                        for (i, g) in c.book.golfers.iter().enumerate() {
+                            let on = i == c.desk.golfer;
+                            let n = Node {
+                                flex_grow: 1.0,
+                                flex_basis: px(0),
+                                padding: UiRect::axes(px(8), px(7)),
+                                border_radius: round(18.0),
+                                ..row(9.0)
+                            };
+                            pad(p, if on { Style::On } else { Style::Off }, n, Tap::Favourite(i), |p| {
+                                badge(p, c, &g.id, c.desk.colour, 46.0);
+                                p.spawn(Node { flex_shrink: 1.0, ..default() }).with_children(|p| {
+                                    text(p, t, g.name.clone(), SMALL + 1.0, Face::Bold, if on { Color::WHITE } else { hue(INK) });
+                                });
+                            });
+                        }
+                    });
+                }
+                p.spawn(Node { justify_content: JustifyContent::End, ..row(12.0) }).with_children(|p| {
+                    if first {
+                        button(p, t, Style::Light, None, "Play as guest", Tap::BeGuest);
+                    }
+                    let e = button(p, t, Style::Main, Some(Icon::Check), "That's me", Tap::SaveName);
+                    p.commands_mut().entity(e).insert(Begin);
+                });
+            });
+        });
+    });
+}
+
+/// Blinks where the next letter goes.
+#[derive(Component)]
+pub struct Caret;
+
+pub fn blink(mut list: Query<&mut Visibility, With<Caret>>, time: Res<Time<Real>>) {
+    let on = time.elapsed_secs().fract() < 0.55;
+    for mut v in &mut list {
+        v.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
+fn keys(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    let h = if t.small { 42.0 } else { 50.0 };
+    let key = |p: &mut Kids, w: f32, s: Style, tap, fill: &dyn Fn(&mut Kids, Color)| {
+        let n = Node {
+            flex_grow: w,
+            flex_basis: px(0),
+            max_width: px(62.0 * w),
+            height: px(h),
+            justify_content: JustifyContent::Center,
+            border_radius: round(12.0),
+            ..row(0.0)
+        };
+        let ink = hue(face_of(s).2);
+        pad(p, s, n, tap, |p| fill(p, ink));
+    };
+    let now = c.desk.letters.min(4);
+    p.spawn(col(6.0)).with_children(|p| {
+        for line in LETTERS[now as usize] {
+            p.spawn(Node { justify_content: JustifyContent::Center, ..row(5.0) }).with_children(|p| {
+                for ch in line.chars() {
+                    key(p, 1.0, Style::Light, Tap::Letter(ch), &|p, ink| {
+                        text(p, t, ch.to_string(), LEAD / t.text.max(1.0), Face::Bold, ink);
+                    });
+                }
+            });
+        }
+        p.spawn(Node { justify_content: JustifyContent::Center, ..row(5.0) }).with_children(|p| {
+            let word = |s: &'static str| {
+                move |p: &mut Kids, ink: Color| {
+                    text(p, t, s, BODY / t.text.max(1.0), Face::Bold, ink);
+                }
+            };
+            let flip = [1, 0, 3, 2, 1][now as usize];
+            key(p, 1.6, Style::Off, Tap::Letters(flip), &|p, ink| {
+                icon(p, t, Icon::Up, 20.0, ink);
+            });
+            let (more, label) = if now == 2 || now == 3 {
+                (4, "123")
+            } else if now == 4 {
+                (1, "abc")
+            } else {
+                (2, "\u{e4}\u{e9}\u{f8}")
+            };
+            key(p, 1.6, Style::Off, Tap::Letters(more), &word(label));
+            key(p, 4.0, Style::Light, Tap::Letter(' '), &word("space"));
+            key(p, 1.6, Style::Off, Tap::Erase, &|p, ink| {
+                icon(p, t, Icon::Left, 20.0, ink);
+            });
+        });
+    });
+}
+
+/// What somebody's rounds add up to.
+#[derive(Default)]
+pub struct Tally {
+    pub rounds: usize,
+    pub holes: usize,
+    /// Over par for 18 holes, on average, and the same for the last five rounds.
+    pub average: Option<f64>,
+    pub recent: Option<f64>,
+    pub fairways: Option<f64>,
+    pub greens: Option<f64>,
+    pub putts: Option<f64>,
+}
+
+/// To par for 18 holes.
+fn pace(r: &Past) -> f64 {
+    r.card.to_par() as f64 * 18.0 / r.card.holes.len().max(1) as f64
+}
+
+pub fn tally(o: &Profile, sensor: bool) -> Tally {
+    let list: Vec<&Past> = o.history.iter().filter(|r| r.sensor == sensor && !r.card.holes.is_empty()).collect();
+    let holes: Vec<_> = list.iter().flat_map(|r| &r.card.holes).collect();
+    let mean = |v: Vec<f64>| (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64);
+    let share = |v: Vec<bool>| mean(v.into_iter().map(|b| b as u8 as f64).collect());
+    let long: Vec<f64> = list.iter().filter(|r| r.card.holes.len() >= 9).map(|r| pace(r)).collect();
+    Tally {
+        rounds: list.len(),
+        holes: holes.len(),
+        recent: mean(long.iter().take(5).copied().collect()),
+        average: mean(long),
+        fairways: share(holes.iter().filter_map(|h| h.fairway).collect()),
+        greens: share(holes.iter().map(|h| h.gir).collect()),
+        putts: mean(holes.iter().map(|h| h.putts as f64 * 18.0).collect()),
+    }
+}
+
+pub fn players(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    shade(p, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    frame(p, t, |p| {
+        if let Some(o) = c.desk.look.and_then(|id| c.crew.find(c.me, id)) {
+            top(p, t, o.called(), |p| tabs(p, t, c.desk.tab.min(1), &["On screen", "Launch monitor"]));
+            person(p, c, o);
+            return;
+        }
+        top(p, t, "Players", |p| tabs(p, t, c.desk.tab.min(1), &["Everybody", "Records"]));
+        if c.desk.tab == 0 { everybody(p, c) } else { boards(p, c) }
+    });
+}
+
+fn white(n: Node) -> impl Bundle {
+    (Node { padding: UiRect::all(px(16)), border_radius: round(20.0), flex_shrink: 0.0, ..n }, BackgroundColor(hue(WHITE)))
+}
+
+fn dash(v: Option<String>) -> String {
+    v.unwrap_or("\u{2013}".into())
+}
+
+/// Over par with one decimal, as a golfer says it.
+fn over(v: f64) -> String {
+    if v.abs() < 0.05 { "E".into() } else { format!("{}{:.1}", if v > 0.0 { "+" } else { "\u{2212}" }, v.abs()) }
+}
+
+fn everybody(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    let u = c.me.settings.units;
+    sheet(p, t, "everybody", 1000.0, |p| {
+        for o in c.crew.list(c.me) {
+            let n = Node {
+                padding: UiRect::axes(px(14), px(9)),
+                border_radius: round(20.0),
+                flex_shrink: 0.0,
+                ..row(if t.small { 10.0 } else { 18.0 })
+            };
+            let me = o.id == c.me.id;
+            let e = pad(p, Style::Light, n, Tap::Look(o.id), |p| {
+                badge(p, c, &o.golfer, o.colour, 58.0);
+                p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(1.0) }).with_children(|p| {
+                    name_line(p, t, &o.name, LEAD, Face::Heavy, hue(INK));
+                    let when = if o.last == 0 { "Has not played yet".into() } else { ago((o.last / 86_400) as Day) };
+                    let mine = if me { "Playing now  \u{b7}  " } else { "" };
+                    name_line(
+                        p,
+                        t,
+                        &format!("{mine}Level {}  \u{b7}  {when}", o.progress.level()),
+                        SMALL,
+                        Face::Semi,
+                        hue(MUTED),
+                    );
+                });
+                let (a, b) = (tally(o, false), tally(o, true));
+                let v = if b.holes > a.holes { b } else { a };
+                let best = o.progress.records.longest_drive;
+                for (name, v) in [
+                    ("rounds", o.history.len().to_string()),
+                    ("average", dash(v.average.map(over))),
+                    ("best drive", dash((best > 0.0).then(|| format!("{:.0} {}", u.distance(best), u.short())))),
+                ] {
+                    p.spawn(Node { width: px(100.0 * t.text), align_items: AlignItems::End, ..col(0.0) }).with_children(|p| {
+                        text(p, t, v, LEAD, Face::Slant, hue(INK));
+                        text(p, t, name, SMALL, Face::Semi, hue(MUTED));
+                    });
+                }
+                icon(p, t, Icon::Right, 19.0, hue(MUTED));
+            });
+            if me {
+                p.commands_mut().entity(e).insert(Begin);
+            }
+        }
+        p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(10), flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
+            button(p, t, Style::Main, Some(Icon::Plus), "New player", Tap::NewPlayer);
+        });
+        if !c.desk.files.is_empty() {
+            section(p, t, "Players in files");
+            for (i, f) in c.desk.files.iter().enumerate() {
+                let name = f.file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned());
+                let from = f.parent().map_or(String::new(), |d| d.display().to_string());
+                line(p, t, &name, &from, "Add", Tap::Import(i));
+            }
+        }
+        let gone = c.crew.gone(c.me);
+        if !gone.is_empty() {
+            section(p, t, "Deleted");
+            for o in gone {
+                let left = crate::app::KEPT - (today() - o.gone.unwrap_or(0));
+                let note = format!("Gone for good in {} day{}", left.max(0), if left == 1 { "" } else { "s" });
+                line(p, t, o.called(), &note, "Bring back", Tap::Restore(o.id));
+            }
+        }
+        text(
+            p,
+            t,
+            "Players stay on this device. To move one to another device, open it and save it to a file, then drop the file on the game there.",
+            SMALL,
+            Face::Regular,
+            hue(MUTED),
+        );
+    });
+}
+
+fn line(p: &mut Kids, t: &Theme, a: &str, b: &str, act: &str, tap: Tap) {
+    p.spawn((
+        Node { padding: UiRect::axes(px(16), px(8)), border_radius: round(16.0), flex_shrink: 0.0, ..row(14.0) },
+        BackgroundColor(hue(WHITE)),
+    ))
+    .with_children(|p| {
+        p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(1.0) }).with_children(|p| {
+            name_line(p, t, a, BODY, Face::Bold, hue(INK));
+            name_line(p, t, b, SMALL, Face::Semi, hue(MUTED));
+        });
+        button(p, t, Style::Off, None, act, tap);
+    });
+}
+
+/// One player's numbers, alone or beside somebody else's.
+fn person(p: &mut Kids, c: &Ctx, o: &Profile) {
+    let t = c.t;
+    let sensor = c.desk.tab == 1;
+    let rival = c.desk.versus.and_then(|id| c.crew.find(c.me, id));
+    sheet(p, t, "person", 1040.0, |p| {
+        let known = c.crew.list(c.me);
+        p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(8), flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+            if o.id != c.me.id {
+                button(p, t, Style::Main, Some(Icon::Play), &format!("Play as {}", o.called()), Tap::PlayAs(o.id));
+            }
+            button(p, t, Style::Light, Some(Icon::Person), "Name and colour", Tap::Edit(o.id));
+            button(p, t, Style::Light, Some(Icon::Down), "Save to a file", Tap::Export(o.id));
+            if c.desk.sure == Some(o.id) {
+                let e = button(p, t, Style::Main, Some(Icon::Close), "Yes, delete", Tap::ReallyDelete(o.id));
+                p.commands_mut().entity(e).insert(Begin);
+                button(p, t, Style::Light, None, "No, keep", Tap::Delete(o.id));
+            } else {
+                button(p, t, Style::Light, Some(Icon::Close), "Delete", Tap::Delete(o.id));
+            }
+        });
+        if c.desk.sure == Some(o.id) {
+            text(p, t, "You can bring a deleted player back for 30 days.", BODY, Face::Semi, hue(INK));
+        }
+        if known.len() > 1 {
+            p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+                text(p, t, "Beside", BODY, Face::Semi, hue(MUTED));
+                for r in known.iter().filter(|r| r.id != o.id) {
+                    let on = c.desk.versus == Some(r.id);
+                    let n = Node {
+                        padding: UiRect { left: px(5), right: px(14), top: px(4), bottom: px(4) },
+                        border_radius: round(24.0),
+                        ..row(8.0)
+                    };
+                    pad(p, if on { Style::On } else { Style::Off }, n, Tap::Versus(r.id), |p| {
+                        badge(p, c, &r.golfer, r.colour, 36.0);
+                        text(p, t, r.name.clone(), BODY, Face::Bold, if on { Color::WHITE } else { hue(INK) });
+                    });
+                }
+            });
+        }
+        p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(12.0) }).with_children(|p| {
+            for x in std::iter::once(o).chain(rival) {
+                p.spawn(white(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(9.0) }))
+                    .with_children(|p| numbers(p, c, x, rival.map(|r| if r.id == x.id { o } else { r }), sensor));
+            }
+        });
+    });
+}
+
+fn numbers(p: &mut Kids, c: &Ctx, o: &Profile, beside: Option<&Profile>, sensor: bool) {
+    let t = c.t;
+    let u = c.me.settings.units;
+    let a = tally(o, sensor);
+    p.spawn(row(14.0)).with_children(|p| {
+        badge(p, c, &o.golfer, o.colour, 64.0);
+        p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) }).with_children(|p| {
+            name_line(p, t, o.called(), HEAD, Face::Slant, hue(INK));
+            let won = c.book.awards.iter().filter(|x| o.progress.tier(&x.id) > 0).count();
+            let s = format!("Level {}  \u{b7}  {won} of {} medals", o.progress.level(), c.book.awards.len());
+            name_line(p, t, &s, SMALL + 1.0, Face::Semi, hue(MUTED));
+        });
+    });
+    // Each round as a bar, better ones lower.
+    let last: Vec<&Past> = o.history.iter().filter(|r| r.sensor == sensor && r.card.holes.len() >= 3).take(24).collect();
+    if last.len() > 1 {
+        let v: Vec<f64> = last.iter().map(|r| pace(r)).collect();
+        let (lo, hi) = v.iter().fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(*x), h.max(*x)));
+        p.spawn(Node { height: px(74), align_items: AlignItems::End, ..row(4.0) }).with_children(|p| {
+            for (r, x) in last.iter().zip(&v).rev() {
+                let share = 0.16 + 0.84 * (x - lo) / (hi - lo).max(1.0);
+                let good = r.card.to_par() < 0;
+                p.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        max_width: px(20),
+                        height: percent(share * 100.0),
+                        border_radius: BorderRadius::top(px(5)),
+                        ..default()
+                    },
+                    BackgroundColor(hue(if good { CORAL } else { TEAL })),
+                ));
+            }
+        });
+        let s = "Rounds, oldest first. Lower is better, red is under par.";
+        text(p, t, s, SMALL, Face::Regular, hue(MUTED));
+    }
+    let pct = |v: Option<f64>| dash(v.map(|v| format!("{:.0}%", v * 100.0)));
+    let far = |v: f64| dash((v > 0.0).then(|| format!("{:.0} {}", u.distance(v), u.short())));
+    let b = beside.map(|b| tally(b, sensor));
+    // More is better, fewer is better, or neither.
+    let win = |mine: Option<f64>, theirs: Option<f64>, high: bool| match (mine, theirs) {
+        (Some(m), Some(x)) if m != x => (m > x) == high,
+        _ => false,
+    };
+    let get = |f: fn(&Tally) -> Option<f64>, high| win(f(&a), b.as_ref().and_then(f), high);
+    let drive = |x: &Profile| Some(x.progress.records.longest_drive).filter(|v| *v > 0.0);
+    let trend = a.recent.zip(a.average).map(|(r, v)| r - v).filter(|d| a.rounds > 5 && d.abs() > 0.05);
+    let rows = [
+        ("Rounds", a.rounds.to_string(), false),
+        ("Average for 18 holes", dash(a.average.map(over)), get(|x| x.average, false)),
+        (
+            "Last five rounds",
+            {
+                let v = dash(a.recent.map(over));
+                trend.map_or(v.clone(), |d| format!("{v}, {}", if d < 0.0 { "getting better" } else { "a little worse" }))
+            },
+            get(|x| x.recent, false),
+        ),
+        ("Fairways hit", pct(a.fairways), get(|x| x.fairways, true)),
+        ("Greens in time", pct(a.greens), get(|x| x.greens, true)),
+        ("Longest drive", far(o.progress.records.longest_drive), win(drive(o), beside.and_then(drive), true)),
+        ("Birdies or better", format!("{:.0}", o.progress.value(Metric::Birdies)), false),
+    ];
+    for (name, v, best) in rows {
+        p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|p| {
+            text(p, t, name, BODY, Face::Regular, hue(INK_SOFT));
+            p.spawn(row(6.0)).with_children(|p| {
+                if best {
+                    icon(p, t, Icon::Star, 16.0, hue(SUN));
+                }
+                text(p, t, v, BODY, Face::Heavy, hue(INK));
+            });
+        });
+    }
+    let clubs: Vec<_> = Club::ALL
+        .into_iter()
+        .filter(|x| *x != Club::Putter)
+        .filter_map(|x| {
+            let v = o.progress.trends.get(&x).filter(|v| !v.is_empty())?;
+            Some((x, v.iter().map(|s| s.carry as f64).sum::<f64>() / v.len() as f64))
+        })
+        .collect();
+    if !clubs.is_empty() {
+        text(p, t, "Carry with each club", BODY, Face::Heavy, hue(INK));
+        let most = clubs.iter().map(|x| x.1).fold(60.0, f64::max);
+        for (club, v) in clubs {
+            p.spawn(row(10.0)).with_children(|p| {
+                p.spawn(Node { width: px(112.0 * t.text), ..default() }).with_children(|p| {
+                    text(p, t, club.name(), SMALL + 1.0, Face::Semi, hue(INK));
+                });
+                bar(p, (v / most) as f32, 0.0, TEAL, fade(INK, 0.08), 10.0);
+                p.spawn(Node { width: px(64.0 * t.text), justify_content: JustifyContent::End, ..row(0.0) }).with_children(|p| {
+                    text(p, t, far(v), SMALL + 1.0, Face::Heavy, hue(INK));
+                });
+            });
+        }
+    }
+}
+
+/// Who holds what.
+fn boards(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    let u = c.me.settings.units;
+    let all = c.crew.list(c.me);
+    sheet(p, t, "boards", 1000.0, |p| {
+        let far = |v: f64| format!("{:.0} {}", u.distance(v), u.short());
+        let mut lists: Vec<(String, Vec<(&Profile, f64)>, bool, Box<dyn Fn(f64) -> String>)> = Vec::new();
+        for course in &c.book.courses {
+            let v = all.iter().filter_map(|o| Some((*o, *o.progress.records.best_rounds.get(&course.id)? as f64))).collect();
+            lists.push((course.name.clone(), v, false, Box::new(|v| par_text(v as i32))));
+        }
+        let of = |f: fn(&Profile) -> f64| all.iter().map(|o| (*o, f(o))).filter(|x| x.1 > 0.0).collect::<Vec<_>>();
+        lists.push(("Longest drive".into(), of(|o| o.progress.records.longest_drive), true, Box::new(far)));
+        lists.push((
+            "Closest to the pin".into(),
+            of(|o| o.progress.records.closest_pin.unwrap_or(0.0)),
+            false,
+            Box::new(move |v| u.putt(v)),
+        ));
+        lists.push(("Fastest ball".into(), of(|o| o.progress.records.fastest_ball), true, Box::new(move |v| u.speed(v))));
+        if lists.iter().all(|l| l.1.is_empty()) {
+            text(p, t, "Nobody has set a record yet. Go and play.", BODY, Face::Regular, hue(MUTED));
+        }
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            align_items: AlignItems::Stretch,
+            row_gap: px(12),
+            flex_shrink: 0.0,
+            ..row(12.0)
+        })
+        .with_children(|p| {
+            for (name, mut v, high, say) in lists {
+                if v.is_empty() {
+                    continue;
+                }
+                v.sort_by(|a, b| if high { b.1.total_cmp(&a.1) } else { a.1.total_cmp(&b.1) });
+                p.spawn(white(Node { flex_grow: 1.0, flex_basis: px(300), min_width: px(290), ..col(8.0) })).with_children(|p| {
+                    text(p, t, name, LEAD, Face::Slant, hue(INK));
+                    for (i, (o, x)) in v.iter().take(5).enumerate() {
+                        p.spawn(row(10.0)).with_children(|p| {
+                            text(p, t, (i + 1).to_string(), BODY, Face::Heavy, hue(if i == 0 { CORAL } else { MUTED }));
+                            badge(p, c, &o.golfer, o.colour, 34.0);
+                            p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..default() })
+                                .with_children(|p| name_line(p, t, &o.name, BODY, Face::Bold, hue(INK)));
+                            text(p, t, say(*x), BODY + 1.0, Face::Heavy, hue(INK));
+                        });
+                    }
+                });
+            }
+        });
+    });
+}

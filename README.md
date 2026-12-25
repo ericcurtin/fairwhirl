@@ -23,6 +23,9 @@ More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/p
 - [x] Launch monitor play inside the game (tried with a simulated monitor only)
 - [x] Putting options, including no putting
 - [x] Rings, levels, streaks and achievements
+- [x] Named players on one device, each with their own records, history, medals and settings; group rounds, comparison and leaderboards
+- [ ] Personal bests for every hole, course and club, celebrated the moment they are set
+- [ ] Realistic ball flight for launch monitor play, with full shot data on screen
 - [x] Menus, HUD, scorecard and settings
 - [ ] Builds for Linux, Windows, macOS, Android and iOS
 

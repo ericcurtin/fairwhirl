@@ -14,6 +14,7 @@ mod people;
 mod pipes;
 mod play;
 mod quality;
+mod roster;
 mod sensor;
 mod store;
 mod studio;
@@ -46,7 +47,7 @@ fn main() -> AppExit {
     app.init_state::<app::Screen>()
         .insert_resource(quality::Quality::new(args.tier.unwrap_or(quality::Tier::High)))
         .add_plugins((
-            store::StorePlugin { keep: args.demo.is_none() },
+            store::StorePlugin { keep: args.demo.is_none() || std::env::var_os("FAIRWHIRL_DATA").is_some() },
             world::WorldPlugin,
             pipes::PipesPlugin,
             play::PlayPlugin,

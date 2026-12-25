@@ -8,7 +8,7 @@ use super::{
     kit::*,
     menus::{challenge, face, ring_list, section, shade, sheet, tabs, top},
 };
-use crate::app::today;
+use crate::app::{Past, today};
 use bevy::prelude::*;
 use fairwhirl_core::{
     Club,
@@ -326,7 +326,7 @@ fn records(p: &mut Kids, c: &Ctx) {
             text(p, t, "Finish a round and it appears here.", BODY, Face::Regular, hue(MUTED));
         }
         let day = today();
-        for (d, course, golfer, holes) in c.me.history.iter().take(20) {
+        for Past { day: d, course, golfer, card: holes, .. } in c.me.history.iter().take(20) {
             p.spawn((
                 Node { padding: UiRect::axes(px(12), px(8)), border_radius: round(14.0), flex_shrink: 0.0, ..row(14.0) },
                 BackgroundColor(hue(WHITE)),

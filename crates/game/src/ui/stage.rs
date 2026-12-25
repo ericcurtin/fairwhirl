@@ -34,7 +34,7 @@ const VIEW_HOLE: usize = 6;
 fn place(s: Screen) -> Option<(f32, f32)> {
     match s {
         Screen::Home => Some((0.02, 4.0)),
-        Screen::Golfers => Some((-0.62, 3.3)),
+        Screen::Golfers | Screen::Name => Some((-0.62, 3.3)),
         Screen::Results => Some((-1.25, 3.9)),
         _ => None,
     }
@@ -58,7 +58,7 @@ fn scene(
     let Some(l) = loaded else { return };
     let want = place(s).map(|(x, _)| {
         let id = match s {
-            Screen::Golfers => book.golfers[desk.golfer].id.clone(),
+            Screen::Golfers | Screen::Name => book.golfers[desk.golfer].id.clone(),
             Screen::Results => round.as_ref().map_or(me.golfer.clone(), |r| r.players[0].golfer.clone()),
             _ => me.golfer.clone(),
         };

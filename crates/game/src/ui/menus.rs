@@ -184,7 +184,7 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                     border_radius: round(24.0),
                     ..row(18.0)
                 };
-                let e = pad(p, Style::Main, big, Tap::Go(Screen::Courses), |p| {
+                let e = pad(p, Style::Main, big, Tap::Go(Screen::Who), |p| {
                     icon(p, t, Icon::Flag, if t.small { 44.0 } else { 56.0 }, Color::WHITE);
                     p.spawn(col(2.0)).with_children(|p| {
                         text(p, t, "Play golf", 34.0, Face::Slant, Color::WHITE);
@@ -207,10 +207,13 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                 };
                 p.spawn(row(12.0)).with_children(|p| {
                     item(p, Icon::Lesson, if c.me.taught { "Lesson" } else { "Learn" }, Tap::Lesson);
-                    item(p, Icon::Person, "Golfers", Tap::Go(Screen::Golfers));
+                    item(p, Icon::Star, "Golfers", Tap::Go(Screen::Golfers));
                 });
                 p.spawn(row(12.0)).with_children(|p| {
+                    item(p, Icon::Person, "Players", Tap::Go(Screen::Players));
                     item(p, Icon::Chart, "Progress", Tap::Go(Screen::Progress));
+                });
+                p.spawn(row(12.0)).with_children(|p| {
                     item(p, Icon::Gear, "Settings", Tap::Go(Screen::Settings));
                 });
                 p.spawn(row(12.0)).with_children(|p| {
@@ -250,11 +253,23 @@ pub fn home(p: &mut Kids, c: &Ctx) {
         ))
         .with_children(|p| {
             let g = c.book.golfer(&c.me.golfer);
-            p.spawn((Node { padding: UiRect::axes(px(20), px(8)), border_radius: round(22.0), ..row(12.0) }, glass()))
-                .with_children(|p| {
-                    text(p, t, g.name.clone(), LEAD, Face::Slant, Color::WHITE);
-                    text(p, t, format!("Level {}", c.me.progress.golfer_level(&g.id)), BODY, Face::Semi, hue(SUN));
-                });
+            let words = format!("as {}", g.name);
+            p.spawn((
+                Node {
+                    padding: UiRect { left: px(8), right: px(20), top: px(7), bottom: px(7) },
+                    border_radius: round(30.0),
+                    ..row(12.0)
+                },
+                glass(),
+                Press { tap: Tap::Go(Screen::Players), grow: 1.03 },
+                UiTransform::default(),
+                Outline { width: px(0), offset: px(3), color: hue(SUN) },
+            ))
+            .with_children(|p| {
+                super::players::badge(p, c, &c.me.golfer, c.me.colour, 44.0);
+                text(p, t, c.me.called(), LEAD, Face::Slant, Color::WHITE);
+                text(p, t, words, BODY, Face::Semi, fade(WHITE, 0.8));
+            });
         });
     });
 }
@@ -539,6 +554,12 @@ pub fn section(p: &mut Kids, t: &Theme, s: &str) {
     });
 }
 
+fn note(p: &mut Kids, t: &Theme, s: &str) {
+    p.spawn(Node { margin: UiRect::left(px(6)), flex_shrink: 0.0, ..default() }).with_children(|p| {
+        text(p, t, s, SMALL + 1.0, Face::Semi, hue(MUTED));
+    });
+}
+
 fn yes(b: bool) -> &'static str {
     if b { "On" } else { "Off" }
 }
@@ -558,6 +579,12 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
             };
             match c.desk.tab {
                 0 => {
+                    if c.crew.list(c.me).len() > 1 {
+                        note(p, t, &format!("Swing help, units, hand and putting are {}'s own.", c.me.called()));
+                    }
+                    let mut one = |label: &str, note: &str, value: &str, o: Opt| {
+                        stepper(p, t, label, note, value, Tap::Set(o, -1), Tap::Set(o, 1));
+                    };
                     let help = match s.assist {
                         Assist::Relaxed => ("Relaxed", "Small mistakes are forgiven."),
                         Assist::Standard => ("Standard", "What you flick is mostly what you get."),

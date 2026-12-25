@@ -3,8 +3,9 @@
 
 use super::{Ctx, Desk, Style, Tap, Tapped, Theme, draw::Icon, gallery::Gallery, kit::*};
 use crate::{
-    app::{Act, Book, Hud, Mode, Monitor, Profile, Round, Screen, SensorKind, Stage},
+    app::{Act, Book, CREW, Hud, Mode, Monitor, Profile, Round, Screen, SensorKind, Stage},
     play::{Feeling, Moment},
+    roster::Roster,
 };
 use bevy::prelude::{State, *};
 use fairwhirl_core::{
@@ -275,7 +276,13 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
     ))
     .with_children(|p| {
         if !solo {
-            live(p, t, BODY, Face::Heavy, hue(SUN), |s| s.r.players[s.r.turn].golfer.clone().to_uppercase());
+            // Whose turn it is, in their colour.
+            p.spawn((
+                Node { width: px(16), height: px(16), border_radius: super::kit::round(8.0), ..default() },
+                BackgroundColor(Color::WHITE),
+                Tint(|s| hue(CREW[s.r.players[s.r.turn].colour as usize % CREW.len()])),
+            ));
+            live(p, t, LEAD, Face::Heavy, Color::WHITE, |s| s.r.players[s.r.turn].name.clone());
         }
         live(p, t, BODY, Face::Bold, Color::WHITE, |s| format!("Shot {}", s.h.strokes + 1));
         p.spawn((Node { width: px(2), height: px(16), ..default() }, BackgroundColor(fade(WHITE, 0.25))));
@@ -1012,7 +1019,8 @@ fn pop(
 fn over(
     mut commands: Commands,
     hud: Res<Hud>,
-    (t, book, me, desk, monitor, g): (Res<Theme>, Res<Book>, Res<Profile>, Res<Desk>, Res<Monitor>, Res<Gallery>),
+    (t, book, me, crew, desk): (Res<Theme>, Res<Book>, Res<Profile>, Res<Roster>, Res<Desk>),
+    (monitor, g): (Res<Monitor>, Res<Gallery>),
     round: Option<Res<Round>>,
     old: Query<Entity, With<OverRoot>>,
     mut taps: MessageReader<Tapped>,
@@ -1027,7 +1035,17 @@ fn over(
     } else if !old.is_empty() {
         return;
     }
-    let c = Ctx { t: &t, book: &book, me: &me, desk: &desk, hud: &hud, round: round.as_deref(), monitor: &monitor, g: &g };
+    let c = Ctx {
+        t: &t,
+        book: &book,
+        me: &me,
+        crew: &crew,
+        desk: &desk,
+        hud: &hud,
+        round: round.as_deref(),
+        monitor: &monitor,
+        g: &g,
+    };
     commands
         .spawn((OverRoot, GlobalZIndex(4), pinned(Node { width: percent(100), height: percent(100), ..default() })))
         .with_children(|p| super::course::hole_over(p, &c));

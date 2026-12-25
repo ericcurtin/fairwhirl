@@ -7,17 +7,24 @@ mod gallery;
 mod hud;
 mod kit;
 mod menus;
+mod players;
 mod progress;
 pub mod stage;
 
 use crate::{
-    app::{Act, Book, Colours, Hud, Mode, Monitor, Plan, Play, Profile, Round, Screen, SensorKind, Stage, Toast, ToastKind},
+    app::{
+        Act, Book, CREW, Colours, Hud, Mode, Monitor, Plan, Play, Profile, Round, Screen, Seat, SensorKind, Stage, Toast,
+        ToastKind,
+    },
     camera::Front,
     play::input::Busy,
     quality::Tier,
+    roster::Roster,
+    store::{Folder, Line},
 };
 use bevy::{
     input::{
+        keyboard::{Key, KeyboardInput},
         mouse::MouseWheel,
         touch::{TouchInput, TouchPhase},
     },
@@ -26,7 +33,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 use draw::Icon;
-use fairwhirl_core::{round::Putting, swing::Assist, units::Units};
+use fairwhirl_core::{names, round::Putting, swing::Assist, units::Units};
 use gallery::Gallery;
 use kit::*;
 
@@ -40,10 +47,33 @@ pub enum Tap {
     /// Look at a golfer, then take them.
     Golfer(usize),
     Take,
-    /// Player slot: next golfer, or remove.
-    Slot(usize),
-    AddPlayer,
-    DropPlayer(usize),
+    /// In or out of the next round.
+    Seat(u64),
+    /// Another golfer for this seat.
+    Swap(usize),
+    AddGuest,
+    /// A new player, or a change to one we know.
+    NewPlayer,
+    Edit(u64),
+    Letter(char),
+    Erase,
+    /// Another page of the keyboard on screen, or putting it away.
+    Letters(u8),
+    ShowKeys,
+    Colour(u8),
+    Favourite(usize),
+    SaveName,
+    BeGuest,
+    /// Look at somebody's numbers.
+    Look(u64),
+    /// The other one to compare with.
+    Versus(u64),
+    PlayAs(u64),
+    Delete(u64),
+    ReallyDelete(u64),
+    Restore(u64),
+    Export(u64),
+    Import(usize),
     Tab(u8),
     Award(usize),
     Hole(usize),
@@ -97,10 +127,39 @@ pub struct Desk {
     /// Index into [`LENGTHS`].
     pub length: usize,
     pub mode: Mode,
-    /// Players after the first.
-    pub others: Vec<usize>,
+    /// Who plays the next round, in order.
+    pub line: Vec<Seat>,
+    /// The name being typed, its colour, and whose it is: none for somebody new.
+    pub typed: String,
+    pub colour: u8,
+    pub edit: Option<u64>,
+    pub wrong: Option<&'static str>,
+    /// The keyboard on screen, and which page of it.
+    pub keys: bool,
+    pub letters: u8,
+    /// Whose numbers are open, and who they are held against.
+    pub look: Option<u64>,
+    pub versus: Option<u64>,
+    pub sure: Option<u64>,
+    /// Exported players found on this device.
+    pub files: Vec<std::path::PathBuf>,
     pub card: bool,
     pub from: Screen,
+}
+
+impl Desk {
+    /// Drops seats of people who are gone, and never leaves the line-up empty.
+    fn tidy(&mut self, me: &Profile, crew: &Roster, last: &[u64]) {
+        let there = |id: u64| crew.find(me, id).filter(|p| p.gone.is_none() && (p.guest || !p.name.is_empty()));
+        if self.line.is_empty() && last.contains(&me.id) {
+            self.line = last.iter().filter_map(|id| there(*id)).map(|p| Seat { who: p.id, golfer: p.golfer.clone() }).collect();
+        }
+        self.line.retain(|s| there(s.who).is_some());
+        self.line.truncate(4);
+        if self.line.is_empty() {
+            self.line.push(Seat { who: me.id, golfer: me.golfer.clone() });
+        }
+    }
 }
 
 pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
@@ -114,7 +173,17 @@ impl Default for Desk {
             hole: 0,
             length: 0,
             mode: Mode::Stroke,
-            others: vec![],
+            line: vec![],
+            typed: String::new(),
+            colour: 0,
+            edit: None,
+            wrong: None,
+            keys: cfg!(any(target_os = "android", target_os = "ios")),
+            letters: 0,
+            look: None,
+            versus: None,
+            sure: None,
+            files: vec![],
             card: false,
             from: Screen::Home,
         }
@@ -126,6 +195,7 @@ pub struct Ctx<'a> {
     pub t: &'a Theme,
     pub book: &'a Book,
     pub me: &'a Profile,
+    pub crew: &'a Roster,
     pub desk: &'a Desk,
     pub hud: &'a Hud,
     pub round: Option<&'a Round>,
@@ -173,8 +243,8 @@ impl Plugin for UiPlugin {
             .insert_resource(ClearColor(hue(INK)))
             .add_plugins((stage::StagePlugin, hud::HudPlugin))
             .add_systems(Startup, theme)
-            .add_systems(PreUpdate, (fit, point, nav).chain().after(bevy::input::InputSystems))
-            .add_systems(Update, (serve, gallery::stock, pages, enter, feel, toasts).chain());
+            .add_systems(PreUpdate, (fit, point, typing, nav).chain().after(bevy::input::InputSystems))
+            .add_systems(Update, (dropped, serve, gallery::stock, pages, enter, feel, toasts, players::blink).chain());
     }
 }
 
@@ -360,6 +430,8 @@ fn nav(
     mut busy: ResMut<Busy>,
     mut out: MessageWriter<Tapped>,
 ) {
+    // Letters belong to the name while one is typed.
+    let name = *screen.get() == Screen::Name;
     let menu = *screen.get() != Screen::Play || hud.paused || hud.stage == Stage::HoleOver;
     busy.1 = menu && *screen.get() == Screen::Play;
     if !menu {
@@ -376,7 +448,9 @@ fn nav(
         return;
     }
     let stick = pads.iter().map(|p| p.left_stick()).fold(Vec2::ZERO, |a, b| if b.length() > a.length() { b } else { a });
-    let down = |k: &[KeyCode], b| keys.any_pressed(k.iter().copied()) || pads.iter().any(|p| p.pressed(b));
+    let down = |k: &[KeyCode], b| {
+        keys.any_pressed(k.iter().copied().take(if name { 1 } else { 2 })) || pads.iter().any(|p| p.pressed(b))
+    };
     let mut d = Vec2::ZERO;
     if down(&[KeyCode::ArrowLeft, KeyCode::KeyA], GamepadButton::DPadLeft) || stick.x < -0.6 {
         d.x = -1.0;
@@ -395,7 +469,8 @@ fn nav(
             .map(|p| p.tap)
             .or_else(|| seen.iter().min_by(|a, b| (a.3.translation.y).total_cmp(&b.3.translation.y)).map(|x| x.1.tap))
     };
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::Space, KeyCode::NumpadEnter]) || pad(GamepadButton::South) {
+    let space = !name && keys.just_pressed(KeyCode::Space);
+    if space || keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) || pad(GamepadButton::South) {
         let found = focus.tap.filter(|t| focus.on && seen.iter().any(|x| x.1.tap == *t)).or_else(start);
         if let Some(t) = found {
             focus.tap = Some(t);
@@ -456,6 +531,68 @@ fn nav(
             let most = ((n.content_size.y - n.size.y) * n.inverse_scale_factor).max(0.0);
             s.y = (s.y + by * n.inverse_scale_factor).clamp(0.0, most);
             places.0.insert(name.0, s.y);
+        }
+    }
+}
+
+/// Typing a name: any keyboard, and whatever a system input method puts together.
+fn typing(
+    screen: Res<State<Screen>>,
+    mut keys: MessageReader<KeyboardInput>,
+    mut words: MessageReader<Ime>,
+    mut window: Query<&mut Window, With<PrimaryWindow>>,
+    held: Res<ButtonInput<KeyCode>>,
+    mut desk: ResMut<Desk>,
+    mut focus: ResMut<Focus>,
+) {
+    let on = *screen.get() == Screen::Name;
+    if let Ok(mut w) = window.single_mut()
+        && w.ime_enabled != on
+    {
+        w.ime_enabled = on;
+    }
+    if !on {
+        keys.clear();
+        words.clear();
+        return;
+    }
+    let mut new = desk.typed.clone();
+    for w in words.read() {
+        if let Ime::Commit { value, .. } = w {
+            new.push_str(value);
+        }
+    }
+    let command = held.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
+    for k in keys.read().filter(|k| k.state.is_pressed()) {
+        match (&k.logical_key, &k.text) {
+            (Key::Backspace, _) => names::erase(&mut new),
+            (Key::Enter | Key::Tab | Key::Escape, _) => {}
+            (_, Some(t)) if !command => new.push_str(t),
+            _ => {}
+        }
+    }
+    let new = names::typed(&new);
+    if new != desk.typed {
+        (desk.typed, desk.wrong) = (new, None);
+        // Enter now keeps the name instead of pressing what was chosen before.
+        focus.on = false;
+    }
+}
+
+/// A player's file dropped on the window.
+fn dropped(
+    mut drops: MessageReader<FileDragAndDrop>,
+    me: Res<Profile>,
+    mut crew: ResMut<Roster>,
+    mut toasts: MessageWriter<Toast>,
+) {
+    for d in drops.read() {
+        if let FileDragAndDrop::DroppedFile { path_buf, .. } = d {
+            let (title, text) = match crew.import(&me, path_buf) {
+                Ok(n) => (n, "Everything came along.".to_string()),
+                Err(e) => ("Not added".into(), e.into()),
+            };
+            toasts.write(Toast { kind: ToastKind::Note, title, text });
         }
     }
 }
@@ -522,7 +659,8 @@ fn enter(
 fn pages(
     mut commands: Commands,
     screen: Res<State<Screen>>,
-    (t, book, me, desk, hud, monitor, g): (Res<Theme>, Res<Book>, Res<Profile>, Res<Desk>, Res<Hud>, Res<Monitor>, Res<Gallery>),
+    (t, book, me, crew, desk): (Res<Theme>, Res<Book>, Res<Profile>, Res<Roster>, Res<Desk>),
+    (hud, monitor, g): (Res<Hud>, Res<Monitor>, Res<Gallery>),
     round: Option<Res<Round>>,
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
@@ -533,7 +671,15 @@ fn pages(
     let news = last.0 != Some(s) || last.1 != paused;
     let live = matches!(s, Screen::Sensor) && monitor.is_changed();
     let round_new = paused && round.as_ref().is_some_and(|r| r.is_changed());
-    if !(news || t.is_changed() || me.is_changed() || desk.is_changed() || g.is_changed() || live || round_new) {
+    if !(news
+        || t.is_changed()
+        || me.is_changed()
+        || crew.is_changed()
+        || desk.is_changed()
+        || g.is_changed()
+        || live
+        || round_new)
+    {
         return;
     }
     if s == Screen::Play && !paused && !news {
@@ -543,12 +689,25 @@ fn pages(
     for e in &old {
         commands.entity(e).despawn();
     }
-    let c = Ctx { t: &t, book: &book, me: &me, desk: &desk, hud: &hud, round: round.as_deref(), monitor: &monitor, g: &g };
+    let c = Ctx {
+        t: &t,
+        book: &book,
+        me: &me,
+        crew: &crew,
+        desk: &desk,
+        hud: &hud,
+        round: round.as_deref(),
+        monitor: &monitor,
+        g: &g,
+    };
     let build: fn(&mut Kids, &Ctx) = match s {
         Screen::Loading => menus::loading,
         Screen::Title => menus::title,
         Screen::Home => menus::home,
         Screen::Golfers => menus::golfers,
+        Screen::Who => players::who,
+        Screen::Name => players::name,
+        Screen::Players => players::players,
         Screen::Courses => course::courses,
         Screen::Results => course::results,
         Screen::Progress => progress::progress,
@@ -591,10 +750,11 @@ fn serve(
     screen: Res<State<Screen>>,
     mut next: ResMut<NextState<Screen>>,
     mut desk: ResMut<Desk>,
-    mut me: ResMut<Profile>,
+    (mut me, mut crew, mut line, folder): (ResMut<Profile>, ResMut<Roster>, ResMut<Line>, Res<Folder>),
     book: Res<Book>,
     round: Option<Res<Round>>,
     monitor: Res<Monitor>,
+    mut toasts: MessageWriter<Toast>,
     mut acts: MessageWriter<Act>,
     mut sounds: MessageWriter<Play>,
     mut exit: MessageWriter<AppExit>,
@@ -610,8 +770,23 @@ fn serve(
         let mut sound = "ui_select";
         match tap {
             Tap::Go(s) => {
+                // Nobody plays without a name, or as a guest.
+                let s = if s == Screen::Home && me.name.is_empty() {
+                    (desk.edit, desk.typed, desk.wrong) = (Some(me.id), String::new(), None);
+                    (desk.colour, desk.golfer) = (me.colour, home(&me.golfer));
+                    Screen::Name
+                } else {
+                    s
+                };
                 if s == Screen::Golfers {
                     desk.golfer = home(&me.golfer);
+                }
+                if matches!(s, Screen::Who | Screen::Courses) {
+                    desk.tidy(&me, &crew, &line.0);
+                }
+                if s == Screen::Players {
+                    (desk.look, desk.versus, desk.sure, desk.tab) = (None, None, None, 0);
+                    desk.files = crate::roster::exports(&crate::roster::folders(folder.0.as_deref()));
                 }
                 if matches!(s, Screen::Progress | Screen::Settings) {
                     desk.tab = 0;
@@ -624,6 +799,10 @@ fn serve(
                 match *screen.get() {
                     Screen::Home => go(Screen::Title, &mut focus),
                     Screen::Title | Screen::Loading | Screen::Play => {}
+                    Screen::Courses => go(Screen::Who, &mut focus),
+                    Screen::Name if me.name.is_empty() => go(Screen::Title, &mut focus),
+                    Screen::Name => go(desk.from, &mut focus),
+                    Screen::Players if desk.look.is_some() => (desk.look, desk.versus, desk.sure) = (None, None, None),
                     _ => go(Screen::Home, &mut focus),
                 }
             }
@@ -635,30 +814,165 @@ fn serve(
             }
             Tap::Take => {
                 me.golfer = book.golfers[desk.golfer].id.clone();
+                let (id, golfer) = (me.id, me.golfer.clone());
+                if let Some(s) = desk.line.iter_mut().find(|s| s.who == id) {
+                    s.golfer = golfer;
+                }
                 sound = "ui_go";
-                go(desk.from.min_home(), &mut focus);
+                go(Screen::Home, &mut focus);
             }
-            Tap::Slot(0) => {
-                desk.golfer = home(&me.golfer);
-                desk.from = Screen::Courses;
-                go(Screen::Golfers, &mut focus);
-            }
-            Tap::Slot(i) => {
-                let n = book.golfers.len();
-                if let Some(g) = desk.others.get_mut(i - 1) {
-                    *g = (*g + 1) % n;
+            Tap::Seat(id) => {
+                sound = "ui_move";
+                if let Some(i) = desk.line.iter().position(|s| s.who == id) {
+                    if desk.line.len() > 1 {
+                        desk.line.remove(i);
+                    }
+                } else if let Some(p) = crew.find(&me, id) {
+                    let seat = Seat { who: id, golfer: p.golfer.clone() };
+                    if desk.line.len() < 4 {
+                        desk.line.push(seat);
+                    }
                 }
             }
-            Tap::AddPlayer => {
-                let taken = desk.others.len() + 1;
-                if taken < 4 {
-                    let g = (home(&me.golfer) + taken) % book.golfers.len();
-                    desk.others.push(g);
+            Tap::Swap(i) => {
+                sound = "ui_move";
+                if let Some(s) = desk.line.get_mut(i) {
+                    s.golfer = book.golfers[(home(&s.golfer) + 1) % book.golfers.len()].id.clone();
                 }
             }
-            Tap::DropPlayer(i) => {
-                if i >= 1 && i <= desk.others.len() {
-                    desk.others.remove(i - 1);
+            Tap::AddGuest => {
+                if desk.line.len() < 4 {
+                    // One who is not playing may as well be this one.
+                    let idle = crew.others.iter().find(|p| p.guest && !desk.line.iter().any(|s| s.who == p.id)).map(|p| p.id);
+                    let golfer = book.golfers[desk.line.len() % book.golfers.len()].id.clone();
+                    let who = idle.unwrap_or_else(|| crew.guest(&me, &golfer));
+                    desk.line.push(Seat { who, golfer });
+                }
+            }
+            Tap::NewPlayer => {
+                let n = crew.list(&me).len();
+                (desk.edit, desk.typed, desk.wrong) = (None, String::new(), None);
+                (desk.colour, desk.golfer) = ((n % CREW.len()) as u8, n % book.golfers.len());
+                desk.from = *screen.get();
+                go(Screen::Name, &mut focus);
+            }
+            Tap::Edit(id) => {
+                if let Some(p) = crew.find(&me, id) {
+                    (desk.edit, desk.typed, desk.wrong) = (Some(id), p.name.clone(), None);
+                    (desk.colour, desk.golfer) = (p.colour, home(&p.golfer));
+                    desk.from = *screen.get();
+                    go(Screen::Name, &mut focus);
+                }
+            }
+            Tap::Letter(c) => {
+                sound = "ui_move";
+                let new = names::typed(&format!("{}{c}", desk.typed));
+                (desk.typed, desk.wrong) = (new, None);
+                // Capitals for the first letter of a word only.
+                if desk.letters < 2 {
+                    desk.letters = (c != ' ') as u8;
+                }
+            }
+            Tap::Erase => {
+                sound = "ui_move";
+                names::erase(&mut desk.typed);
+                desk.wrong = None;
+                if desk.typed.is_empty() && desk.letters == 1 {
+                    desk.letters = 0;
+                }
+            }
+            Tap::Letters(i) => desk.letters = i,
+            Tap::ShowKeys => {
+                desk.keys = !desk.keys;
+                desk.letters = !desk.typed.is_empty() as u8;
+            }
+            Tap::Colour(i) => {
+                sound = "ui_move";
+                desk.colour = i;
+            }
+            Tap::Favourite(i) => {
+                sound = "ui_move";
+                desk.golfer = i.min(book.golfers.len() - 1);
+            }
+            Tap::SaveName => {
+                let own = desk.edit.unwrap_or(0);
+                match names::check(&desk.typed, crew.names(&me, own)) {
+                    Err(e) => {
+                        sound = "ui_back";
+                        desk.wrong = Some(e.text());
+                    }
+                    Ok(name) => {
+                        sound = "ui_go";
+                        let golfer = book.golfers[desk.golfer].id.clone();
+                        let first = me.name.is_empty();
+                        if desk.edit.is_none() {
+                            let mut p = Profile { name, colour: desk.colour, golfer: golfer.clone(), taught: true, ..default() };
+                            p.settings.own(&me.settings);
+                            p.settings.left_handed = false;
+                            let who = crew.add(&me, p);
+                            if desk.from == Screen::Who && desk.line.len() < 4 {
+                                desk.line.push(Seat { who, golfer });
+                            }
+                        } else if let Some(p) = crew.edit(&mut me, own) {
+                            (p.name, p.colour, p.golfer) = (name, desk.colour, golfer.clone());
+                            if let Some(s) = desk.line.iter_mut().find(|s| s.who == own) {
+                                s.golfer = golfer;
+                            }
+                        }
+                        let back = if first || desk.from == Screen::Name { Screen::Home } else { desk.from };
+                        go(back, &mut focus);
+                    }
+                }
+            }
+            Tap::BeGuest => {
+                // The seat of the one without a name, for this sitting only.
+                sound = "ui_go";
+                let golfer = book.golfers[desk.golfer].id.clone();
+                let who = crew.guest(&me, &golfer);
+                crew.turn_to(&mut me, who);
+                desk.line.clear();
+                go(Screen::Home, &mut focus);
+            }
+            Tap::Look(id) => {
+                sound = "ui_move";
+                (desk.look, desk.versus, desk.sure) = (Some(id), None, None);
+                focus.tap = None;
+            }
+            Tap::Versus(id) => {
+                sound = "ui_move";
+                desk.versus = (desk.versus != Some(id)).then_some(id);
+            }
+            Tap::PlayAs(id) => {
+                sound = "ui_go";
+                if crew.turn_to(&mut me, id) {
+                    desk.line.clear();
+                }
+                go(Screen::Home, &mut focus);
+            }
+            Tap::Delete(id) => desk.sure = if desk.sure == Some(id) { None } else { Some(id) },
+            Tap::ReallyDelete(id) => {
+                sound = "ui_back";
+                crew.delete(&mut me, id, crate::app::today());
+                desk.line.retain(|s| s.who != id);
+                (desk.look, desk.versus, desk.sure) = (None, None, None);
+                focus.tap = None;
+            }
+            Tap::Restore(id) => crew.restore(&mut me, id),
+            Tap::Export(id) => {
+                if let Some(p) = crew.find(&me, id) {
+                    let dirs = crate::roster::folders(folder.0.as_deref());
+                    let done = dirs.iter().find_map(|d| crate::roster::export(d, p).ok());
+                    let text = done.map_or("No folder could be written to.".into(), |f| format!("Saved as {}", f.display()));
+                    toasts.write(Toast { kind: ToastKind::Note, title: p.called().into(), text });
+                }
+            }
+            Tap::Import(i) => {
+                if let Some(f) = desk.files.get(i) {
+                    let (title, text) = match crew.import(&me, f) {
+                        Ok(n) => (n, "Everything came along.".to_string()),
+                        Err(e) => ("Not added".into(), e.into()),
+                    };
+                    toasts.write(Toast { kind: ToastKind::Note, title, text });
                 }
             }
             Tap::Tab(i) => {
@@ -700,9 +1014,11 @@ fn serve(
                 sound = "ui_go";
                 let (n, _) = LENGTHS[desk.length];
                 let practice = desk.mode == Mode::Practice;
-                let mut players = vec![me.golfer.clone()];
-                if !practice {
-                    players.extend(desk.others.iter().map(|i| book.golfers[*i].id.clone()));
+                desk.tidy(&me, &crew, &line.0);
+                let mut players = desk.line.clone();
+                line.0 = players.iter().map(|s| s.who).collect();
+                if practice {
+                    players.truncate(1);
                 }
                 commands.insert_resource(Plan {
                     course: 0,
@@ -721,7 +1037,7 @@ fn serve(
                     first: 0,
                     holes: 1,
                     mode: Mode::Lesson,
-                    players: vec![me.golfer.clone()],
+                    players: vec![Seat { who: me.id, golfer: me.golfer.clone() }],
                     seed: 3,
                 });
                 go(Screen::Play, &mut focus);
@@ -753,16 +1069,6 @@ fn serve(
             Tap::Spin => {}
         }
         sounds.write(Play(sound));
-    }
-}
-
-trait MinHome {
-    fn min_home(self) -> Screen;
-}
-impl MinHome for Screen {
-    /// Where the golfer screen returns to.
-    fn min_home(self) -> Screen {
-        if self == Screen::Courses { Screen::Courses } else { Screen::Home }
     }
 }
 

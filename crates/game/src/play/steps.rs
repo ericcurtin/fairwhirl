@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+use crate::app::{Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
 use crate::pipes::Pipes;
+use crate::roster::Roster;
 use crate::world::Loaded;
 use bevy::tasks::{AsyncComputeTaskPool, block_on, poll_once};
 use fairwhirl_core::{
@@ -10,31 +12,51 @@ use fairwhirl_core::{
     swing::{Situation, putt_power, resolve},
 };
 
-pub fn begin(mut commands: Commands, plan: Option<Res<Plan>>, mut profile: ResMut<Profile>, monitor: Res<Monitor>) {
+pub fn begin(
+    mut commands: Commands,
+    plan: Option<Res<Plan>>,
+    mut profile: ResMut<Profile>,
+    mut roster: ResMut<Roster>,
+    monitor: Res<Monitor>,
+    mut count: Local<u64>,
+) {
     let Some(plan) = plan else { return };
-    profile.rounds += 1;
-    let id = profile.rounds;
+    *count += 1;
+    let mut players = Vec::new();
+    for seat in &plan.players {
+        let Some(p) = roster.edit(&mut profile, seat.who) else { continue };
+        p.rounds += 1;
+        p.last = crate::app::now();
+        players.push(Player {
+            who: p.id,
+            name: p.called().to_string(),
+            colour: p.colour,
+            golfer: seat.golfer.clone(),
+            card: Card::default(),
+            number: p.rounds,
+            gain: Gain::default(),
+            level: p.progress.level_bar(),
+        });
+    }
+    let Some(first) = players.first().map(|p| p.who) else { return };
+    roster.turn_to(&mut profile, first);
     let mut rule = profile.settings.rule;
     let with_sensor = monitor.kind != SensorKind::Off;
     if plan.mode == Mode::Lesson {
         rule.putting = Putting::OnScreen;
     }
-    commands.insert_resource(Round {
-        id,
-        players: plan.players.iter().map(|g| crate::app::Player { golfer: g.clone(), card: Card::default() }).collect(),
-        turn: 0,
-        hole: plan.first,
-        rule,
-        gain: Gain::default(),
-        with_sensor,
-        plan: plan.clone(),
-    });
+    commands.insert_resource(Round { id: *count, players, turn: 0, hole: plan.first, rule, with_sensor, plan: plan.clone() });
     commands.remove_resource::<Game>();
     commands.insert_resource(order(&plan, plan.first));
     commands.insert_resource(Hud::default());
 }
 
-pub fn leave(mut commands: Commands) {
+pub fn leave(mut commands: Commands, round: Option<Res<Round>>, mut profile: ResMut<Profile>, mut roster: ResMut<Roster>) {
+    // The menus belong to the first who is not a guest.
+    let named = |id: &u64| roster.find(&profile, *id).is_some_and(|p| !p.guest);
+    if let Some(id) = round.and_then(|r| r.players.iter().map(|p| p.who).find(named)) {
+        roster.turn_to(&mut profile, id);
+    }
     commands.remove_resource::<Game>();
     commands.insert_resource(Hud::default());
 }
@@ -55,7 +77,7 @@ pub fn open_hole(
     want: Option<Res<Order>>,
     pipes: Res<Pipes>,
     book: Res<Book>,
-    profile: Res<Profile>,
+    (profile, roster): (Res<Profile>, Res<Roster>),
     mut hud: ResMut<Hud>,
     mut calm: Local<u32>,
 ) {
@@ -82,7 +104,7 @@ pub fn open_hole(
             // Used for advice only: a real shot is never changed.
             Skill { strength: 0.82, ..g.skill(1) }
         } else {
-            g.skill(profile.progress.golfer_level(&p.golfer))
+            g.skill(roster.find(&profile, p.who).map_or(1, |o| o.progress.golfer_level(&p.golfer)))
         }
     });
     let bags: Vec<_> = skills.map(Bag::new).collect();
@@ -91,6 +113,7 @@ pub fn open_hole(
     let first = map.land.axis().at(150.0f64.min(map.length()));
     commands.insert_resource(Game {
         plays: round.players.iter().map(|_| HolePlay::new(facts)).collect(),
+        booked: vec![None; round.players.len()],
         bags,
         air: Air::at(course.altitude, course.celsius, wind),
         stage: Stage::Flyover,
@@ -283,8 +306,10 @@ pub fn acts(
             Act::Resume => hud.paused = false,
             Act::Rule(rule) => {
                 round.rule = rule;
-                profile.settings.rule = rule;
                 let turn = round.turn;
+                if turn == 0 {
+                    profile.settings.rule = rule;
+                }
                 if aiming && g.plays[turn].recheck(rule).is_some() {
                     g.live = None;
                     g.go(Stage::Rest);
@@ -373,7 +398,7 @@ pub fn advance(
     hud: Res<Hud>,
     time: Res<Time>,
     book: Res<Book>,
-    mut profile: ResMut<Profile>,
+    (mut profile, mut roster): (ResMut<Profile>, ResMut<Roster>),
     mut next: ResMut<NextState<Screen>>,
     mut moments: MessageWriter<Moment>,
     mut toasts: MessageWriter<Toast>,
@@ -415,10 +440,14 @@ pub fn advance(
             if let Motion::Feel(f, t) = g.motion {
                 g.motion = Motion::Feel(f, t + dt);
             }
+            // Picked up, or ended by a change of rule.
+            if g.plays[turn].finished.is_some() && g.booked[turn].is_none() {
+                finish(&mut g, &mut round, &mut profile, &book, &mut toasts);
+            }
             let wait = if g.plays[turn].finished.is_some() { 2.4 } else { 2.0 };
             if g.clock > wait {
                 if g.plays.iter().all(|p| p.finished.is_some()) {
-                    hole_over(&mut g, &mut round, &mut profile, &book, &mut moments, &mut toasts);
+                    hole_over(&mut g, &round, &mut moments);
                 } else {
                     g.next_shot(&mut round, &mut moments);
                 }
@@ -430,7 +459,7 @@ pub fn advance(
             }
             let wait = if round.with_sensor { 9.0 } else { 14.0 };
             if g.clock > wait {
-                next_hole(&mut commands, &mut round, &mut profile, &book, &mut next, &mut toasts);
+                next_hole(&mut commands, &mut round, &mut profile, &book, &mut next);
             }
         }
         Stage::Replay => {
@@ -441,6 +470,12 @@ pub fn advance(
             }
         }
         _ => {}
+    }
+    // Hands, units and the book follow the turn.
+    if let Some(p) = round.players.get(round.turn)
+        && p.who != profile.id
+    {
+        roster.turn_to(&mut profile, p.who);
     }
     // The clock for the active minutes ring only runs while someone plays.
     if round.plan.mode != Mode::Lesson && matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight) && g.clock < 45.0 {
@@ -549,11 +584,14 @@ fn settle(
     {
         let pin = shot.end == Surface::Green && before < 230.0;
         let fact = Fact::Shot { shot, contact: l.contact, sensor: l.measured.is_some(), range: practice, par, stroke, pin };
-        let (id, gain) = (round.id, &mut round.gain);
-        let mut book_keeper = Ledger { profile, book, round: id };
-        gain.merge(book_keeper.add(&fact, toasts));
+        let group = round.players.len() > 1;
+        let mut ledger = Ledger { profile, book, player: &mut round.players[turn], group };
+        ledger.add(&fact, toasts);
         let seconds = (g.clock + 14.0).min(60.0) as u32;
-        gain.merge(book_keeper.add(&Fact::Active { seconds }, toasts));
+        ledger.add(&Fact::Active { seconds }, toasts);
+    }
+    if g.plays[turn].finished.is_some() {
+        finish(g, round, profile, book, toasts);
     }
     let play = &g.plays[turn];
     let over = play.score() as i32 - par as i32;
@@ -586,24 +624,47 @@ fn settle(
     g.go(Stage::Rest);
 }
 
-fn hole_over(
-    g: &mut Game,
-    round: &mut Round,
-    profile: &mut Profile,
-    book: &Book,
-    moments: &mut MessageWriter<Moment>,
-    toasts: &mut MessageWriter<Toast>,
-) {
-    let putting = round.rule.putting;
+/// The hole is over for whoever plays: score, and after the last hole the round, go into their book at once.
+fn finish(g: &mut Game, round: &mut Round, profile: &mut Profile, book: &Book, toasts: &mut MessageWriter<Toast>) {
+    let turn = round.turn;
+    if g.booked[turn].is_some() {
+        return;
+    }
+    let result = g.plays[turn].result(round.rule.putting);
+    let course = &book.courses[round.plan.course];
+    let (group, whole) = (round.players.len() > 1, round.plan.holes);
+    let wind = g.air.wind.length();
+    let player = &mut round.players[turn];
+    player.card.holes.push(result);
     let mut gain = Gain::default();
-    for (i, p) in g.plays.iter().enumerate() {
-        let result = p.result(putting);
-        round.players[i].card.holes.push(result);
-        if round.plan.mode == Mode::Stroke {
-            gain.merge(Ledger { profile, book, round: round.id }.add(&Fact::Hole { result }, toasts));
+    if round.plan.mode == Mode::Stroke && profile.id == player.who {
+        let over = (player.card.holes.len() >= whole).then(|| Fact::Round {
+            card: player.card.clone(),
+            golfer: player.golfer.clone(),
+            course: course.id.clone(),
+            wind,
+            sensor: round.with_sensor,
+            holes_on_course: course.holes.len() as u32,
+        });
+        let mut ledger = Ledger { profile, book, player, group };
+        gain = ledger.add(&Fact::Hole { result }, toasts);
+        if let Some(over) = over {
+            ledger.add(&over, toasts);
+            let past = Past {
+                day: crate::app::today(),
+                course: course.id.clone(),
+                golfer: ledger.player.golfer.clone(),
+                card: ledger.player.card.clone(),
+                sensor: round.with_sensor,
+            };
+            profile.history.insert(0, past);
+            profile.history.truncate(ROUNDS_KEPT);
         }
     }
-    round.gain.merge(gain.clone());
+    g.booked[turn] = Some(gain);
+}
+
+fn hole_over(g: &mut Game, round: &Round, moments: &mut MessageWriter<Moment>) {
     let p = g.play(round.turn);
     let given = match p.finished {
         Some(Outcome::Conceded(n)) => Some(n),
@@ -611,19 +672,13 @@ fn hole_over(
     };
     let (score, par) = (p.score(), p.facts.par);
     let name = if p.finished == Some(Outcome::PickedUp) { "Picked up" } else { score_name(score, par) };
+    let gain = g.booked[round.turn].clone().unwrap_or_default();
     g.over = Some(HoleEnd { score, par, name, given, gain });
     moments.write(Moment::HoleOver { to_par: score as i32 - par as i32 });
     g.go(Stage::HoleOver);
 }
 
-fn next_hole(
-    commands: &mut Commands,
-    round: &mut Round,
-    profile: &mut Profile,
-    book: &Book,
-    next: &mut NextState<Screen>,
-    toasts: &mut MessageWriter<Toast>,
-) {
+fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, book: &Book, next: &mut NextState<Screen>) {
     let course = &book.courses[round.plan.course];
     let played = round.players[0].card.holes.len();
     if played < round.plan.holes {
@@ -648,20 +703,6 @@ fn next_hole(
         }
         Mode::Stroke => {}
     }
-    let (_, wind) = (0, order(&round.plan, round.hole).wind.length() as f64);
-    let me = round.players[0].clone();
-    let fact = Fact::Round {
-        card: me.card.clone(),
-        golfer: me.golfer.clone(),
-        course: course.id.clone(),
-        wind,
-        sensor: round.with_sensor,
-        holes_on_course: course.holes.len() as u32,
-    };
-    let gain = Ledger { profile, book, round: round.id }.add(&fact, toasts);
-    round.gain.merge(gain);
-    profile.history.insert(0, (crate::app::today(), course.id.clone(), me.golfer, me.card));
-    profile.history.truncate(60);
     next.set(Screen::Results);
 }
 

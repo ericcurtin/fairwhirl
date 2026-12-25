@@ -26,7 +26,8 @@ pub struct Piece {
 
 impl Kit {
     pub fn load(&mut self, server: &AssetServer, folder: &str) {
-        for f in crate::bundle::list(folder, ".glb") {
+        // The village once more, in one file for editing.
+        for f in crate::bundle::list(folder, ".glb").into_iter().filter(|f| !f.contains("_kit")) {
             let name = f.trim_end_matches(".glb").to_string();
             self.models.entry(name).or_insert_with(|| server.load(f));
         }

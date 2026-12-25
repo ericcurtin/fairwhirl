@@ -6,13 +6,14 @@ use super::{
     draw::Icon,
     gallery::metric_icon,
     kit::*,
-    menus::{face, level_chip, shade, top},
+    menus::{level_chip, shade, top},
+    players::{badge, name_line},
 };
-use crate::app::{Act, Mode, Player, SensorKind};
+use crate::app::{Act, Mode, Player, Screen, SensorKind};
 use bevy::prelude::*;
 use fairwhirl_core::{
     progress::Gain,
-    round::{HoleResult, par_text},
+    round::{HoleResult, par_text, score_name},
 };
 
 pub fn courses(p: &mut Kids, c: &Ctx) {
@@ -206,54 +207,27 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                             Tap::Rule(1),
                         );
                         // Who plays.
-                        let slot = |p: &mut Kids, i: usize, id: &str| {
-                            p.spawn(row(8.0)).with_children(|p| {
-                                let n = Node {
-                                    flex_grow: 1.0,
-                                    padding: UiRect { left: px(8), right: px(14), top: px(6), bottom: px(6) },
-                                    border_radius: round(16.0),
-                                    ..row(12.0)
-                                };
-                                pad(p, Style::Off, n, Tap::Slot(i), |p| {
-                                    face(p, c, id, 44.0);
-                                    p.spawn(Node { flex_grow: 1.0, ..col(0.0) }).with_children(|p| {
-                                        text(p, t, c.book.golfer(id).name.clone(), BODY, Face::Bold, hue(INK));
-                                        text(p, t, format!("Player {}", i + 1), SMALL, Face::Semi, hue(MUTED));
-                                    });
-                                    icon(p, t, Icon::Swap, 20.0, hue(MUTED));
-                                });
-                                if i > 0 {
-                                    let n = Node {
-                                        width: px(46),
-                                        height: px(46),
-                                        justify_content: JustifyContent::Center,
-                                        border_radius: round(14.0),
-                                        ..row(0.0)
-                                    };
-                                    pad(p, Style::Off, n, Tap::DropPlayer(i), |p| {
-                                        icon(p, t, Icon::Close, 17.0, hue(INK));
-                                    });
-                                }
-                            });
+                        let n = Node {
+                            padding: UiRect::axes(px(10), px(9)),
+                            border_radius: round(16.0),
+                            flex_shrink: 0.0,
+                            ..col(8.0)
                         };
-                        slot(p, 0, &c.me.golfer);
-                        if !practice {
-                            for (i, g) in c.desk.others.iter().enumerate() {
-                                slot(p, i + 1, &c.book.golfers[*g].id);
-                            }
-                            if c.desk.others.len() < 3 {
-                                let n = Node {
-                                    min_height: px(46),
-                                    justify_content: JustifyContent::Center,
-                                    border_radius: round(16.0),
-                                    ..row(8.0)
-                                };
-                                pad(p, Style::Off, n, Tap::AddPlayer, |p| {
-                                    icon(p, t, Icon::Plus, 17.0, hue(INK));
-                                    text(p, t, "Add a player, taking turns", SMALL + 1.0, Face::Bold, hue(INK));
+                        let line = &c.desk.line[..c.desk.line.len().min(if practice { 1 } else { 4 })];
+                        pad(p, Style::Off, n, Tap::Go(Screen::Who), |p| {
+                            for s in line {
+                                let Some(o) = c.crew.find(c.me, s.who) else { continue };
+                                p.spawn(row(11.0)).with_children(|p| {
+                                    badge(p, c, &s.golfer, o.colour, if line.len() > 2 { 34.0 } else { 44.0 });
+                                    p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) })
+                                        .with_children(|p| {
+                                            name_line(p, t, o.called(), BODY, Face::Heavy, hue(INK));
+                                            let g = format!("as {}", c.book.golfer(&s.golfer).name);
+                                            name_line(p, t, &g, SMALL, Face::Semi, hue(MUTED));
+                                        });
                                 });
                             }
-                        }
+                        });
                     });
                     p.spawn(Node { padding: UiRect::all(px(10)), flex_shrink: 0.0, ..row(0.0) }).with_children(|p| {
                         let n = Node {
@@ -370,7 +344,7 @@ pub fn scorecard(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player
     });
     for pl in players {
         line(p, hue(WHITE), &|p| {
-            left(p, &c.book.golfer(&pl.golfer).name, hue(INK));
+            left(p, &pl.name, hue(INK));
             for i in 0..pars.len() {
                 score(p, t, pl.card.holes.get(i), cell);
             }
@@ -444,9 +418,12 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
     });
 }
 
-fn gain_line(p: &mut Kids, t: &Theme, c: &Ctx, g: &Gain) {
-    let (level, have, need) = c.me.progress.level_bar();
+fn gain_line(p: &mut Kids, t: &Theme, name: Option<&str>, g: &Gain, (level, have, need): (u32, u64, u64)) {
     p.spawn(row(12.0)).with_children(|p| {
+        if let Some(n) = name {
+            p.spawn(Node { width: px(120.0 * t.text), min_width: px(0), ..default() })
+                .with_children(|p| name_line(p, t, n, SMALL + 1.0, Face::Heavy, hue(INK)));
+        }
         chip(p, t, Some(Icon::Bolt), &format!("+{} XP", g.xp), hue(SUN), hue(INK));
         text(p, t, format!("Level {level}"), SMALL + 1.0, Face::Bold, hue(INK));
         bar(p, have as f32 / need.max(1) as f32, 0.0, CORAL, fade(INK, 0.10), 9.0);
@@ -477,24 +454,27 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
         .with_children(|p| {
             let d = o.score as i32 - o.par as i32;
             text(p, t, format!("Hole {}  \u{b7}  {}", c.hud.hole, c.hud.hole_name), BODY, Face::Bold, hue(MUTED));
-            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(12.0) }).with_children(|p| {
-                let ink = if d < 0 { CORAL } else { INK };
-                text(p, t, o.name, if o.name.len() > 11 { 38.0 } else { 52.0 }, Face::Slant, hue(ink));
-                p.spawn((
-                    Node {
-                        min_width: px(74),
-                        height: px(74),
-                        justify_content: JustifyContent::Center,
-                        border_radius: round(if d < 0 { 37.0 } else { 18.0 }),
-                        ..row(0.0)
-                    },
-                    BackgroundColor(if d < 0 { hue(CORAL) } else { hue(SAND) }),
-                ))
-                .with_children(|p| {
-                    text(p, t, o.score.to_string(), 44.0, Face::Slant, if d < 0 { Color::WHITE } else { hue(INK) });
+            // In a group everybody has a line of their own below.
+            if r.players.len() == 1 {
+                p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(12.0) }).with_children(|p| {
+                    let ink = if d < 0 { CORAL } else { INK };
+                    text(p, t, o.name, if o.name.len() > 11 { 38.0 } else { 52.0 }, Face::Slant, hue(ink));
+                    p.spawn((
+                        Node {
+                            min_width: px(74),
+                            height: px(74),
+                            justify_content: JustifyContent::Center,
+                            border_radius: round(if d < 0 { 37.0 } else { 18.0 }),
+                            ..row(0.0)
+                        },
+                        BackgroundColor(if d < 0 { hue(CORAL) } else { hue(SAND) }),
+                    ))
+                    .with_children(|p| {
+                        text(p, t, o.score.to_string(), 44.0, Face::Slant, if d < 0 { Color::WHITE } else { hue(INK) });
+                    });
                 });
-            });
-            if let Some(n) = o.given {
+            }
+            if let Some(n) = o.given.filter(|_| r.players.len() == 1) {
                 let e = format!(
                     "{n} putt{} added by the rule: {}",
                     if n == 1 { "" } else { "s" },
@@ -506,11 +486,16 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 for pl in &r.players {
                     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
                         p.spawn(row(10.0)).with_children(|p| {
-                            face(p, c, &pl.golfer, 36.0);
-                            text(p, t, c.book.golfer(&pl.golfer).name.clone(), BODY, Face::Bold, hue(INK));
+                            badge(p, c, &pl.golfer, pl.colour, 48.0);
+                            p.spawn(col(0.0)).with_children(|p| {
+                                text(p, t, pl.name.clone(), LEAD, Face::Heavy, hue(INK));
+                                if let Some(h) = pl.card.holes.last() {
+                                    text(p, t, score_name(h.score, h.par), SMALL, Face::Semi, hue(MUTED));
+                                }
+                            });
                         });
                         p.spawn(row(12.0)).with_children(|p| {
-                            score(p, t, pl.card.holes.last(), 34.0);
+                            score(p, t, pl.card.holes.last(), 42.0);
                             text(p, t, par_text(pl.card.to_par()), LEAD, Face::Heavy, hue(INK));
                         });
                     });
@@ -535,7 +520,7 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 });
             }
             if o.gain.xp > 0 {
-                gain_line(p, t, c, &o.gain);
+                gain_line(p, t, None, &o.gain, r.players[r.turn].level);
             }
             p.spawn(row(10.0)).with_children(|p| {
                 button(p, t, Style::Light, Some(Icon::Replay), "Replay", Tap::Act(Act::Replay));
@@ -563,7 +548,6 @@ pub fn results(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let Some(r) = c.round else { return };
     let v = if t.small { 14.0 } else { 26.0 };
-    let card = &r.players[0].card;
     shade(p, LinearGradient::TO_LEFT, 0.5, 70.0);
     p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(12.0) })
         .with_children(|p| {
@@ -596,18 +580,14 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                     let first = r.players.iter().find(|x| x.card.total() == best).unwrap_or(&r.players[0]);
                     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(16.0) }).with_children(|p| {
                         p.spawn(row(14.0)).with_children(|p| {
-                            face(p, c, &first.golfer, if t.small { 54.0 } else { 74.0 });
+                            badge(p, c, &first.golfer, first.colour, if t.small { 54.0 } else { 74.0 });
                             p.spawn(col(1.0)).with_children(|p| {
-                                let head = if r.players.len() > 1 {
-                                    format!("{} wins", c.book.golfer(&first.golfer).name)
-                                } else {
-                                    c.book.golfer(&first.golfer).name.clone()
-                                };
+                                let head = if r.players.len() > 1 { format!("{} wins", first.name) } else { first.name.clone() };
                                 text(p, t, head, if t.small { 26.0 } else { 34.0 }, Face::Slant, hue(INK));
                                 text(
                                     p,
                                     t,
-                                    format!("{}  \u{b7}  {}", c.book.courses[r.plan.course].name, card.putting_label()),
+                                    format!("{}  \u{b7}  {}", c.book.courses[r.plan.course].name, first.card.putting_label()),
                                     SMALL + 1.0,
                                     Face::Semi,
                                     hue(MUTED),
@@ -627,6 +607,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                             text(p, t, format!("{} shots", first.card.total()), SMALL + 1.0, Face::Semi, hue(MUTED));
                         });
                     });
+                    let card = &first.card;
                     scorecard(p, c, &pars(c), &r.players);
                     // How it was done.
                     let h = &card.holes;
@@ -647,12 +628,13 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                             });
                         }
                     });
-                    if r.gain.xp > 0 {
-                        gain_line(p, t, c, &r.gain);
+                    let group = r.players.len() > 1;
+                    for x in r.players.iter().filter(|x| x.gain.xp > 0) {
+                        gain_line(p, t, group.then_some(x.name.as_str()), &x.gain, x.level);
                     }
-                    if !r.gain.unlocks.is_empty() {
+                    if !first.gain.unlocks.is_empty() {
                         p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(10.0) }).with_children(|p| {
-                            for u in r.gain.unlocks.iter().rev().take(if t.small { 4 } else { 6 }) {
+                            for u in first.gain.unlocks.iter().rev().take(if t.small { 4 } else { 6 }) {
                                 let Some(a) = c.book.awards.iter().find(|a| a.id == u.id) else { continue };
                                 p.spawn((
                                     Node {

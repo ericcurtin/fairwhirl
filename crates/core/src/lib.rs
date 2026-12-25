@@ -5,6 +5,7 @@ pub mod club;
 pub mod flight;
 pub mod ground;
 pub mod launch;
+pub mod names;
 pub mod progress;
 pub mod rng;
 pub mod round;

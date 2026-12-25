@@ -21,6 +21,11 @@ fairwhirl-content.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+# Names in scripts our own font lacks use the system's fonts. Looked up when the
+# game starts, so the program also runs where the library is missing.
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique = { version = "0.11", default-features = false, features = ["fontconfig-dlopen"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 

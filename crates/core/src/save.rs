@@ -104,6 +104,16 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Loaded<T> {
     }
 }
 
+/// Reads one file and touches nothing else, for files that come from elsewhere.
+pub fn read_only<T: DeserializeOwned>(path: &Path) -> Loaded<T> {
+    match read(path) {
+        Ok(Some(v)) => Loaded::Good(v),
+        Ok(None) => Loaded::New,
+        Err(Bad::Newer(v)) => Loaded::Newer(v),
+        Err(Bad::Broken) => Loaded::Damaged,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

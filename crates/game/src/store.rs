@@ -1,16 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the player's progress lives, and when it is written.
+//! Reads the players when the game starts and writes them when they change.
 
-use crate::app::{Book, Profile, Toast, ToastKind};
-use bevy::{app::AppExit, prelude::*};
-use fairwhirl_core::save::{self, Loaded};
-use std::path::PathBuf;
+use crate::{
+    app::{Book, Profile, Toast, ToastKind},
+    roster::{self, Device, Roster},
+};
+use bevy::{app::AppExit, platform::collections::HashMap, prelude::*};
+use std::{
+    path::PathBuf,
+    sync::{
+        Mutex,
+        mpsc::{Receiver, Sender, channel},
+    },
+    thread::JoinHandle,
+};
 
-/// `None` in demos: nothing is read or written.
+/// The folder for everything saved. `None` in demos: nothing is read or written.
 #[derive(Resource)]
-pub struct SaveFile(pub Option<PathBuf>);
+pub struct Folder(pub Option<PathBuf>);
 
-pub fn file() -> Option<PathBuf> {
+/// The last line-up, for the next round.
+#[derive(Resource, Default)]
+pub struct Line(pub Vec<u64>);
+
+fn folder() -> Option<PathBuf> {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let dir = if let Some(d) = var("FAIRWHIRL_DATA") {
         d
@@ -25,7 +38,7 @@ pub fn file() -> Option<PathBuf> {
     } else {
         var("XDG_DATA_HOME").or_else(|| Some(var("HOME")?.join(".local/share")))?.join("fairwhirl")
     };
-    Some(dir.join("save.json"))
+    Some(dir)
 }
 
 #[cfg(target_os = "android")]
@@ -43,68 +56,122 @@ pub struct StorePlugin {
 
 impl Plugin for StorePlugin {
     fn build(&self, app: &mut App) {
-        let path = if self.keep { file() } else { None };
-        let mut note = None;
-        let mut profile: Profile = match path.as_ref().map(|p| save::load(p)) {
-            Some(Loaded::Good(p)) => p,
-            Some(Loaded::Restored(p)) => {
-                note = Some("Your save was damaged. The last good copy is in use.");
-                p
-            }
-            Some(Loaded::Damaged) => {
-                note = Some("Your save could not be read. It was kept beside the new one.");
-                Profile::default()
-            }
-            Some(Loaded::Newer(_)) => {
-                note = Some("Your save is from a newer version. Nothing will be saved.");
-                Profile::default()
-            }
-            _ => Profile::default(),
+        let mut dir = if self.keep { folder() } else { None };
+        let today = crate::app::today();
+        let mut found = match &dir {
+            Some(d) => roster::read(d, today),
+            None => roster::read(std::path::Path::new("/nowhere"), today),
         };
-        let path = if note.is_some_and(|n| n.contains("newer")) { None } else { path };
+        if !found.keep {
+            dir = None;
+        }
         let book = Book {
             courses: fairwhirl_content::courses(),
             golfers: fairwhirl_content::golfers(),
             awards: fairwhirl_content::awards::achievements(),
         };
-        if !book.golfers.iter().any(|g| g.id == profile.golfer) {
-            profile.golfer = book.golfers[0].id.clone();
+        for p in std::iter::once(&mut found.me).chain(&mut found.roster.others) {
+            if !book.golfers.iter().any(|g| g.id == p.golfer) {
+                p.golfer = book.golfers[0].id.clone();
+            }
+            p.progress.roll_over(today);
         }
-        profile.progress.roll_over(crate::app::today());
-        app.insert_resource(book).insert_resource(profile).insert_resource(SaveFile(path)).add_systems(Last, keep);
-        if let Some(text) = note {
+        if let Some(d) = dir.clone() {
+            let (tx, rx) = channel();
+            let hand = std::thread::Builder::new().name("saves".into()).spawn(move || write(&d, &rx)).ok();
+            app.insert_resource(Pen { tx: Mutex::new(Some(tx)), hand: Mutex::new(hand) });
+        }
+        app.insert_resource(book)
+            .insert_resource(found.me)
+            .insert_resource(found.roster)
+            .insert_resource(Line(found.line))
+            .insert_resource(Folder(dir))
+            .add_systems(Last, keep);
+        let notes = found.notes;
+        if !notes.is_empty() {
             app.add_systems(Startup, move |mut t: MessageWriter<Toast>| {
-                t.write(Toast { kind: ToastKind::Note, title: "Save".into(), text: text.into() });
+                for text in &notes {
+                    t.write(Toast { kind: ToastKind::Note, title: "Save".into(), text: text.clone() });
+                }
             });
         }
     }
 }
 
-/// Writes soon after a change, and always on the way out.
+enum Page {
+    Player(Box<Profile>),
+    Device(Box<Device>),
+}
+
+/// Files are written on a thread of their own, because waiting for a disk would be seen.
+#[derive(Resource)]
+struct Pen {
+    tx: Mutex<Option<Sender<Page>>>,
+    hand: Mutex<Option<JoinHandle<()>>>,
+}
+
+fn write(dir: &std::path::Path, rx: &Receiver<Page>) {
+    while let Ok(first) = rx.recv() {
+        // Only the newest state of each is worth writing.
+        let (mut people, mut device) = (HashMap::<u64, Box<Profile>>::default(), None);
+        for page in std::iter::once(first).chain(rx.try_iter()) {
+            match page {
+                Page::Player(p) => _ = people.insert(p.id, p),
+                Page::Device(d) => device = Some(d),
+            }
+        }
+        for p in people.values() {
+            if let Err(e) = roster::keep(dir, p) {
+                error!("could not save {}: {e}", p.name);
+            }
+        }
+        if let Some(Err(e)) = device.map(|d| roster::keep_device(dir, &d)) {
+            error!("could not save the settings: {e}");
+        }
+    }
+}
+
+/// Hands over whatever changed, a moment later, and always on the way out.
 fn keep(
-    profile: Res<Profile>,
-    file: Res<SaveFile>,
+    me: Res<Profile>,
+    others: Res<Roster>,
+    line: Res<Line>,
+    pen: Option<Res<Pen>>,
     time: Res<Time<Real>>,
     mut exit: MessageReader<AppExit>,
     mut due: Local<Option<f32>>,
-    mut last: Local<Option<Profile>>,
+    mut last: Local<HashMap<u64, Profile>>,
+    mut device: Local<Option<Device>>,
 ) {
-    let Some(path) = &file.0 else { return };
-    if profile.is_changed() && due.is_none() {
-        *due = Some(1.5);
+    let Some(pen) = pen else { return };
+    if due.is_none() && (me.is_changed() || others.is_changed() || line.is_changed()) {
+        *due = Some(0.25);
     }
     let leaving = exit.read().next().is_some();
     if let Some(t) = due.as_mut() {
         *t -= time.delta_secs();
-        if *t > 0.0 && !leaving {
-            return;
-        }
-        *due = None;
-        if last.as_ref() != Some(&*profile) {
-            match save::store(path, &*profile) {
-                Ok(()) => *last = Some(profile.clone()),
-                Err(e) => error!("could not save: {e}"),
+        if *t <= 0.0 || leaving {
+            *due = None;
+            let Ok(tx) = pen.tx.lock() else { return };
+            let send = |p| _ = tx.as_ref().map(|t| t.send(p));
+            for p in others.all(&me).filter(|p| !p.guest) {
+                if last.get(&p.id) != Some(p) {
+                    last.insert(p.id, p.clone());
+                    send(Page::Player(Box::new(p.clone())));
+                }
             }
+            let now = Device { settings: me.settings.clone(), last: me.id, line: line.0.clone() };
+            if device.as_ref() != Some(&now) {
+                send(Page::Device(Box::new(now.clone())));
+                *device = Some(now);
+            }
+        }
+    }
+    if leaving {
+        // Everything reaches the disk before the program ends.
+        _ = pen.tx.lock().map(|mut t| t.take());
+        if let Ok(Some(h)) = pen.hand.lock().map(|mut h| h.take()) {
+            h.join().ok();
         }
     }
 }

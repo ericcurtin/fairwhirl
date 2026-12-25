@@ -2,10 +2,13 @@
 //! Buildings, boats and other set pieces.
 
 use super::kit::{Kit, Parts};
-use bevy::{platform::collections::HashMap, prelude::*};
+use bevy::{camera::visibility::VisibilityRange, platform::collections::HashMap, prelude::*};
 use fairwhirl_content::HoleMap;
 
 type Made = Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>;
+
+/// Metres from which a building with a plainer version shows that one.
+const PLAIN: f32 = 140.0;
 
 #[derive(Resource, Default)]
 pub struct Yard {
@@ -39,9 +42,17 @@ impl Yard {
 
     pub fn put(&self, commands: &mut Commands, parent: Entity, name: &str, at: Transform) -> Option<Entity> {
         let made = self.models.get(name)?;
+        let far = self.models.get(&format!("{name}_lod1"));
         let e = commands.spawn((at, Visibility::default(), Name::new(name.to_string()), ChildOf(parent))).id();
         for (mesh, mat, t) in made {
-            commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
+            let mut part = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
+            if far.is_some() {
+                part.insert(VisibilityRange::abrupt(0.0, PLAIN));
+            }
+        }
+        for (mesh, mat, t) in far.into_iter().flatten() {
+            let range = VisibilityRange::abrupt(PLAIN, f32::MAX);
+            commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, range, ChildOf(e)));
         }
         Some(e)
     }

@@ -7,7 +7,10 @@ pub mod pointer;
 mod steps;
 
 use crate::{
-    app::{Act, Book, HoleEnd, Hud, LastShot, Mode, Monitor, Plan, Profile, Round, Screen, SensorKind, Stage, Toast, ToastKind},
+    app::{
+        Act, Book, HoleEnd, Hud, LastShot, Mode, Monitor, Plan, Player, Profile, Round, Screen, SensorKind, Stage, Toast,
+        ToastKind,
+    },
     world::Order,
 };
 use bevy::{prelude::*, tasks::Task};
@@ -125,6 +128,8 @@ pub struct Tape {
 pub struct Game {
     pub map: Arc<HoleMap>,
     pub plays: Vec<HolePlay>,
+    /// What finishing the hole earned each player, once it is in their book.
+    pub booked: Vec<Option<Gain>>,
     bags: Vec<Bag>,
     pub air: Air,
     pub stage: Stage,
@@ -240,21 +245,31 @@ pub fn delay(style: SwingStyle, club: Club, power: f64) -> f32 {
 pub struct Ledger<'a> {
     pub profile: &'a mut Profile,
     pub book: &'a Book,
-    pub round: u64,
+    pub player: &'a mut Player,
+    /// Several people play, so notices say who.
+    pub group: bool,
 }
 
 impl Ledger<'_> {
     pub fn add(&mut self, fact: &Fact, toasts: &mut MessageWriter<Toast>) -> Gain {
         let day = crate::app::today();
-        let n = self.profile.progress.next_fact(self.round);
-        let gain = self.profile.progress.apply(Stamp { round: self.round, n, day }, fact, &self.book.awards);
-        announce(&gain, self.book, toasts);
+        // Never into somebody else's book.
+        if self.profile.id != self.player.who {
+            return Gain::default();
+        }
+        let round = self.player.number;
+        let n = self.profile.progress.next_fact(round);
+        let gain = self.profile.progress.apply(Stamp { round, n, day }, fact, &self.book.awards);
+        announce(&gain, self.book, self.group.then_some(self.player.name.as_str()), toasts);
+        self.player.gain.merge(gain.clone());
+        self.player.level = self.profile.progress.level_bar();
         gain
     }
 }
 
-fn announce(g: &Gain, book: &Book, toasts: &mut MessageWriter<Toast>) {
+fn announce(g: &Gain, book: &Book, who: Option<&str>, toasts: &mut MessageWriter<Toast>) {
     let mut say = |kind, title: String, text: String| {
+        let title = who.map_or(title.clone(), |w| format!("{w}: {title}"));
         toasts.write(Toast { kind, title, text });
     };
     if let Some(l) = g.level_up {
@@ -303,5 +318,63 @@ pub fn club_model(c: Club, putter: &str) -> String {
         Club::Putter => putter.into(),
         c if c.is_wedge() => "club_wedge".into(),
         _ => "club_iron".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::roster::Roster;
+    use bevy::ecs::system::RunSystemOnce;
+    use fairwhirl_core::{
+        progress::Metric,
+        round::{Card, HoleResult, Putting},
+    };
+
+    /// Two friends take turns: each hole goes into the book of whoever played it.
+    #[test]
+    fn a_group_round_keeps_two_books() {
+        let mut w = World::new();
+        w.init_resource::<Messages<Toast>>();
+        w.run_system_once(|mut toasts: MessageWriter<Toast>| {
+            let book = Book {
+                courses: fairwhirl_content::courses(),
+                golfers: fairwhirl_content::golfers(),
+                awards: fairwhirl_content::awards::achievements(),
+            };
+            let mut me = Profile { id: 5, name: "Eric".into(), ..default() };
+            let mut crew = Roster::default();
+            let sam = crew.add(&me, Profile { name: "Sam".into(), ..default() });
+            let seat = |who, name: &str| Player {
+                who,
+                name: name.into(),
+                colour: 0,
+                golfer: "juno".into(),
+                card: Card::default(),
+                number: 1,
+                gain: Gain::default(),
+                level: (1, 0, 250),
+            };
+            let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
+            let hole = |score| Fact::Hole {
+                result: HoleResult { par: 4, score, putts: 1, penalties: 0, gir: true, fairway: None, putting: Putting::None },
+            };
+            for (i, score) in [(0, 4), (1, 3), (0, 5), (1, 3)] {
+                crew.turn_to(&mut me, players[i].who);
+                Ledger { profile: &mut me, book: &book, player: &mut players[i], group: true }.add(&hole(score), &mut toasts);
+            }
+            // Out of turn: nobody's book changes.
+            let gain = Ledger { profile: &mut me, book: &book, player: &mut players[0], group: true }.add(&hole(2), &mut toasts);
+            assert!(gain.is_empty());
+            crew.turn_to(&mut me, 5);
+            assert_eq!((me.progress.value(Metric::Holes), me.progress.value(Metric::Birdies)), (2.0, 0.0));
+            let other = crew.find(&me, sam).unwrap();
+            assert_eq!((other.progress.value(Metric::Holes), other.progress.value(Metric::Birdies)), (2.0, 2.0));
+            assert!(players[1].gain.xp > players[0].gain.xp);
+        })
+        .unwrap();
+        let mut said = w.resource_mut::<Messages<Toast>>();
+        let all: Vec<_> = said.drain().collect();
+        assert!(!all.is_empty() && all.iter().all(|t| t.title.starts_with("Eric: ") || t.title.starts_with("Sam: ")));
     }
 }
