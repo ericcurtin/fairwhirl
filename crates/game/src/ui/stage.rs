@@ -176,7 +176,7 @@ fn portraits(
     if pipes.waiting() == 0 {
         done.1 += 1;
     }
-    if done.1 > 45 {
+    if done.1 > 30 {
         old.iter().for_each(|e| commands.entity(e).try_despawn());
         if let Some((id, img)) = picture.take() {
             g.faces.insert(id, img);

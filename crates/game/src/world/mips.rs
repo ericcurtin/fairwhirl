@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Mip levels for loaded pictures, so distant surfaces do not sparkle.
 
+use crate::quality::{Quality, Tier};
 use bevy::{
+    asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     prelude::*,
     render::render_resource::{TextureDimension, TextureFormat, TextureUsages},
@@ -77,9 +79,18 @@ pub fn chain(base: &[u8], w: usize, h: usize) -> (Vec<u8>, u32) {
     (all, n)
 }
 
-pub fn add_mips(mut news: MessageReader<AssetEvent<Image>>, mut images: ResMut<Assets<Image>>) {
+pub fn add_mips(
+    mut news: MessageReader<AssetEvent<Image>>,
+    (server, q): (Res<AssetServer>, Res<Quality>),
+    mut images: ResMut<Assets<Image>>,
+) {
     for e in news.read() {
         let AssetEvent::Added { id } = e else { continue };
+        // The parts of the ground are packed into one picture first.
+        let file = server.get_path(*id);
+        if file.as_ref().is_some_and(|p| p.path().starts_with("ground") && p.path().extension().is_some_and(|x| x == "jpg")) {
+            continue;
+        }
         let Some(img) = images.get(*id) else { continue };
         let d = &img.texture_descriptor;
         let ok = matches!(d.format, TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm)
@@ -91,12 +102,25 @@ pub fn add_mips(mut news: MessageReader<AssetEvent<Image>>, mut images: ResMut<A
             && d.size.height >= 32;
         let (w, h) = (d.size.width as usize, d.size.height as usize);
         let Some(data) = img.data.as_ref().filter(|v| ok && v.len() == w * h * 4) else { continue };
-        let (all, n) = chain(data, w, h);
+        // Small screens get by without the largest level.
+        let less = q.tier == Tier::Low && w >= 1024 && h >= 1024 && file.as_ref().is_some_and(|p| p.path().starts_with("people"));
+        let (all, n) = if less {
+            chain(&halve(data, w, h, data.chunks_exact(4).any(|p| p[3] < 250)), w / 2, h / 2)
+        } else {
+            chain(data, w, h)
+        };
         let clamp = matches!(&img.sampler, ImageSampler::Descriptor(s) if s.address_mode_u == ImageAddressMode::ClampToEdge);
         let Some(mut img) = images.get_mut(*id) else { continue };
         img.data = Some(all);
+        if less {
+            (img.texture_descriptor.size.width, img.texture_descriptor.size.height) = (w as u32 / 2, h as u32 / 2);
+        }
         img.texture_descriptor.mip_level_count = n;
         img.sampler = smooth_sampler(clamp, 4);
+        // From a file: only the graphics card needs it from here on.
+        if file.is_some() {
+            img.asset_usage = RenderAssetUsages::RENDER_WORLD;
+        }
     }
 }
 

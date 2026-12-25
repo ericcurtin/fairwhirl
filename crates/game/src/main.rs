@@ -31,7 +31,20 @@ fn android_main(android: bevy::android::android_activity::AndroidApp) {
     main();
 }
 
+/// Hands big blocks back to the system as soon as they are free. Reading the pictures leaves
+/// gigabytes of holes otherwise.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn tidy_memory() {
+    // SAFETY: called first thing, before any other thread runs.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 256 * 1024);
+        libc::mallopt(libc::M_ARENA_MAX, 4);
+    }
+}
+
 fn main() -> AppExit {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    tidy_memory();
     let args = studio::Args::read();
     if args.help {
         return AppExit::Success;

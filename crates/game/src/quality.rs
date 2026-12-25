@@ -93,7 +93,7 @@ impl Quality {
                 bloom: true,
                 mirror: 0.0,
                 msaa: 2,
-                pixels: 1.5,
+                pixels: 1.3,
                 trees: 0.8,
                 models: 95.0,
                 crowd: 0.8,

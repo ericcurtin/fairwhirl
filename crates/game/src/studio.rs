@@ -495,6 +495,17 @@ fn run(
                 .collect();
             all.sort_by(|a, b| b.0.total_cmp(&a.0));
             all.iter().take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
+            // Pictures and shapes still held in memory beside the copies on the graphics card.
+            let mb = |n: usize| n as f64 / 1e6;
+            let held: usize = w.resource::<Assets<Image>>().iter().filter_map(|i| Some(i.1.data.as_ref()?.len())).sum();
+            let shapes = w.resource::<Assets<Mesh>>();
+            let kept = shapes
+                .iter()
+                .filter(|m| !m.1.asset_usage.is_empty() && m.1.asset_usage.contains(bevy::asset::RenderAssetUsages::MAIN_WORLD));
+            let size: usize = kept.map(|m| m.1.get_vertex_buffer_size() + m.1.indices().map_or(0, |i| i.len() * 4)).sum();
+            let own = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+            let rss = own.lines().find(|l| l.starts_with("VmRSS")).unwrap_or_default().to_string();
+            info!("memory: {:.0} MB of pictures, {:.0} MB of shapes in {}, {rss}", mb(held), mb(size), shapes.len());
         }),
         // Draws depth first or not, to see what it costs.
         "prepass" => {
