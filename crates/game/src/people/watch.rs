@@ -58,7 +58,13 @@ fn tell(mut seen: ResMut<Seen>, mut exit: MessageReader<AppExit>, mut quiet: Loc
             quiet.remove(what);
         }
         // Panels slide in and people jump for joy.
-        let short = if what.contains("floats") { 60 } else if what.contains("the edge") { 24 } else { 1 };
+        let short = if what.contains("floats") {
+            60
+        } else if what.contains("the edge") {
+            24
+        } else {
+            1
+        };
         if over && f.frames >= short {
             warn!("WATCH {:.2} to {:.2} s, {} frames: {what}, {:.0} cm, {}", f.from, f.to, f.frames, f.worst * 100.0, f.note);
         }
@@ -277,14 +283,7 @@ fn feet(
 }
 
 fn words(
-    all: Query<(
-        &Text,
-        &TextColor,
-        &ComputedNode,
-        &UiGlobalTransform,
-        &InheritedVisibility,
-        Option<&CalculatedClip>,
-    )>,
+    all: Query<(&Text, &TextColor, &ComputedNode, &UiGlobalTransform, &InheritedVisibility, Option<&CalculatedClip>)>,
     target: Query<&Camera, With<crate::camera::Front>>,
     mut seen: ResMut<Seen>,
 ) {
