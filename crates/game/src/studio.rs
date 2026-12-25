@@ -687,6 +687,21 @@ fn run(
             });
             reel.settle = 3;
         }
+        // Smooth edges and soft shadows: `edges 4`, `soft off`.
+        "edges" | "soft" => {
+            let (edges, n, on) = (words[0] == "edges", num(1), words.get(1) != Some(&"off"));
+            commands.queue(move |w: &mut World| {
+                let eyes: Vec<_> = w.query_filtered::<Entity, With<camera::Eye>>().iter(w).collect();
+                for e in eyes {
+                    if edges {
+                        w.entity_mut(e).insert(camera::edges(n.unwrap_or(1.0) as u32));
+                    } else {
+                        w.entity_mut(e).insert(camera::shade(on));
+                    }
+                }
+            });
+            reel.settle = 3;
+        }
         // Takes one kind of thing away, to see what it costs.
         "hide" => {
             let what = words.get(1).unwrap_or(&"").to_string();

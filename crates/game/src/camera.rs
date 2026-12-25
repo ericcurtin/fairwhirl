@@ -36,6 +36,18 @@ pub struct MirrorPicture(pub Handle<Image>);
 
 pub const FOV: f32 = 0.82;
 
+pub fn edges(samples: u32) -> Msaa {
+    match samples {
+        4 => Msaa::Sample4,
+        2 => Msaa::Sample2,
+        _ => Msaa::Off,
+    }
+}
+
+pub fn shade(soft: bool) -> ShadowFilteringMethod {
+    if soft { ShadowFilteringMethod::Gaussian } else { ShadowFilteringMethod::Hardware2x2 }
+}
+
 /// Makes the cameras. Without a target the picture goes to the window.
 pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, target: Option<ImageRenderTarget>, size: UVec2) {
     let lens = Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.08, far: 20000.0, ..default() });
@@ -56,13 +68,9 @@ pub fn spawn(commands: &mut Commands, images: &mut Assets<Image>, q: &Quality, t
                 midtones: ColorGradingSection { contrast: 1.04, ..default() },
                 highlights: ColorGradingSection::default(),
             },
-            if q.soft { ShadowFilteringMethod::Gaussian } else { ShadowFilteringMethod::Hardware2x2 },
+            shade(q.soft),
             RenderLayers::from_layers(&[0, MAIN_ONLY]),
-            match q.msaa {
-                4 => Msaa::Sample4,
-                2 => Msaa::Sample2,
-                _ => Msaa::Off,
-            },
+            edges(q.msaa),
         ))
         .id();
     let mut eye = commands.entity(eye_id);
