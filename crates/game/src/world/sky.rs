@@ -32,7 +32,7 @@ pub struct Mood {
 
 pub fn mood(kind: Kind) -> Mood {
     match kind {
-        Kind::Day => Mood {
+        Kind::Day | Kind::Cloud | Kind::Grey | Kind::Dawn | Kind::Dusk | Kind::Storm | Kind::Haze => Mood {
             file: "day",
             sun: (214.3, 48.0),
             light: 44.0,

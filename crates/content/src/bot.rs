@@ -102,6 +102,7 @@ fn to_go(left: f64, lie: Surface, phase: Phase) -> f64 {
         Surface::Fringe => return 1.25 + (left / 16.0).min(1.3),
         Surface::Fairway | Surface::Tee | Surface::FirstCut => 0.0,
         Surface::Rough => 0.22,
+        Surface::Waste => 0.32,
         Surface::Path | Surface::Beach | Surface::Sand => 0.5,
         Surface::DeepRough => 0.55,
         Surface::Rock => 0.9,

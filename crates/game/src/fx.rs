@@ -576,7 +576,7 @@ fn burst(mut moments: MessageReader<Moment>, mut bits: ResMut<Bits>, game: Optio
                 let f = g.aim_dir();
                 let up = (f + Vec3::Y * 0.7).normalize();
                 match lie {
-                    Surface::Sand | Surface::Beach => {
+                    Surface::Sand | Surface::Beach | Surface::Waste => {
                         bits.spray(110, *at, up, 5.5, [0.86, 0.76, 0.56, 0.95], 0.035, 9.8);
                         bits.puff(10, *at + Vec3::Y * 0.1, 0.9, [0.90, 0.82, 0.64, 0.35], 0.14);
                     }
@@ -607,7 +607,7 @@ fn burst(mut moments: MessageReader<Moment>, mut bits: ResMut<Bits>, game: Optio
                 BallEvent::Bounce { surface, speed } if *speed > 1.5 => {
                     let k = (*speed as f32 / 12.0).min(1.4);
                     match surface {
-                        Surface::Sand | Surface::Beach => {
+                        Surface::Sand | Surface::Beach | Surface::Waste => {
                             bits.spray((50.0 * k) as usize, *at, Vec3::Y, 3.6 * k, [0.88, 0.78, 0.58, 1.0], 0.05, 9.8)
                         }
                         Surface::Rock | Surface::Path => bits.puff(5, *at, 0.8, [0.7, 0.66, 0.6, 0.4], 0.12),

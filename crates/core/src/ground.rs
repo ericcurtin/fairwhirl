@@ -19,6 +19,8 @@ pub enum Surface {
     Path,
     Rock,
     Beach,
+    /// Firm sand or pine needles past the rough.
+    Waste,
 }
 
 /// How a surface treats the ball.
@@ -41,7 +43,7 @@ pub struct Feel {
 }
 
 impl Surface {
-    pub const ALL: [Surface; 12] = [
+    pub const ALL: [Surface; 13] = [
         Surface::Tee,
         Surface::Fairway,
         Surface::FirstCut,
@@ -54,6 +56,7 @@ impl Surface {
         Surface::Path,
         Surface::Rock,
         Surface::Beach,
+        Surface::Waste,
     ];
 
     pub fn feel(self) -> Feel {
@@ -66,6 +69,7 @@ impl Surface {
             Surface::DeepRough => f(0.35, 0.50, 0.85, 1.0, 0.76, 0.45, 1.8),
             Surface::Sand => f(0.15, 0.60, 1.10, 1.0, 0.80, 0.80, 1.2),
             Surface::Beach => f(0.20, 0.55, 0.80, 1.0, 0.84, 0.80, 1.0),
+            Surface::Waste => f(0.75, 0.45, 0.30, 0.7, 0.90, 0.75, 0.9),
             // Rolls out about 3.2 m on the stimpmeter.
             Surface::Green => f(0.92, 0.42, 0.0535, 1.22, 1.0, 1.0, 0.0),
             Surface::Fringe => f(0.95, 0.40, 0.085, 1.0, 1.0, 1.0, 0.0),
@@ -89,6 +93,7 @@ impl Surface {
             Surface::Path => "Path",
             Surface::Rock => "Rocks",
             Surface::Beach => "Beach",
+            Surface::Waste => "Waste ground",
         }
     }
 }

@@ -87,7 +87,7 @@ impl Turf {
         let firm = self.firm.clamp(0.0, 1.0) - 0.5;
         match s {
             Surface::Green | Surface::Fringe => f.roll *= STIMP / self.stimp.clamp(5.0, 16.0),
-            Surface::Tee | Surface::Fairway | Surface::FirstCut | Surface::Rough => f.roll *= 1.0 - firm * 0.6,
+            Surface::Tee | Surface::Fairway | Surface::FirstCut | Surface::Rough | Surface::Waste => f.roll *= 1.0 - firm * 0.6,
             _ => {}
         }
         // Sand, stone and water do not care about the rain.

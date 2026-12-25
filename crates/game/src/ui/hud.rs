@@ -389,7 +389,7 @@ fn lie_ink(s: Surface) -> u32 {
     match s {
         Surface::Tee | Surface::Fairway => 0x8ED04B,
         Surface::Green => 0xC4F07A,
-        Surface::Sand | Surface::Beach => 0xF3DDA6,
+        Surface::Sand | Surface::Beach | Surface::Waste => 0xF3DDA6,
         Surface::Water => 0x2E8BFF,
         Surface::Path => 0xD8D0BE,
         _ => 0x3F8A3A,

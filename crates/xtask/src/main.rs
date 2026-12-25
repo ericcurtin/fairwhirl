@@ -22,6 +22,8 @@ const HELP: &str = "cargo xtask <task>
            or a crate has no licence line
   map [dir] [hole]
            Draw a plan of each hole as a PPM picture
+  course FILE.ron [dir]
+           Check one course file and draw its plans
   assets [--from FOLDER|ARCHIVE] [--check]
            Fetch the asset bundle into ./assets and check every file
   assets --write FOLDER
@@ -45,6 +47,10 @@ fn main() -> ExitCode {
     let run = match args.first().map(String::as_str) {
         Some("check") => check::run(),
         Some("map") => map::run(args.get(1).map_or("out/maps", String::as_str), args.get(2).and_then(|n| n.parse().ok())),
+        Some("course") => match args.get(1) {
+            Some(f) => map::course(f, args.get(2).map_or("out/maps", String::as_str)),
+            None => Err("usage: cargo xtask course FILE.ron [dir]".into()),
+        },
         Some("assets") => assets::run(&args[1..]),
         Some("bundle") => match &args[1..] {
             [dir, out] => assets::bundle(Path::new(dir), Path::new(out)),

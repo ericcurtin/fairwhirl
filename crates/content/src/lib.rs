@@ -5,6 +5,7 @@ pub mod awards;
 pub mod bot;
 pub mod course;
 pub mod golfers;
+pub mod review;
 pub mod shape;
 pub mod terrain;
 

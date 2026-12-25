@@ -2,15 +2,44 @@
 //! Draws a plan of each hole as a PPM picture, for checking the layout.
 
 use crate::Result;
-use fairwhirl_content::{HoleMap, courses, hole_seed};
+use fairwhirl_content::{Course, HoleMap, course, courses, hole_seed, review};
 use fairwhirl_core::{Ground, Surface};
 use std::{fs, path::Path};
 
+/// Checks one course from its file, without building the game again, and draws it.
+pub fn course(file: &str, out: &str) -> Result {
+    let c = course::load(&fs::read_to_string(file)?)?;
+    let r = review::review(&c);
+    println!("{}\n{}, the bot needs {:.1} strokes", r.notes.join("\n"), c.name, r.average);
+    let mut all: Vec<Course> = courses().into_iter().filter(|o| o.id != c.id).collect();
+    // Other courses beside it, also those that are not in the game yet.
+    for f in fs::read_dir(Path::new(file).parent().unwrap_or(Path::new(".")))?.flatten() {
+        let text = fs::read_to_string(f.path())?;
+        if let Ok(o) = course::load(&text)
+            && o.id != c.id
+            && !all.iter().any(|a| a.id == o.id)
+        {
+            all.push(o);
+        }
+    }
+    all.push(c.clone());
+    let near = review::twins(&all, review::TWINS + 0.15);
+    for (a, i, b, j, d) in near.iter().filter(|t| t.0 == c.id || t.2 == c.id) {
+        println!("{} {a} {i} and {b} {j}: {d:.2}", if *d < review::TWINS { "TOO MUCH ALIKE" } else { "close" });
+    }
+    draw(&[c], out, None)?;
+    if r.faults.is_empty() { Ok(()) } else { Err(format!("\n{}", r.faults.join("\n")).into()) }
+}
+
 pub fn run(out: &str, only: Option<usize>) -> Result {
+    draw(&courses(), out, only)
+}
+
+fn draw(list: &[Course], out: &str, only: Option<usize>) -> Result {
     fs::create_dir_all(out)?;
-    for c in courses() {
+    for c in list {
         for (i, h) in c.holes.iter().enumerate().filter(|(i, _)| only.is_none_or(|n| n == i + 1)) {
-            let m = HoleMap::new(h, hole_seed(&c, i), 0);
+            let m = HoleMap::new(h, hole_seed(c, i), 0);
             let mut px = Vec::with_capacity(m.cols * m.rows * 3);
             for r in 0..m.rows {
                 for q in 0..m.cols {
@@ -23,6 +52,7 @@ pub fn run(out: &str, only: Option<usize>) -> Result {
                         Surface::DeepRough => [80.0, 125.0, 60.0],
                         Surface::Sand => [240.0, 225.0, 180.0],
                         Surface::Beach => [235.0, 215.0, 160.0],
+                        Surface::Waste => [205.0, 170.0, 120.0],
                         Surface::Green => [130.0, 230.0, 110.0],
                         Surface::Fringe => [105.0, 200.0, 85.0],
                         Surface::Water => [50.0, 130.0, 200.0],

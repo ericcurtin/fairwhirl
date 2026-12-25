@@ -175,7 +175,7 @@ fn moments(
                     BallEvent::Bounce { surface, speed } => {
                         let v = (*speed as f32 / 14.0).clamp(0.05, 1.0);
                         let name = match surface {
-                            Surface::Sand | Surface::Beach => "land_sand",
+                            Surface::Sand | Surface::Beach | Surface::Waste => "land_sand",
                             Surface::Path | Surface::Rock => "land_stone",
                             Surface::Green | Surface::Fringe => "land_green",
                             _ if v > 0.5 => "land_turf",

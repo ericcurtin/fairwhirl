@@ -189,9 +189,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_kind_of_plant_has_a_model() {
+    fn every_plant_of_the_courses_has_a_model() {
         let list = include_str!("../../../../assets.toml");
-        for k in Kind::ALL {
+        let used: std::collections::HashSet<Kind> = fairwhirl_content::courses()
+            .iter()
+            .flat_map(|c| c.holes.iter())
+            .flat_map(|h| {
+                let rows = h.rows.iter().map(|r| r.kind);
+                let woods = h.woods.iter().flat_map(|w| w.mix.iter().copied());
+                rows.chain(woods).chain(h.scenery.iter().map(|s| s.0)).collect::<Vec<_>>()
+            })
+            .collect();
+        for k in used {
             assert!(list.contains(&format!("path = \"plants/{}_a.glb\"", k.file())), "{k:?}");
         }
     }

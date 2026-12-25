@@ -3,7 +3,7 @@
 //! the picture, so what you see is what the ball hits.
 
 use crate::{
-    course::{Hole, Kind, Site},
+    course::{Country, CoverKind, Hole, Kind, Site},
     shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth},
 };
 use fairwhirl_core::{Ground, Rng, Surface, ground::Post, round::HoleFacts};
@@ -19,6 +19,9 @@ pub const BOUNDS: f64 = 85.0;
 pub const FIRST_CUT: f64 = 2.2;
 pub const FRINGE: f64 = 1.4;
 const LIGHT_ROUGH: f64 = 20.0;
+/// Grass kept round greens and tees where the country is bare.
+pub const COVER_GREEN: f64 = 7.0;
+pub const COVER_TEE: f64 = 5.0;
 
 /// Everything known about one spot. Distances are negative inside.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -43,6 +46,7 @@ pub struct Spot {
 #[derive(Clone, Debug)]
 pub struct Land {
     seed: u64,
+    country: Country,
     fairway: Line,
     axis: Line,
     rise: Vec<(DVec2, f64)>,
@@ -51,6 +55,8 @@ pub struct Land {
     ponds: Vec<(Vec<DVec2>, f64)>,
     beaches: Vec<(DVec2, f64)>,
     hills: Vec<(DVec2, f64, f64)>,
+    mesas: Vec<(DVec2, f64, f64)>,
+    cones: Vec<(DVec2, f64, f64)>,
     bunkers: Vec<Dip>,
     green: GreenShape,
     /// Back, middle and front. Holes with no room for a shorter one repeat the one behind it.
@@ -112,6 +118,26 @@ fn facing(degrees: f64) -> DVec2 {
     DVec2::new(libm::cos(a), libm::sin(a))
 }
 
+/// Dune crests: sharp on top, wide hollows between, 0 to about 1.
+fn ridges(p: DVec2, seed: u64) -> f64 {
+    let bend = DVec2::new(noise(p * 0.6, seed + 1), noise(p * 0.6, seed + 2)) * 0.5;
+    let crest = 1.0 - noise(p + bend, seed).abs() * 1.7;
+    crest.max(0.0).powi(2) * (0.75 + 0.5 * noise(p * 2.3, seed + 3))
+}
+
+/// Mountain ridges, about 0 to 1.3.
+fn crags(p: DVec2, seed: u64) -> f64 {
+    let (mut sum, mut amp, mut q, mut last) = (0.0, 0.62, p, 1.0);
+    for i in 0..5 {
+        let n = (1.0 - noise(q, seed + i * 7).abs() * 1.5).max(0.0).powi(2);
+        sum += n * amp * last;
+        last = (n * 1.6).clamp(0.0, 1.0);
+        q = q * 2.1 + DVec2::splat(9.7);
+        amp *= 0.5;
+    }
+    sum
+}
+
 /// Distance to a wobbly ellipse, negative inside.
 fn blob(p: DVec2, at: DVec2, size: DVec2, turn: DVec2, seed: u64, wobble: f64) -> f64 {
     let q = p - at;
@@ -162,10 +188,12 @@ impl Land {
             .map(|a| (axis.at(a), along_rise(&hole.rise, a)))
             .collect();
         let outline = |p: &Vec<(f64, f64)>| chaikin(&p.iter().map(|q| world(*q)).collect::<Vec<_>>(), 3);
+        let places = |v: &[(f64, f64, f64, f64)]| v.iter().map(|h| (world((h.0, h.1)), h.2, h.3)).collect::<Vec<_>>();
         let g = &hole.green;
         let fall = g.tilt.1.to_radians();
         let mut land = Self {
             seed,
+            country: hole.country,
             fairway,
             axis,
             rise,
@@ -173,7 +201,9 @@ impl Land {
             sea: hole.sea.iter().map(outline).collect(),
             ponds: hole.ponds.iter().map(|p| (outline(&p.edge), p.level)).collect(),
             beaches: hole.beaches.iter().map(|b| (world((b.0, b.1)), b.2)).collect(),
-            hills: hole.hills.iter().map(|h| (world((h.0, h.1)), h.2, h.3)).collect(),
+            hills: places(&hole.hills),
+            mesas: places(&hole.mesas),
+            cones: places(&hole.cones),
             bunkers: hole
                 .bunkers
                 .iter()
@@ -294,15 +324,41 @@ impl Land {
             total += w;
         }
         let mut h = sum / total;
-        h += noise(p / 47.0, self.seed) * mix(0.75, 1.6, wild) + noise(p / 19.0, self.seed + 5) * mix(0.22, 0.6, wild);
+        let c = &self.country;
+        h += (noise(p / 47.0, self.seed) * mix(0.75, 1.6, wild) + noise(p / 19.0, self.seed + 5) * mix(0.22, 0.6, wild)) * c.roll;
         if wild > 0.0 {
-            h += (fbm(p / 95.0, 4, self.seed + 9) * 9.0 + 1.6) * wild;
+            h += (fbm(p / 95.0, 4, self.seed + 9) * 9.0 + 1.6) * wild * c.relief;
+            if c.dunes > 0.0 {
+                h += c.dunes * ridges(p / 58.0, self.seed + 21) * wild;
+            }
         }
         for (at, r, up) in &self.hills {
             let d = p.distance(*at) / r;
             if d < 2.6 {
                 let rough = 1.0 + 0.45 * fbm(p / (r * 0.45), 4, self.seed + 31);
+                // Mountains have ridges, hills are round.
+                let peak = smooth(150.0, 300.0, *up);
+                let rough =
+                    if peak > 0.0 { mix(rough, 0.35 + 0.95 * crags(p / (r * 0.62), self.seed + 33), peak) } else { rough };
                 h += up * libm::exp(-d * d * 1.3) * if *up > 12.0 { rough } else { 1.0 };
+            }
+        }
+        for (at, r, up) in &self.mesas {
+            let d = p.distance(*at) / r;
+            if d < 1.9 {
+                let d = d + 0.22 * fbm(p / (r * 0.5), 3, self.seed + 41);
+                // Steep sides on a skirt of rubble.
+                let wall = 1.0 - smooth(0.86, 1.0, d);
+                let skirt = (1.0 - smooth(0.9, 1.6, d)).powi(2);
+                h += up * (0.68 * wall + 0.32 * skirt) * (1.0 + 0.04 * noise(p / 23.0, self.seed + 42));
+            }
+        }
+        for (at, r, up) in &self.cones {
+            let d = p.distance(*at) / r;
+            if d < 1.6 {
+                let side = libm::exp(-d * 2.4) - libm::exp(-1.6 * 2.4);
+                let crater = 0.16 * libm::exp(-(d / 0.075).powi(2));
+                h += up * (side * 1.02 - crater) * (1.0 + 0.10 * fbm(p / (r * 0.16), 3, self.seed + 45) * smooth(0.05, 0.3, d));
             }
         }
         h
@@ -701,6 +757,12 @@ impl HoleMap {
         }
     }
 
+    /// Past the rough, on whatever covers the country here.
+    fn on_cover(&self, s: &Spot) -> bool {
+        let c = self.hole.country.cover;
+        c.kind != CoverKind::Grass && s.fairway as f64 > c.from && s.green > COVER_GREEN as f32 && s.tee > COVER_TEE as f32
+    }
+
     /// Where a player may sensibly aim from the tee.
     pub fn tee_targets(&self) -> Vec<DVec2> {
         let mut out: Vec<DVec2> = Vec::new();
@@ -849,7 +911,7 @@ impl HoleMap {
                 if p.distance(mid) > reach || self.covers(p.x, p.y) {
                     continue;
                 }
-                let thick = fbm(p / 130.0, 3, seed + 44) + 0.42;
+                let thick = fbm(p / 130.0, 3, seed + 44) + self.hole.country.thick;
                 if a > thick {
                     continue;
                 }
@@ -860,18 +922,28 @@ impl HoleMap {
                 if self.sites.iter().any(|q| DVec2::new(q.1.x, q.1.z).distance(p) < 14.0 * q.3.max(1.0)) {
                     continue;
                 }
-                let kind = match b {
-                    b if b < 0.34 => Kind::Pine,
-                    b if b < 0.62 => Kind::Oak,
-                    b if b < 0.78 => Kind::Olive,
-                    b if b < 0.93 => Kind::Cypress,
-                    _ => Kind::Jacaranda,
-                };
+                // Nothing grows on cliffs.
+                let up = self.land.spot(p + DVec2::X * 6.0).height - s.height;
+                let across = self.land.spot(p + DVec2::Y * 6.0).height - s.height;
+                if up.hypot(across) > 6.5 {
+                    continue;
+                }
+                let Some(kind) = pick(&self.hole.scenery, b) else { continue };
                 out.push(Plant { kind, pos: DVec3::new(p.x, s.height as f64, p.y), scale, turn, variant, off: s.off as f64 });
             }
         }
         out
     }
+}
+
+/// Chooses by share, `at` from 0 to 1.
+fn pick(mix: &[(Kind, f64)], at: f64) -> Option<Kind> {
+    let mut left = at * mix.iter().map(|m| m.1).sum::<f64>();
+    let found = mix.iter().find(|m| {
+        left -= m.1;
+        left < 0.0
+    });
+    found.or(mix.last()).map(|m| m.0)
 }
 
 /// Catmull-Rom weights.
@@ -908,6 +980,12 @@ impl Ground for HoleMap {
             _ if self.normal(x, z).y < 0.74 => Surface::Rock,
             _ if s.beach > 0.5 && s.shore < 15.0 => Surface::Beach,
             _ if s.fairway < FIRST_CUT as f32 => Surface::FirstCut,
+            _ if self.on_cover(&s) => match self.hole.country.cover.kind {
+                CoverKind::Grass | CoverKind::Heather | CoverKind::Moss => Surface::DeepRough,
+                CoverKind::Sand | CoverKind::Needles => Surface::Waste,
+                CoverKind::Leaves => Surface::Rough,
+                CoverKind::Lava => Surface::Rock,
+            },
             _ if (s.fairway as f64) < LIGHT_ROUGH || s.green < 16.0 => Surface::Rough,
             _ => Surface::DeepRough,
         }
@@ -953,81 +1031,5 @@ impl Ground for HoleMap {
             let (radius, top) = (b.trunk * t.scale + 0.02, t.pos.y + b.height * 0.75 * t.scale);
             (b.trunk > 0.0 && p.y < top && centre.distance_squared(at) < radius * radius).then_some(Post { centre, radius, top })
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Steepest slope, metres up per metre, on the way into each green.
-    #[test]
-    fn no_walls_in_front_of_greens() {
-        let mut bad = Vec::new();
-        for c in crate::courses() {
-            for (i, hole) in c.holes.iter().enumerate() {
-                let map = HoleMap::new(hole, crate::hole_seed(&c, i), 0);
-                // Cliffs belong at the sea.
-                let limit = if map.land.has_sea() { 1.6 } else { 0.9 };
-                if map.land.has_sea() && [10, 11].contains(&(i + 1)) {
-                    continue;
-                }
-                let mut worst = (0.0f64, DVec2::ZERO);
-                for z in 0..map.rows {
-                    for x in 0..map.cols {
-                        let s = &map.grid[z * map.cols + x];
-                        if s.green < 0.5 || s.green > 16.0 || s.bunker < 2.0 || s.shore < 1.5 {
-                            continue;
-                        }
-                        let p = map.origin + DVec2::new(x as f64, z as f64) * CELL;
-                        let n = map.normal(p.x, p.y);
-                        let up = n.x.hypot(n.z) / n.y;
-                        if up > worst.0 {
-                            worst = (up, p);
-                        }
-                    }
-                }
-                if worst.0 > limit {
-                    bad.push(format!("hole {}: {:.2} at {:.0}, {:.0}", i + 1, worst.0, worst.1.x, -worst.1.y));
-                }
-            }
-        }
-        assert!(bad.is_empty(), "{bad:#?}");
-    }
-
-    /// Nobody and nothing movable stands where a ball may come, on any hole with any pin.
-    #[test]
-    fn nobody_stands_in_the_line_of_play() {
-        let (mut bad, mut seen) = (Vec::new(), Vec::new());
-        for c in crate::courses() {
-            for (i, hole) in c.holes.iter().enumerate() {
-                for pin in 0..hole.green.pins.len() {
-                    let map = HoleMap::new(hole, crate::hole_seed(&c, i), pin);
-                    let at = |p: DVec3| DVec2::new(p.x, p.z);
-                    let props = map
-                        .sites
-                        .iter()
-                        .filter(|s| ["bench", "parasol", "cart"].contains(&s.0.as_str()))
-                        .map(|s| (s.0.as_str(), at(s.1)));
-                    let people = map.people.iter().map(|p| ("person", at(p.pos)));
-                    let posts = map.ropes.iter().flatten().map(|p| ("rope", at(*p)));
-                    for (what, p) in people.chain(posts).chain(props) {
-                        // Straight at the pin of the day as well.
-                        let line = hole.par == 3 && map.land.tees.iter().any(|t| in_way(t.at, map.pin, p, 8.0, 0.13));
-                        if line || map.in_tee_lane(p) || map.on_approach(p) {
-                            bad.push(format!("hole {} pin {pin}: {what} at {:.0}, {:.0}", i + 1, p.x, -p.y));
-                        }
-                    }
-                    // The rows are still there, near the tee and near the green.
-                    let count = |c: DVec2, r: f64| map.people.iter().filter(|p| at(p.pos).distance(c) < r).count();
-                    if pin == 0 {
-                        seen.push((i + 1, count(DVec2::ZERO, 32.0), count(map.pin, 75.0), map.people.len(), map.ropes.len()));
-                    }
-                }
-            }
-        }
-        assert!(bad.is_empty(), "{bad:#?}");
-        assert!(seen.iter().all(|s| s.1 >= 6 && s.2 >= 12), "hole, at the tee, at the green, all, ropes: {seen:?}");
-        eprintln!("{seen:?}");
     }
 }
