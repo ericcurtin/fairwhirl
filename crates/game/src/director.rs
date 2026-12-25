@@ -506,13 +506,24 @@ fn replay(g: &Game, now: View) -> (Kind, View, f32) {
         let eye = above(&g.map, from + h * REPLAY.1 + r * REPLAY.0 + Vec3::Y * 0.55, 0.45);
         return (Kind::Replay(0), View { eye, look: from + Vec3::Y * 0.9, fov: 0.75 }, 0.0);
     }
+    if l.club == Club::Putter {
+        // From just past the end, and a long lens while the ball is still far.
+        let end = l.end.as_vec3();
+        let eye = in_sight(&g.map, above(&g.map, end + h * 2.4 + r * 1.5 + Vec3::Y * 1.1, 0.9), end);
+        return (Kind::Replay(2), View { eye, look: at, fov: lens(eye, at, 2.6) }, 0.0);
+    }
     let land = l.land_time as f32;
     if t - 0.8 < land - 1.3 {
         let eye = above(&g.map, from.lerp(l.land.as_vec3(), 0.45) + r * 26.0 + Vec3::Y * 7.0, 3.0);
         return (Kind::Replay(1), View { eye, look: at, fov: 0.62 }, 0.0);
     }
     let v = landing(&g.map, l);
-    (Kind::Replay(2), View { look: at, fov: 0.5, ..v }, 0.0)
+    (Kind::Replay(2), View { look: at, fov: lens(v.eye, at, 6.0).min(0.5), ..v }, 0.0)
+}
+
+/// The angle that shows `high` metres at the ball, so that a ball of real size is never lost.
+fn lens(eye: Vec3, ball: Vec3, high: f32) -> f32 {
+    (high / eye.distance(ball).max(0.1)).clamp(0.2, 0.62)
 }
 
 /// Position along the kept path. Points are evenly spaced, so time is found by share.
