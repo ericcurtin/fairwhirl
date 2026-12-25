@@ -19,7 +19,7 @@ More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/p
 - [x] Course rendering: terrain, water, sky, plants, village (first version)
 - [x] Three golfers and a caddie
 - [x] Swing with mouse, touch, controller and keyboard (touch and controller not yet tried on real hardware)
-- [x] Launch monitor drivers (see [docs/sensors.md](docs/sensors.md); not yet tried with a real device)
+- [x] Launch monitor drivers (see [docs/sensors.md](docs/sensors.md); an Approach R10 has connected on Windows 11, no real shot has been measured yet)
 - [x] Launch monitor play inside the game (tried with a simulated monitor only)
 - [x] Putting options, including no putting
 - [x] Rings, levels, streaks and achievements
@@ -28,7 +28,7 @@ More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/p
 - [x] Three tees on every course, with scores kept apart
 - [x] Realistic ball flight for launch monitor play, with full shot data on screen
 - [x] Menus, HUD, scorecard and settings
-- [x] Builds for Linux, Windows, macOS, Android and iOS (played on Linux only so far)
+- [x] Builds for Linux, Windows, macOS, Android and iOS (played on Linux and Windows; tried once on an Android phone, where it was slow and ran out of memory; never on macOS or iOS)
 
 ## Layout
 
