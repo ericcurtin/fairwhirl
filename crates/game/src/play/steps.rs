@@ -926,7 +926,7 @@ pub fn report(
                     spin: l.launch.spin,
                     axis: l.launch.axis,
                     direction: l.launch.direction,
-                    descent: l.sim.descent,
+                    descent: (l.sim.descent > 0.0).then_some(l.sim.descent),
                     club_speed: l.measured.and_then(|m| m.club_speed),
                     path: l.measured.and_then(|m| m.path),
                     face: l.measured.and_then(|m| m.face),

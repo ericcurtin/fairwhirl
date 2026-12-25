@@ -151,7 +151,7 @@ pub struct Sim {
     pub apex: f64,
     /// Where it first touched down.
     pub landed: Option<DVec3>,
-    /// Degrees below level at which it came down.
+    /// Degrees below level at which it came down, 0 if it never flew.
     pub descent: f64,
     /// Last point over dry, in-bounds land.
     pub last_dry: DVec3,
@@ -297,7 +297,9 @@ impl Sim {
         if let Some(level) = ground.water(pos.x, pos.z)
             && pos.y <= level
         {
-            self.landed.get_or_insert(pos);
+            if self.landed.is_none() {
+                self.touch_down(pos, vel);
+            }
             self.ball.pos.y = level;
             self.end(Phase::Water, event, BallEvent::Splash);
             return;
@@ -306,11 +308,15 @@ impl Sim {
         if pos.y <= h {
             self.ball.pos.y = h;
             if self.landed.is_none() {
-                self.landed = Some(self.ball.pos);
-                self.descent = libm::atan2(-vel.y, flat(vel).length()).to_degrees();
+                self.touch_down(self.ball.pos, vel);
             }
             self.bounce(ground, event);
         }
+    }
+
+    fn touch_down(&mut self, at: DVec3, vel: DVec3) {
+        self.landed = Some(at);
+        self.descent = libm::atan2(-vel.y, flat(vel).length()).to_degrees();
     }
 
     fn bounce(&mut self, ground: &impl Ground, event: &mut impl FnMut(BallEvent)) {
@@ -560,6 +566,26 @@ mod tests {
         s.finish(&Flat(Surface::Green));
         let feet = s.total() / 0.3048;
         assert!((9.5..11.5).contains(&feet), "stimp {feet:.1}");
+    }
+
+    #[test]
+    fn a_ball_into_the_water_has_a_landing_angle_too() {
+        struct Lake;
+        impl Ground for Lake {
+            fn height(&self, _: f64, _: f64) -> f64 {
+                -2.0
+            }
+            fn surface(&self, _: f64, _: f64) -> Surface {
+                Surface::Water
+            }
+            fn water(&self, _: f64, _: f64) -> Option<f64> {
+                Some(-1.0)
+            }
+        }
+        let l = Launch { speed: 33.0, angle: 28.1, direction: 0.0, spin: 3232.0, axis: 0.0 };
+        let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+        assert_eq!(s.finish(&Lake).phase, Phase::Water);
+        assert!((25.0..60.0).contains(&s.descent), "{}", s.descent);
     }
 
     #[test]
