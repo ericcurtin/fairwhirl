@@ -2,12 +2,22 @@
 //! Finds what makes a frame late: `--pace` logs every frame over 25 ms with
 //! the work that was done in it.
 
-use bevy::{diagnostic::DiagnosticsStore, prelude::*, render::diagnostic::RenderDiagnosticsPlugin};
+use bevy::{
+    core_pipeline::core_3d::{AlphaMask3d, Opaque3d, Transparent3d},
+    diagnostic::DiagnosticsStore,
+    pbr::Shadow,
+    prelude::*,
+    render::{
+        Render, RenderApp, RenderSystems,
+        diagnostic::RenderDiagnosticsPlugin,
+        render_phase::{BinnedPhaseItem, ViewBinnedRenderPhases, ViewSortedRenderPhases},
+    },
+};
 use std::{
     collections::BTreeMap,
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Instant,
 };
@@ -36,8 +46,33 @@ impl Drop for Took {
     }
 }
 
+/// Things handed to the graphics card one by one: solid, with holes, clear, and in shadows.
+static DRAWS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+
+/// More than this in a frame is too much for the processor of a phone. Counted with `--split`.
+const MOST: usize = 260;
+
+fn draws(
+    solid: Res<ViewBinnedRenderPhases<Opaque3d>>,
+    holes: Res<ViewBinnedRenderPhases<AlphaMask3d>>,
+    clear: Res<ViewSortedRenderPhases<Transparent3d>>,
+    shade: Res<ViewBinnedRenderPhases<Shadow>>,
+) {
+    fn count<T: BinnedPhaseItem>(all: &ViewBinnedRenderPhases<T>) -> usize {
+        all.values().map(|p| p.multidrawable_meshes.len() + p.batchable_meshes.len() + p.unbatchable_meshes.len()).sum()
+    }
+    let clear = clear.values().map(|p| p.items.len()).sum();
+    DRAWS.iter().zip([count(&solid), count(&holes), clear, count(&shade)]).for_each(|(d, n)| d.store(n, Ordering::Relaxed));
+}
+
 /// What the graphics card and the processor spent on each step of a frame.
 pub fn costs(store: &DiagnosticsStore) {
+    let d = [0, 1, 2, 3].map(|i| DRAWS[i].load(Ordering::Relaxed));
+    let all: usize = d.iter().sum();
+    info!("{all} draws: solid {}, with holes {}, clear {}, shadows {}", d[0], d[1], d[2], d[3]);
+    if crate::bundle::phone() && all > MOST {
+        warn!("more than {MOST} draws are too many for a phone");
+    }
     let mut all: Vec<_> = store
         .iter()
         .filter(|d| d.measurement().is_some_and(|m| m.time.elapsed().as_secs_f32() < 1.0))
@@ -80,6 +115,9 @@ impl Plugin for PacePlugin {
         let mut before = threads();
         // On a phone every frame may take this long.
         let late = if crate::bundle::phone() { 50.0 } else { 25.0 };
+        if let Some(r) = app.get_sub_app_mut(RenderApp) {
+            r.add_systems(Render, draws.in_set(RenderSystems::PrepareBindGroups));
+        }
         if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
             app.add_plugins(RenderDiagnosticsPlugin);
         }

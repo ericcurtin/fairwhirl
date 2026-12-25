@@ -30,6 +30,7 @@ use crate::{
 use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
     camera::{ImageRenderTarget, RenderTarget},
+    light::NotShadowCaster,
     log::{DEFAULT_FILTER, LogPlugin},
     pbr::PbrPlugin,
     prelude::*,
@@ -420,6 +421,35 @@ fn bare(mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without
     roots.iter_mut().for_each(|mut v| _ = v.set_if_neq(Visibility::Hidden));
 }
 
+/// How many different pieces each model brings: every pair of a shape and a material is drawn by itself.
+fn sorts(w: &mut World) {
+    fn of<M: Material>(w: &mut World, out: &mut Vec<(bevy::asset::UntypedAssetId, bevy::asset::UntypedAssetId, bool)>) {
+        let mut seen = w.query::<(&Mesh3d, &MeshMaterial3d<M>, &ViewVisibility, Has<NotShadowCaster>)>();
+        out.extend(seen.iter(w).filter(|s| s.2.get()).map(|s| (s.0.id().untyped(), s.1.id().untyped(), !s.3)));
+    }
+    let mut all = vec![];
+    of::<StandardMaterial>(w, &mut all);
+    of::<world::kit::FoliageMaterial>(w, &mut all);
+    of::<crate::people::skin::SkinMaterial>(w, &mut all);
+    of::<world::woods::WoodsMaterial>(w, &mut all);
+    of::<world::land::GroundMaterial>(w, &mut all);
+    of::<world::grass::GrassMaterial>(w, &mut all);
+    of::<world::moving::FlowMaterial>(w, &mut all);
+    all.sort();
+    all.dedup_by_key(|p| (p.0, p.1));
+    let paints: std::collections::HashSet<_> = all.iter().map(|p| p.1).collect();
+    info!("{} different pieces with {} materials", all.len(), paints.len());
+    let server = w.resource::<AssetServer>();
+    let mut by = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    for (mesh, _, casts) in &all {
+        let e = by.entry(server.get_path(*mesh).map_or("made here".into(), |p| p.path().display().to_string())).or_default();
+        *e = (e.0 + 1, e.1 + *casts as usize);
+    }
+    let mut by: Vec<_> = by.into_iter().collect();
+    by.sort_by_key(|a| std::cmp::Reverse(a.1));
+    by.iter().take(60).for_each(|(n, (k, c))| info!("{k:4} pieces, {c} with a shadow, of {n}"));
+}
+
 fn census(w: &mut World) {
     let mut all = std::collections::BTreeMap::<String, (usize, usize)>::new();
     let mut seen = w.query::<(&Mesh3d, &ViewVisibility)>();
@@ -434,6 +464,7 @@ fn census(w: &mut World) {
     all.sort_by_key(|a| std::cmp::Reverse(a.1));
     info!("{} models on the screen", all.iter().map(|a| a.1.1).sum::<usize>());
     all.iter().take(24).for_each(|(n, (v, k))| info!("{:6} thousand corners in {k} of {n}", v / 1000));
+    sorts(w);
     type Paint = (Has<ImageNode>, Has<BackgroundGradient>, Has<BoxShadow>, Has<Text>);
     let mut flat = w.query::<(&ComputedNode, &InheritedVisibility, Option<&BackgroundColor>, Paint)>();
     let mut flat: Vec<_> = (flat.iter(w).filter(|n| n.1.get()))
