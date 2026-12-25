@@ -134,7 +134,7 @@ fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
         // Past the golfer on the free side, then in behind the ball.
         let gone = (p - l.before.as_vec3()).with_y(0.0).length();
         let side = Vec3::new(-h.z, 0.0, h.x) * if left { -1.0 } else { 1.0 };
-        let aside = side * (1.05 * (1.0 - (gone - 3.5) / 5.0).clamp(0.0, 1.0));
+        let aside = side * (1.6 * (1.0 - (gone - 3.5) / 5.0).clamp(0.0, 1.0));
         let eye = above(map, p - dir * 2.6 + aside + Vec3::Y * 1.25, 0.8);
         return View { eye, look: p + dir * 1.6, fov: 0.80 };
     }

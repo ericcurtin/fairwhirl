@@ -163,7 +163,7 @@ def paint_skin(h, D, P, N, O, main, ao):
                 col = mix(col, rgb(D["blush"]), w * np.exp(-((P - c) ** 2).sum(-1) / .011 ** 2))
     # keep a little real skin variation
     g = src @ np.array([.3, .6, .1])
-    lo = nd.gaussian_filter(g, 40); hi = np.clip(g / np.maximum(lo, .05), .7, 1.25)
+    lo = nd.gaussian_filter(g, 40); hi = np.clip(g / np.maximum(lo, .05), .86, 1.2)
     k = D.get("detail", .3)
     dens = 1 + (hi - 1) * k
     col *= np.where(main, dens, 1)[..., None]

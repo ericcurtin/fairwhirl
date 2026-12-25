@@ -52,6 +52,7 @@ pub enum Tap {
     Act(Act),
     /// Look at a golfer, then take them.
     Golfer(usize),
+    Outfit(u8),
     Take,
     /// In or out of the next round.
     Seat(u64),
@@ -827,6 +828,10 @@ fn serve(
             Tap::Golfer(i) => {
                 sound = "ui_move";
                 desk.golfer = i.min(book.golfers.len() - 1);
+            }
+            Tap::Outfit(i) => {
+                sound = "ui_move";
+                me.settings.outfits.insert(book.golfers[desk.golfer].id.clone(), i);
             }
             Tap::Take => {
                 me.golfer = book.golfers[desk.golfer].id.clone();

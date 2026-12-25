@@ -274,11 +274,14 @@ impl Plugin for PlayPlugin {
     }
 }
 
+/// Seconds of a run-up, the same with every club and at any power.
+pub const SLAP: f32 = 0.78;
+
 /// How long the body needs from the decision to the ball.
-pub fn delay(style: SwingStyle, club: Club, power: f64) -> f32 {
+pub fn delay(style: SwingStyle, club: Club) -> f32 {
     match (style, club) {
         (_, Club::Putter) => 0.14,
-        (SwingStyle::SlapShot, c) if (c.is_wood() || c == Club::Hybrid4) && power > 0.55 => 0.78,
+        (SwingStyle::SlapShot, _) => SLAP,
         _ => 0.09,
     }
 }

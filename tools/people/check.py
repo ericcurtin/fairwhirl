@@ -31,7 +31,7 @@ def check(path):
         M[i] = p @ T
         for c in q.get("children", []): world(c, M[i])
     for r in js["scenes"][js.get("scene", 0)]["nodes"]: world(r, np.eye(4))
-    crowd = "crowd" in os.path.basename(path); tri = 0; low, high = 9, -9; names = []
+    crowd = os.path.basename(path).startswith(("crowd", "extra")); tri = 0; low, high = 9, -9; names = []
     for s in js["skins"]:
         ib = acc(s["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
         e = max(np.abs(M[j] @ m - np.eye(4)).max() for j, m in zip(s["joints"], ib))

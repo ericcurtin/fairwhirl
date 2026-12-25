@@ -14,6 +14,7 @@ use fairwhirl_core::{
     units::Units,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Screen {
@@ -176,6 +177,8 @@ pub struct Settings {
     /// Metres above the sea where you play, for a monitor that wants it.
     pub altitude: f64,
     pub conditions: Conditions,
+    /// What each golfer wears, by golfer.
+    pub outfits: BTreeMap<String, u8>,
 }
 
 /// The day that measured shots are played on.
@@ -204,9 +207,15 @@ impl Default for Conditions {
 }
 
 impl Settings {
+    /// The model of a golfer in the chosen clothes.
+    pub fn worn<'a>(&self, g: &'a Golfer) -> &'a str {
+        g.worn(self.outfits.get(&g.id).map_or(0, |i| *i as usize))
+    }
+
     /// Takes over what belongs to a person. The rest belongs to the device.
     pub fn own(&mut self, o: &Settings) {
         (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
+        self.outfits = o.outfits.clone();
     }
 }
 
@@ -235,6 +244,7 @@ impl Default for Settings {
             tee_distance: None,
             altitude: 0.0,
             conditions: Conditions::default(),
+            outfits: default(),
         }
     }
 }

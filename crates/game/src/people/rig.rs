@@ -176,7 +176,6 @@ struct Bone {
 /// The resting skeleton of one model.
 #[derive(Clone, Debug)]
 pub struct Skeleton {
-    names: HashMap<String, usize>,
     bones: Vec<Bone>,
     /// Size against the reference person.
     pub size: f32,
@@ -203,7 +202,8 @@ struct Ids {
     calf: [usize; 2],
     foot: [usize; 2],
     ball: [usize; 2],
-    hair: Vec<usize>,
+    /// Down the back, and in front of each shoulder.
+    hair: [Vec<usize>; 3],
 }
 
 fn euler(v: Vec3) -> Quat {
@@ -222,11 +222,11 @@ fn turn(from: (Vec3, Vec3), to: (Vec3, Vec3)) -> Quat {
 }
 
 impl Skeleton {
-    /// Finds the forward lean that lets both hands reach the club.
-    pub fn fit(&self, mut p: Pose) -> f32 {
+    /// Finds the forward lean, up to `most`, that lets both hands reach the club.
+    pub fn fit(&self, mut p: Pose, most: f32) -> f32 {
         let mut best = (f32::MAX, p.chest.y);
         for i in 0..22 {
-            p.chest.y = 14.0 + i as f32 * 2.0;
+            p.chest.y = (14.0 + i as f32 * 2.0).min(most);
             let s = self.solve(&p, [0.0; 2], Vec2::ZERO);
             let miss = s.grip.distance(p.grip * self.size) * 100.0 + (p.chest.y - 33.0).abs() * 0.05;
             // Arms should hang nearly straight, not folded.
@@ -241,7 +241,7 @@ impl Skeleton {
 
     /// `list` holds name, parent and resting transform, parents first.
     pub fn new(list: &[(String, Option<usize>, Transform)]) -> Option<Self> {
-        let mut names = HashMap::default();
+        let mut names: HashMap<String, usize> = default();
         let mut bones: Vec<Bone> = Vec::new();
         for (i, (name, parent, local)) in list.iter().enumerate() {
             let (p, r) = parent.map_or((Vec3::ZERO, Quat::IDENTITY), |p| (bones[p].pos, bones[p].rot));
@@ -257,7 +257,7 @@ impl Skeleton {
         let hand = |s: &str| {
             Some([finger("thumb", s)?, finger("index", s)?, finger("middle", s)?, finger("ring", s)?, finger("pinky", s)?])
         };
-        let hair = (1..8).map_while(|i| id(&format!("hair_0{i}"))).collect();
+        let hair = ["hair", "hairl", "hairr"].map(|n| (1..8).map_while(|i| id(&format!("{n}_0{i}"))).collect());
         let ids = Ids {
             pelvis: id("pelvis")?,
             spine: [id("spine_01")?, id("spine_02")?, id("spine_03")?],
@@ -280,11 +280,7 @@ impl Skeleton {
         let size = bones[ids.pelvis].pos.y / HIP;
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
-        Some(Self { names, bones, size, arm, ids })
-    }
-
-    pub fn len(&self) -> usize {
-        self.bones.len()
+        Some(Self { bones, size, arm, ids })
     }
 
     fn palm(&self, s: usize) -> (Vec3, Vec3, Vec3, f32) {
@@ -344,14 +340,14 @@ impl Skeleton {
         d[id.neck] = Some(chest.slerp(head, 0.42));
         place(&mut at, &d, id.head);
         d[id.head] = Some(head);
-        for (i, h) in id.hair.iter().enumerate() {
+        for (chain, i, h) in id.hair.iter().flat_map(|c| c.iter().enumerate().map(move |(i, h)| (c, i, h))) {
             let s = [0.35, 0.65, 0.85, 1.0].get(i).copied().unwrap_or(1.0);
             let hang = Quat::from_rotation_x(hair.x * s) * Quat::from_rotation_z(hair.y * s);
             // Long hair hangs down whatever the head does.
-            let next = id.hair.get(i + 1).copied();
+            let next = chain.get(i + 1).copied();
             let lie = next.map_or(b[*h].rot * Vec3::Y, |n| (b[n].pos - b[*h].pos).normalize_or(Vec3::Y));
             let now = head * hang * lie;
-            let fall = if id.hair.len() > 2 { [0.35, 0.75, 0.9, 0.95].get(i).copied().unwrap_or(0.95) } else { 0.0 };
+            let fall = if chain.len() > 2 { [0.35, 0.75, 0.9, 0.95].get(i).copied().unwrap_or(0.95) } else { 0.0 };
             let rest = hang * lie;
             let droop = Quat::IDENTITY.slerp(Quat::from_rotation_arc(now, now.slerp_to(rest, 1.0)), fall);
             d[*h] = Some(droop * head * hang);
@@ -561,7 +557,6 @@ impl Skeleton {
             bones: out,
             grip,
             club: turn((Vec3::NEG_Y, Vec3::X), (shaft, club_face)),
-            head: at[id.head],
             hands: [at[id.hand[0]], at[id.hand[1]]],
             palms: [0, 1].map(|s| Affine3A::from_rotation_translation(d[id.hand[s]].unwrap_or_default(), at[id.hand[s]])),
             shoulders: shoulder,
@@ -582,7 +577,6 @@ pub struct Solved {
     /// Club: end of the grip and turn.
     pub grip: Vec3,
     pub club: Quat,
-    pub head: Vec3,
     pub hands: [Vec3; 2],
     pub palms: [Affine3A; 2],
     pub shoulders: [Vec3; 2],

@@ -62,10 +62,10 @@ fn scene(
             Screen::Results => round.as_ref().map_or(me.golfer.clone(), |r| r.players[0].golfer.clone()),
             _ => me.golfer.clone(),
         };
-        (id, x)
+        (me.settings.worn(book.golfer(&id)).to_string(), id, x)
     });
     let same = match (&*shown, &want) {
-        (Some((root, id, at, _)), Some((w, _))) => *root == l.root && id == w && *at == s,
+        (Some((root, id, at, _)), Some((w, ..))) => *root == l.root && id == w && *at == s,
         (None, None) => true,
         _ => false,
     };
@@ -75,13 +75,13 @@ fn scene(
     if let Some((_, _, _, e)) = shown.take() {
         commands.entity(e).try_despawn();
     }
-    let Some((id, x)) = want else { return };
-    let Some(model) = kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone()) else { return };
+    let Some((worn, id, x)) = want else { return };
+    let Some(model) = kit.models.get(&format!("people/{worn}")).and_then(|h| gltfs.get(h)?.default_scene.clone()) else { return };
     let y = l.map.height(x as f64, 0.0) as f32;
     let at = Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_y(-x * 0.16 + 0.12));
     let actor = Actor::new(Who::Model, &id, book.golfer(&id).style);
     let e = commands.spawn((actor, WorldAssetRoot(model), at, Visibility::default(), ChildOf(l.root))).id();
-    *shown = Some((l.root, id, s, e));
+    *shown = Some((l.root, worn, s, e));
 }
 
 fn look(screen: Res<State<Screen>>, loaded: Option<Res<Loaded>>, me: Res<Profile>, time: Res<Time>, mut d: ResMut<Director>) {
@@ -133,6 +133,8 @@ fn portraits(
     let (Some(l), Ok(exposure)) = (loaded, eye.single()) else { return };
     let mut all: Vec<(&str, SwingStyle)> = book.golfers.iter().map(|g| (g.id.as_str(), g.style)).collect();
     all.push(("bruno", SwingStyle::Smooth));
+    all.extend(book.golfers.iter().flat_map(|g| g.outfits.iter().skip(1).map(|o| (o.model.as_str(), g.style))));
+    all.extend(book.golfers.iter().flat_map(|g| g.friends.iter().map(|f| (f.model.as_str(), SwingStyle::Smooth))));
     let Some((id, style)) = all.get(done.0) else { return };
     let up = 5000.0 + done.0 as f32 * 40.0;
     if done.1 == 0 && picture.is_none() {

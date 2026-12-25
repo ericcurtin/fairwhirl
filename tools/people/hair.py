@@ -104,15 +104,15 @@ class Hair:
         s._add(np.concatenate(V), F, uv, s.head(rows * cols))
         return s
 
-    def lock(s, P, N, w, thick=.25, col=None, W=None, seg=4, bow=.0, vr=(0, 1), prof=None, roll=0.0, C=None):
+    def lock(s, P, N, w, thick=.25, col=None, W=None, seg=4, bow=.0, vr=(0, 1), prof=None, roll=0.0, C=None, flat=0.0):
         """One tapered lock along P with outward normals N. w is the full width."""
         n = len(P); t = np.linspace(0, 1, n)
         T, S, M = geo.frames(P, N)
         if roll:
             a = roll * t[:, None]; S, M = S * np.cos(a) + M * np.sin(a), M * np.cos(a) - S * np.sin(a)
         p = prof(t) if prof else (smooth(-.35, .25, t) * (1 - .82 * smooth(.45, 1.02, t)))
-        x = np.linspace(-1, 1, seg + 1)
-        V = np.concatenate([[P[i] + S[i] * w / 2 * p[i] * a + M[i] * w * thick * p[i] * (1 - a * a) - M[i] * bow * a * a for a in x] for i in range(n)])
+        x = np.linspace(-1, 1, seg + 1); up = p * (smooth(-.03, flat, t) if flat else 1)    # flat: lies down at the root
+        V = np.concatenate([[P[i] + S[i] * w / 2 * p[i] * a + M[i] * w * thick * up[i] * (1 - a * a) - M[i] * bow * a * a for a in x] for i in range(n)])
         c = s.rng.integers(4) if col is None else col
         cw = (1 - s.CAP) / 4; u0 = s.CAP + c * cw
         u = u0 + cw * (.03 + .94 * (x + 1) / 2)
@@ -167,7 +167,7 @@ def texture(look, cap, size=1024):
         h += am * (A * k + B * (1 - k))
     h = h / h.std()
     lo, mid, hi = (rgb(q) for q in look["col"])
-    t = np.clip(.5 + .2 * h, 0, 1)
+    t = np.clip(.5 + .2 * look.get("contrast", 1) * h, 0, 1)
     c = mix(np.broadcast_to(lo, (H, W, 3)), mid, smooth(.1, .6, t)); c = mix(c, hi, smooth(.55, 1.0, t))
     root = look.get("root", .35)
     c = c * (1 - root * smooth(.22, .0, y))[..., None]
@@ -269,6 +269,73 @@ def ponytail(h, look):
             H.W[-1:] = H.W[-1:]
             H.scalp_lock(g * az, el, L, w, flow, n=16, lift=(.001, .010, .014, .014, .018), thick=.25, col=k,
                          prof=lambda t: smooth(-.35, .25, t) * (1 - .95 * smooth(.3, 1.0, t)))
+    return H
+
+
+def waves(h, look):
+    """Long loose hair from a side part: over the shoulders in front and down the back. Three chains of bones carry it."""
+    H = Hair(h); sk = H.sk; r = H.rng; b = h.bvh(); ln = line(HAIRLINE_F)
+    H.cap(ln, (14, 80), cols=96, rows=12, lift=.005, ridge=.002, k=23, puff=.003)
+    part = look.get("part", 17); neck = h.J["neck"]; sh = h.J["l-shoulder"][1]
+    y0 = sk.C[1] - .012; low = neck[1] - look.get("long", .29)
+    # a line of points down the chest and the back, where the hair lies
+    arm = sum(h.W[:, i] for i, n in enumerate(h.names) if n.startswith(("upperarm", "lowerarm", "hand", "clavicle")))[:13380]
+
+    def body(az, y):
+        d = np.array([np.sin(np.radians(az)), 0, np.cos(np.radians(az))]); c = np.array([0, y, .5 * (neck[2] + h.J["spine-3"][2])])
+        q = b.ray_cast((c + d * .6).tolist(), (-d).tolist(), .6)[0]
+        return .10 if q is None else float(np.linalg.norm(np.array(q) - c))
+    grid_a = np.arange(-180, 181, 12.0); grid_y = np.linspace(low - .06, neck[1] + .02, 14)
+    R = np.array([[min(body(a, y), .19) for a in grid_a] for y in grid_y]); R = nd.gaussian_filter(R, (.8, .8), mode=("nearest", "wrap"))
+    rb = lambda a, y: nd.map_coordinates(R, [np.clip((y - grid_y[0]) / (grid_y[1] - grid_y[0]), 0, 13), ((a + 180) % 360) / 12], order=1, mode="nearest")
+    zc = .5 * (neck[2] + h.J["spine-3"][2])
+
+    def run(s, u, L, lift, w, ph, k=32, a1=None, wave=1.0, col=None, seg=3, near=0.0):
+        """One lock. s: side, u: 0 at the forehead, 1 at the crown. near: how far it leans over the cheek, in degrees."""
+        front = u < .47
+        top = slerp(direction(np.float64(part - s * 2.5), np.float64(51)), direction(np.float64(180 - s * 3), np.float64(60)), u)
+        ear = 68 + 114 * u ** 1.05
+        P = []; nt = 16; d1 = direction(np.float64(s * ear), np.float64(-8)); Q = []
+        for i in range(nt):
+            x = (i + .4 * (i == 0)) / (nt - 1); d = slerp(top, d1, x); a, e = angles(d)
+            if e < float(ln(min(abs(float(a)), 180))) + 4 and abs(a) < 95:  # never over the face
+                a = np.sign(a) * max(abs(a), np.interp(e, [-20, -6, 5, 10, 26, 40, 47], [66, 68, 69, 64, 57, 46, 30]) - near); d = direction(np.float64(a), np.float64(e))
+            P.append(sk.at(d[None], lift * smooth(-.04, .6, x) + .0035 + .0095 * smooth(-.12, .14, x))[0]); Q.append(d)
+        p = P[-1]; rh = np.hypot(p[0], p[2] - zc); ah = np.degrees(np.arctan2(p[0], p[2] - zc)); ye = neck[1] - L
+        a1 = a1 if a1 is not None else (s * (20 + 50 * u) if front else s * (100 + 78 * (u - .47) / .53))
+        m = 30; f = np.linspace(0, 1, m + 1)[1:]; ys = p[1] + (ye - p[1]) * f; g = smooth(p[1] + .01, sh + .01, ys)
+        az = ah + (a1 - ah) * g; on = rb(az, ys) + .010 + lift * 1.0
+        rad = np.maximum(rh * (1 - g) + on * g, (on - .002) * smooth(sh + .07, sh + .02, ys)) + .008 * np.sin(np.pi * np.clip((p[1] - ys) / .16, 0, 1))
+        for a, y, q in zip(az, ys, rad): P.append(np.array([np.sin(np.radians(a)) * q, y, zc + np.cos(np.radians(a)) * q]))
+        P = np.array(P); N = np.array(Q + [np.array([np.sin(np.radians(a)), .08, np.cos(np.radians(a))]) for a in az])
+        soft = lambda q, z: np.concatenate([q[:1], nd.gaussian_filter1d(q, z, axis=0, mode="nearest")[1:]])
+        P, N = soft(P, 3.0), soft(N, 4.0)
+        # waves that grow towards the ends, then evenly spaced points along the way
+        l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; T = np.gradient(P, axis=0); S = np.cross(T, N); S /= np.maximum(np.linalg.norm(S, axis=1, keepdims=True), 1e-6); N /= np.linalg.norm(N, axis=1, keepdims=True)
+        q = (wave * smooth(.10, .34, l))[:, None]; z = ((y0 - P[:, 1]) * 43 + ph)[:, None]  # in step with the neighbours, so they lie on each other
+        P = P + q * (N * .0075 * (.5 + np.sin(z)) + S * .0115 * np.cos(z))
+        x = np.linspace(0, 1, k) ** .85 * l[-1]; P, N = (np.stack([np.interp(x, l, q[:, i]) for i in range(3)], 1) for q in (P, N))
+        x = np.clip((y0 - P[:, 1]) / (y0 - low), 0, 1)
+        C = np.stack([0 * P[:, 0], np.minimum(P[:, 1], sk.C[1]), np.full(k, .5 * (zc + sk.C[2]))], 1)
+        runs.append((P, N, w, x, 0 if not front else s, np.repeat(C, seg + 1, 0), col, seg))
+    runs = []; ends = {}
+    # layers from the inside out
+    for q, (cnt, lift, w, L) in enumerate(((6, .006, .100, .25), (8, .014, .082, .28), (7, .022, .066, .27))):
+        for s in (1, -1):
+            for i in range(cnt):
+                u = np.clip((i + .5 + r.uniform(-.25, .25)) / cnt, .01, .995)
+                run(s, u, L * r.uniform(.84, 1.06) * (1.0 if u < .47 else 1.12), lift, w * r.uniform(.85, 1.15), 1.5 * u + .10 * q + r.uniform(-.08, .08), wave=1.05, seg=2 if q == 0 else 3)
+    # pieces that frame the face
+    for s, u, L, near in ((1, .015, .10, 7), (-1, .015, .13, 3), (1, .05, .18, 3), (-1, .06, .19, 1)): run(s, u, L, .027, .040, 1.5 * u + .2, a1=s * 40, wave=1.05, seg=4, near=near)
+    # bones: down the middle of each bundle
+    for k, n in ((0, "hair"), (1, "hairl"), (-1, "hairr")):
+        ys = np.linspace(y0, low, 20); a0 = 180 if k == 0 else k * 78; a1 = 180 if k == 0 else k * 34
+        g = smooth(y0, sh, ys); az = a0 + (a1 - a0) * g; q = np.maximum(.115 * (1 - g) + (rb(az, ys) + .02) * g, .09)
+        ends[k] = chain(h, np.stack([np.sin(np.radians(az)) * q, ys, zc + np.cos(np.radians(az)) * q], 1), 4, n)
+    H.W = [np.pad(w, ((0, 0), (0, len(h.names) - w.shape[1]))) for w in H.W]
+    for P, N, w, x, k, C, col, seg in runs:
+        W = ends[k](x); W = np.pad(W, ((0, 0), (0, len(h.names) - W.shape[1])))
+        H.lock(P, N, w, .20, col, W, seg=seg, C=C, flat=.16, prof=lambda t: smooth(-.5, .12, t) * (1 - .62 * smooth(.62, 1.03, t)))
     return H
 
 

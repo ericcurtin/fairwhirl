@@ -116,7 +116,7 @@ def fix(path, mats, info):
         if "alpha" in s:
             m["alphaMode"], m["alphaCutoff"] = "MASK", s.get("cut", .4)
         p = m["pbrMetallicRoughness"]
-        p["metallicFactor"] = 0; p["roughnessFactor"] = float(s.get("rough", .8))
+        p["metallicFactor"] = float(s.get("metal", 0)); p["roughnessFactor"] = float(s.get("rough", .8))
     js["asset"]["generator"] = "fairwhirl tools/people"
     if info: js["asset"]["extras"] = info
     save_glb(path, js, b)

@@ -37,6 +37,16 @@ PEOPLE = {
     10: P_(M, .90, .35, .55, .4, "caucasian", LIGHT, "blue", "short", "white", ("vest", "argyle", "8c2f3c", "e8c98a"), ("trousers", "8b8d93"), "5a3a26", ("flat", "6f6a5c", "a39a82"), happy=.5),
     11: P_(W, .47, .48, .62, .6, "caucasian", TAN, "brown", "long", "dark", ("tank", "stripes", "fff6ee", "f07fa0"), ("shorts", "5f86b5"), WHITE, None, happy=.8, shades=1),
     12: P_(M, .58, .85, .6, .7, "caucasian", LIGHT, "green", "short", "ginger", ("tee", "sun", "1f9a96", "ffd257"), ("shorts", "8a8f7a"), "4a5a66", ("bucket", "f0c04a", "d99a24"), happy=.9, stubble=.95, stubble_col="8a3d16", belly=.015),
+    # Crappy's own fans
+    21: P_(M, .60, .90, .60, .7, "caucasian", LIGHT, "blue", "short", "ginger", ("tee", "team", "0f6a72", "f27a21"), ("trousers", "4a5a78"), "8d6b45", None, happy=1.0, open=1, belly=.05, stubble=1.0, stubble_col="8a4a20", paint=("0f6a72", "f7edd6")),
+    22: P_(W, .54, .70, .52, .6, "caucasian", LIGHT, "green", "tails", "dark", ("tee", "team", "0f6a72", "f27a21"), ("shorts", "3f5f8a"), "e2584a", None, happy=1.0, open=1, paint=("f27a21", "0f6a72")),
+    23: P_(M, .50, .45, .66, .6, "african", DARK, "brown", "crop", "black", ("tee", "team", "0f6a72", "f27a21"), ("trousers", "3a3f4a"), WHITE, ("cap", "f27a21", "f7edd6"), happy=1.0, open=1, paint=("f7edd6", "f27a21")),
+    # and the people in the golfers' stories
+    24: P_(W, .92, .72, .30, .4, "caucasian", LIGHT, "blue", "bun", "white", ("dress", "flowers", "8fb7e6", "fff3d6"), ("skirt", .18), "7a5a3a", None, happy=1.0, name="gran"),
+    25: P_(M, .72, .30, .74, .35, "caucasian", LIGHT, "grey", "short", "black", ("vest", "plain", "3a3a42", "8a2f3c"), ("trousers", "2f2f36"), "1d1d22", ("flat", "35353d", "4a4a54"), happy=-.4, name="lapp"),
+    26: P_(M, .60, .42, .70, .7, "caucasian", TAN, "blue", "short", "blond", ("polo", "plain", "fdfdfb", "c9a24a"), ("trousers", "fbfaf6"), "ffffff", ("visor", "ffffff", "c9a24a"), happy=.1, name="vane"),
+    27: P_(M, .84, .62, .50, .5, "african", DARK, "brown", "crop", "white", ("vest", "argyle", "5f7a3a", "e8c98a"), ("trousers", "8a7a5a"), "5a3a26", ("bucket", "b9a26a", "6f5a30"), happy=.5, name="duffy"),
+    28: P_(M, .74, .80, .42, .4, "caucasian", LIGHT, "grey", "short", "grey", ("polo", "plain", "2b3a5c", "d9c49a"), ("trousers", "b9b4a6"), "3a2a1c", ("panama", "f3ead2", "2b3a5c"), happy=-.3, name="pomfret"),
 }
 
 
@@ -56,10 +66,22 @@ def spec(i):
                 scalp=HAIR[p["col"]][0], scalp_k=.9, rough=.6, limb=.42, extra=brow_paint(brow, bc))
     for k in ("stubble", "stubble_col", "freckles"):
         if k in p: look[k] = p[k]
+    if "paint" in p: look["extra"] = face_paint(*p["paint"], look["extra"])
     if p["age"] > .8 and not g: look["src"] = "old_caucasian_female/old_lightskinned_female_diffuse.png"
     if p["age"] > .8 and g: look["src"] = "old_caucasian_male/old_lightskinned_male_diffuse.png"
     return dict(macro=dict(gender=g, age=p["age"], muscle=p["muscle"], weight=p["weight"], height=p["height"], proportions=.6, cup=.35, firm=.6, race={p["race"]: 1.0}),
                 detail=d, style=dict(head=1.18 if kid else 1.27, eye=1.40, hand=1.14, foot=1.12, eye_open=.0), mood=mood, look=look, seed=i)
+
+
+def face_paint(c1, c2, nxt):
+    """Two halves in the team's colours, a bit smeared."""
+    a, b = rgb(c1), rgb(c2)
+
+    def f(h, D, c, P, N, q):
+        X, Y = q[..., 0], q[..., 1]; n = .12 * noise(P * 240, 6); k = smooth(-1.75, -1.55, Y + n) * smooth(1.25, 1.05, Y + n) * smooth(1.25, 1.1, np.abs(X) + n) * (q[..., 2] > -1.1)
+        k = k * (1 - smooth(.42, .34, np.hypot((np.abs(X) - .5) * 1.0, Y * 1.5))) * (1 - smooth(.42, .34, np.hypot(X * .8, (Y + 1.02) * 1.8)))
+        return nxt(h, D, mix(c, np.where((X > 0)[..., None], a, b), .88 * k), P, N, q)
+    return f
 
 
 def brow_paint(pts, col):
@@ -209,6 +231,11 @@ def pattern(kind, base, alt, h, D):
                 if kind == "flowers": c = mix(c, rgb("f2784b"), smooth(.075, .055, r))
         elif kind == "argyle":
             U, V = u / .075, y / .105; q = np.abs(U % 1 - .5) + np.abs(V % 1 - .5); c = mix(c, b, smooth(.51, .49, q) * (np.floor(U) % 2)); c = mix(c, a * .6, smooth(.51, .49, q) * (1 - np.floor(U) % 2))
+        elif kind == "team":  # a home-made copy of the jersey
+            cream = rgb("f7edd6"); yk = y - (sh - .045); arm = on_arm(h, P); c = mix(c, cream, smooth(-.002, .002, yk) * ~arm); c = mix(c, b, smooth(.011, .009, np.abs(yk)) * ~arm)
+            q = np.abs(y - D.hip - .085); c = mix(c, cream, smooth(.030, .028, q) * ~arm); c = mix(c, b, smooth(.007, .005, np.abs(q - .034)) * ~arm)
+            r = np.hypot(x * .9, y - sh + .17); fr = N[..., 2] > .2; c = mix(c, cream, fr * smooth(.070, .068, r)); c = mix(c, rgb("8a5a3a"), fr * smooth(.060, .058, r))
+            t = fr * (np.abs(np.abs(x) - .020) < .008 * smooth(-.075, -.02, y - sh + .17)) * (y < sh - .180) * (y > sh - .245); c = mix(c, cream, t * 1.0); c = mix(c, rgb("20140e"), fr * smooth(.009, .007, np.hypot(np.abs(x) - .024, y - sh + .150)))
         elif kind == "sun":
             fr = N[..., 2] > .2; r = np.hypot(x, y - sh + .17); th = np.arctan2(y - sh + .17, x); c = mix(c, b, fr * smooth(.056, .054, r)); c = mix(c, b, fr * (r > .066) * (r < .092) * smooth(.2, .35, np.cos(th * 11)))
             c = mix(c, rgb("fff3d0"), fr * (y < sh - .215) * (np.abs(x) < .11) * smooth(-.2, .2, np.sin(y * 420 + 1.2 * np.sin(x * 90))) * (y > sh - .27))
@@ -364,6 +391,6 @@ def build(i, out, tmp):
     hq.name = "hair"; parts.append(hq); o = merge(parts, h); lo = o.v[:, 1].min(); o.v = o.v - [0, lo, 0]
     B = {k: dict(b, head=b["head"] - [0, lo, 0], tail=b["tail"] - [0, lo, 0]) for k, b in h.bones.items()}
     k = p.get("scale", 1); o.v = o.v * k; B = {n: dict(b, head=b["head"] * k, tail=b["tail"] * k) for n, b in B.items()}
-    B = merge_bones(o, B, h.names); name = f"crowd_{i:02d}"; path = f"{out}/{name}.glb"; export.write([o], B, path, f"{tmp}/{name}")
+    B = merge_bones(o, B, h.names); name = "extra_" + p.get("name", f"fan{i - 20}") if i > 20 else f"crowd_{i:02d}"; path = f"{out}/{name}.glb"; export.write([o], B, path, f"{tmp}/{name}")
     tri = {q.name: count(q) for q in parts}; print("BUILT", name, count(o), tri, f"{os.path.getsize(path) / 1e6:.2f} MB", len(B), "bones", f"{time.time() - t0:.0f} s")
     os.makedirs(f"{tmp}/info", exist_ok=True); json.dump(dict(tri=tri, height=float(o.v[:, 1].max()), joints={k: [round(float(x), 4) for x in b["head"]] for k, b in B.items()}), open(f"{tmp}/info/{name}.json", "w"), indent=1)

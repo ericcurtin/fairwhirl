@@ -23,6 +23,65 @@ pub struct Lines {
     pub water: Vec<String>,
     pub birdie: Vec<String>,
     pub bogey: Vec<String>,
+    /// After a really bad one.
+    pub angry: Vec<String>,
+    pub sand: Vec<String>,
+    /// Before a putt that matters.
+    pub putt: Vec<String>,
+    pub record: Vec<String>,
+}
+
+impl Lines {
+    pub fn count(&self) -> usize {
+        [
+            &self.hello,
+            &self.tee,
+            &self.pure,
+            &self.bad,
+            &self.water,
+            &self.birdie,
+            &self.bogey,
+            &self.angry,
+            &self.sand,
+            &self.putt,
+            &self.record,
+        ]
+        .iter()
+        .map(|l| l.len())
+        .sum()
+    }
+}
+
+/// Somebody in a golfer's story, who speaks up between holes.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Friend {
+    pub name: String,
+    pub role: String,
+    /// Name of the model.
+    pub model: String,
+    pub says: Vec<String>,
+}
+
+/// Something to wear. The first one is worn until another is chosen.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Outfit {
+    pub name: String,
+    /// Name of the model.
+    pub model: String,
+    /// sRGB, for the picker.
+    pub colour: (u8, u8, u8),
+}
+
+/// Messages from people who watch along.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Chat {
+    pub good: Vec<String>,
+    pub bad: Vec<String>,
+    /// A rude one, and the answer.
+    pub rude: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -46,11 +105,36 @@ pub struct Golfer {
     pub start: Skill,
     pub peak: Skill,
     pub lines: Lines,
+    /// Model of whoever carries the bag. Named among the friends unless it is Bruno.
+    #[serde(default = "bruno")]
+    pub caddie: String,
+    #[serde(default)]
+    pub friends: Vec<Friend>,
+    #[serde(default)]
+    pub outfits: Vec<Outfit>,
+    #[serde(default)]
+    pub chat: Chat,
+    /// What the Tour office fines, and how much.
+    #[serde(default)]
+    pub fines: Vec<(String, u32)>,
+}
+
+fn bruno() -> String {
+    "bruno".into()
 }
 
 pub const MAX_LEVEL: u32 = 20;
 
 impl Golfer {
+    /// The model to show for a chosen outfit.
+    pub fn worn(&self, outfit: usize) -> &str {
+        self.outfits.get(outfit).or(self.outfits.first()).map_or(&self.id, |o| &o.model)
+    }
+
+    pub fn caddie_name(&self) -> &str {
+        self.friends.iter().find(|f| f.model == self.caddie).map_or("Bruno Testa", |f| &f.name)
+    }
+
     pub fn skill(&self, level: u32) -> Skill {
         let t = (level.clamp(1, MAX_LEVEL) - 1) as f64 / (MAX_LEVEL - 1) as f64;
         let m = |a: f64, b: f64| a + (b - a) * t;
@@ -67,4 +151,25 @@ impl Golfer {
 
 pub fn golfers() -> Vec<Golfer> {
     ron::from_str(include_str!("../data/golfers.ron")).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everybody_has_something_to_say() {
+        let all: Vec<Golfer> = ron::from_str(include_str!("../data/golfers.ron")).unwrap();
+        for g in &all {
+            let own = g.lines.count() + g.chat.rude.len();
+            assert!(own >= if g.id == "juno" { 13 } else { 25 }, "{} has {own} lines", g.id);
+            assert!(g.friends.iter().all(|f| !f.says.is_empty()));
+            assert_eq!(g.worn(99), g.worn(0));
+        }
+        for id in ["crappy", "saige"] {
+            let g = all.iter().find(|g| g.id == id).unwrap();
+            // Saves and pictures know them by these names.
+            assert_eq!(g.worn(0), id);
+        }
+    }
 }

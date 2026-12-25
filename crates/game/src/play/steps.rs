@@ -3,6 +3,7 @@ use super::*;
 use crate::app::{Conditions, Here, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
+use crate::people::act::{calm, says, stay};
 use crate::pipes::Pipes;
 use crate::roster::Roster;
 use crate::world::Loaded;
@@ -210,11 +211,13 @@ impl Game {
 
     fn situation(&self, round: &Round, profile: &Profile) -> Situation {
         let play = self.play(round.turn);
+        let mut skill = self.bag(round.turn).skill;
+        skill.putting = calm(skill.putting, self, round);
         Situation {
             club: self.club,
             lie: play.lie,
             stance: bot::stance(&*self.map, play.ball, self.heading),
-            skill: self.bag(round.turn).skill,
+            skill,
             intent: self.intent,
             assist: profile.settings.assist,
         }
@@ -510,7 +513,11 @@ pub fn advance(
                 let feats = finish(&mut g, &mut round, &mut desk);
                 desk.cheer(&mut g, &round, &feats, &mut moments);
             }
-            let wait: f32 = if g.plays[turn].finished.is_some() { 2.4 } else { 2.0 };
+            let wait: f32 = if g.plays[turn].finished.is_some() {
+                2.4
+            } else {
+                stay(book.golfer(&round.players[turn].golfer), g.feeling).max(2.0)
+            };
             // Time to enjoy a record. Any press, or the next real shot, cuts it short.
             let wait = wait.max(g.cheer.map_or(0.0, crate::party::length));
             if g.clock > wait {
@@ -845,7 +852,7 @@ fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, 
 impl Game {
     /// The player has swung, on screen or for real.
     pub fn commit(&mut self, strike: Strike, reading: Option<Reading>, style: SwingStyle) {
-        let wait = if reading.is_some() { 0.05 } else { delay(style, self.club, strike.power) };
+        let wait = if reading.is_some() { 0.05 } else { delay(style, self.club) };
         self.pending = Some((strike, reading));
         self.motion = Motion::Down(wait, strike.power as f32);
         self.go(Stage::Swing);
@@ -973,18 +980,9 @@ pub fn report(
         talk.1 = 0.0;
     }
     for m in moments.read() {
-        let list = match m {
-            Moment::Setup if g.play(round.turn).strokes == 0 && round.hole % 3 == 0 => &golfer.lines.tee,
-            Moment::Rest { outcome: Outcome::Water, .. } => &golfer.lines.water,
-            Moment::Rest { feeling: Feeling::Furious | Feeling::Cross, .. } => &golfer.lines.bad,
-            Moment::Strike { contact: Contact::Perfect, club, .. } if *club != Club::Putter => &golfer.lines.pure,
-            Moment::HoleOver { to_par } if *to_par < 0 => &golfer.lines.birdie,
-            Moment::HoleOver { to_par } if *to_par > 0 => &golfer.lines.bogey,
-            _ => continue,
-        };
-        talk.0 = talk.0.wrapping_add(1);
-        if let Some(line) = list.get(talk.0 as usize % list.len().max(1)) {
-            h.speech = Some((golfer.name.clone(), line.clone()));
+        if let Some((who, line)) = says(m, &g, &round, golfer, talk.0 + 1) {
+            talk.0 += 1;
+            h.speech = Some((who.into(), line.into()));
             talk.1 = 3.6;
         }
     }
@@ -999,7 +997,7 @@ pub fn report(
             Some((then, best)) if so_far < then => format!("You are on course-record pace. {best} is the number to beat."),
             _ => g.map.hole.tip.clone(),
         };
-        h.speech = Some(("Bruno Testa".into(), line));
+        h.speech = Some((golfer.caddie_name().into(), line));
         talk.1 = 6.0;
     }
     if talk.1 <= 0.0 || (g.cheer.is_some() && g.stage == Stage::Rest) {

@@ -18,7 +18,7 @@ use crate::{
     camera,
     director::{Director, View},
     pipes::Pipes,
-    play::{Game, input::Fake},
+    play::{Feeling, Game, Moment, Motion, input::Fake},
     quality::{Quality, Tier},
     roster::Roster,
     world,
@@ -37,7 +37,7 @@ use bevy::{
 };
 use fairwhirl_core::{
     Ground,
-    round::{PuttRule, Putting},
+    round::{Outcome, PuttRule, Putting},
     units::Units,
 };
 use std::{
@@ -159,6 +159,7 @@ impl Plugin for StudioPlugin {
         app.insert_resource(self.0.clone()).add_systems(Startup, setup);
         if self.0.demo.is_some() {
             app.init_resource::<Fake>().init_resource::<Reel>().add_systems(PreUpdate, run);
+            app.add_systems(PostUpdate, bare.run_if(resource_exists::<Bare>));
             app.add_plugins((
                 bevy::render::diagnostic::RenderDiagnosticsPlugin,
                 bevy::diagnostic::EntityCountDiagnosticsPlugin::default(),
@@ -241,7 +242,19 @@ fn frame(e: On<ReadbackComplete>, mut reel: ResMut<Reel>, args: Res<Args>) {
     }
 }
 
+/// Pictures without the interface: `hide hud`.
+#[derive(Resource)]
+struct Bare;
+
+fn bare(mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without<camera::Front>)>) {
+    roots.iter_mut().for_each(|mut v| _ = v.set_if_neq(Visibility::Hidden));
+}
+
 fn hide(w: &mut World, what: &str) {
+    if what == "hud" {
+        w.insert_resource(Bare);
+        return;
+    }
     fn of<M: Material>(w: &mut World) -> Vec<Entity> {
         w.query_filtered::<Entity, With<MeshMaterial3d<M>>>().iter(w).collect()
     }
@@ -434,7 +447,17 @@ fn run(
             reel.settle = 3;
         }
         "hold" => {
-            let n: Vec<f32> = words.get(1).unwrap_or(&"").split(',').filter_map(|x| x.parse().ok()).collect();
+            // `hold near x,y,z,...` counts from the ball: to the right, up, and back from the target.
+            let near = words.get(1) == Some(&"near");
+            let list = words.get(1 + near as usize).unwrap_or(&"");
+            let mut n: Vec<f32> = list.split(',').filter_map(|x| x.parse().ok()).collect();
+            if let (true, true, Some(g), Some(r)) = (near, n.len() >= 6, &game, &round) {
+                let (b, f) = (g.play(r.turn).ball.as_vec3(), g.aim_dir());
+                for i in [0, 3] {
+                    let p = b + Vec3::new(-f.z, 0.0, f.x) * n[i] - f * n[i + 2];
+                    (n[i], n[i + 2]) = (p.x, p.z);
+                }
+            }
             director.hold = match (n.len() >= 6, loaded) {
                 (true, Some(w)) => {
                     let ground = |x: f32, z: f32| w.map.height(x as f64, z as f64).max(0.0) as f32;
@@ -512,6 +535,9 @@ fn run(
             if let Some(l) = knum("left") {
                 s.left_handed = l > 0.0;
             }
+            if let Some((g, i)) = key("wear").and_then(|w| w.split_once(':')) {
+                s.outfits.insert(g.into(), i.parse().unwrap_or(0));
+            }
             if let Some(u) = key("units") {
                 s.units = if u == "metres" { Units::Metres } else { Units::Yards };
             }
@@ -576,10 +602,16 @@ fn run(
                 }
             });
         }
-        // The menus' own choices: `desk tab=1 look=2 versus=1 line=3 type=Sam keys=1`.
+        // The menus' own choices: `desk golfer=juno tab=1 look=2 versus=1 line=3 type=Sam keys=1`.
         "desk" => {
             let v = ["tab", "look", "versus", "line", "keys", "letters", "sure"].map(&knum);
             let typed = key("type").map(|s| s.replace('_', " "));
+            if let Some(g) = key("golfer").map(String::from) {
+                commands.queue(move |w: &mut World| {
+                    let i = w.resource::<crate::app::Book>().golfers.iter().position(|x| x.id == g);
+                    w.resource_mut::<crate::ui::Desk>().golfer = i.unwrap_or(0);
+                });
+            }
             commands.queue(move |w: &mut World| desk(w, v, typed));
             reel.settle = 3;
         }
@@ -594,6 +626,29 @@ fn run(
             let tone = key("tone").map(String::from);
             commands.queue(move |w: &mut World| tune(w, v, tone));
             reel.settle = 3;
+        }
+        // A mood without the shot for it: `feel record`, seen from in front.
+        "feel" => {
+            let f = match words.get(1).copied().unwrap_or("record") {
+                "thrilled" => Feeling::Thrilled,
+                "pleased" => Feeling::Pleased,
+                "calm" => Feeling::Calm,
+                "cross" => Feeling::Cross,
+                "furious" => Feeling::Furious,
+                _ => Feeling::Record,
+            };
+            let holed = words.get(2) == Some(&"holed");
+            commands.queue(move |w: &mut World| {
+                let turn = w.get_resource::<Round>().map_or(0, |r| r.turn);
+                if let Some(mut g) = w.get_resource_mut::<Game>() {
+                    g.go(Stage::HoleOver);
+                    (g.motion, g.feeling) = (Motion::Feel(f, 0.0), f);
+                    if holed {
+                        g.plays[turn].finished = Some(Outcome::Holed);
+                    }
+                }
+                w.write_message(Moment::Rest { outcome: Outcome::InPlay, left: 1.0, feeling: f });
+            });
         }
         "quit" => {
             // The last pictures must reach the disk first.

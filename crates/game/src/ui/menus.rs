@@ -7,7 +7,7 @@ use crate::{
     sensor,
 };
 use bevy::prelude::*;
-use fairwhirl_content::golfers::MAX_LEVEL;
+use fairwhirl_content::golfers::{Golfer, MAX_LEVEL};
 use fairwhirl_core::{
     progress::weekday,
     swing::{Assist, Skill},
@@ -374,7 +374,7 @@ pub fn golfers(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let g = &c.book.golfers[c.desk.golfer];
     shade(p, LinearGradient::TO_LEFT, 0.55, 60.0);
-    full(p, t, Node { justify_content: JustifyContent::SpaceBetween, ..col(10.0) }, |p| {
+    full(p, t, Node { justify_content: JustifyContent::SpaceBetween, ..col(if t.small { 6.0 } else { 10.0 }) }, |p| {
         top(p, t, "Golfers", |p| level_chip(p, c));
         p.spawn(Node { flex_grow: 1.0, justify_content: JustifyContent::End, align_items: AlignItems::Center, ..row(0.0) })
             .with_children(|p| {
@@ -382,9 +382,9 @@ pub fn golfers(p: &mut Kids, c: &Ctx) {
                 p.spawn((
                     Node {
                         width: px(wide),
-                        padding: UiRect::all(px(if t.small { 18.0 } else { 26.0 })),
+                        padding: UiRect::all(px(if t.small { 14.0 } else { 26.0 })),
                         border_radius: round(28.0),
-                        ..col(if t.small { 9.0 } else { 14.0 })
+                        ..col(if t.small { 6.0 } else { 14.0 })
                     },
                     paper(),
                     Enter(Vec2::new(90.0, 0.0), 0.05),
@@ -395,21 +395,34 @@ pub fn golfers(p: &mut Kids, c: &Ctx) {
                         .with_children(|p| {
                             p.spawn(col(1.0)).with_children(|p| {
                                 text(p, t, g.title.clone(), BODY, Face::Heavy, hue(CORAL));
-                                text(p, t, g.name.clone(), if t.small { 32.0 } else { 40.0 }, Face::Slant, hue(INK));
-                                text(p, t, format!("From {}", g.home), SMALL + 1.0, Face::Semi, hue(MUTED));
+                                text(p, t, g.name.clone(), if t.small { 28.0 } else { 40.0 }, Face::Slant, hue(INK));
+                                if !t.small {
+                                    text(p, t, format!("From {}", g.home), SMALL + 1.0, Face::Semi, hue(MUTED));
+                                }
                             });
                             chip(p, t, None, &format!("Level {level} of {MAX_LEVEL}"), hue(SUN), hue(INK));
                         });
-                    text(p, t, g.bio.clone(), BODY, Face::Regular, hue(INK_SOFT));
+                    // A phone has room for two sentences.
+                    let short = g.bio.match_indices(". ").nth(1).map_or(g.bio.as_str(), |(i, _)| &g.bio[..=i]);
+                    let (bio, size) = if t.small { (short, SMALL) } else { (g.bio.as_str(), BODY) };
+                    text(p, t, bio, size, Face::Regular, hue(INK_SOFT));
                     if !t.small {
                         text(p, t, g.story.clone(), BODY, Face::Regular, hue(MUTED));
                     }
                     stats(p, t, &g.skill(level), &g.peak);
+                    if !t.small {
+                        outfits(p, c, g);
+                    }
                     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(12.0) }).with_children(|p| {
-                        p.spawn(row(10.0)).with_children(|p| {
-                            icon(p, t, Icon::Heart, 20.0, hue(CORAL));
-                            text(p, t, format!("Favourite: {}", g.favourite.name()), BODY, Face::Semi, hue(INK));
-                        });
+                        // On a phone the clothes take the place of the favourite club.
+                        if t.small && !g.outfits.is_empty() {
+                            outfits(p, c, g);
+                        } else {
+                            p.spawn(row(10.0)).with_children(|p| {
+                                icon(p, t, Icon::Heart, 20.0, hue(CORAL));
+                                text(p, t, format!("Favourite: {}", g.favourite.name()), BODY, Face::Semi, hue(INK));
+                            });
+                        }
                         let mine = c.me.golfer == g.id;
                         let e = button(p, t, Style::Main, Some(Icon::Check), if mine { "Keep" } else { "Choose" }, Tap::Take);
                         p.commands_mut().entity(e).insert(Begin);
@@ -426,11 +439,41 @@ pub fn golfers(p: &mut Kids, c: &Ctx) {
                         ..row(12.0)
                     };
                     pad(p, if on { Style::On } else { Style::Light }, n, Tap::Golfer(i), |p| {
-                        face(p, c, &g.id, if t.small { 46.0 } else { 58.0 });
+                        face(p, c, &g.id, if t.small { 36.0 } else { 58.0 });
                         text(p, t, g.name.clone(), BODY, Face::Bold, if on { Color::WHITE } else { hue(INK) });
                     });
                 }
             });
+    });
+}
+
+/// What to wear: one press each.
+fn outfits(p: &mut Kids, c: &Ctx, g: &Golfer) {
+    if g.outfits.is_empty() {
+        return;
+    }
+    let (t, worn) = (c.t, c.me.settings.worn(g));
+    p.spawn(row(8.0)).with_children(|p| {
+        for (i, o) in g.outfits.iter().enumerate() {
+            let on = o.model == worn;
+            let n = Node {
+                padding: UiRect { left: px(8), right: px(if on || !t.small { 13 } else { 8 }), top: px(6), bottom: px(6) },
+                border_radius: round(20.0),
+                ..row(7.0)
+            };
+            pad(p, if on { Style::On } else { Style::Light }, n, Tap::Outfit(i as u8), |p| {
+                let (r, g, b) = o.colour;
+                p.spawn((
+                    Node { width: px(16), height: px(16), border_radius: round(8.0), border: UiRect::all(px(2)), ..default() },
+                    BackgroundColor(Color::srgb_u8(r, g, b)),
+                    BorderColor::all(Color::WHITE),
+                ));
+                // On a phone only the one being worn is named.
+                if on || !t.small {
+                    text(p, t, o.name.clone(), SMALL + 1.0, Face::Bold, if on { Color::WHITE } else { hue(INK) });
+                }
+            });
+        }
     });
 }
 
@@ -446,7 +489,8 @@ pub fn face(p: &mut Kids, c: &Ctx, id: &str, s: f32) {
         ))]),
     ))
     .with_children(|p| {
-        if let Some(i) = c.g.faces.get(id) {
+        let worn = c.book.golfers.iter().find(|g| g.id == id).map_or(id, |g| c.me.settings.worn(g));
+        if let Some(i) = c.g.faces.get(worn).or(c.g.faces.get(id)) {
             p.spawn((
                 ImageNode { image: i.clone(), ..default() },
                 Node { width: px(s), height: px(s), border_radius: round(s), ..default() },
@@ -464,7 +508,7 @@ fn stats(p: &mut Kids, t: &Theme, now: &Skill, peak: &Skill) {
         ("Recovery", Icon::Wedge, now.recovery as f32, peak.recovery as f32),
         ("Putting", Icon::Putter, now.putting as f32, peak.putting as f32),
     ];
-    p.spawn(col(if t.small { 5.0 } else { 9.0 })).with_children(|p| {
+    p.spawn(col(if t.small { 3.0 } else { 9.0 })).with_children(|p| {
         for (name, i, a, b) in list {
             p.spawn(row(10.0)).with_children(|p| {
                 icon(p, t, i, 19.0, hue(INK));

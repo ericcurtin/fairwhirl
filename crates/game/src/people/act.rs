@@ -1,0 +1,949 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The world each golfer brings along: their own gallery, their props beside the tee,
+//! messages from people who watch, fines, and what they do before a shot.
+
+use super::{
+    Actor, Who,
+    moves::*,
+    rig::{Hand, Pose},
+    show,
+};
+use crate::{
+    app::{Book, Play, Profile, Round, Screen, Stage},
+    play::{Feeling, Game, Moment, Motion},
+    quality::Quality,
+    ui::{draw::Icon, kit::*},
+    world::{Loaded, kit::Kit, sites::Yard},
+};
+use bevy::{gltf::Gltf, prelude::*};
+use fairwhirl_content::{
+    HoleMap,
+    golfers::{Golfer, SwingStyle},
+    terrain::in_way,
+};
+use fairwhirl_core::{Club, Ground, Surface, bests::Size, round::Outcome, swing::Contact};
+use glam::DVec2;
+
+pub struct ActPlugin;
+
+impl Plugin for ActPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Bag>()
+            .init_resource::<Queue>()
+            .add_systems(Update, (gather, kick, listen, float, dream).chain().run_if(in_state(Screen::Play)))
+            .add_systems(OnExit(Screen::Play), clear);
+    }
+}
+
+/// How somebody beside the course behaves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Manner {
+    #[default]
+    Polite,
+    /// Bangs on the boards.
+    Rowdy,
+    /// Not used to this.
+    Shocked,
+    /// Films everything.
+    Filming,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Thing {
+    Fan(&'static str, Manner),
+    Boards,
+    Light,
+    Bag,
+}
+
+/// Where everything stands: metres to the side the player faces, and metres ahead of the ball.
+/// Nothing is ever ahead, in the swing, or between the player and the camera.
+fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
+    use Manner::*;
+    use Thing::*;
+    let mut v = vec![];
+    match g.style {
+        SwingStyle::SlapShot => {
+            v.push((Boards, -6.7, -1.9));
+            for (i, id) in ["extra_fan1", "extra_fan2", "extra_fan3", "extra_fan2", "extra_fan1"].into_iter().enumerate() {
+                v.push((Fan(id, Rowdy), -7.6 - (i % 2) as f32 * 0.75, 0.0 - i as f32 * 0.95));
+            }
+            let guest = ["extra_gran", "extra_lapp", "extra_duffy", "extra_vane"][hole % 4];
+            v.push((
+                Fan(guest, if guest == "extra_gran" { Rowdy } else { Shocked }),
+                if hole.is_multiple_of(4) { -7.1 } else { 6.4 },
+                -4.9,
+            ));
+            v.push((Fan("crowd_10", Shocked), 6.9, -3.2));
+            v.push((Fan("crowd_04", Shocked), 7.6, -4.1));
+            v.push((Bag, -2.25, -0.45));
+        }
+        SwingStyle::Elegant => {
+            for (i, id) in ["crowd_05", "crowd_11", "crowd_12", "crowd_08", "crowd_06"].into_iter().enumerate() {
+                v.push((Fan(id, Filming), -6.4 - (i % 2) as f32 * 0.8, -0.4 - i as f32 * 0.95));
+            }
+            if hole % 3 == 1 {
+                v.push((Fan("extra_pomfret", Shocked), 6.3, -3.0));
+            }
+            v.push((Light, 2.0, -0.05));
+        }
+        SwingStyle::Smooth => {}
+    }
+    v
+}
+
+/// Whether somebody at `q` stands before the eyes of whoever plays from the tee at `ball`, or could be hit.
+fn before_tee(map: &HoleMap, ball: Vec3, q: DVec2) -> bool {
+    let from = DVec2::new(ball.x as f64, ball.z as f64);
+    let Some(tee) = map.land.tees().iter().find(|t| t.at.distance(from) < 15.0) else { return false };
+    let (right, ahead) = ((q - tee.at).perp_dot(tee.ahead), (q - tee.at).dot(tee.ahead));
+    ahead > 0.5 && right.abs() < 5.0 + ahead || map.tee_targets().iter().any(|t| in_way(from, *t, q, 5.0, 0.13))
+}
+
+/// A free place near `p`: further back and out until nobody is in the way.
+fn settle(map: &HoleMap, ball: Vec3, f: Vec3, r: Vec3, side: f32, back: f32, person: bool) -> Option<Vec3> {
+    for i in 0..9 {
+        let out = if person { side + side.signum() * i as f32 * 1.3 } else { side };
+        let p = ball + r * out + f * (back - i as f32 * if person { 0.5 } else { 0.35 });
+        let q = DVec2::new(p.x as f64, p.z as f64);
+        let y = map.height(q.x, q.y) as f32;
+        let ok = matches!(
+            map.surface(q.x, q.y),
+            Surface::Tee
+                | Surface::Fairway
+                | Surface::FirstCut
+                | Surface::Rough
+                | Surface::DeepRough
+                | Surface::Fringe
+                | Surface::Path
+        ) && (y - ball.y).abs() < if person { 2.5 } else { 0.5 }
+            && !before_tee(map, ball, q)
+            && map.leaves(p.with_y(y + 1.0).as_dvec3()) <= 0.0;
+        if ok {
+            return Some(p.with_y(y));
+        }
+    }
+    None
+}
+
+#[derive(Component)]
+struct Stood(Thing, f32, f32);
+
+/// His own bag, and how long ago it was kicked.
+#[derive(Resource, Default)]
+pub struct Bag {
+    pub kicked: Option<f32>,
+}
+
+/// Brings the people and props of whoever plays, and moves them along with the ball.
+fn gather(
+    mut commands: Commands,
+    (game, round, loaded, yard): (Option<Res<Game>>, Option<Res<Round>>, Option<Res<Loaded>>, Option<Res<Yard>>),
+    (book, kit, q, profile): (Res<Book>, Res<Kit>, Res<Quality>, Res<Profile>),
+    gltfs: Res<Assets<Gltf>>,
+    mut bag: ResMut<Bag>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut old: Query<(Entity, &Stood, &mut Transform, &mut Visibility, Option<&mut Actor>)>,
+    mut done: Local<Option<(Entity, u64, usize)>>,
+    mut at: Local<Option<(Vec3, f64, bool)>>,
+) {
+    let (Some(g), Some(round), Some(l), Some(yard)) = (game, round, loaded, yard) else { return };
+    if matches!(g.stage, Stage::Rest | Stage::HoleOver) {
+        // Out of the picture while the golfer is on show.
+        for (_, s, _, mut vis, _) in &mut old {
+            if s.0 == Thing::Light && *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+                *at = None;
+            }
+        }
+    }
+    if g.stage != Stage::Aim {
+        return;
+    }
+    let golfer = book.golfer(&round.players[round.turn].golfer);
+    let putt = g.club == Club::Putter;
+    let key = (l.root, round.id, round.turn);
+    if *done != Some(key) {
+        *done = Some(key);
+        *at = None;
+        old.iter().for_each(|(e, ..)| commands.entity(e).try_despawn());
+        for (i, (thing, side, back)) in layout(golfer, round.hole).into_iter().enumerate() {
+            if matches!(thing, Thing::Fan(..)) && (i as f32 * 0.618).fract() > q.crowd + 0.3 {
+                continue;
+            }
+            let hidden = (Transform::from_xyz(0.0, -50.0, 0.0), Visibility::Hidden);
+            let me = (Stood(thing, side, back), hidden.0, hidden.1, ChildOf(l.root));
+            match thing {
+                Thing::Fan(id, manner) => {
+                    let Some(s) = kit.models.get(&format!("people/{id}")).and_then(|h| gltfs.get(h)?.default_scene.clone())
+                    else {
+                        continue;
+                    };
+                    let who = Who::Fan { seed: 137 * (i as u32 + 1) + round.hole as u32 };
+                    let e = commands.spawn((me, WorldAssetRoot(s))).id();
+                    let holds = match manner {
+                        Manner::Filming => yard.put(&mut commands, e, "phone", Transform::default()),
+                        Manner::Rowdy if i % 2 == 1 => Some(foam_hand(&mut commands, e, i, &mut meshes, &mut mats)),
+                        _ => None,
+                    };
+                    commands.entity(e).insert(Actor::new(who, id, SwingStyle::Smooth).acting(manner, holds));
+                }
+                Thing::Boards => boards(&mut commands.spawn(me), &mut meshes, &mut mats),
+                Thing::Light => {
+                    let e = commands.spawn(me).id();
+                    ring_light(&mut commands.entity(e), &mut meshes, &mut mats);
+                    yard.put(&mut commands, e, "phone", Transform::from_xyz(0.0, 1.47, 0.02).with_scale(Vec3::splat(1.15)));
+                }
+                Thing::Bag => {
+                    let e = commands.spawn(me).id();
+                    yard.put(&mut commands, e, "golf_bag", Transform::default());
+                }
+            }
+        }
+        return;
+    }
+    let ball = g.play(round.turn).ball.as_vec3();
+    // A new shot, or the player turned round.
+    let same = at.is_some_and(|(b, h, p)| b.distance(ball) < 0.05 && (h - g.heading).abs() < 0.25 && p == putt);
+    if same || old.is_empty() {
+        return;
+    }
+    *at = Some((ball, g.heading, putt));
+    bag.kicked = None;
+    let f = g.aim_dir();
+    let r = Vec3::new(-f.z, 0.0, f.x) * if profile.settings.left_handed { -1.0 } else { 1.0 };
+    for (_, s, mut t, mut vis, actor) in &mut old {
+        let person = actor.is_some() || s.0 == Thing::Boards;
+        // Nothing lies about on a green.
+        let place = settle(&l.map, ball, f, r, s.1, s.2, person).filter(|_| person || !putt);
+        *vis = if place.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        let Some(p) = place else { continue };
+        let to = (ball - p).with_y(0.0).normalize_or(Vec3::Z);
+        *t = Transform::from_translation(p).with_rotation(Quat::from_rotation_y(to.x.atan2(to.z)));
+        if let Some(mut a) = actor {
+            a.stand_at(&t);
+        }
+    }
+}
+
+fn paint(c: u32, rough: f32) -> StandardMaterial {
+    StandardMaterial { base_color: hue(c), perceptual_roughness: rough, ..default() }
+}
+
+/// A big foam hand, one finger up.
+fn foam_hand(
+    commands: &mut Commands,
+    root: Entity,
+    i: usize,
+    meshes: &mut Assets<Mesh>,
+    mats: &mut Assets<StandardMaterial>,
+) -> Entity {
+    let mat = mats.add(paint([0xF27A21, 0x0F8A90][i / 2 % 2], 0.9));
+    let part = |r: f32, long: f32| meshes.add(Capsule3d::new(r, long).mesh().latitudes(6).longitudes(10));
+    let [finger, knuckle, palm] = [(0.050, 0.26), (0.055, 0.09), (0.075, 0.10)].map(|(r, l)| (r, l)).map({
+        let mut part = part;
+        move |(r, l)| part(r, l)
+    });
+    let e = commands.spawn((Transform::default(), Visibility::default(), ChildOf(root))).id();
+    commands.entity(e).with_children(|p| {
+        let mut put = |m: &Handle<Mesh>, x: f32, y: f32, turn: f32| {
+            let at =
+                Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_z(turn)).with_scale(Vec3::new(1.0, 1.0, 0.75));
+            p.spawn((Mesh3d(m.clone()), MeshMaterial3d(mat.clone()), at));
+        };
+        // The first finger stands at the edge, the others are folded beside it.
+        put(&finger, -0.085, 0.30, 0.0);
+        put(&knuckle, -0.005, 0.16, 0.0);
+        put(&knuckle, 0.070, 0.155, 0.0);
+        put(&knuckle, 0.140, 0.14, 0.0);
+        put(&palm, -0.045, 0.06, 0.0);
+        put(&palm, 0.090, 0.06, 0.0);
+        put(&knuckle, -0.165, 0.07, 0.95);
+    });
+    e
+}
+
+/// Low rink boards, for banging on.
+fn boards(e: &mut EntityCommands, meshes: &mut Assets<Mesh>, mats: &mut Assets<StandardMaterial>) {
+    let (white, kick, rail) = (mats.add(paint(0xF2EFE6, 0.45)), mats.add(paint(0xF2B632, 0.5)), mats.add(paint(0x0F6A72, 0.4)));
+    let stripe = mats.add(paint(0xF27A21, 0.5));
+    let mut part = |p: &mut ChildSpawnerCommands, size: Vec3, at: Vec3, m: &Handle<StandardMaterial>| {
+        p.spawn((Mesh3d(meshes.add(Cuboid::from_size(size))), MeshMaterial3d(m.clone()), Transform::from_translation(at)));
+    };
+    e.with_children(|p| {
+        for i in 0..3 {
+            let x = (i as f32 - 1.0) * 1.52;
+            part(p, Vec3::new(1.48, 0.70, 0.05), Vec3::new(x, 0.52, 0.0), &white);
+            part(p, Vec3::new(1.48, 0.17, 0.06), Vec3::new(x, 0.085, 0.0), &kick);
+            part(p, Vec3::new(1.50, 0.06, 0.09), Vec3::new(x, 0.90, 0.0), &rail);
+            part(p, Vec3::new(1.48, 0.07, 0.055), Vec3::new(x, 0.62, 0.0), &stripe);
+        }
+    });
+}
+
+/// A ring light on three legs with a phone in the middle.
+fn ring_light(e: &mut EntityCommands, meshes: &mut Assets<Mesh>, mats: &mut Assets<StandardMaterial>) {
+    let black = mats.add(paint(0x22252C, 0.5));
+    let glow = mats.add(StandardMaterial { base_color: Color::WHITE, emissive: LinearRgba::rgb(9.0, 7.6, 6.2), ..default() });
+    let pole = meshes.add(Cylinder::new(0.011, 1.0));
+    let ring = meshes.add(Torus { minor_radius: 0.026, major_radius: 0.205 });
+    let back = meshes.add(Torus { minor_radius: 0.030, major_radius: 0.205 });
+    e.with_children(|p| {
+        p.spawn((
+            Mesh3d(pole.clone()),
+            MeshMaterial3d(black.clone()),
+            Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::new(1.0, 0.98, 1.0)),
+        ));
+        for i in 0..3 {
+            let a = i as f32 * std::f32::consts::TAU / 3.0 + 0.5;
+            let foot = Vec3::new(a.sin() * 0.34, 0.0, a.cos() * 0.34);
+            let top = Vec3::Y * 0.52;
+            let t = Transform::from_translation((foot + top) / 2.0)
+                .with_rotation(Quat::from_rotation_arc(Vec3::Y, (top - foot).normalize()))
+                .with_scale(Vec3::new(1.0, foot.distance(top), 1.0));
+            p.spawn((Mesh3d(pole.clone()), MeshMaterial3d(black.clone()), t));
+        }
+        let up = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+        p.spawn((Mesh3d(ring), MeshMaterial3d(glow), Transform::from_xyz(0.0, 1.47, 0.012).with_rotation(up)));
+        p.spawn((Mesh3d(back), MeshMaterial3d(black), Transform::from_xyz(0.0, 1.47, -0.012).with_rotation(up)));
+    });
+}
+
+/// The bag goes over.
+fn kick(
+    time: Res<Time>,
+    game: Option<Res<Game>>,
+    round: Option<Res<Round>>,
+    book: Res<Book>,
+    mut bag: ResMut<Bag>,
+    mut sounds: MessageWriter<Play>,
+    mut q: Query<(&Stood, &Children)>,
+    mut parts: Query<&mut Transform, Without<Stood>>,
+) {
+    let (Some(g), Some(round)) = (game, round) else { return };
+    if let Motion::Feel(f, s) = g.motion
+        && boots(book.golfer(&round.players[round.turn].golfer).style, f, count(&g, &round))
+        && felt(&g, &round, s) > show::KICK
+        && bag.kicked.is_none()
+    {
+        bag.kicked = Some(0.0);
+        sounds.write(Play("club_clatter"));
+    }
+    if let Some(t) = &mut bag.kicked {
+        *t += time.delta_secs();
+    }
+    let t = bag.kicked.unwrap_or(0.0);
+    let k = (t / 0.55).min(1.0);
+    // Falls, bounces once and lies there.
+    let lie = if k < 1.0 { k * k } else { 1.0 - 0.07 * ((t - 0.55) * 9.0).sin().max(0.0) * (1.0 - (t - 0.55) * 2.5).max(0.0) };
+    for (s, kids) in &mut q {
+        if s.0 != Thing::Bag {
+            continue;
+        }
+        for e in kids.iter() {
+            if let Ok(mut p) = parts.get_mut(e) {
+                p.rotation = Quat::from_rotation_x(-1.42 * lie);
+                p.translation = Vec3::new(0.0, 0.13 * lie, -0.35 * lie);
+            }
+        }
+    }
+}
+
+/// Which of several ways to feel something this time.
+pub fn count(g: &Game, round: &Round) -> u32 {
+    g.play(round.turn).strokes + round.hole as u32
+}
+
+/// Seconds into a feeling. It waits until the camera has come back to the golfer.
+pub fn felt(g: &Game, round: &Round, s: f32) -> f32 {
+    if g.cheer.is_some() || g.feeling == Feeling::Record {
+        return s;
+    }
+    let putt = g.live.as_ref().is_none_or(|l| l.club == Club::Putter);
+    (s - if putt && g.play(round.turn).finished.is_some() { 2.2 } else { 0.75 }).max(0.0)
+}
+
+/// How long to stay with a golfer after a shot. Any press goes on.
+pub fn stay(golfer: &Golfer, f: Feeling) -> f32 {
+    match (golfer.style, f) {
+        (SwingStyle::SlapShot, Feeling::Cross | Feeling::Furious) => 4.0,
+        (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Thrilled) => 3.6,
+        (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Pleased | Feeling::Furious) => 3.0,
+        _ => 0.0,
+    }
+}
+
+/// A putt that matters: for par or better, neither a tap-in nor half the green away.
+pub fn matters(g: &Game, round: &Round) -> bool {
+    let p = g.play(round.turn);
+    g.club == Club::Putter && p.lie == Surface::Green && (1.2..9.5).contains(&p.to_pin()) && p.score() < p.facts.par
+}
+
+/// A calm golfer putts a little better. Only on screen: a real ball knows nothing about it.
+pub fn calm(putting: f64, g: &Game, round: &Round) -> f64 {
+    let dreams = round.players[round.turn].golfer == "crappy" && !round.with_sensor;
+    if dreams && matters(g, round) { (putting + 0.12).min(1.0) } else { putting }
+}
+
+/// Seconds the calming-down takes. The player may putt at any time.
+const DREAM: f32 = 3.4;
+
+/// Where a ball to play with is, in the golfer's own measure.
+#[derive(Clone, Copy, Debug)]
+pub enum Spare {
+    /// This high over the face of the club.
+    Over(f32),
+    At(Vec3),
+}
+
+/// What the body does before a shot, instead of only standing at the ball. A pull ends it at once.
+pub fn before(style: SwingStyle, g: &Game, round: &Round, ball: Vec3, p: Pose) -> Option<(Pose, Option<Spare>)> {
+    if g.stage != Stage::Aim || g.motion != Motion::Address || round.with_sensor {
+        return None;
+    }
+    let u = g.clock;
+    let first = g.play(round.turn).strokes == 0;
+    let lie = g.play(round.turn).lie;
+    match style {
+        SwingStyle::SlapShot if g.club == Club::Putter => {
+            // Eyes shut, a long breath, and a smile.
+            let k = smooth(u / 0.4) * smooth((DREAM - u) / 0.5);
+            (matters(g, round) && k > 0.0).then(|| {
+                let p = p.with(|p| {
+                    let air = (u * 2.6).sin();
+                    p.chest.y -= (16.0 + 3.0 * air) * k;
+                    p.hips.y += 0.05 * k;
+                    p.look = p.look.lerp(Vec3::new(0.0, 0.25, 1.0), k);
+                    p.tilt += 8.0 * k;
+                    (p.face[0], p.face[1]) = (k, k);
+                    p.face[SMILE] = 0.9 * k;
+                });
+                (p, None)
+            })
+        }
+        SwingStyle::SlapShot => {
+            // The ball gets a talking-to after a bad one.
+            let cross = matches!(g.feeling, Feeling::Cross | Feeling::Furious) && !first;
+            (cross && u < 2.7).then(|| {
+                let p = show::nose_to_nose(u + 0.40).with(|p| {
+                    p.root.x = ball.x - 0.02;
+                    p.root.z = ball.z - 0.80;
+                });
+                (p, None)
+            })
+        }
+        SwingStyle::Elegant if g.club.is_wedge() && lie != Surface::Sand && u < show::JUGGLE => {
+            Some(if count(g, round).is_multiple_of(2) { show::juggle(u) } else { show::dribble(u) })
+        }
+        SwingStyle::Elegant if g.club != Club::Putter && first && u < 2.1 => Some((show::hair_flick(u), None)),
+        _ => None,
+    }
+}
+
+/// What a spectator with a part to play does. `t` stops while somebody swings.
+pub fn join(p: &mut Pose, m: Manner, w: Watch, t: Option<f32>, r: f32) {
+    let s = t.map(|t| t + r * 9.0);
+    match m {
+        Manner::Polite => {}
+        Manner::Rowdy => {
+            p.hands[1] =
+                Hand { at: v(-0.30, 1.62, 0.16), palm: v(0.0, 0.0, 1.0), fingers: v(-0.12, 1.0, 0.0), curl: 0.1, ..default() };
+            p.face = face(&[(LAUGH, 0.7), (SMILE, 0.5)]);
+            let Some(s) = s else { return };
+            let loud = matches!(w, Watch::Cheer | Watch::Clap | Watch::Track);
+            // The foam hand waves, the other bangs on the boards.
+            let beat = if loud { 11.0 } else { 5.0 };
+            p.hands[1].at += v((s * beat * 0.5).sin() * 0.13, (s * beat).sin().abs() * 0.10, 0.0);
+            let bang = (s * beat).sin().max(0.0);
+            p.hands[0] = fist(v(0.24, 0.98 + 0.30 * bang, 0.46), v(0.0, 0.2, 1.0));
+            p.chest.y += 10.0;
+            p.root.y = if loud { (s * beat * 0.5).sin().max(0.0) * 0.10 } else { 0.0 };
+            p.face = match w {
+                Watch::Groan | Watch::Gasp => face(&[(ANGRY, 0.9), (JAW, 0.9)]),
+                _ => face(&[(LAUGH, 0.9), (JAW, 0.3 + 0.5 * bang)]),
+            };
+        }
+        Manner::Shocked => {
+            if matches!(w, Watch::Idle) {
+                return;
+            }
+            // One hand to the chest, the other to the mouth.
+            p.hands[0] = Hand {
+                at: v(0.03, 1.28, 0.20),
+                palm: v(0.0, 0.1, -1.0),
+                fingers: v(-0.9, 0.3, 0.0),
+                curl: 0.2,
+                elbow: v(0.7, -0.2, 0.0),
+                ..default()
+            };
+            p.hands[1] = Hand {
+                at: v(-0.06, 1.47, 0.20),
+                palm: v(0.3, 0.1, -1.0),
+                fingers: v(0.5, 0.8, 0.0),
+                curl: 0.2,
+                elbow: v(-0.6, -0.1, 0.0),
+                ..default()
+            };
+            p.root.y = 0.0;
+            p.chest.y = -7.0;
+            p.face = face(&[(SURPRISE, 1.0), (BROWS, 1.0), (JAW, 0.35)]);
+        }
+        Manner::Filming => {
+            // The phone stays up, whatever happens.
+            let sway = s.map_or(0.0, |s| (s * 0.8).sin() * 0.02);
+            p.hands[1] = Hand {
+                at: v(-0.12 + sway, 1.44, 0.42),
+                palm: v(0.0, 0.05, -1.0),
+                fingers: v(0.1, 1.0, 0.1),
+                curl: 0.35,
+                elbow: v(-0.6, -0.4, 0.0),
+                ..default()
+            };
+            p.face = face(&[(SMILE, 0.8)]);
+        }
+    }
+}
+
+/// What somebody says at a moment, and who. `n` rises with every line.
+pub fn says<'a>(m: &Moment, g: &Game, round: &Round, golfer: &'a Golfer, n: u32) -> Option<(&'a str, &'a str)> {
+    let l = &golfer.lines;
+    let pick = |v: &'a [String]| v.get(n as usize % v.len().max(1)).map(|s| (golfer.name.as_str(), s.as_str()));
+    let hole = round.hole;
+    match m {
+        Moment::Setup if matters(g, round) => pick(&l.putt),
+        Moment::Setup if g.play(round.turn).strokes == 0 && hole.is_multiple_of(3) => {
+            pick(if hole == round.plan.first { &l.hello } else { &l.tee })
+        }
+        // Somebody from their story has a word.
+        Moment::Setup if g.play(round.turn).strokes == 0 && hole % 3 == 1 && !golfer.friends.is_empty() => {
+            let f = &golfer.friends[(hole / 3 + round.id as usize) % golfer.friends.len()];
+            Some((f.name.as_str(), f.says[n as usize % f.says.len()].as_str()))
+        }
+        Moment::Rest { outcome: Outcome::Water, .. } => pick(&l.water),
+        Moment::Rest { feeling: Feeling::Furious, .. } if !l.angry.is_empty() => pick(&l.angry),
+        Moment::Rest { feeling: Feeling::Cross, .. } if n % 2 == 1 && !golfer.chat.rude.is_empty() => {
+            let r = &golfer.chat.rude;
+            Some((golfer.name.as_str(), r[n as usize / 2 % r.len()].1.as_str()))
+        }
+        Moment::Rest { feeling: Feeling::Cross, .. } => pick(&l.bad),
+        Moment::Rest { feeling: Feeling::Calm, .. } if matches!(g.play(round.turn).lie, Surface::Sand) => pick(&l.sand),
+        Moment::Strike { contact: Contact::Perfect, club, .. } if *club != Club::Putter => pick(&l.pure),
+        Moment::Cheer(s) if *s > Size::Short => pick(&l.record),
+        Moment::HoleOver { to_par } if *to_par < 0 => pick(&l.birdie),
+        Moment::HoleOver { to_par } if *to_par > 0 => pick(&l.bogey),
+        _ => None,
+    }
+}
+
+/// Things that will float over the picture, and when.
+#[derive(Resource, Default)]
+struct Queue {
+    next: Vec<(f32, Note)>,
+    /// Fined so far, and in which round.
+    fined: (u64, u32),
+    n: u32,
+}
+
+#[derive(Clone, Debug)]
+enum Note {
+    Chat { name: String, text: String, rude: bool },
+    Heart(f32),
+    Bleep,
+    Sound(&'static str),
+    Fine { what: String, much: u32, total: u32 },
+}
+
+#[derive(Component)]
+struct Floats {
+    age: f32,
+    life: f32,
+    rise: f32,
+    sway: f32,
+    slip: bool,
+}
+
+const NAMES: [&str; 10] = [
+    "bunker_bea",
+    "fore_eric",
+    "tapin_tim",
+    "par5_paula",
+    "lobster",
+    "mulligan_mo",
+    "divot_dee",
+    "nine_iron_nan",
+    "greenside_gus",
+    "putts_4_days",
+];
+
+fn listen(
+    mut moments: MessageReader<Moment>,
+    (game, round): (Option<Res<Game>>, Option<Res<Round>>),
+    (book, me, hud): (Res<Book>, Res<Profile>, Res<crate::app::Hud>),
+    mut q: ResMut<Queue>,
+    mut said: Local<String>,
+) {
+    let (Some(g), Some(round)) = (game, round) else {
+        moments.clear();
+        return;
+    };
+    let golfer = book.golfer(&round.players[round.turn].golfer);
+    let calm = me.settings.calm;
+    let chat = |q: &mut Queue, list: &[String], many: usize, from: f32| {
+        for i in 0..many.min(list.len()) {
+            q.n += 1;
+            let (a, b) = (q.n as usize * 7, q.n as usize * 3 + i);
+            let note = Note::Chat { name: NAMES[a % NAMES.len()].into(), text: list[b % list.len()].clone(), rude: false };
+            q.next.push((from + i as f32 * 0.55, note));
+        }
+    };
+    let hearts = |q: &mut Queue, many: usize| {
+        for i in 0..if calm { 0 } else { many } {
+            q.next.push((i as f32 * 0.13, Note::Heart((i as f32 * 0.618).fract())));
+        }
+    };
+    for m in moments.read() {
+        let c = &golfer.chat;
+        if matches!(m, Moment::Strike { club, .. } if *club != Club::Putter) && golfer.style == SwingStyle::SlapShot {
+            // His people bang on the boards.
+            q.next.extend([0.30, 0.52, 0.74, 0.85, 0.96].map(|t| (t, Note::Sound("trunk_knock"))));
+        }
+        match m {
+            Moment::Strike { contact, club, .. } if *club != Club::Putter && contact.is_good() && !c.good.is_empty() => {
+                chat(&mut q, &c.good, 2, 0.8);
+                hearts(&mut q, 7);
+            }
+            Moment::Rest { feeling: Feeling::Thrilled | Feeling::Pleased, .. } if !c.good.is_empty() => {
+                chat(&mut q, &c.good, 3, 0.8);
+                hearts(&mut q, 16);
+            }
+            Moment::Rest { feeling: Feeling::Cross | Feeling::Furious, .. } if !c.bad.is_empty() => chat(&mut q, &c.bad, 2, 0.9),
+            _ => {}
+        }
+        if let Moment::Rest { feeling: feeling @ (Feeling::Cross | Feeling::Furious), .. } = m
+            && !golfer.fines.is_empty()
+        {
+            // What he really said was cut.
+            q.next.extend([(1.25, Note::Bleep), (1.75, Note::Bleep)]);
+            let n = count(&g, &round);
+            let pick = if hurls(golfer.style, *feeling, n) { 2 } else { [0, 3, 1, 5, 6, 4][n as usize % 6] };
+            let (what, much) = golfer.fines[pick % golfer.fines.len()].clone();
+            if q.fined.0 != round.id {
+                q.fined = (round.id, 0);
+            }
+            q.fined.1 += much;
+            let total = q.fined.1;
+            q.next.push((2.1, Note::Fine { what, much, total }));
+        }
+    }
+    // The rude message she answers.
+    let now = hud.speech.as_ref().map_or("", |s| s.1.as_str());
+    if now != said.as_str() {
+        *said = now.into();
+        if let Some((rude, _)) = golfer.chat.rude.iter().find(|r| r.1 == now) {
+            q.next.push((0.0, Note::Chat { name: "anon_4417".into(), text: rude.clone(), rude: true }));
+        }
+    }
+}
+
+/// Shows what waits, and lets it rise and fade.
+fn float(
+    mut commands: Commands,
+    time: Res<Time>,
+    theme: Option<Res<Theme>>,
+    (hud, game): (Res<crate::app::Hud>, Option<Res<Game>>),
+    mut q: ResMut<Queue>,
+    mut sounds: MessageWriter<Play>,
+    mut shown: Query<(Entity, &mut Floats, &mut UiTransform)>,
+) {
+    let Some(t) = theme else { return };
+    let dt = time.delta_secs();
+    // Hearts leave the score card free.
+    let card = game.is_some_and(|g| g.stage == Stage::HoleOver);
+    if card {
+        q.next.retain(|(_, n)| !matches!(n, Note::Heart(_)));
+    }
+    for (e, mut f, mut u) in &mut shown {
+        f.age += dt;
+        let k = f.age / f.life;
+        if k >= 1.0 || hud.paused || (card && f.sway > 0.0) {
+            commands.entity(e).try_despawn();
+            continue;
+        }
+        let pop = (f.age / 0.18).min(1.0);
+        let gone = 1.0 - smooth((k - 0.86) / 0.14);
+        u.scale = Vec2::splat((if t.calm { 1.0 } else { 0.6 + 0.4 * smooth(pop) }) * gone.max(0.01));
+        let x = if f.slip { -460.0 * (1.0 - smooth(f.age / 0.35)) } else { (f.age * 2.4 + f.sway * 9.0).sin() * 10.0 * f.sway };
+        u.translation = Val2::px(x, -f.rise * k);
+        if f.slip {
+            u.rotation = Rot2::degrees(-2.5);
+        }
+    }
+    let mut due = vec![];
+    q.next.retain_mut(|(wait, n)| {
+        *wait -= dt;
+        if *wait <= 0.0 {
+            due.push(n.clone());
+        }
+        *wait > 0.0
+    });
+    // Each message pushes the older ones up.
+    let line = if t.small { 46.0 } else { 58.0 };
+    for n in due {
+        let floats = |life: f32, rise: f32, sway: f32, slip: bool| {
+            (
+                Floats { age: 0.0, life, rise, sway, slip },
+                UiTransform::default(),
+                bevy::picking::Pickable::IGNORE,
+                GlobalZIndex(6),
+            )
+        };
+        match n {
+            Note::Chat { name, text: says, rude } => {
+                let slot = shown.iter().filter(|x| x.1.age < 0.5).count() as f32;
+                let place = pinned(Node {
+                    left: px(t.edge + 22.0),
+                    bottom: percent(27),
+                    margin: UiRect::bottom(px(slot * line)),
+                    ..row(0.0)
+                });
+                commands.spawn((floats(4.2, t.size.y * 0.12, 0.0, false), place)).with_children(|p| {
+                    p.spawn((
+                        Node { padding: UiRect::axes(px(14), px(7)), border_radius: round(18.0), max_width: px(330), ..row(8.0) },
+                        BackgroundColor(if rude { fade(0x5A2330, 0.80) } else { fade(INK, 0.62) }),
+                    ))
+                    .with_children(|p| {
+                        text(p, &t, name, SMALL, Face::Heavy, hue(if rude { 0xFF9C94 } else { SUN }));
+                        text(p, &t, says, SMALL + 1.0, Face::Semi, Color::WHITE);
+                    });
+                });
+            }
+            Note::Heart(r) => {
+                let place = pinned(Node { right: px(t.edge + 26.0 + r * 110.0), bottom: percent(26), ..row(0.0) });
+                let c = [CORAL, 0xFF3F7D, SUN][(r * 29.0) as usize % 3];
+                commands.spawn((floats(2.4 + r, t.size.y * 0.32, 0.5 + r, false), place)).with_children(|p| {
+                    icon(p, &t, Icon::Heart, 24.0 + r * 16.0, hue(c));
+                });
+            }
+            Note::Sound(name) => _ = sounds.write(Play(name)),
+            Note::Bleep => {
+                sounds.write(Play("ui_back"));
+                let place =
+                    pinned(Node { width: percent(100), top: percent(33), justify_content: JustifyContent::Center, ..row(0.0) });
+                commands.spawn((floats(0.42, 0.0, 0.0, false), place)).with_children(|p| {
+                    p.spawn((
+                        Node { padding: UiRect::axes(px(26), px(8)), border_radius: round(6.0), ..row(0.0) },
+                        BackgroundColor(hue(0x0B0B0D)),
+                    ))
+                    .with_children(|p| {
+                        text(p, &t, "BLEEP", HEAD, Face::Heavy, Color::WHITE);
+                    });
+                });
+            }
+            Note::Fine { what, much, total } => {
+                sounds.write(Play("ui_go"));
+                let place = pinned(Node { left: px(t.edge), top: percent(55), ..row(0.0) });
+                commands.spawn((floats(2.7, 0.0, 0.0, true), place)).with_children(|p| {
+                    p.spawn((
+                        Node {
+                            padding: UiRect::axes(px(20), px(14)),
+                            border: UiRect::left(px(7)),
+                            max_width: px(320),
+                            ..col(3.0)
+                        },
+                        paper(),
+                        BorderColor::all(hue(CORAL)),
+                    ))
+                    .with_children(|p| {
+                        text(p, &t, "TOUR OFFICE", SMALL, Face::Heavy, hue(CORAL));
+                        text(p, &t, what, LEAD, Face::Bold, hue(INK));
+                        p.spawn(row(14.0)).with_children(|p| {
+                            text(p, &t, format!("Fine ${much}"), HEAD, Face::Slant, hue(INK));
+                            text(p, &t, format!("${total} today"), SMALL, Face::Semi, hue(MUTED));
+                        });
+                    });
+                });
+            }
+        }
+    }
+}
+
+#[derive(Component)]
+struct Dream;
+#[derive(Component)]
+struct Rolls;
+
+/// Gran's kitchen, where every putt drops: a small picture beside him before a putt that matters.
+fn dream(
+    mut commands: Commands,
+    (game, now): (Option<Res<Game>>, Option<Res<Round>>),
+    theme: Option<Res<Theme>>,
+    mut shown: Query<(Entity, &mut UiTransform), (With<Dream>, Without<Rolls>)>,
+    mut ball: Query<&mut Node, With<Rolls>>,
+) {
+    let (Some(g), Some(now), Some(t)) = (game, now, theme) else {
+        shown.iter().for_each(|(e, _)| commands.entity(e).try_despawn());
+        return;
+    };
+    let on = g.stage == Stage::Aim
+        && (0.25..DREAM).contains(&g.clock)
+        && now.players[now.turn].golfer == "crappy"
+        && !now.with_sensor
+        && matters(&g, &now);
+    if !on {
+        shown.iter().for_each(|(e, _)| commands.entity(e).try_despawn());
+        return;
+    }
+    let u = g.clock - 0.25;
+    let k = smooth(u / 0.35) * smooth((DREAM - g.clock) / 0.3);
+    for (_, mut x) in &mut shown {
+        let size = if t.size.x < 1000.0 { 0.68 } else { 1.0 };
+        x.scale = Vec2::splat(size * if t.calm { 1.0 } else { k.max(0.02) });
+    }
+    for mut n in &mut ball {
+        // Along the table, and into the cup.
+        let r = smooth((u - 0.7) / 1.3);
+        n.left = px(24.0 + 186.0 * r);
+        n.top = px(if u > 2.0 { 131.0 + ((u - 2.0) * 90.0).min(16.0) } else { 131.0 });
+    }
+    if !shown.is_empty() {
+        return;
+    }
+    let s = |x: f32, y: f32, w: f32, h: f32, r: f32| {
+        pinned(Node { left: px(x), top: px(y), width: px(w), height: px(h), border_radius: round(r), ..default() })
+    };
+    let place = pinned(Node { left: px(t.edge + 26.0), top: percent(20), ..col(0.0) });
+    commands
+        .spawn((
+            Dream,
+            place,
+            UiTransform { scale: Vec2::splat(0.02), ..default() },
+            GlobalZIndex(6),
+            bevy::picking::Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((Node { padding: UiRect::all(px(9)), border_radius: round(34.0), ..col(6.0) }, paper())).with_children(|p| {
+                p.spawn((
+                    Node { width: px(270), height: px(180), border_radius: round(26.0), overflow: Overflow::clip(), ..default() },
+                    slope(0xFFE9B8, 0xF9C98A),
+                ))
+                .with_children(|p| {
+                    // Window with hills and sun, curtains, a clock, the table.
+                    p.spawn((s(84.0, 16.0, 104.0, 74.0, 8.0), BackgroundColor(hue(WHITE))));
+                    p.spawn((s(90.0, 22.0, 92.0, 62.0, 4.0), slope(0x8FD3F5, 0xDDF3E4)));
+                    p.spawn((s(146.0, 28.0, 22.0, 22.0, 11.0), BackgroundColor(hue(SUN))));
+                    p.spawn((s(90.0, 66.0, 92.0, 18.0, 4.0), BackgroundColor(hue(0x79B84F))));
+                    p.spawn((s(134.0, 20.0, 4.0, 66.0, 0.0), BackgroundColor(hue(WHITE))));
+                    p.spawn((s(74.0, 12.0, 24.0, 80.0, 10.0), BackgroundColor(hue(0xE8685C))));
+                    p.spawn((s(174.0, 12.0, 24.0, 80.0, 10.0), BackgroundColor(hue(0xE8685C))));
+                    p.spawn((s(222.0, 24.0, 30.0, 30.0, 15.0), BackgroundColor(hue(WHITE))));
+                    p.spawn((s(236.0, 30.0, 2.5, 11.0, 1.0), BackgroundColor(hue(INK))));
+                    // Kettle on the stove.
+                    p.spawn((s(14.0, 96.0, 50.0, 48.0, 4.0), BackgroundColor(hue(0xE4E0D6))));
+                    p.spawn((s(22.0, 70.0, 32.0, 27.0, 12.0), BackgroundColor(hue(0x1F8F8A))));
+                    p.spawn((s(50.0, 74.0, 13.0, 6.0, 3.0), BackgroundColor(hue(0x1F8F8A))));
+                    p.spawn((s(33.0, 64.0, 10.0, 7.0, 4.0), BackgroundColor(hue(INK))));
+                    // The table with a pie, and the cup at its end.
+                    p.spawn((s(0.0, 144.0, 270.0, 40.0, 0.0), slope(0xB9743C, 0x8F5427)));
+                    p.spawn((s(100.0, 121.0, 62.0, 12.0, 6.0), BackgroundColor(hue(0xDFA04A))));
+                    p.spawn((s(107.0, 112.0, 48.0, 14.0, 9.0), BackgroundColor(hue(0xF3C46E))));
+                    p.spawn((s(208.0, 141.0, 22.0, 7.0, 4.0), BackgroundColor(hue(0x3A1F0E))));
+                    p.spawn((s(218.0, 98.0, 3.0, 45.0, 0.0), BackgroundColor(hue(WHITE))));
+                    p.spawn((s(221.0, 98.0, 22.0, 13.0, 2.0), BackgroundColor(hue(CORAL))));
+                    p.spawn((Rolls, s(24.0, 131.0, 13.0, 13.0, 7.0), BackgroundColor(hue(WHITE))));
+                });
+                p.spawn(Node { justify_content: JustifyContent::Center, ..row(8.0) }).with_children(|p| {
+                    icon(p, &t, Icon::Heart, 16.0, hue(CORAL));
+                    text(p, &t, "Calm: a steadier putt", SMALL + 1.0, Face::Bold, hue(INK));
+                });
+            });
+            // Two bubbles lead down to his head.
+            p.spawn((
+                Node { width: px(26), height: px(18), border_radius: round(12.0), margin: UiRect::left(px(150)), ..default() },
+                paper(),
+            ));
+            p.spawn((
+                Node { width: px(14), height: px(10), border_radius: round(7.0), margin: UiRect::left(px(176)), ..default() },
+                paper(),
+            ));
+        });
+}
+
+fn clear(mut commands: Commands, all: Query<Entity, Or<(With<Floats>, With<Dream>, With<Stood>)>>, mut q: ResMut<Queue>) {
+    all.iter().for_each(|e| commands.entity(e).try_despawn());
+    q.next.clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROOM: f32 = 5.0;
+
+    #[test]
+    fn own_people_and_props_keep_out_of_the_way() {
+        let all = fairwhirl_content::golfers::golfers();
+        for g in &all {
+            for hole in 0..18 {
+                for (what, side, ahead) in layout(g, hole) {
+                    assert!(ahead <= 0.0, "{what:?} is ahead of the ball");
+                    // People keep the room everybody keeps; a prop only leaves the swing alone.
+                    let room = if matches!(what, Thing::Fan(..) | Thing::Boards) { ROOM } else { 2.0 };
+                    assert!(side.abs() >= room, "{what:?} is {side} m from the line");
+                }
+            }
+        }
+    }
+
+    /// Everybody and everything around a ball at `from` that is played towards `to`.
+    fn around(map: &HoleMap, all: &[Golfer], hole: usize, from: DVec2, to: DVec2) -> (usize, usize) {
+        let ball = Vec3::new(from.x as f32, map.height(from.x, from.y) as f32, from.y as f32);
+        let d = (to - from).normalize().as_vec2();
+        let (f, r) = (Vec3::new(d.x, 0.0, d.y), Vec3::new(-d.y, 0.0, d.x));
+        let (mut wanted, mut placed) = (0, 0);
+        for (g, hand) in all.iter().flat_map(|g| [(g, 1.0), (g, -1.0)]) {
+            for (what, side, ahead) in layout(g, hole) {
+                let person = matches!(what, Thing::Fan(..) | Thing::Boards);
+                wanted += 1;
+                let Some(p) = settle(map, ball, f, r * hand, side, ahead, person) else { continue };
+                placed += 1;
+                let q = p - ball;
+                let at = DVec2::new(p.x as f64, p.z as f64);
+                let what = format!("hole {} {} {what:?} at {q}", hole + 1, g.id);
+                // Never ahead of the ball, so never on the line or before the camera behind the player.
+                assert!(q.dot(f) < 0.01, "ahead: {what}");
+                assert!(q.dot(r).abs() > if person { ROOM } else { 1.95 }, "too close: {what}");
+                assert!(!in_way(from, to, at, ROOM as f64, 0.1), "in the way: {what}");
+                assert!(!before_tee(map, ball, at), "before the tee: {what}");
+            }
+        }
+        (wanted, placed)
+    }
+
+    #[test]
+    fn own_people_and_props_leave_every_shot_free() {
+        let all = fairwhirl_content::golfers::golfers();
+        for course in fairwhirl_content::courses() {
+            for (i, hole) in course.holes.iter().enumerate() {
+                for pin in 0..hole.green.pins.len() {
+                    let map = HoleMap::new(hole, fairwhirl_content::hole_seed(&course, i), pin);
+                    let (mut wanted, mut placed) = (0, 0);
+                    let mut add = |x: (usize, usize)| (wanted, placed) = (wanted + x.0, placed + x.1);
+                    for tee in map.land.tees() {
+                        for to in map.tee_targets() {
+                            add(around(&map, &all, i, tee.at, to));
+                        }
+                    }
+                    // Along the hole, up to the green, on the line and beside it.
+                    for left in [220.0, 150.0, 90.0, 40.0, 8.0] {
+                        for off in [-16.0, 0.0, 16.0] {
+                            let from = map.land.axis().at((map.length() - left).max(30.0)) + DVec2::new(off, 0.0);
+                            add(around(&map, &all, i, from, map.pin));
+                        }
+                    }
+                    assert!(placed * 3 > wanted, "hole {}: only {placed} of {wanted} find a place", i + 1);
+                }
+            }
+        }
+    }
+}
