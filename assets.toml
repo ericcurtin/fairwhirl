@@ -11,6 +11,11 @@ url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v2/fairw
 sha256 = "a38808eeffb550775dc544c9f4703602247152c4b1b393b9aaec1465e04778b8"
 bytes = 223165
 
+[[bundle]]
+url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v3/fairwhirl-assets-v3.tar.gz"
+sha256 = "6e9511057fc1a50168f55d6b82b1231f7e74c2d7fb0f28a6b8ce6282e467cf91"
+bytes = 89314
+
 [[file]]
 path = "fonts/Aileron-Black.otf"
 sha256 = "d1ca93a2798f3beffbc99c08c75f63dbbce52effebb37ae352b6dc27047870a6"
@@ -1634,10 +1639,10 @@ source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_driver_v2.glb"
-sha256 = "2c1f39a4d0942326cb6f78c783f49d4dd3761a3e2423320104f83dd0892ddfca"
+path = "props/club_driver_v3.glb"
+sha256 = "7955aacd2c44c04dc2200074f27d8082e56241996aa2f4133b0fb43bbdbb0f6b"
 bytes = 199152
-pack = 2
+pack = 3
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
@@ -1684,10 +1689,10 @@ source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/club_wood_v2.glb"
-sha256 = "bbf03956c8db256bdcf30a63d6e78463204d94c0a86cf8c435f718e41c353e66"
-bytes = 199000
-pack = 2
+path = "props/club_wood_v3.glb"
+sha256 = "fd1e3bca5b034d879ae2d4d994ae02ca7737fcebc79874fcaf065722f6112dc2"
+bytes = 199004
+pack = 3
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
