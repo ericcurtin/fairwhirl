@@ -212,15 +212,7 @@ impl Body {
             if near.is_empty() {
                 continue;
             }
-            let at: Vec<Vec3> = (0..p.at.len())
-                .map(|i| {
-                    let part = |k: usize| {
-                        let b = p.joint[i][k];
-                        now[b].transform_point3(self.inverse[b].transform_point3(p.at[i])) * p.weight[i][k]
-                    };
-                    (0..4).filter(|k| p.weight[i][*k] > 0.0).map(part).sum::<Vec3>()
-                })
-                .collect();
+            let at = self.skin(p, now);
             let boxes: Vec<_> = p
                 .faces
                 .iter()
@@ -257,6 +249,66 @@ impl Body {
             }
         }
         out
+    }
+
+    /// How much of the middle of each arm, from below the armpit to above the wrist, is inside the clothed trunk, metres.
+    /// It goes in where the cloth faces it and out where it sees the back of it.
+    pub fn buried(&self, now: &[Affine3A]) -> [f32; 2] {
+        let at = |b: usize| Vec3::from(now[b].translation);
+        let lines = [0, 1].map(|s| {
+            let (shoulder, elbow, wrist) = (at(self.id.upper[s]), at(self.id.lower[s]), at(self.id.hand[s]));
+            [(shoulder.lerp(elbow, 0.45), elbow), (elbow, elbow.lerp(wrist, 0.9))]
+        });
+        let mut hits: [Vec<(f32, f32)>; 2] = default();
+        for p in self.patches.iter().filter(|p| ["chest", "waist", "hips"].contains(&p.kind)) {
+            let mid = now[p.bone].transform_point3(p.mid);
+            let near = |(a, b): (Vec3, Vec3)| {
+                let t = ((mid - a).dot(b - a) / (b - a).length_squared().max(1e-8)).clamp(0.0, 1.0);
+                a.lerp(b, t).distance(mid) < p.wide
+            };
+            if !lines.iter().flatten().any(|l| near(*l)) {
+                continue;
+            }
+            let skin = self.skin(p, now);
+            for t in p.faces.iter().map(|f| f.map(|i| skin[i])) {
+                for (line, hits) in lines.iter().zip(&mut hits) {
+                    let mut from = 0.0;
+                    for (a, b) in line {
+                        if let Some(k) = cut(*a, *b, t) {
+                            let way = -(t[1] - t[0]).cross(t[2] - t[0]).dot(*b - *a).signum();
+                            hits.push((from + k * a.distance(*b), way));
+                        }
+                        from += a.distance(*b);
+                    }
+                }
+            }
+        }
+        hits.map(|mut h| {
+            h.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let (mut now, mut least) = (0.0f32, 0.0f32);
+            for x in &h {
+                now += x.1;
+                least = least.min(now);
+            }
+            let (mut layers, mut from, mut all) = (-least, 0.0, 0.0);
+            for (k, way) in h {
+                all += if layers > 0.5 { k - from } else { 0.0 };
+                (layers, from) = (layers + way, k);
+            }
+            all
+        })
+    }
+
+    /// The points of a patch where the bones take them.
+    fn skin(&self, p: &Patch, now: &[Affine3A]) -> Vec<Vec3> {
+        let one = |i: usize| {
+            let part = |k: usize| {
+                let b = p.joint[i][k];
+                now[b].transform_point3(self.inverse[b].transform_point3(p.at[i])) * p.weight[i][k]
+            };
+            (0..4).filter(|k| p.weight[i][*k] > 0.0).map(part).sum::<Vec3>()
+        };
+        (0..p.at.len()).map(one).collect()
     }
 
     /// Joints past what people can do. Ranges: American Academy of Orthopaedic Surgeons, "Joint Motion:

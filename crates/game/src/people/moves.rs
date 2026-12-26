@@ -97,6 +97,8 @@ impl Make {
 /// Free space a player leaves at the ball, metres: hands to thighs, and club to shoes.
 const HANDS: f32 = 0.035;
 const SHOES: f32 = 0.060;
+/// And from the middle of an arm to the shirt.
+const FREE: f32 = 0.030;
 
 /// Sizes of one swing for one person and club.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,6 +159,8 @@ impl Stance {
         let shoes = if self.stick() { SHOES + 0.03 } else { SHOES };
         // With the hands apart the lower arm is the straight one, and the upper hand stays clear of the belly.
         let (far, hang) = if self.stick() { ((0.80, 0.95), 11.0) } else { ((lead, lead - 0.018), hang) };
+        // Long putter shafts stand steep: there the back bends more, or the wrists would.
+        let give = if putt { (1.0, 20.0, 1.5) } else { (2.0, 9.0, 1.0) };
         let side = self.tilt;
         let cost = |s: &Self, whole: bool| {
             let r = skel.solve(&s.address(), [0.0; 2], [Vec2::ZERO; 2]);
@@ -176,10 +180,11 @@ impl Stance {
             stroke
                 + tight(hands, if putt { HANDS + 0.015 } else { HANDS })
                 + tight(club, shoes)
+                + skel.arms_free(&r).map(|air| tight(air, FREE) * give.2).iter().sum::<f32>()
                 + ((r.need[0] - far.0) / if self.stick() { 0.05 } else { 0.005 }).powi(2)
                 + ((r.need[1] - far.1) / 0.010).powi(2)
-                + ((hangs - hang) / 1.5).powi(2)
-                + ((s.lean - lean) / 5.0).powi(2)
+                + ((hangs - hang) / give.0).powi(2)
+                + ((s.lean - lean) / give.1).powi(2)
                 + ((s.dip - 0.0) / 0.03).powi(2)
                 + ((s.tilt - side) / 3.0).powi(2)
         };
@@ -309,6 +314,7 @@ impl Stance {
             p.hands[0].lock = 1.0;
             p.hands[1].lock = 1.0;
             p.putt = f32::from(putt);
+            p.swing = 1.0;
         });
         if self.stick() {
             // Low and wide, the bottom hand far down the shaft.
@@ -463,7 +469,9 @@ impl Stance {
         if self.slaps() {
             return self.wind_up(pull);
         }
-        let keys = [(0.0, self.key(1)), (0.30, self.key(2)), (0.62, self.key(3)), (1.0, self.key(4))];
+        // The lead arm straightens at once.
+        let off = self.key(1).mix(&self.key(2), 0.15).with(|p| p.taut = 1.0);
+        let keys = [(0.0, self.key(1)), (0.04, off), (0.30, self.key(2)), (0.62, self.key(3)), (1.0, self.key(4))];
         play(&keys, pull.min(1.03))
     }
 
@@ -492,7 +500,7 @@ impl Stance {
             let look = ((t - 0.5) / 0.6).clamp(0.0, 1.0);
             return out.with(|p| {
                 p.look = p.look.lerp(v(0.95, -0.35, 0.25), look);
-                p.chest.y -= 8.0 * look;
+                p.chest.y -= 5.0 * look;
             });
         }
         if self.slaps() {
@@ -622,7 +630,7 @@ impl Stance {
         let high = start.with(|p| {
             p.chest = v(-98.0, 20.0, 10.0);
             p.hip = v(-36.0, 14.0, 2.0);
-            p.grip = v(-0.46, 1.52, 0.06);
+            p.grip = v(-0.54, 1.62, 0.04);
             p.shaft = v(-0.30, 0.95, -0.10).normalize();
             p.club_face = self.face(p.shaft);
             p.spread = wide;
@@ -645,6 +653,7 @@ impl Stance {
                 0.84,
                 self.key(5).with(|p| {
                     p.spread = wide;
+                    p.grip = v(-0.38, 1.12, 0.36);
                     p.shaft = v(-0.55, 0.80, -0.20).normalize();
                     p.club_face = self.face(p.shaft);
                     p.face[ANGRY] = 1.0;
@@ -699,6 +708,7 @@ impl Stance {
             p.feet[0] = Foot { at: v(0.14, 0.0, 0.08), yaw: 40.0, heel: 22.0 };
             p.feet[1] = Foot { at: v(0.0, 0.20, 0.36), yaw: 40.0, heel: 20.0 };
             p.grip = v(0.54, 1.50, 0.20);
+            p.hands[1].at = v(0.10, 1.40, 0.46);
             p.shaft = v(0.62, 0.74, -0.24).normalize();
             p.club_face = self.face(p.shaft);
             p.look = v(0.95, 0.1, 0.25);
@@ -729,6 +739,11 @@ impl Stance {
                 p.face = face(&[(SURPRISE, 0.7), (JAW, 0.6)]);
             })
         };
+        // The hand that lets go swings out in front of him, not through him.
+        let lets_go = b.mix(&trip(0.62, 1, -14.0, 1.0), 0.5).with(|p| {
+            p.hands[1].at = v(-0.34, 1.34, 0.46);
+            p.hands[1].lock = 0.0;
+        });
         let c = hold_club().with(|p| {
             p.root.x = 1.02 * q;
             p.root_yaw = 66.0;
@@ -752,6 +767,7 @@ impl Stance {
             (0.0, hit),
             (0.10, a),
             (0.32, b),
+            (0.43, lets_go),
             (0.56, trip(0.62, 1, -14.0, 1.0)),
             (0.78, trip(0.84, 0, 12.0, -0.6)),
             (0.98, trip(0.98, 1, -8.0, 0.7)),

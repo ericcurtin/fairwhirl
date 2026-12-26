@@ -122,6 +122,15 @@ pub fn air(tubes: &[Tube], at: &[Option<Placed>], parts: &[&str], points: impl I
         .fold(f32::MAX, f32::min)
 }
 
+/// How deep the deepest of some points, each `thick` in size, is in parts of the body, and the way out.
+pub fn deepest(tubes: &[Tube], at: &[Option<Placed>], parts: &[&str], points: &[Vec3], thick: f32) -> Option<(f32, Vec3)> {
+    let near = tubes.iter().zip(at).filter(|(t, _)| parts.contains(&t.name.as_str())).filter_map(|(t, at)| Some((t, (*at)?)));
+    let deep = near.flat_map(|(t, (pos, turn))| {
+        points.iter().filter_map(move |p| t.depth(turn.inverse() * (*p - pos), thick).map(|(deep, out)| (deep, turn * out)))
+    });
+    deep.max_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 /// A club as a line with a head at the end.
 #[derive(Clone, Copy, Debug)]
 pub struct Line {
