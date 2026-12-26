@@ -437,7 +437,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crappy_v2.glb"
+path = "people/crappy_v3.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -451,7 +451,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crappy_v2_b.glb"
+path = "people/crappy_v3_b.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -465,7 +465,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crappy_v2_c.glb"
+path = "people/crappy_v3_c.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [

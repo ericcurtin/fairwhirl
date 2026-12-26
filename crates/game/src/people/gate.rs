@@ -461,11 +461,11 @@ fn everybody_stands_like_a_golfer() {
 /// The gate itself: it has to refuse the pose of the public picture, for the reasons a person sees.
 #[test]
 fn the_gate_refuses_the_bad_picture() {
-    let Some(w) = Sitter::new("crappy_v2") else { return missing("crappy_v2") };
+    let Some(w) = Sitter::new("crappy_v3") else { return missing("crappy_v3") };
     for (club, text) in BAD {
         let all = faults(&w, &kept(&w, text));
         let said = all.iter().map(Measure::words).collect::<Vec<_>>().join("\n");
-        println!("crappy_v2 {club}, picture of 02:30:\n{said}\n");
+        println!("crappy_v3 {club}, picture of 02:30:\n{said}\n");
         for what in [
             "butt of the club ahead of the knees",
             "angle between trunk and thighs",
@@ -479,13 +479,13 @@ fn the_gate_refuses_the_bad_picture() {
     }
 }
 
-/// For whoever repairs a pose: all numbers. `GATE=crappy_v2` shows one model, `KEEP=FOLDER` keeps Crappy's address.
+/// For whoever repairs a pose: all numbers. `GATE=crappy_v3` shows one model, `KEEP=FOLDER` keeps Crappy's address.
 #[test]
 #[ignore = "a table to read, not a test"]
 fn what_the_gate_sees() {
     let only = std::env::var("GATE").unwrap_or_default();
     if let Ok(folder) = std::env::var("KEEP") {
-        let w = Sitter::new("crappy_v2").expect("a model");
+        let w = Sitter::new("crappy_v3").expect("a model");
         let g = fairwhirl_content::golfers::golfers().into_iter().find(|g| g.id == "crappy").expect("Crappy");
         for st in stances(&g, &w.skel).iter().skip(1).take(2) {
             let (_, p) = settled(&w, st, false, Vec2::ZERO).remove(1);

@@ -354,6 +354,21 @@ def cloth_folds(P, k=1.0, seed=3):
     return .004 * k * fbm(np.stack([P[..., 0] * 13, P[..., 1] * 8, P[..., 2] * 13], -1), 3, seed)
 
 
+def rumple(P, k=1.0, seed=3, lie=(5, 17, 5)):
+    """Soft folds of worn cloth that lie across the body, the same all the way round. Returns the height in metres and how deep in a fold a place is, 0 to 1."""
+    w = np.stack([fbm(P * 5, 2, seed + 7), fbm(P * 5, 2, seed + 8), fbm(P * 5, 2, seed + 9)], -1); q = P + w * .045; slope = q[..., 1] + .35 * np.abs(q[..., 0]) * np.tanh(4 * w[..., 0] + .4)
+    a = fbm(np.stack([q[..., 0] * lie[0], slope * lie[1], q[..., 2] * lie[2]], -1), 2, seed); on = smooth(-.25, .30, fbm(P * 7, 2, seed + 3))
+    return k * .0085 * a * on, np.clip(smooth(.05, -.42, a) * on * k, 0, 1)
+
+
+def blots(c, P, spots, seed=4):
+    """Stains as soft uneven blobs in space, so none of them ends at a seam. spots: place, size, colour, strength."""
+    q = fbm(P * 42, 4, seed)
+    for at, r, t, w in spots:
+        d = np.linalg.norm((P - np.array(at)) * [1, .85, .8], axis=-1) + r * .55 * q; c = mix(c, rgb(t), w * smooth(r, r * .45, d) * (.75 + .5 * smooth(r * .55, r * .8, d)))
+    return c
+
+
 def paint_trousers(h, base, y_top, hem, dirt=0.0, crease=True, cuff=.03, seam=None):
     hp = h.J["l-upper-leg"][1]; seam = base * .72 if seam is None else seam
 
@@ -377,6 +392,12 @@ def paint_trousers(h, base, y_top, hem, dirt=0.0, crease=True, cuff=.03, seam=No
             n = fbm(P * 22, 4, 8)
             c = mix(c, base * [.62, .52, .42], np.clip(dirt * smooth(hem + .20, hem, y + .06 * n) * (.4 + n), 0, .7))
             k = h.J["l-knee"][1]; c = mix(c, base * [.72, .74, .58], np.clip(dirt * .9 * np.exp(-((y - k) / .06) ** 2) * fr * (.35 + n), 0, .6))
+        rh, deep = rumple(P, .9 * min(dirt + .2, 1), 31); low = np.exp(-((y - h.J["l-knee"][1] - .01) / .07) ** 2) + np.exp(-((y - hp + .05) / .06) ** 2) + .8 * smooth(hem + .16, hem + .02, y); h1 = h1 + rh * (.45 + .8 * low); c = c * (1 - .34 * deep * (.4 + .6 * np.clip(low, 0, 1)))[..., None]
+        if dirt > .9:    # the back sees as much of life as the front
+            kn = h.J["l-knee"][1]; b2 = N[..., 2] < .15; n3 = fbm(P * 24, 4, 17); seat = np.exp(-((y - hp - .005) / .060) ** 2 - ((ax - .085) / .060) ** 2) * b2
+            c = mix(c, np.clip(base * 1.25, 0, 1), np.clip(.55 * seat * (.6 + n3), 0, .5)); c = mix(c, base * [.60, .52, .42], np.clip(.75 * smooth(kn - .06, hem + .01, y) * smooth(-.35, .45, n3 + .35 * smooth(hem + .12, hem, y)) + .8 * smooth(.62, .72, noise(P * 160, 5)) * smooth(kn - .02, hem + .06, y), 0, .5) * (.4 + .6 * b2))
+            zb = L[..., 2].min() - .10; c = blots(c, P, (((.100, hp - .045, zb), .052, "61752f", .55), ((-.075, hp - .13, zb), .034, "5a4a35", .5), ((-.12, kn + .10, zb + .02), .030, "61752f", .45), ((.15, hp - .20, zb + .09), .032, "4e4132", .5), ((-.17, hp - .12, zb + .10), .036, "57462f", .45), ((.12, kn - .13, zb + .03), .040, "544630", .5)), 19)
+            w = np.maximum(np.abs(ax - .085) - .030, np.abs(y - hp - .000) - .030); c = mix(c, np.clip(base * 1.3, 0, 1), .45 * smooth(.004, .0, np.abs(w)) * b2 * (x > 0))    # the wallet
         if dirt > 1:  # grass on the knees, grease on the thigh, washed-out seams
             q = fbm(P * 38, 3, 21); g = np.exp(-(((y - k + .012) / .055) ** 2 + (dx / .055) ** 2)) * fr * (z > L[..., 2]); c = mix(c, rgb("5f7a2f") * .9, np.clip(1.5 * g * (.45 + q), 0, .8))
             for px, py, r, t in ((.115, hp - .16, .030, "4a3a2a"), (-.09, hp - .24, .022, "5a4630"), (-.13, hp + .01, .017, "6b2f1d"), (.10, k + .16, .014, "4a3a2a")):
@@ -416,12 +437,12 @@ def work_boot(leather, sole, lace, scuff=.5):
 def crappy_b(): return crappy(away=True)
 
 
-def crappy_v2(away=False):
+def crappy_v3(away=False):
     import hair_a, head_a
     return crappy(away, head_a.CRAPPY, hair_a.short_crop, dict(l=.04))
 
 
-def crappy_v2_b(): return crappy_v2(True)
+def crappy_v3_b(): return crappy_v3(True)
 
 
 def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
@@ -435,11 +456,11 @@ def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
     s, d = trousers(D, yt, hem, .014, .098, .108, slack=-.055)
     worn = (d, s.F); wornW = s.M @ h.W
     g = Garment(h, "bottom"); W = s.M @ h.W
-    y_keep = hip + .045
+    y_keep = hip + (-.055 if longer else .045)    # nothing of them comes through what hangs over them
     k = [min(s.v[q][:, 1]) < y_keep for q in s.F]
     q2 = Sheet(s.F, s.M, s.v).keep(k); q3 = Sheet(s.F, s.M, d).keep(k)
     r, rest = seal(q2, q2.v, q3.v)
-    g.add(r.v, r.F, r.M @ h.W, rest, panel=leg_panels(h, r, rest), id=0)
+    legs = r, rest, leg_panels(h, r, rest)
     # jersey
     La = h.arm(h.J["l-hand"][None])[0][0]; Ls = La * .66    # sleeves pushed up over the elbow
     fj = lambda v, aw: soft_min(neck_field(h, v, (.100, .092), .010, .066, .004), sleeve_field(h, v, aw, Ls), v[:, 1] - (hip + .005))
@@ -458,21 +479,29 @@ def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
     v = a + dd * (1 + np.clip(rm / np.maximum(rr, 1e-6) - 1, 0, 1) * .8)[:, None]
     v = geo.relax(v, s.F, 4)
     m = smooth(hip + .24, hip, v[:, 1]) * (aw < .3); v[:, 1] -= m * (.135 + .020 * smooth(-.12, .12, v[:, 0]) + .025 * (v[:, 2] < cz[1]))
+    if longer: v = geo.relax(v, s.F, 6) + vnormals(v, s.F) * (.007 * fbm(v * [9, 5, 9] + [.3, 0, 0], 3, 6) * smooth(hip + .42, hip + .20, v[:, 1]))[:, None]    # uneven, so it does not fold along the middle
     rest = v.copy()
     lo = neck_loop(v, s.F, h); nk = np.linalg.norm(v[:, None] - v[lo][None, ::3], axis=2).min(1)
     pin = np.where(nk < .012, 1.0, .25 * smooth(.10, .02, nk))
     bodyv = h.v[:13380].copy()
     d = drape(v, s.F, bodyv, h.bodyF, pin, 45, 3, .12, .35, gap=.006, shrink=-.05, over=worn)
     d = geo.relax(d, s.F, 1, .5)
+    if longer:    # flat over the spine and the seat, not folded in along the middle
+        m = (smooth(.085, .03, np.abs(rest[:, 0])) * (rest[:, 2] < cz[1]) * smooth(.3, .1, aw) * smooth(rest[:, 1].min() + .05, rest[:, 1].min() + .14, rest[:, 1]))[:, None]
+        for _ in range(40): d = d * (1 - m) + geo.relax(d, s.F, 1, .6) * m
+        q = np.where(rest[:, 1] < hip + .10)[0]; d[q] = outside(d[q], *worn, .009, 9)
+        fold = rumple(rest, 2.6, 41)[0] * smooth(sh - .10, sh - .24, rest[:, 1]) * smooth(rest[:, 1].min() + .01, rest[:, 1].min() + .07, rest[:, 1]) * (1 - .6 * aw); d = d + vnormals(d, s.F) * np.maximum(fold, -.006)[:, None]    # the folds that are painted later
     r, rest2 = seal(s, rest, d, .014, .004)
     W2 = hem_weights(r.v, r.M @ h.W, *worn, wornW, hip + .15, hip + .02, parts_of(h, r)[0])
-    W2 = hang(h, r.v, W2, y_hem, smooth(.25, .05, parts_of(h, r)[0]))
+    seat = smooth(.10, .05, np.abs(r.v[:, 0])) * smooth(cz[1] - .02, cz[1] - .08, r.v[:, 2]) if longer else 0    # there it lies on the trousers and goes with them
+    W2 = hang(h, r.v, W2, y_hem, smooth(.25, .05, parts_of(h, r)[0]) * (1 - .85 * seat), .21 if longer else .17)
+    q, qr, qp = legs; g.add(q.v, q.F, tucked(q.v, q.M @ h.W, r.v, W2, d[min(geo.boundary(s.F), key=lambda l: rest[l][:, 1].mean())]) if longer else q.M @ h.W, qr, panel=qp, id=0)
     c = np.array([rest2[q].mean(0) for q in r.F]); pan = top_panels(h, r, rest2)
     zc = h.J["l-shoulder"][2] - .005
     g2 = Garment(h, "top"); g2.add(r.v, r.F, W2, rest2, panel=pan, id=0)
     loops = geo.boundary(s.F); L0 = [rest[l] for l in loops]
     neckl = [rest[lo]]; hemy = rest[:, 1].min()
-    crest = marks.walrus(teal, cream, orange); no, nf = marks.number("73"); nm = marks.word("GILMOOR")
+    crest = marks.walrus(teal, cream, orange); no, nf = marks.number("73"); nm = marks.word("RUSTPORT")
     J = h.J; cy = sh - .175
 
     def paint_jersey(P, N, i, A):
@@ -491,7 +520,7 @@ def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
                 c = mix(c, k, smooth(a - .001, a + .001, q) * smooth(b + .001, b - .001, q))
             return c
         c = np.where(arm[..., None], bands(Ls + .012 - ta, c), bands(y - hemy - .02, c))
-        h1 = .00022 * np.sin(x * 1500 + z * 1500) * np.sin(y * 1500) + cloth_folds(P, .9)
+        h1 = .00022 * np.sin(x * 1500 + z * 1500) * np.sin(y * 1500) + cloth_folds(P, .9); rh, deep = rumple(P, 1.0, 41); waist = .45 + .55 * smooth(sh - .16, sh - .34, y); h1 = h1 + rh * waist
         # crest, name and number
         w = .265; cc, a = marks.stamp(c, crest, x / w + .5, (y - cy) / w + .5); k = fr & ~arm
         c = np.where(k[..., None], cc, c); h1 = h1 + np.where(k, a, 0) * .0009
@@ -499,6 +528,9 @@ def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
         for m, q in ((no, orange), (nf, teal if away else cream)):
             cc, a = marks.stamp(c, marks.mask_img(m, q), u, v2); k = ~fr & ~arm
             c = np.where(k[..., None], cc, c); h1 = h1 + np.where(k, a, 0) * .0005
+        if longer:    # the number again on both sleeves
+            q = P - aax; w = .100; side = np.sign(x); f = (q @ np.array([0, .7, 0]) + q[..., 0] * side * .7) > .02
+            for m, col in ((no, orange), (nf, teal if away else cream)): cc, a = marks.stamp(c, marks.mask_img(m, col), .5 - side * q[..., 2] / w, (.158 - ta) / w + .5); k = arm & f; c = np.where(k[..., None], cc, c); h1 = h1 + np.where(k, a, 0) * .0005
         cc, a = marks.stamp(c, marks.mask_img(nm, cream if away else dark), .5 - x / .30, (y - (sh - .004)) / .056 + .5); k = ~fr & ~arm
         c = np.where(k[..., None], cc, c)
         # ribbed neck with laces
@@ -512,7 +544,7 @@ def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
                 l = np.abs((y - yy) - m * x * .42); la = smooth(.0030, .0022, l) * (ax < .019) * fr
                 c = mix(c, cream, la); h1 = h1 + .0014 * la
         for q in (np.where(arm, 9, np.abs(np.abs(z - zc) - .0)),):
-            h1 = h1 - .0010 * smooth(.0014, .0003, q); c = c * (1 - .18 * smooth(.0013, .0004, q))[..., None]
+            h1 = h1 - (.0004 if longer else .0010) * smooth(.0014, .0003, q); c = c * (1 - (.04 if longer else .18) * smooth(.0013, .0004, q))[..., None]
         ed = edge_dist(P, L0)
         h1 = h1 - .0008 * smooth(.0013, .0004, np.abs(ed - .022)) + .0005 * smooth(.0008, .0003, np.abs(ed - .019)) * (np.sin((x + y + z) * 1500) > -.3)
         # years of washing, and lunch
@@ -523,11 +555,18 @@ def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
         u, v2 = x + .105, y - hemy - .185; b = np.maximum(np.abs(u + .2 * v2), np.abs(v2 - .15 * u)); k = fr & ~arm
         c = mix(c, rgb("c9543a") * (1 + .12 * np.sign(np.sin(u * 420) * np.sin(v2 * 420)))[..., None], smooth(.0275, .0265, b) * k); h1 = h1 + .0010 * smooth(.0275, .0262, b) * k
         c = mix(c, cream, smooth(.0014, .0007, np.abs(b - .0235)) * (np.sin((u + v2) * 900) > 0) * k)
+        if longer:    # lived in from every side: deep folds, sweat between the shoulders, grass, beer, a mended tear
+            c = c * (1 - .46 * deep * waist)[..., None]; back = N[..., 2] < .1; zb, zf = cz[1] - .15, cz[1] + .15
+            c = mix(c, c * [.80, .84, .84], .75 * np.clip(np.exp(-((x + .004) / .075) ** 2 - ((y - sh + .15) / .13) ** 2) * (.8 + q) + .8 * np.exp(-((np.linalg.norm(P - [0, sh - .13, cz[1]], axis=-1) - .22) / .05) ** 2) * smooth(sh - .05, sh - .12, y) * smooth(.11, .15, ax) * ~arm, 0, 1) * (back | (ax > .12)))
+            c = blots(c, P, (((-.105, hemy + .16, zb), .060, "5d7030", .60), ((-.150, hemy + .25, zb + .05), .034, "5d7030", .45), ((.090, hemy + .13, zb), .036, "5a4a35", .45), ((.120, sh - .20, zb + .02), .026, "6b4a2a", .40), ((-.205, hemy + .19, cz[1] + .01), .062, "5a4630", .60), ((-.200, hemy + .31, cz[1] - .05), .030, "5d7030", .60), ((-.21, hemy + .06, cz[1] - .05), .040, "5d7030", .45), ((.205, hemy + .16, cz[1] + .02), .060, "6a4526", .60), ((.20, hemy + .28, cz[1] - .04), .034, "5d7030", .55), ((.03, hemy + .05, zf), .040, "5a4a35", .45),
+                              ((J["r-elbow"][0] + .03, J["r-elbow"][1] + .03, J["r-elbow"][2] - .05), .036, "5d7030", .5), ((J["l-elbow"][0] - .02, J["l-elbow"][1] + .04, J["l-elbow"][2] - .05), .030, "6b4a2a", .45)), 23)
+            chip = smooth(.30, .40, fbm(P * [60, 150, 60], 3, 29) + .22 * deep); w = .30; u, v2 = .5 - x / w, (y - (cy - .03)) / w + .5; on = marks.stamp(np.zeros(P.shape), marks.mask_img(no, cream), u, v2)[1] * back * ~arm; c = mix(c, body_ * .92, .55 * chip * on)    # the print flakes off
+            u, v2 = x - .075, y - hemy - .235; l = np.abs(u - .35 * v2 - .004 * np.sin(v2 * 160)); t = smooth(.034, .030, np.abs(v2)) * back * ~arm; c = mix(c, dark, .8 * smooth(.0022, .0010, l) * t); st = smooth(.0085, .0070, l) * (np.sin(v2 * 900) > .45) * t; c = mix(c, cream, st); h1 = h1 + .0010 * st
         return c * (1 + .07 * fbm(P * 8, 3, 2))[..., None], h1
 
     # an old T-shirt below: seen at the neck and under the hem
     cr, cf, cd = ((.090, .089), .072, .150) if longer else ((.086, .080), .048, .115)
-    sheet = t.cut(soft_min(neck_field(h, t.v, cr, -.014, cf, .0), cd - np.linalg.norm((t.v - J["neck"] + [0, .02, 0]) * [1, .8, 1], axis=1), .3 - D.aw)).main(); sheet.v = sheet.v + sheet.normals() * .004
+    sheet = t.cut(soft_min(neck_field(h, t.v, cr, -.014, cf, .0), cd - np.linalg.norm((t.v - J["neck"] + [0, .02, 0]) * np.stack([np.ones(len(t.v)), .8 + (1.1 * smooth(.01, -.03, t.v[:, 2] - J["neck"][2]) if longer else 0), np.ones(len(t.v))], 1), axis=1), .3 - D.aw)).main(); sheet.v = sheet.v + sheet.normals() * .004
     for l in geo.boundary(sheet.F): sheet.v[l] = nd.gaussian_filter1d(sheet.v[l], 3.0, axis=0, mode="wrap")
     tl = neck_loop(sheet.v, sheet.F, h); q = sheet.v[tl]; a = np.stack([np.ones(len(q)), q[:, 2], q[:, 2] ** 2, q[:, 0] ** 2], 1)
     sheet.v[tl, 1] = a @ np.linalg.lstsq(a, q[:, 1], rcond=None)[0]; sheet.v = geo.relax(sheet.v, sheet.F, 3, .5, hold=np.unique(np.concatenate(geo.boundary(sheet.F))))
@@ -537,7 +576,7 @@ def crappy(away=False, sp=people.CRAPPY, mane=hair.shaggy, longer=None):
     tee = Garment(h, "tee"); rr2 = sheet.rim(.008, .003); tee.add(rr2.v, rr2.F, rr2.M @ h.W, id=0); teeL = [sheet.v[tl]]
     hl = min(loops, key=lambda l: rest[l][:, 1].mean()); base = d[hl]; bw = W2[hl]; m = len(hl); ang = np.arctan2(base[:, 0], base[:, 2] - cz[1]); inn = np.array([0, 0, cz[1]]) * [1, 0, 1]
     ring = lambda sc, dy: np.stack([base[:, 0] * sc, base[:, 1] + dy, inn[2] + (base[:, 2] - inn[2]) * sc], 1)
-    low = -.030 - .016 * np.sin(ang + .8) - .006 * np.sin(ang * 5); V = np.concatenate([ring(.95, .05), ring(.965, .0), ring(.975, low * .6), ring(.975, low), ring(.96, low + .002), ring(.95, .02)])
+    low = -.030 - .016 * np.sin(ang + .8) - .006 * np.sin(ang * 5); low = low * (1 - .75 * np.exp(-(ang / .55) ** 2)) if longer else low; V = np.concatenate([ring(.95, .05), ring(.965, .0), ring(.975, low * .6), ring(.975, low), ring(.96, low + .002), ring(.95, .02)])
     tw = np.tile(bw, (6, 1)); q = geo.grid(6, m, True); f0 = q[2 * m]; mid = V[f0].mean(0); nn = np.cross(V[f0[1]] - V[f0[0]], V[f0[2]] - V[f0[0]])
     if nn @ ((mid - inn) * [1, 0, 1]) < 0: q = [z[::-1] for z in q]
     tee.add(V, q, tw, V, id=1)
@@ -563,7 +602,7 @@ def plaid(u, v, base, dark, line, size=.058):
     return yarn(u) * k + yarn(v) * (1 - k)
 
 
-def crappy_v2_c():
+def crappy_v3_c():
     """A checked shirt, worn open over a T-shirt, and loose jeans."""
     import hair_a, head_a
     sp = head_a.CRAPPY; h = body.Human(sp); h.bvh(); h.skull = hair.Skull(h, True); H = hair_a.short_crop(h, sp["hair"])
@@ -572,23 +611,25 @@ def crappy_v2_c():
     yt = J["spine-4"][1] + .02; hem = J["l-ankle"][1] - .025
     s, d = trousers(D, yt, hem, .014, .100, .106, slack=-.055); worn, wornW = (d, s.F), s.M @ h.W
     k = [min(s.v[q][:, 1]) < hip + .06 for q in s.F]; r, rest = seal(Sheet(s.F, s.M, s.v).keep(k), Sheet(s.F, s.M, s.v).keep(k).v, Sheet(s.F, s.M, d).keep(k).v)
-    g = Garment(h, "bottom"); g.add(r.v, r.F, r.M @ h.W, rest, panel=leg_panels(h, r, rest), id=0)
+    g = Garment(h, "bottom"); legs = r, rest, leg_panels(h, r, rest)
     La = h.arm(J["l-hand"][None])[0][0]; Ls = La * .62; cut = hip + .005
     slit = lambda y: np.interp(y, [cut, sh - .12, sh + .03], [.080, .052, .034])
     opening = lambda v: np.where(v[:, 2] > cz, np.abs(v[:, 0]) - slit(v[:, 1]), .2)
     s1, rs1, d1, f1 = shirt(D, (.088, .089), -.006, .075, .13, cut, .010, .060, waist=.016, extend=.055, over=worn, slack=-.02)
     under = (np.concatenate([d1, d]), [list(q) for q in s1.F] + [[i + len(d1) for i in q] for q in s.F])
     s2, rs2, d2, f2 = shirt(D, (.092, .086), .008, .044, Ls, cut, .020, .080, .074, waist=.040, extend=.125, over=under, slack=-.035, frames=40, bend=.35, front_open=opening)
-    d2 = outside(d2, *under, .007, 9); d2 = outside(geo.relax(d2, s2.F, 2, .4), *under, .006, 9)
+    d2 = outside(d2, *under, .007, 9); d2 = geo.relax(d2, s2.F, 2, .4)
+    for q in (1, -1): d2 = d2 - np.array([q * .58, -.06, .81]) * (.014 * np.exp(-(np.linalg.norm(d2 - [q * .159, sh - .173, cz + .174], axis=1) / .048) ** 2 / 2))[:, None]    # room for the arms in front of the armpits
+    d2 = outside(d2, *under, .006, 9)
 
     def put(g, s, rest, d, depth, **k):
         r, rr = seal(s, rest, d, depth, .003); a = parts_of(h, r)[0]
         W = hang(h, r.v, hem_weights(r.v, r.M @ h.W, *worn, wornW, hip + .15, hip + .02, a), y_hem, smooth(.25, .05, a)); g.add(r.v, r.F, W, rr, panel=top_panels(h, r, rr), **k)
-        return W
+        return r.v, W
     k = np.minimum(f2(rs1, parts_of(h, s1)[0]), opening(rs1)); kp = [k[q].min() < .040 for q in s1.F]; a, b = Sheet(s1.F, s1.M, rs1).keep(kp), Sheet(s1.F, s1.M, d1).keep(kp)
     g1 = Garment(h, "tee"); put(g1, a, a.v, b.v, .010, id=0); teeL = [rs1[neck_loop(rs1, s1.F, h)]]
-    g2 = Garment(h, "top"); put(g2, s2, rs2, d2, .012, id=0); W2 = s2.M @ h.W
-    loops = geo.boundary(s2.F); main = max(loops, key=len); q = rs2[main]; on = (neck_field(h, q, (.092, .086), .008, .044) < .012) & (q[:, 1] > sh - .10) & (opening(q) > -.004)
+    g2 = Garment(h, "top"); over = put(g2, s2, rs2, d2, .012, id=0); W2 = s2.M @ h.W
+    loops = geo.boundary(s2.F); main = max(loops, key=len); q = d2[main]; q = q[q[:, 1] < hip]; r, rest, k = legs; g.add(r.v, r.F, tucked(r.v, r.M @ h.W, *over, q), rest, panel=k, id=0); q = rs2[main]; on = (neck_field(h, q, (.092, .086), .008, .044) < .012) & (q[:, 1] > sh - .10) & (opening(q) > -.004)
     i = np.where(on & ~np.roll(on, 1))[0]; i = max(i, key=lambda j: next(n for n in range(1, len(q) + 1) if n == len(q) or not on[(j + n) % len(q)])); n = 1
     while on[(i + n) % len(q)] and n < len(q): n += 1
     p = d2[np.array(main)[(i + np.arange(n)) % len(q)]]; e = (p[0] + p[-1]) / 2; ring = np.concatenate([p, [[0, e[1] - .004, e[2] + .010]]])
@@ -601,7 +642,7 @@ def crappy_v2_c():
     for y in np.arange(sh - .13, y_hem + .06, -.085):
         x = front[np.argmin(np.abs(front[:, 1] - y)), 0] - .014; q = t.ray_cast((x, y, 1), (0, 0, -1))
         if q[0] is not None: V, F = disc(np.array(q[0]), np.array(q[1]), .0055, .0022); g2.add(V, F, nearest_w(V, d2, W2), id=3, boost=.7)
-    edge = [rs2[l] for l in loops]; jeans = paint_trousers(h, denim, yt, hem, .8, False, seam=rgb("c9984f")); zc = J["l-shoulder"][2] - .005
+    edge = [rs2[l] for l in loops]; jeans = paint_trousers(h, denim, yt, hem, .95, False, seam=rgb("c9984f")); zc = J["l-shoulder"][2] - .005
 
     def paint_shirt(P, N, i, A):
         x, y, z = P[..., 0], P[..., 1], P[..., 2]; ta = A["arm"]; o = arm_axis(h, P.reshape(-1, 3)).reshape(P.shape); q = P - o; fr = z > zc
@@ -612,7 +653,11 @@ def crappy_v2_c():
         pk = np.maximum(np.abs(np.abs(x) - .105) - .043, np.abs(y - (sh - .165)) - .050); flap = np.abs(y - (sh - .143)) * (pk < 0) + (pk >= 0)    # breast pockets
         for w in (np.where(fr & ~arm, np.abs(pk), 1), np.where(fr & ~arm, flap, 1), np.where(arm, np.abs(ta - .040), 1), np.abs(ed - .028), np.where(~fr & ~arm, np.abs(y - sh + .055), 1)):
             c = mix(c, c * .58, .8 * smooth(.0016, .0005, w) * body_); h1 = h1 - .0010 * smooth(.0018, .0004, w) * body_
-        n = fbm(P * 13, 4, 12); c = mix(c, c * .6 + .4 * rgb("d9cbb2"), np.clip(.14 + .30 * n, 0, .40)); c = np.where((i == 3)[..., None], rgb("e9e2cf"), c)
+        n = fbm(P * 13, 4, 12); c = mix(c, c * .6 + .4 * rgb("d9cbb2"), np.clip(.14 + .30 * n, 0, .40)); rh, deep = rumple(P, 1.0, 51); h1 = h1 + rh * body_ * .8; c = c * (1 - .42 * deep * body_)[..., None]
+        faded = np.clip(np.exp(-((y - sh + .03) / .05) ** 2) * ~arm + np.exp(-((ta - np.linalg.norm(J["l-elbow"] - J["l-shoulder"])) / .05) ** 2) * arm * (q[..., 2] < .02), 0, 1); c = mix(c, np.clip(c * 1.15 + .10, 0, 1), .55 * faded * (.6 + n) * (i != 3)); lo = np.array([J["l-upper-leg"][1] - .13, cz])
+        c = np.where((i == 3)[..., None], c, blots(c, P, (((-.090, lo[0] + .20, cz - .16), .050, "4f5a2c", .55), ((.100, lo[0] + .12, cz - .16), .042, "3f3428", .50), ((.02, sh - .15, cz - .15), .036, "4a3a2c", .35), ((-.20, lo[0] + .17, cz), .055, "3f3428", .55), ((.20, lo[0] + .22, cz - .03), .050, "4f5a2c", .50)), 27))
+        u, v2 = x + .055, y - sh + .245; b = np.maximum(np.abs(u + .12 * v2), np.abs(v2 - .10 * u)); k = ~fr & ~arm & body_; c = mix(c, rgb("41618a") * (1 + .10 * np.sign(np.sin(u * 900)))[..., None], smooth(.0335, .0325, b) * k); h1 = h1 + .0012 * smooth(.0335, .0320, b) * k; c = mix(c, rgb("efe3c4"), smooth(.0014, .0007, np.abs(b - .0290)) * (np.sin((u + v2) * 800) > 0) * k)    # a sewn-on patch
+        c = np.where((i == 3)[..., None], rgb("e9e2cf"), c)
         return c, np.where(i == 3, 0, h1)
 
     def paint_tee(P, N, i, A):
@@ -624,6 +669,13 @@ def crappy_v2_c():
     boot = footwear(D, "boot", sole=.026, ease=.008, wide=.008, laces=6, paint=work_boot(rgb("7d5534"), rgb("33271e"), rgb("d8b36a"), 1.0), rough=.7, longer=dict(l=.04))
     D.thin = dict(shoes=.7, top=.80, tee=.7, bottom=.80); D.double = ("top",); hair_pad(H, h)
     return h, D, H, dict(top=(g2, paint_shirt, 2048), tee=(g1, paint_tee, 1024), bottom=(g, jeans, 1024), shoes=boot)
+
+
+def tucked(v, W, over, overW, edge):
+    """What hides under a loose hem goes with the cloth above it, so nothing comes through. edge: points of the hem."""
+    from scipy.spatial import cKDTree
+    y = edge[cKDTree(edge[:, [0, 2]]).query(v[:, [0, 2]], 4)[1], 1].mean(1); k = smooth(-.055, .006, v[:, 1] - y)[:, None]
+    return W * (1 - k) + nearest_w(v, over, overW, 8) * k
 
 
 def hem_weights(v, W, bv, bF, bW, y0, y1, aw=0.0):

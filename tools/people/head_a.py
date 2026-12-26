@@ -130,5 +130,5 @@ CRAPPY = dict(BASE,
     mood=dict(BASE["mood"], eyeBlinkLeft=.07, eyeBlinkRight=.14),
     look=dict(BASE["look"], scalp="1c120c", scalp_k=.88, scalp_soft=6, stubble=.50, stubble_col="2a201a", stubble_nose=(-.98, .42), lash_col="17100c",
               brow=dict(pts=[(.15, .23, .066), (.42, .32, .084), (.68, .32, .068), (.94, .18, .024)], col="1f140d", n=760, hair=9, lift=.004)),
-    hair=dict(col=("0c0806", "1c130d", "38271b"), root=.0, tip=.12, rough=.68, seed=9, round=.45, dense=1.5, card=.80, tuft=26, narrow=.25, cap_lift=.0024, strip=.0036, side_up=.0016, top_up=.0065, front_up=.0015, mess=.13, cross=.14, shade=.35, fringe=2600, uneven=1.0, part_u=.5, line=hair.HAIRLINE_M, top=.031, sides=.009, sweep=.05),
+    hair=dict(col=("0e0806", "20150f", "423022"), root=.0, tip=.12, rough=.68, seed=9, round=.45, dense=1.5, card=.80, tuft=26, narrow=.25, cap_lift=.0014, strip=.0036, side_up=.0016, top_up=.0065, front_up=.0015, mess=.13, cross=.14, shade=.22, fringe=2600, uneven=1.0, part_u=.5, line=hair.HAIRLINE_M, top=.034, sides=.011, sweep=.05, back_l=.013, tiles=14, stray=300, vary=.40, contrast=1.5),
 )

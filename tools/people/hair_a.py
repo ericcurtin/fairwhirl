@@ -238,11 +238,27 @@ def short_crop(h, look):
         cnt = int(cnt * look.get("dense", 1))
         for i in range(cnt):
             az = -180 + 360 * (i + r.uniform(0, 1)) / cnt; e0 = direction(np.float64(az), np.float64(ln(abs(az))) + r.uniform(-.5, 1.5)); d = slerp(cd, e0, np.clip(x + r.uniform(-.04, .04), 0, 1)); el = float(angles(d)[1])
-            t = float(smooth(30, 58, el + 16 * smooth(70, 30, abs(az)))); front = float(smooth(62, 30, abs(az)) * smooth(.72, .95, x)); L = (side_l + (top_l - side_l) * t) * r.uniform(.72, 1.2) * (1 - .25 * front * r.random())
-            away = d * (cd @ d) - cd; away /= max(np.linalg.norm(away), 1e-6); fwd = np.array([r.normal(look.get("sweep", .22), look.get("mess", .30)), .10, 1.0]); f = away * (1 - .55 * t) + fwd * .75 * t + np.cross(d, away) * r.normal(0, .16 + look.get("cross", .40) * t)
-            up = .0010 + (look.get("side_up", .0045) + look.get("top_up", .017) * t + look.get("front_up", .010) * front) * r.uniform(.6, 1.25); q = np.linspace(0, 1, 6); P, N = [], []; e = d
-            for k, u in enumerate(q):
-                P.append(sk.at(e[None], .0012 + .0035 * t + up * (u ** .8 if look.get("top_up", 1) > .01 else np.sin(min(u * 1.25, 1) * 2.2) / .81 * .8))[0]); N.append(e); g = f - e * (f @ e); e = e + g / max(np.linalg.norm(g), 1e-6) * L / 5 / R; e = e / np.linalg.norm(e)
+            t = float(smooth(30, 58, el + 16 * smooth(70, 30, abs(az)))); bk = look.get("back_l", 0) * float(smooth(95, 135, abs(az))) * (1 - t); front = float(smooth(62, 30, abs(az)) * smooth(.72, .95, x)); L = (side_l + bk + (top_l - side_l) * t) * r.uniform(.72, 1.2) * (1 - .25 * front * r.random())
+            away = d * (cd @ d) - cd; away /= max(np.linalg.norm(away), 1e-6); fwd = np.array([r.normal(look.get("sweep", .22), look.get("mess", .30)), .10, 1.0]); f = away * (1 - .55 * t) + fwd * .75 * t + np.cross(d, away) * r.normal(0, .16 + look.get("cross", .40) * t + 14 * bk)
+            over = .0026 * float(smooth(95, 135, abs(az))) * (1 - t) if look.get("back_l") else 0; up = (.0010 + .0050 * r.random() if bk else 0) + .0010 + (look.get("side_up", .0045) + look.get("top_up", .017) * t + look.get("front_up", .010) * front) * r.uniform(.6, 1.25); n = 4 if t < .3 and look.get("back_l") else 6; P, N = [], []; e = d
+            for u in np.linspace(0, 1, n):
+                P.append(sk.at(e[None], .0012 + over + .0035 * t + up * (u ** .8 if look.get("top_up", 1) > .01 else np.sin(min(u * 1.25, 1) * 2.2) / .81 * .8))[0]); N.append(e); g = f - e * (f @ e); e = e + g / max(np.linalg.norm(g), 1e-6) * L / (n - 1) / R; e = e / np.linalg.norm(e)
             P, N = np.array(P), np.array(N)
-            H.card(P, N, (.017 + .012 * t) * look.get("card", 1) * r.uniform(.75, 1.3), int(r.integers(0, 7)), on_head, 2, C=np.broadcast_to(sk.C, P.shape), prof=lambda t: .85 + .15 * smooth(0, .3, t) - look.get("narrow", .72) * smooth(.45, 1, t))
+            H.card(P, N, (.017 + .012 * t) * look.get("card", 1) * r.uniform(.75, 1.3), int(r.integers(0, 7)), on_head[:n], 2, C=np.broadcast_to(sk.C, P.shape), prof=lambda t: .85 + .15 * smooth(0, .3, t) - look.get("narrow", .72) * smooth(.45, 1, t))
+    # the back lies like tiles: every row covers the roots of the next one down, so the base never shows
+    for x in np.linspace(.10, .97, look.get("tiles", 0)):
+        m = max(5, int(34 * np.sin(min(x, .75) * np.pi / 1.5)))
+        for i in range(m):
+            az = float(-180 + 180 * (i + r.uniform(0, 1)) / m + 90) % 360 - 180 if x < .3 else (95 + 170 * (i + r.uniform(0, 1)) / m + 180) % 360 - 180
+            d = slerp(cd, direction(np.float64(az), np.float64(ln(abs(az))) + 1.5), np.clip(x + r.uniform(-.03, .03), 0, 1)); away = d * (cd @ d) - cd; away /= max(np.linalg.norm(away), 1e-6)
+            f = away + np.cross(d, away) * (r.normal(0, .30) + .5 * smooth(.35, .10, x)); L = r.uniform(.024, .034) * (1 - .35 * smooth(.8, .97, x)); up = r.uniform(.0035, .0085) * (1 - .3 * smooth(.8, .97, x)); P, N, e = [], [], d
+            for u in np.linspace(0, 1, 4): P.append(sk.at(e[None], .0030 + up * np.sin(min(u * 1.1, 1) * np.pi * .60))[0]); N.append(e); g = f - e * (f @ e); e = e + g / max(np.linalg.norm(g), 1e-6) * L / 3 / R; e = e / np.linalg.norm(e)
+            H.card(np.array(P), np.array(N), r.uniform(.013, .020), int(r.integers(0, 7)), on_head[:4], 2, bow=.05, C=np.broadcast_to(sk.C, (4, 3)), prof=lambda t: .85 + .15 * smooth(0, .3, t) - .45 * smooth(.45, 1, t))
+    # single locks that stand off: a whirl at the crown, the back of the head, the nape and over the ears
+    for i in range(look.get("stray", 0)):
+        z = (0, 1, 0, 2, 1, 3)[i % 6]; az, el = ((r.uniform(-180, 180), r.uniform(44, 86)), (r.choice((-1, 1)) * r.uniform(110, 180), r.uniform(8, 62)), (r.choice((-1, 1)) * r.uniform(118, 180), 0), (r.choice((-1, 1)) * r.uniform(62, 112), r.uniform(14, 44)))[z]
+        el = float(ln(abs(az))) + r.uniform(.5, 6) if z == 2 else max(el, float(ln(abs(az))) + 4); d = direction(np.float64(az), np.float64(el)); away = d * (cd @ d) - cd; away /= max(np.linalg.norm(away), 1e-6); side = np.cross(d, away)
+        f = away * (.55, .9, .9, .8)[z] + side * (r.uniform(.5, 1.3) if z == 0 else r.normal(0, .55)) + np.array([0, .15 if z == 0 else -.35, .35 * (z == 3)]); big = z < 2 and i % 3 == 0; L = (1.55 if big else 1) * (.036, .026, .020, .016)[z] * r.uniform(.8, 1.3); lift = (1.4 if big else 1) * (.015, .0110, .0060, .0065)[z] * r.uniform(.6, 1.3); P, N, e = [], [], d
+        for u in np.linspace(0, 1, 4): P.append(sk.at(e[None], .0032 + lift * np.sin(min(u * 1.15, 1) * np.pi * .62))[0]); N.append(e); g = f - e * (f @ e); e = e + g / max(np.linalg.norm(g), 1e-6) * L / 3 / R; e = e / np.linalg.norm(e)
+        P, N = np.array(P), np.array(N); H.card(P, N, r.uniform(.008, .014) * (1.8 if big else 1), int(r.integers(3 if big else 4, 6 if big else 8)), on_head[:4], 2, C=np.broadcast_to(sk.C, P.shape), prof=lambda t: .7 + .3 * smooth(0, .3, t) - .85 * smooth(.35, 1, t))
     return H

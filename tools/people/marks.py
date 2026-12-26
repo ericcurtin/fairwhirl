@@ -134,6 +134,6 @@ if __name__ == "__main__":
     bg = np.ones((1024, 2048, 3)) * rgb("0f5a63")
     bg[:, :1024] = bg[:, :1024] * (1 - a[..., 3:]) + a[..., :3] * a[..., 3:]
     o, f = number("73"); q = bg[:, 1024:]; q = q * (1 - o[..., None]) + rgb("f07a24") * o[..., None]; q = q * (1 - f[..., None]) + rgb("f6ecd2") * f[..., None]
-    w = word("GILMOOR"); q[:192] = q[:192] * (1 - w[..., None]) + rgb("f6ecd2") * w[..., None]
+    w = word("RUSTPORT"); q[:192] = q[:192] * (1 - w[..., None]) + rgb("f6ecd2") * w[..., None]
     bg[:, 1024:] = q
     Image.fromarray((bg * 255).astype("uint8")).resize((1024, 512)).save(sys.argv[1])
