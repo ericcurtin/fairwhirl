@@ -36,6 +36,7 @@ mod sensor;
 mod smaller;
 #[cfg(feature = "desktop")]
 mod speaker;
+mod splash;
 mod store;
 mod studio;
 mod threads;
@@ -77,6 +78,7 @@ fn tidy_memory() {
 
 /// Plays the game on this platform until it is left.
 pub fn run(platform: impl Platform) -> AppExit {
+    opening::since();
     platform::choose(platform);
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     tidy_memory();

@@ -50,6 +50,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Inpu
 bevy = { workspace = true, features = ["android-native-activity"] }
 libc = "0.2"
 jni = "0.22"
+ndk-sys = "0.6"
 
 [[example]]
 name = "fairwhirl"

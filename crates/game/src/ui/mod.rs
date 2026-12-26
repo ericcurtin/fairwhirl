@@ -11,6 +11,7 @@ pub mod gallery;
 mod graph;
 mod hints;
 mod hud;
+pub mod ink;
 pub mod kit;
 mod menus;
 mod players;
@@ -39,7 +40,7 @@ use bevy::{
     },
     prelude::{State, *},
     ui::*,
-    window::PrimaryWindow,
+    window::{PrimaryWindow, RawHandleWrapper},
 };
 use draw::Icon;
 use fairwhirl_core::{
@@ -239,7 +240,7 @@ pub struct Ctx<'a> {
 }
 
 #[derive(Component)]
-struct Page;
+pub struct Page;
 
 #[derive(Resource, Default)]
 struct Finger {
@@ -288,9 +289,7 @@ impl Plugin for UiPlugin {
 
 /// The ground of the loading picture, as strong as asked for.
 pub fn cover(a: f32) -> impl Bundle {
-    let stop = |c| ColorStop::from(fade(c, a));
-    let g = LinearGradient::new(LinearGradient::TO_BOTTOM, vec![stop(0x1B3A6B), stop(INK)]);
-    (pinned(Node { width: percent(100), height: percent(100), ..default() }), BackgroundGradient(vec![Gradient::Linear(g)]))
+    (pinned(Node { width: percent(100), height: percent(100), ..default() }), BackgroundColor(fade(crate::splash::BLUE, a)))
 }
 
 fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
@@ -303,7 +302,7 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
     let font = |n: &str| server.load(format!("fonts/Aileron-{n}.otf"));
     // Drawn side by side, because the window stays empty until they are done.
     let mut marks = gallery::spread(all.len() + 4, |i| match i {
-        0 => draw::emblem(512),
+        0 => draw::emblem(512).image(),
         1 => draw::spin_ball(),
         2 => draw::dial(),
         3 => draw::needle(),
@@ -328,6 +327,7 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
         foot: 0.0,
         calm: false,
         safe: false,
+        known: false,
     });
 }
 
@@ -335,12 +335,16 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
 fn fit(
     mut t: ResMut<Theme>,
     mut scale: ResMut<UiScale>,
-    eye: Query<&Camera, With<Front>>,
+    (eye, window): (Query<&Camera, With<Front>>, Query<Has<RawHandleWrapper>, With<PrimaryWindow>>),
     profile: Res<Profile>,
     insets: Res<Insets>,
     (pads, finger, screen): (Res<Pads>, Res<Finger>, Res<State<Screen>>),
 ) {
     let Some(c) = eye.single().ok() else { return };
+    // A window that the system has not opened yet does not know its size.
+    if window.iter().any(|open| !open) {
+        return;
+    }
     let (Some(full), Some(dense)) = (c.logical_target_size(), c.target_scaling_factor()) else { return };
     let rim = insets.scaled(1.0 / dense);
     let size = rim.inside(full);
@@ -359,7 +363,8 @@ fn fit(
     rim.bottom += foot;
     let size = size / unit - Vec2::Y * foot;
     let new = (size, unit, rim, small, foot, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
-    if (t.size, t.unit, t.rim, t.small, t.foot, t.text, t.calm, t.safe) != new {
+    if !t.known || (t.size, t.unit, t.rim, t.small, t.foot, t.text, t.calm, t.safe) != new {
+        t.known = true;
         (t.size, t.unit, t.rim, t.small, t.foot, t.text, t.calm, t.safe) = new;
         scale.0 = unit;
     }

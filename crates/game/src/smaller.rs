@@ -4,7 +4,10 @@
 //! down with the pixels. The window system still speaks in pixels of the screen, so what it says
 //! about fingers and camera holes is brought down too.
 
-use crate::quality::{Quality, Tier};
+use crate::{
+    quality::{Quality, Tier},
+    splash,
+};
 use bevy::{
     app::MainScheduleOrder,
     ecs::schedule::ScheduleLabel,
@@ -54,7 +57,8 @@ fn shrink(
         // The window system has spoken.
         *screen = now;
     }
-    let k = wanted(*screen, q.tier);
+    // The system would stretch what lies over the window as well.
+    let k = if splash::gone() { wanted(*screen, q.tier) } else { 1.0 };
     let size = (screen.as_vec2() * k).round().as_uvec2();
     share.set_if_neq(Share(k));
     if now == size {

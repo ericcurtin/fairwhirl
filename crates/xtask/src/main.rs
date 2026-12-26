@@ -6,10 +6,15 @@ mod assets;
 mod capture;
 mod check;
 mod icon;
+#[path = "../../game/src/ui/ink.rs"]
+mod ink;
 mod map;
 mod notices;
 mod package;
 mod phone;
+#[path = "../../game/src/splash.rs"]
+#[expect(dead_code, reason = "only the look counts here")]
+mod splash;
 mod util;
 
 use std::{path::Path, process::ExitCode};

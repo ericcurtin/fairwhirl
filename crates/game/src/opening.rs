@@ -10,8 +10,9 @@ use crate::{
     people::Arriving,
     pipes::Pipes,
     quality::{Quality, SOFTWARE},
+    splash,
     studio::Args,
-    ui::{self, gallery::Gallery},
+    ui::{self, Page, gallery::Gallery, kit::Theme},
     world::{Loaded, Order, Ready, Soon, kit::Kit, sky::Lit},
 };
 use bevy::{
@@ -27,7 +28,10 @@ use bevy::{
     ui::UiSystems,
 };
 use std::{
-    sync::{OnceLock, atomic::Ordering},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
@@ -61,30 +65,10 @@ pub struct Opening {
     work: Vec<f32>,
 }
 
-/// Real seconds since the system started the program, or since the first call where it does not tell.
+/// Real seconds since the program began, once it was asked for the first time.
 pub fn since() -> f32 {
-    static BEGAN: OnceLock<(Instant, f32)> = OnceLock::new();
-    let (at, before) = BEGAN.get_or_init(|| (Instant::now(), age().unwrap_or_default()));
-    at.elapsed().as_secs_f32() + before
-}
-
-/// How long the process is there.
-#[cfg(any(target_os = "linux", target_os = "android"))]
-fn age() -> Option<f32> {
-    let read = |file| std::fs::read_to_string(file).ok();
-    let stat = read("/proc/self/stat")?;
-    let ticks: f64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
-    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    // SAFETY: it only writes to `now`.
-    if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut now) } != 0 {
-        return None;
-    }
-    Some((now.tv_sec as f64 + now.tv_nsec as f64 * 1e-9 - ticks / 100.0) as f32)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn age() -> Option<f32> {
-    None
+    static BEGAN: OnceLock<Instant> = OnceLock::new();
+    BEGAN.get_or_init(Instant::now).elapsed().as_secs_f32()
 }
 
 /// Writes down when the start got this far.
@@ -113,7 +97,7 @@ impl Plugin for OpeningPlugin {
             .add_systems(Update, open.run_if(in_state(Screen::Loading)))
             .add_systems(OnExit(Screen::Loading), curtain)
             .add_systems(Update, lift)
-            .add_systems(PostUpdate, fill.before(UiSystems::Prepare).run_if(in_state(Screen::Loading)));
+            .add_systems(PostUpdate, (fill, show).before(UiSystems::Prepare).run_if(in_state(Screen::Loading)));
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             let turn = whole_shapes.after(prepare_assets::<GpuImage>).before(prepare_assets::<RenderMesh>);
             r.add_systems(Render, turn.in_set(RenderSystems::PrepareAssets));
@@ -123,7 +107,15 @@ impl Plugin for OpeningPlugin {
 }
 
 /// Tells when the first pictures are out.
-fn frames(windows: Query<&ExtractedWindow>, mut shown: Local<u32>) {
+fn frames(windows: Query<&ExtractedWindow>, mut shown: Local<u32>, mut whole: Local<u32>) {
+    // The picture that is just being drawn may be the one before, and it takes one more to reach the screen.
+    if WHOLE.load(Ordering::Relaxed) && *whole < 3 {
+        *whole += 1;
+        if *whole == 3 {
+            splash::done();
+            mark("the loading picture is out");
+        }
+    }
     if *shown < 3 && (windows.is_empty() || windows.iter().any(|w| w.swap_chain_texture_format.is_some())) {
         *shown += 1;
         mark(&format!("picture {}", *shown));
@@ -265,6 +257,35 @@ fn fill(
     };
     notes.iter_mut().filter(|n| n.0 != word).for_each(|mut n| n.0 = word.into());
 }
+
+static WHOLE: AtomicBool = AtomicBool::new(false);
+
+/// The loading picture waits beside the screen until its letters and shaders are there, so that
+/// it comes as a whole.
+fn show(
+    mut commands: Commands,
+    pages: Query<(Entity, Has<Beside>), With<Page>>,
+    (pipes, theme, fonts): (Res<Pipes>, Res<Theme>, Res<Assets<Font>>),
+    mut here: Local<bool>,
+) {
+    let whole = theme.known && pipes.page() && theme.fonts.iter().all(|f| fonts.contains(f));
+    if !*here && !pages.is_empty() && (whole || since() > 10.0) {
+        *here = true;
+        WHOLE.store(true, Ordering::Relaxed);
+        mark("the loading picture is whole");
+    }
+    for (e, beside) in &pages {
+        if *here && beside {
+            commands.entity(e).remove::<Beside>().insert(UiTransform::default());
+        } else if !*here && !beside {
+            commands.entity(e).insert((Beside, UiTransform::from_translation(Val2::new(percent(0), percent(300)))));
+        }
+    }
+}
+
+/// A page that is not in view yet.
+#[derive(Component)]
+struct Beside;
 
 /// Covers the change to the title, then goes.
 #[derive(Component)]

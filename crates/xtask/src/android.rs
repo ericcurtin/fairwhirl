@@ -5,7 +5,7 @@ use crate::{
     ID, Result,
     assets::shipped,
     icon::{Picture, Style},
-    phone,
+    ink, phone, splash,
     util::{self, cargo, read, run, write},
 };
 use std::{
@@ -80,6 +80,8 @@ fn manifest(version: &str) -> String {
         android:screenOrientation="sensorLandscape" android:resizeableActivity="false"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|locale|mcc|mnc|touchscreen|colorMode|fontWeightAdjustment">
       <meta-data android:name="android.app.lib_name" android:value="fairwhirl" />
+      <!-- Keeps the picture of the system until the game has drawn its own, see splash.rs. -->
+      <meta-data android:name="android.app.func_name" android:value="fairwhirl_begin" />
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -98,16 +100,62 @@ fn code(version: &str) -> u32 {
     (n(0) * 1000 + n(1)) * 10_000 + n(2).max(1)
 }
 
-const STYLE: &str = r##"<?xml version="1.0" encoding="utf-8"?>
+/// What the system shows from the first touch on until the game draws: the blue of the loading
+/// picture with the mark in the middle. `more` is only known to newer versions.
+fn style(more: &str) -> String {
+    format!(
+        r##"<?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="back">#0B5C80</color>
   <style name="Game" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
-    <item name="android:windowBackground">@color/back</item>
+    <item name="android:windowBackground">@drawable/start</item>
     <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     <item name="android:navigationBarColor">@android:color/transparent</item>
-  </style>
+{more}  </style>
 </resources>
+"##
+    )
+}
+
+/// From Android 12 on the system draws it in its own way, on a square of 288 points.
+const SPLASH: &str = r##"    <item name="android:windowSplashScreenBackground">@color/blue</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/mark</item>
+    <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
 "##;
+const SQUARE: f32 = 288.0;
+
+fn colours() -> String {
+    let blue = splash::BLUE;
+    format!(
+        r##"<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="back">#0B5C80</color>
+  <color name="blue">#{blue:06X}</color>
+</resources>
+"##
+    )
+}
+
+fn start() -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@color/blue" />
+  <item android:drawable="@drawable/mark" android:width="{SQUARE}dp" android:height="{SQUARE}dp" android:gravity="center" />
+</layer-list>
+"#
+    )
+}
+
+/// The mark as the loading picture has it, with clear space around.
+fn mark(dots: f32) -> Result<Vec<u8>> {
+    let (size, own) = ((SQUARE * dots) as usize, (splash::MARK * dots) as usize);
+    let (c, from) = (ink::emblem(own), (size - own) / 2);
+    let mut px = vec![0; size * size * 4];
+    for (y, row) in c.bytes().chunks_exact(own * 4).enumerate() {
+        px[((from + y) * size + from) * 4..][..own * 4].copy_from_slice(row);
+    }
+    Picture { size, px }.png()
+}
 
 const ICON: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -155,7 +203,13 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
         fs::remove_dir_all(&res)?;
     }
     write(&work.join("AndroidManifest.xml"), manifest(version))?;
-    write(&res.join("values/style.xml"), STYLE)?;
+    write(&res.join("values/style.xml"), style(""))?;
+    write(&res.join("values-v31/style.xml"), style(SPLASH))?;
+    write(&res.join("values/colours.xml"), colours())?;
+    write(&res.join("drawable/start.xml"), start())?;
+    for (dpi, dots) in [("xhdpi", 2.0), ("xxhdpi", 3.0), ("xxxhdpi", 4.0)] {
+        write(&res.join(format!("drawable-{dpi}/mark.png")), mark(dots)?)?;
+    }
     write(&res.join("mipmap-anydpi-v26/icon.xml"), ICON)?;
     for (dpi, size) in [("mdpi", 108), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)] {
         write(&res.join(format!("mipmap-{dpi}/emblem.png")), Picture::draw(size, Style::Emblem).png()?)?;

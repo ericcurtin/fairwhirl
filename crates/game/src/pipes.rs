@@ -7,8 +7,11 @@ use bevy::{
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
+        render_asset::RenderAssets,
         render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor},
+        texture::GpuImage,
     },
+    ui_render::{ExtractedUiItem, ExtractedUiNodes},
 };
 use std::{
     collections::BTreeSet,
@@ -26,6 +29,7 @@ impl Pipes {
     pub fn waiting(&self) -> usize {
         self.0.load(Ordering::Relaxed)
     }
+    /// Whether all of the loading page can be drawn.
     pub fn page(&self) -> bool {
         self.1.load(Ordering::Relaxed)
     }
@@ -60,7 +64,18 @@ fn confess(pipes: Res<Pipes>, mut told: Local<bool>, mut toasts: MessageWriter<T
     }
 }
 
-fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>, mut told: Local<usize>, mut ready: Local<bool>, mut seen: Local<usize>) {
+/// Whether letters and pictures of the interface have reached the graphics card.
+fn there(nodes: &ExtractedUiNodes, images: &RenderAssets<GpuImage>) -> bool {
+    let all = || nodes.uinodes.values().flat_map(|(_, n)| n.values());
+    all().any(|n| matches!(n.item, ExtractedUiItem::Glyphs { .. }))
+        && all().all(|n| n.image == AssetId::default() || images.get(n.image).is_some())
+}
+
+fn count(
+    (cache, pipes): (Res<PipelineCache>, Res<Pipes>),
+    (nodes, images): (Option<Res<ExtractedUiNodes>>, Res<RenderAssets<GpuImage>>),
+    (mut told, mut ready, mut seen): (Local<usize>, Local<bool>, Local<usize>),
+) {
     if !pipes.page() {
         // They are drawn in the frame after the one that found them ready.
         pipes.1.store(*ready, Ordering::Relaxed);
@@ -68,8 +83,10 @@ fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>, mut told: Local<usize>, m
             PipelineDescriptor::RenderPipelineDescriptor(d) => d.label.as_ref().is_some_and(|l| l.starts_with("ui_")),
             _ => false,
         });
-        *ready =
-            own.next().is_some_and(|first| [first].into_iter().chain(own).all(|p| matches!(p.state, CachedPipelineState::Ok(_))));
+        *ready = nodes.is_none_or(|n| there(&n, &images))
+            && own
+                .next()
+                .is_some_and(|first| [first].into_iter().chain(own).all(|p| matches!(p.state, CachedPipelineState::Ok(_))));
     }
     let waiting: BTreeSet<_> = cache.waiting_pipelines().collect();
     pipes.0.store(waiting.len(), Ordering::Relaxed);

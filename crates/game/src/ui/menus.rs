@@ -4,7 +4,7 @@
 use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, draw::Icon, kit::*};
 use crate::{
     app::{Colours, Screen, SensorKind, today},
-    sensor,
+    sensor, splash,
 };
 use bevy::prelude::*;
 use fairwhirl_content::golfers::{Golfer, MAX_LEVEL};
@@ -68,28 +68,39 @@ pub fn top(p: &mut Kids, t: &Theme, name: &str, right: impl FnOnce(&mut Kids)) {
 
 pub fn loading(p: &mut Kids, c: &Ctx) {
     let t = c.t;
-    p.spawn((t.whole(), slope(0x1B3A6B, INK)));
-    p.spawn(Node {
-        width: percent(100),
-        height: percent(100),
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::Center,
-        ..col(22.0)
-    })
-    .with_children(|p| {
-        image(p, t.emblem.clone(), 150.0, 150.0);
-        text(p, t, "Fairwhirl", HUGE, Face::Slant, Color::WHITE);
-        let e = text(p, t, "Cutting the grass", BODY, Face::Semi, fade(WHITE, 0.75));
-        p.commands_mut().entity(e).insert(crate::opening::Note);
-        p.spawn((
-            Node { width: px(320), height: px(8), border_radius: round(8.0), overflow: Overflow::clip(), ..default() },
-            BackgroundColor(fade(WHITE, 0.18)),
-        ))
-        .with_child((
-            crate::opening::Bar,
-            Node { height: percent(100), border_radius: round(8.0), ..default() },
-            BackgroundColor(hue(SUN)),
-        ));
+    // Android shows the same blue and the same mark in the same place before, see `splash.rs`. What
+    // bars and holes take away is only known a little later, so this goes by the whole screen.
+    let side = splash::MARK / t.unit;
+    p.spawn((t.whole(), BackgroundColor(hue(splash::BLUE)))).with_children(|p| {
+        let half = Node { left: percent(0), width: percent(100), align_items: AlignItems::Center, ..default() };
+        p.spawn(pinned(Node {
+            top: percent(50),
+            margin: UiRect::top(px(-side / 2.0)),
+            justify_content: JustifyContent::Center,
+            ..half.clone()
+        }))
+        .with_children(|p| _ = image(p, t.emblem.clone(), side, side));
+        p.spawn(pinned(Node {
+            top: percent(50),
+            margin: UiRect::top(px(side / 2.0 + 8.0)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(10),
+            ..half
+        }))
+        .with_children(|p| {
+            text(p, t, "Fairwhirl", 56.0, Face::Slant, Color::WHITE);
+            let e = text(p, t, "Cutting the grass", BODY, Face::Semi, fade(WHITE, 0.75));
+            p.commands_mut().entity(e).insert(crate::opening::Note);
+            p.spawn((
+                Node { width: px(320), height: px(8), border_radius: round(8.0), overflow: Overflow::clip(), ..default() },
+                BackgroundColor(fade(WHITE, 0.18)),
+            ))
+            .with_child((
+                crate::opening::Bar,
+                Node { height: percent(100), border_radius: round(8.0), ..default() },
+                BackgroundColor(hue(SUN)),
+            ));
+        });
     });
     p.spawn(pinned(Node { right: px(t.edge), top: px(14), ..default() })).with_children(|p| quit(p, t));
 }

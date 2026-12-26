@@ -72,6 +72,8 @@ pub struct Theme {
     pub foot: f32,
     pub calm: bool,
     pub safe: bool,
+    /// The size of the screen is known. Before that no page is in view.
+    pub known: bool,
 }
 
 impl Theme {
