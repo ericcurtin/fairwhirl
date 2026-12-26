@@ -33,6 +33,8 @@ pub fn shade(p: &mut Kids, t: &Theme, from: f32, a: f32, to: f32) {
     ));
 }
 
+const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
 /// Full screen has no frame with a cross, so there is one here.
 fn quit(p: &mut Kids, t: &Theme) {
     if !cfg!(any(target_os = "ios", target_os = "android")) {
@@ -680,18 +682,21 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                 1 => {
                     one(
                         "Quality",
-                        "Automatic measures your computer and picks one.",
+                        &format!("Automatic measures your {} and picks one.", if PHONE { "phone" } else { "computer" }),
                         s.quality.map_or("Automatic", |q| q.label()),
                         Opt::Quality,
                     );
-                    one("Full screen", if t.foot > 0.0 { "" } else { crate::display::KEYS }, yes(!s.windowed), Opt::Window);
-                    one("Wait for the screen", "Stops tearing. Off gives the shortest delay.", yes(s.vsync), Opt::Vsync);
-                    one(
-                        "Handheld",
-                        "Small picture, 30 frames a second and little memory. From the next start on.",
-                        yes(s.handheld),
-                        Opt::Handheld,
-                    );
+                    // A phone has one screen, always full, that keeps its own beat.
+                    if !PHONE {
+                        one("Full screen", if t.foot > 0.0 { "" } else { crate::display::KEYS }, yes(!s.windowed), Opt::Window);
+                        one("Wait for the screen", "Stops tearing. Off gives the shortest delay.", yes(s.vsync), Opt::Vsync);
+                        one(
+                            "Handheld",
+                            "Small picture, 30 frames a second and little memory. From the next start on.",
+                            yes(s.handheld),
+                            Opt::Handheld,
+                        );
+                    }
                 }
                 2 => {
                     one("Music", "", &share(s.music), Opt::Music);
