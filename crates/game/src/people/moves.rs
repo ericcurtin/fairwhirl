@@ -521,10 +521,7 @@ impl Stance {
         // Turned by `turn`, leaning towards the ball and back from the target.
         let lean = |turn: f32, ball: f32, back: f32| v(turn, ball, -back);
         let whole = self.lean + self.stoop();
-        let (full, behind) = match self.style {
-            SwingStyle::Elegant => (1.05, v(-0.45, -0.50, 0.75)),
-            _ => (1.0, v(-0.80, 0.0, 0.60)),
-        };
+        let full = if self.style == SwingStyle::Elegant { 1.05 } else { 1.0 };
         // Hips, how far they turn and lean, the same for the chest, end of the grip, shaft.
         let one = |hips: Vec3, hip: [f32; 2], chest: [f32; 3], grip: Vec3, shaft: Vec3| {
             set(hips, Vec3::ZERO, Vec3::ZERO, grip, shaft).with(|p| {
@@ -554,16 +551,19 @@ impl Stance {
                 p.taut = 0.0;
                 p.flat = 0.0;
             }),
-            _ => one(v(0.16, 0.012, -0.02), [94.0, 0.0], [114.0, 0.08, 3.0], v(0.18, 1.60, -0.30), behind).with(|p| {
-                p.taut = 0.0;
-                p.flat = 0.0;
-                p.club_face = v(-0.50, -0.40, -0.70);
-                p.hands[0].elbow = v(1.0, 0.3, 0.0);
-                p.hands[1].elbow = v(0.9, 0.0, 0.3);
-                trail(p, 76.0, 52.0, 0.09);
-                p.look = v(1.0, 0.16, 0.02);
-                p.feet[0].yaw = 34.0;
-            }),
+            // The club over the lead shoulder, straight back and a little up: there both wrists are at ease.
+            _ => one(v(0.16, 0.012, -0.02), [94.0, 0.0], [114.0, 0.08, 3.0], v(0.20, 1.64, -0.38), v(-0.95, 0.22, -0.21)).with(
+                |p| {
+                    p.taut = 0.0;
+                    p.flat = 0.0;
+                    p.club_face = v(-0.03, -0.73, -0.68);
+                    p.hands[0].elbow = v(1.0, 0.3, 0.0);
+                    p.hands[1].elbow = v(0.9, 0.0, 0.3);
+                    trail(p, 76.0, 52.0, 0.09);
+                    p.look = v(1.0, 0.16, 0.02);
+                    p.feet[0].yaw = 34.0;
+                },
+            ),
         }
     }
 

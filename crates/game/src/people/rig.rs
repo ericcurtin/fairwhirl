@@ -219,6 +219,9 @@ impl Pose {
         to.with(|p| {
             p.grip = p.grip.lerp(hub + chest * Vec3::new(FRONT.x * side, FRONT.y, FRONT.z), back);
             p.shaft = p.shaft.normalize_or(up).lerp(up, back);
+            // The elbow stays in front as well, or the wrist has to bend for a club that points back.
+            let elbow = &mut p.hands[usize::from(self.left > 0.5)].elbow;
+            *elbow = elbow.lerp(chest * Vec3::new(-0.4 * side, 0.3, 1.0), back);
             // The other hand lets go, in front of the chest.
             for (i, h) in p.hands.iter_mut().enumerate() {
                 if self.hands[i].lock > h.lock {
@@ -1189,7 +1192,10 @@ impl Skeleton {
             debug_assert!((own * n0).dot(palm_n) > 0.5);
             // A hand on its way to the club or off it goes round the body, with the elbow outside.
             let bow = 4.0 * lock * (1.0 - lock) * (1.0 - pose.over.clamp(0.0, 1.0));
-            let h = &Hand { elbow: h.elbow + chest * Vec3::X * side * OUT * bow.max(10.0 * swing * (1.0 - swing)), ..*h };
+            // But under a club that lies over the shoulder it stays in front, or the wrist has to bend for it.
+            let behind = smooth(((-0.15 + (chest.inverse() * (club * Vec3::Y)).z) / 0.35).clamp(0.0, 1.0)) * lock;
+            let out = bow.max(10.0 * swing * (1.0 - swing) * (1.0 - behind));
+            let h = &Hand { elbow: h.elbow + chest * Vec3::X * side * OUT * out, ..*h };
             let free = h.at * k - fingers * long * 0.74;
             let wrist = holds[s].as_ref().map_or(free, |hold| free.lerp(grip + club * hold.wrist, lock));
             // A little more room before the chest itself.
