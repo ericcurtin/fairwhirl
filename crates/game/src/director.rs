@@ -60,6 +60,11 @@ pub struct Director {
     pub aspect: f32,
     /// Where the caddie comes to celebrate.
     pub friend: Option<Vec3>,
+    /// The golfer's hips, and how far the close picture has gone after them.
+    hips: Option<Vec3>,
+    after: Vec3,
+    /// Seconds a landed ball has been out of sight.
+    blind: f32,
 }
 
 /// A soft lamp beside the camera for close views against the sun.
@@ -263,6 +268,36 @@ fn in_sight(map: &HoleMap, eye: Vec3, ball: Vec3) -> Vec3 {
     eye
 }
 
+/// The place nearest to `eye` with a free view of the ball where it is and where it stops.
+fn both_in_sight(map: &HoleMap, eye: Vec3, now: Vec3, end: Vec3) -> Vec3 {
+    let from = (eye - end).with_y(0.0).normalize_or(Vec3::Z);
+    let reach = (now - end).with_y(0.0).length();
+    for far in [9.0, 14.0, 6.0] {
+        for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3, 3.1] {
+            for up in [2.5, 5.0, 9.0] {
+                let p = end + Quat::from_rotation_y(turn) * from * (far + reach * 0.4) + Vec3::Y * up;
+                let p = above(map, p, 1.5);
+                if map.water(p.x as f64, p.z as f64).is_none() && sees(map, p, end) && sees(map, p, now) {
+                    return p;
+                }
+            }
+        }
+    }
+    in_sight(map, now + (eye - now).normalize_or(Vec3::Y) * 9.0, now)
+}
+
+/// Whether the ball stops near the flag.
+fn at_the_pin(map: &HoleMap, l: &Live) -> bool {
+    l.end.xz().distance(map.pin) < 45.0
+}
+
+fn rolling(map: &HoleMap, l: &Live) -> View {
+    let h = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
+    let p = l.pos();
+    let eye = in_sight(map, above(map, p - h * 4.6 + Vec3::Y * 1.3, 1.0), p);
+    View { eye, look: p + h * 5.0 + Vec3::Y * 0.3, fov: 0.80 }
+}
+
 /// Stands past the landing spot and lets the ball come towards it.
 fn landing(map: &HoleMap, l: &Live) -> View {
     let (land, end) = (l.land.as_vec3(), l.end.as_vec3());
@@ -362,6 +397,7 @@ pub fn direct(
     if let Some(r) = &round {
         d.tall = book.golfer(&r.players[r.turn].golfer).height as f32;
     }
+    d.hips = hud.as_ref().and_then(|h| h.hips);
     let playing = screen.is_some_and(|s| *s.get() == Screen::Play);
     let view = if let Some(v) = d.hold {
         d.kind = Kind::None;
@@ -398,7 +434,8 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         if g.cheer.is_some_and(|s| s > Size::Short) {
             party(g, d, turn, left)
         } else {
-            reaction(g, turn, left, d.tall, g.clock - 1.0)
+            let v = reaction(g, turn, left, d.tall, g.clock - 1.0);
+            goes_along(d, v, stand(g, turn, left), dt)
         }
     };
     let (kind, want, speed) = match g.stage {
@@ -439,7 +476,12 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
                 let air = l.land_time as f32;
                 let run = l.end.distance(l.before) as f32;
                 if putt {
-                    if t < 0.35 { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(&g.map, l, left), 3.2) }
+                    // Beside a short one the camera would cut the golfer in half: it stays behind them.
+                    if t < 0.35 || run < SHORT {
+                        (Kind::Address, base, 9.0)
+                    } else {
+                        (Kind::Address, follow(&g.map, l, left), 3.2)
+                    }
                 } else if t < 1.15 || (air < 1.4 && run < 12.0) || (air < 3.9 && t < air - 1.5) {
                     // Stay with the golfer and lift the eyes after the ball.
                     let p = l.pos();
@@ -450,13 +492,23 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
                 } else if t < air - 1.5 || air < 1.4 {
                     // A thin shot that runs along the ground too: from the tee it would be too small to see.
                     (Kind::Follow, follow(&g.map, l, left), 5.0)
+                } else if t > air + 1.4 && l.end_time as f32 - air > 5.0 && !at_the_pin(&g.map, l) {
+                    // A long roll: low behind the ball, with the hole ahead.
+                    (Kind::Follow, rolling(&g.map, l), 5.0)
                 } else {
-                    let v = *d.land.get_or_insert_with(|| landing(&g.map, l));
-                    // Closer and closer while it rolls out, or it is a dot at the end.
-                    let far = (v.eye - l.end.as_vec3()).length();
-                    let close = (2.0 * (2.6 / far).atan()).clamp(0.16, v.fov);
-                    let done = ((t - air) / (l.end_time as f32 - air).max(0.8)).clamp(0.0, 1.0);
-                    let fov = v.fov + (close - v.fov) * done * done;
+                    let mut v = *d.land.get_or_insert_with(|| landing(&g.map, l));
+                    // Rolled behind an edge: another place, from which it is seen now and at the end.
+                    let hidden = t > air && !sees(&g.map, v.eye, l.pos());
+                    d.blind = if hidden { d.blind + dt } else { 0.0 };
+                    if d.blind > 0.4 {
+                        v.eye = both_in_sight(&g.map, v.eye, l.pos(), l.end.as_vec3());
+                        (d.land, d.blind) = (Some(v), -1.0);
+                    }
+                    // Closer and closer once it is down, or it is a dot while it rolls.
+                    let far = (v.eye - l.pos()).length();
+                    let close = (2.0 * (2.3 / far).atan()).clamp(0.10, v.fov);
+                    let done = ((t - air) / (l.end_time as f32 - air).clamp(0.8, 2.5)).clamp(0.0, 1.0);
+                    let fov = v.fov + (close - v.fov) * done * done * (3.0 - 2.0 * done);
                     (Kind::Landing, View { look: l.pos() + Vec3::Y * 0.15, fov, ..v }, 11.0)
                 }
             }
@@ -472,7 +524,8 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         Stage::Rest if g.clock > 1.1 => (Kind::Rest, joy(d), 0.0),
         Stage::Rest => (d.kind, d.now, 0.0),
         Stage::HoleOver => {
-            let mut v = reaction(g, turn, left, d.tall, g.clock + 1.0);
+            let v = reaction(g, turn, left, d.tall, g.clock + 1.0);
+            let mut v = goes_along(d, v, stand(g, turn, left), dt);
             if d.aspect > 1.2 {
                 // The card is on the right.
                 let aside = (v.look - v.eye).cross(Vec3::Y).normalize_or_zero() * 0.42;
@@ -516,7 +569,27 @@ fn party(g: &Game, d: &mut Director, turn: usize, left: bool) -> View {
     View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look, fov }
 }
 
-/// Close on the golfer's face and hands after the shot. They turn to this side, and their people stand behind.
+/// Metres a putt runs at most with the camera behind the golfer.
+const SHORT: f32 = 2.6;
+
+/// Where the golfer stands after a shot, on the ground, and the way of the shot.
+fn stand(g: &Game, turn: usize, left: bool) -> Vec3 {
+    let from = g.live.as_ref().map_or(g.play(turn).ball, |l| l.before).as_vec3();
+    let h = g.live.as_ref().map_or(g.heading, |l| l.heading);
+    from - Vec3::new(h.cos() as f32, 0.0, h.sin() as f32) * if left { -0.75 } else { 0.75 }
+}
+
+/// Somebody who runs or slides away takes the picture with them, gently.
+fn goes_along(d: &mut Director, v: View, stand: Vec3, dt: f32) -> View {
+    let gone = d.hips.map_or(Vec3::ZERO, |h| (h - stand).with_y(0.0)).clamp_length_max(2.5);
+    // A step to and fro is no reason.
+    let want = gone * ((gone.length() - 0.25) / 0.35).clamp(0.0, 1.0);
+    let close = matches!(d.kind, Kind::Rest | Kind::Card);
+    d.after = if close { d.after.lerp(want, 1.0 - (-dt * 5.0).exp()) } else { want };
+    View { eye: v.eye + d.after, look: v.look + d.after, ..v }
+}
+
+/// The golfer from head to feet after the shot. They turn to this side, and their people stand behind.
 fn reaction(g: &Game, turn: usize, left: bool, tall: f32, t: f32) -> View {
     let from = g.live.as_ref().map_or(g.play(turn).ball, |l| l.before).as_vec3();
     let h = g.live.as_ref().map_or(g.heading, |l| l.heading);
@@ -526,9 +599,9 @@ fn reaction(g: &Game, turn: usize, left: bool, tall: f32, t: f32) -> View {
     let dir = |a: f32| f * a.cos() + r * a.sin();
     let a = turned(g.live.as_ref().is_some_and(|l| l.club == Club::Putter), t);
     let k = tall / 1.75;
-    let eye = above(&g.map, body + dir(a) * 3.25 * k + Vec3::Y * 1.35, 1.0);
-    // Room above the head for what they say.
-    let look = body + Vec3::Y * (tall * 0.70);
+    let eye = above(&g.map, body + dir(a) * 4.0 * k + Vec3::Y * 1.35, 1.0);
+    // The feet stay in, with room above the head for a raised arm.
+    let look = body + Vec3::Y * (tall * 0.60);
     View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look, fov: 0.62 }
 }
 
@@ -546,10 +619,19 @@ fn replay(g: &Game, now: View) -> (Kind, View, f32) {
         return (Kind::Replay(0), View { eye, look: from + Vec3::Y * 0.9, fov: 0.75 }, 0.0);
     }
     if l.club == Club::Putter {
-        // From just past the end, and a long lens while the ball is still far.
+        // From past the end. The golfer is whole in the picture until the ball is on its way.
         let end = l.end.as_vec3();
-        let eye = in_sight(&g.map, above(&g.map, end + h * 2.4 + r * 1.5 + Vec3::Y * 1.1, 0.9), end);
-        return (Kind::Replay(2), View { eye, look: at, fov: close_up(eye, at, 2.6) }, 0.0);
+        let run = (end - from).with_y(0.0).length();
+        let back = (5.2 - run).max(2.4);
+        let eye = in_sight(&g.map, above(&g.map, end + h * back + r * 1.5 + Vec3::Y * 1.1, 0.9), end);
+        if run < SHORT {
+            let look = from.lerp(end, 0.4) + Vec3::Y * 0.8;
+            return (Kind::Replay(2), View { eye, look, fov: close_up(eye, from, 2.9) }, 0.0);
+        }
+        // The ball stays low in the picture.
+        let fov = close_up(eye, at, 2.6);
+        let up = (fov * 0.5).tan() * eye.distance(at) * 0.55;
+        return (Kind::Replay(2), View { eye, look: at + Vec3::Y * up, fov }, 0.0);
     }
     let land = l.land_time as f32;
     if t - 0.8 < land - 1.3 {
