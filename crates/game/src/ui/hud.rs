@@ -1074,8 +1074,10 @@ struct Talk;
 struct Portrait;
 
 fn lesson(p: &mut Kids, t: &Theme, low: f32) {
+    // Between the hole and the wind.
+    let sides = if t.small { UiRect { left: px(268), right: px(172), ..default() } } else { default() };
     p.spawn((
-        pinned(Node { width: percent(100), top: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        pinned(Node { width: percent(100), top: px(low), padding: sides, justify_content: JustifyContent::Center, ..row(0.0) }),
         When(|s| s.h.lesson.is_some() && matches!(s.h.stage, Stage::Aim | Stage::Swing)),
     ))
     .with_children(|p| {
