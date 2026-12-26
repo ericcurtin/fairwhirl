@@ -329,6 +329,32 @@ fn every_screen(size: UVec2, scale: f32, insets: Insets) -> Vec<String> {
 }
 
 #[test]
+fn a_press_counts_though_the_page_is_built_again() {
+    let mut app = phone(UVec2::new(1280, 720), 1.0, default());
+    app.add_systems(PreUpdate, point.after(fit));
+    let window = app.world_mut().spawn((Window { resolution: (1280, 720).into(), ..default() }, PrimaryWindow)).id();
+    go(&mut app, Screen::Home);
+    (0..6).for_each(|_| app.update());
+    let play = |app: &mut App| {
+        let mut all = app.world_mut().query::<(Entity, &Press, &UiGlobalTransform)>();
+        let (e, p, g) = all.iter(app.world()).find(|(_, p, _)| matches!(p.tap, Tap::Go(_))).expect("a button");
+        (e, p.tap, g.translation)
+    };
+    let (before, tap, position) = play(&mut app);
+    let mut finger = |app: &mut App, phase| {
+        app.world_mut().write_message(TouchInput { phase, position, window, force: None, id: 7 });
+        app.update();
+    };
+    finger(&mut app, TouchPhase::Started);
+    app.world_mut().resource_mut::<Profile>().settings.measured = Some(crate::quality::Tier::Lowest);
+    (0..3).for_each(|_| app.update());
+    assert_ne!(play(&mut app).0, before, "the page was not built again, so this shows nothing");
+    finger(&mut app, TouchPhase::Ended);
+    let told: Vec<Tap> = app.world_mut().resource_mut::<Messages<Tapped>>().drain().map(|t| t.0).collect();
+    assert_eq!(told, [tap]);
+}
+
+#[test]
 fn nothing_to_read_or_press_is_under_the_camera_hole() {
     let wide = UVec2::new(2400, 1080);
     let mut bad = every_screen(wide, 2.6, Insets::new([110.0, 0.0, 32.0, 0.0]));

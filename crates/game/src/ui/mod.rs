@@ -241,6 +241,8 @@ struct Finger {
     at: Option<Vec2>,
     from: Vec2,
     held: Option<Entity>,
+    /// What it does. The page may be built again before the finger lifts.
+    tap: Option<Tap>,
     dragged: bool,
     list: Option<Entity>,
 }
@@ -438,6 +440,7 @@ fn point(
         f.from = p;
         f.dragged = false;
         f.held = best.as_ref().map(|b| b.0);
+        f.tap = best.as_ref().map(|b| b.1);
         f.list = list;
     }
     if f.from.distance(p) > 12.0 * w.scale_factor() && (touching || mouse.pressed(MouseButton::Left)) {
@@ -473,14 +476,14 @@ fn point(
         places.0.insert(name.0, s.y);
     }
     if released {
-        if let (Some(h), Some(b)) = (f.held, &best)
-            && h == b.0
+        if let Some(b) = &best
+            && f.tap == Some(b.1)
             && !(f.dragged && f.list.is_some())
             && b.1 != Tap::Spin
         {
             out.write(Tapped(b.1));
         }
-        (f.held, f.list, f.dragged) = (None, None, false);
+        (f.held, f.tap, f.list, f.dragged) = (None, None, None, false);
     }
 }
 
