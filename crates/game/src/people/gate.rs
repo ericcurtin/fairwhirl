@@ -4,6 +4,8 @@
 //! Where the limits come from. They are never taken from what our golfers do today.
 //! - PGA norms: PGA norms for the posture at address, pelvis bent 12 to 27 degrees and trunk 34 to 45,
 //!   as listed in PMC11642117 (2024).
+//!   The hips may tip as far as the chest: the best posture is 45 degrees of trunk with a neutral spine, all of it
+//!   from the hips (review PMC9219256, 2020).
 //! - Knee study: PMC9805371 (2022), at address: lead shin leans inwards by 5.6 +- 2.4 degrees, foot
 //!   turned out by 15.0 +- 5.8, toes 49 +- 4 cm apart. Limits are three deviations wide.
 //! - Weight: 53 +- 5 % on the lead foot, twenty professionals, in the review PMC13198453 (2026). Three deviations.
@@ -187,7 +189,7 @@ impl Sitter {
         let hips = bend(turn(self.id("pelvis")));
         let chest = bend(turn(self.id("spine_03")));
         let says = ["the hips do not tip forward: he sits", "the hips tip too far"];
-        add("lean of the hips", hips, 12.0 - side, 27.0 + side + low, "degrees", says);
+        add("lean of the hips", hips, 12.0 - side, 45.0 + side, "degrees", says);
         let says = ["too upright", "folded over"];
         add("lean of the chest", chest, 34.0 - side, 45.0 + side + low, "degrees", says);
         let says = ["hollow back", "humped back: he bends in the back, not in the hips"];

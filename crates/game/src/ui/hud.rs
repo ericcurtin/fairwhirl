@@ -534,7 +534,12 @@ fn slope_words(s: &See) -> String {
         out[..1].make_ascii_uppercase();
         return out;
     }
-    let (up, side) = s.h.slope;
+    at_the_feet(s.h.slope, s.me.settings.left_handed)
+}
+
+/// The slope at the ball for somebody who hits from the right or the left side of it.
+fn at_the_feet((up, side): (f64, f64), left: bool) -> String {
+    let side = if left { -side } else { side };
     let mut v = Vec::new();
     if up.abs() >= 1.5 {
         v.push(format!("{} {:.0}\u{b0}", if up > 0.0 { "Uphill" } else { "Downhill" }, up.abs()));
@@ -1461,6 +1466,14 @@ fn over(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_slope_is_the_other_way_round_for_left_handed_players() {
+        assert_eq!(at_the_feet((0.0, 4.0), false), "Ball above feet");
+        assert_eq!(at_the_feet((0.0, 4.0), true), "Ball below feet");
+        assert_eq!(at_the_feet((3.0, -4.0), true), "Uphill 3\u{b0}  \u{b7}  Ball above feet");
+        assert_eq!(at_the_feet((-3.0, 1.0), true), "Downhill 3\u{b0}");
+    }
 
     #[test]
     fn tags_go_the_shortest_way_and_stay_there() {
