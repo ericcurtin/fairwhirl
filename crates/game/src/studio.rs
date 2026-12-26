@@ -788,6 +788,14 @@ fn run(
             });
             reel.settle = 3;
         }
+        // `hold here`: the camera stays where it is, whatever happens.
+        "hold" if words.get(1) == Some(&"here") => commands.queue(|w: &mut World| {
+            let mut eyes = w.query_filtered::<(&Transform, &Projection), With<camera::Eye>>();
+            if let Ok((t, Projection::Perspective(p))) = eyes.single(w) {
+                let view = View { eye: t.translation, look: t.translation + t.forward() * 5.0, fov: p.fov };
+                w.resource_mut::<Director>().hold = Some(view);
+            }
+        }),
         "hold" => {
             // `hold near x,y,z,...` counts from the ball: to the right, up, and back from the target.
             let near = words.get(1) == Some(&"near");
@@ -1173,7 +1181,7 @@ fn sloping(map: &fairwhirl_content::terrain::HoleMap, want: &str, left: bool) ->
     let all = (-100..=100).flat_map(|x| (-100..=100).map(move |z| (x as f64 * 2.0, z as f64 * 2.0)));
     all.filter_map(|(x, z)| Some((off(x, z)?, glam::DVec2::new(x, z))))
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .filter(|b| b.0 < 0.05)
+        .filter(|b| b.0 < 0.08)
         .map(|b| b.1)
 }
 
