@@ -89,6 +89,7 @@ pub fn stock(
     mut work: Local<Option<Task<Drawn>>>,
     mut begun: Local<bool>,
     mut seen: Local<Vec<[u8; 3]>>,
+    mut coming: Local<Vec<Task<[(Handle<Image>, Image); 2]>>>,
 ) {
     let _t = crate::pace::took("gallery");
     if !*begun {
@@ -117,6 +118,13 @@ pub fn stock(
         g.lengths = plans.iter().map(|p| p.1).collect();
         g.plans = plans.into_iter().map(|p| images.add(p.0)).collect();
     }
+    coming.retain_mut(|task| {
+        let Some(done) = block_on(poll_once(task)) else { return true };
+        for (h, i) in done {
+            _ = images.insert(&h, i);
+        }
+        false
+    });
     if !(me.is_changed() || desk.is_changed()) && !seen.is_empty() {
         return;
     }
@@ -128,9 +136,14 @@ pub fn stock(
         let inks = [draw::hex(CORAL), draw::hex(SUN), draw::hex(TEAL)];
         for k in &keys {
             if !g.rings.contains_key(k) {
+                // Too long for one frame of a phone, and it happens in the middle of a hole.
                 let s = k.map(|v| v as f32 / 100.0);
-                let pair = (images.add(draw::rings(s, inks, 320)), images.add(draw::rings(s, inks, 96)));
-                g.rings.insert(*k, pair);
+                let [big, small] = [(); 2].map(|_| images.add(Image::transparent()));
+                g.rings.insert(*k, (big.clone(), small.clone()));
+                coming.push(
+                    AsyncComputeTaskPool::get()
+                        .spawn(async move { [(big, draw::rings(s, inks, 320)), (small, draw::rings(s, inks, 96))] }),
+                );
             }
         }
         *seen = keys;

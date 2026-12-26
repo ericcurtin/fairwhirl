@@ -21,7 +21,10 @@ use bevy::{
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
 use std::{
-    sync::atomic::Ordering,
+    sync::atomic::{
+        AtomicU32,
+        Ordering::{self, Relaxed},
+    },
     time::{Duration, Instant},
 };
 
@@ -62,6 +65,12 @@ pub fn slow() -> f32 {
     if PHONE || crate::handheld::on() { 1.0 / 27.0 } else { 1.0 / 52.0 }
 }
 
+/// Are 30 frames a second not held? A frame that misses one beat of the screen takes 44 ms on many
+/// phones, and the next one makes up for it. That alone is no reason for a simpler picture.
+fn uneven(mean: f32, one_in_ten: f32) -> bool {
+    mean > 1.0 / 29.0 || one_in_ten > 0.046
+}
+
 /// Frames a second that a phone may draw.
 #[derive(Resource)]
 struct Pace {
@@ -72,13 +81,24 @@ struct Pace {
 const FAST: f32 = 60.0;
 const EVEN: f32 = 30.0;
 
+/// Microseconds the last frame had left, and how long it really slept for them.
+static SPARE: AtomicU32 = AtomicU32::new(0);
+static SLEPT: AtomicU32 = AtomicU32::new(0);
+
+pub fn rested() -> [f32; 2] {
+    [&SPARE, &SLEPT].map(|v| v.load(Relaxed) as f32 / 1000.0)
+}
+
 /// Waits until the next frame is due.
 fn rest(mut p: ResMut<Pace>) {
     let step = Duration::from_secs_f32(1.0 / p.most);
     let now = Instant::now();
     let due = p.next.filter(|t| *t + step > now).unwrap_or(now);
     // A little early, the screen waits for its own beat.
-    std::thread::sleep(due.saturating_duration_since(now).saturating_sub(Duration::from_millis(1)));
+    let wait = due.saturating_duration_since(now).saturating_sub(Duration::from_millis(1));
+    std::thread::sleep(wait);
+    SPARE.store(wait.as_micros() as u32, Relaxed);
+    SLEPT.store(now.elapsed().as_micros() as u32, Relaxed);
     p.next = Some(due + step);
 }
 
@@ -226,6 +246,7 @@ fn measure(
     if g.times.iter().sum::<f32>() < 4.0 {
         return;
     }
+    let mean = g.times.iter().sum::<f32>() / g.times.len() as f32;
     let typical = median(&mut g.times);
     // One frame in ten is slower than this.
     let worst = g.times[g.times.len() * 9 / 10];
@@ -233,7 +254,9 @@ fn measure(
     let hardest = g.work.get(g.work.len() * 9 / 10).copied();
     g.times.clear();
     g.work.clear();
-    if PHONE && pace.most > EVEN {
+    if let Some(m) = args.most {
+        pace.most = m;
+    } else if PHONE && pace.most > EVEN {
         if typical > 1.0 / 55.0 {
             info!("{:.0} ms a frame, so 30 frames a second from here on", typical * 1000.0);
             pace.most = EVEN;
@@ -243,8 +266,11 @@ fn measure(
     }
     let lower = q.simpler();
     // The last step is also there for a picture that is only uneven.
-    let (every, work) = if lower.as_ref().is_some_and(|l| l.plain) { (worst, hardest) } else { (typical, work) };
-    let slow = beat::slow(every, work, kept(beat.as_deref(), &me), slow()) && !fixed;
+    let slow = if lower.as_ref().is_some_and(|l| l.plain) {
+        uneven(mean, worst) && hardest.is_none_or(|w| w > 0.028)
+    } else {
+        beat::slow(typical, work, kept(beat.as_deref(), &me), slow())
+    } && !fixed;
     if let (true, Some(l)) = (slow, lower) {
         info!("this computer is slow at {}, trying {}", q.label(), l.label());
         (me.settings.measured, me.settings.plain) = (Some(l.tier), l.plain);
@@ -322,6 +348,13 @@ mod tests {
         v.extend([0.2; 20]);
         assert!(median(&mut v) < slow());
         assert!(median(&mut [0.03; 50]) > slow());
+    }
+
+    #[test]
+    fn a_missed_beat_does_not_count_as_uneven() {
+        assert!(!uneven(0.0334, 0.0445));
+        // 28 frames a second, or every tenth frame two beats late.
+        assert!(uneven(0.0357, 0.0400) && uneven(0.0334, 0.0550));
     }
 
     #[test]

@@ -12,7 +12,7 @@ use crate::{
     quality::Quality,
     studio::Args,
     ui::{self, gallery::Gallery},
-    world::{Loaded, Order, Ready, Soon, kit::Kit},
+    world::{Loaded, Order, Ready, Soon, kit::Kit, sky::Lit},
 };
 use bevy::{
     prelude::*,
@@ -22,9 +22,11 @@ use bevy::{
         render_asset::{RenderAssetBytesPerFrame, RenderAssetBytesPerFrameLimiter, prepare_assets},
         renderer::RenderDevice,
         texture::GpuImage,
+        view::ExtractedWindow,
     },
     ui::UiSystems,
 };
+use std::{sync::OnceLock, time::Instant};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
@@ -56,9 +58,40 @@ pub struct Opening {
     work: Vec<f32>,
 }
 
+/// Real seconds since the system started the program, or since the first call where it does not tell.
+pub fn since() -> f32 {
+    static BEGAN: OnceLock<(Instant, f32)> = OnceLock::new();
+    let (at, before) = BEGAN.get_or_init(|| (Instant::now(), age().unwrap_or_default()));
+    at.elapsed().as_secs_f32() + before
+}
+
+/// How long the process is there.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn age() -> Option<f32> {
+    let read = |file| std::fs::read_to_string(file).ok();
+    let stat = read("/proc/self/stat")?;
+    let ticks: f64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
+    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: it only writes to `now`.
+    if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut now) } != 0 {
+        return None;
+    }
+    Some((now.tv_sec as f64 + now.tv_nsec as f64 * 1e-9 - ticks / 100.0) as f32)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn age() -> Option<f32> {
+    None
+}
+
+/// Writes down when the start got this far.
+pub fn mark(what: &str) {
+    info!("{what}: {:.2} s", since());
+}
+
 impl Opening {
     fn turn(&mut self, act: Act, card: Option<&RenderDevice>) {
-        info!("{act:?} after {:?} took {:.1} s", self.act, self.time);
+        info!("{act:?} after {:?} took {:.1} s, {:.1} s since the start", self.act, self.time, since());
         memory::note(&format!("{act:?}"), card);
         (self.act, self.time, self.quiet, self.most) = (act, 0.0, 0, 0);
         self.times.clear();
@@ -72,6 +105,8 @@ impl Plugin for OpeningPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Opening>()
             .insert_resource(RenderAssetBytesPerFrame::new(bytes(true)))
+            .add_systems(PreStartup, || mark("systems of the start"))
+            .add_systems(PostStartup, || mark("they are done"))
             .add_systems(Update, open.run_if(in_state(Screen::Loading)))
             .add_systems(OnExit(Screen::Loading), curtain)
             .add_systems(Update, lift)
@@ -79,7 +114,16 @@ impl Plugin for OpeningPlugin {
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             let turn = whole_shapes.after(prepare_assets::<GpuImage>).before(prepare_assets::<RenderMesh>);
             r.add_systems(Render, turn.in_set(RenderSystems::PrepareAssets));
+            r.add_systems(Render, frames.in_set(RenderSystems::Cleanup));
         }
+    }
+}
+
+/// Tells when the first pictures are out.
+fn frames(windows: Query<&ExtractedWindow>, mut shown: Local<u32>) {
+    if *shown < 3 && (windows.is_empty() || windows.iter().any(|w| w.swap_chain_texture_format.is_some())) {
+        *shown += 1;
+        mark(&format!("picture {}", *shown));
     }
 }
 
@@ -102,11 +146,7 @@ fn open(
     mut o: ResMut<Opening>,
     (ready, loaded, soon): (Res<Ready>, Option<Res<Loaded>>, Option<Res<Soon>>),
     (kit, server, g, pipes, card): (Res<Kit>, Res<AssetServer>, Res<Gallery>, Res<Pipes>, Option<Res<RenderDevice>>),
-    (actors, coming, lit): (
-        Query<&crate::people::Actor>,
-        Query<(), With<Arriving>>,
-        Query<(), (With<Eye>, With<EnvironmentMapLight>)>,
-    ),
+    (actors, coming, lit): (Query<&crate::people::Actor>, Query<(), With<Arriving>>, Query<(), (With<Eye>, With<Lit>)>),
     time: Res<Time<Real>>,
     args: Res<Args>,
     mut q: ResMut<Quality>,
@@ -119,7 +159,7 @@ fn open(
     let (dt, card) = (time.delta_secs(), card.as_deref());
     o.time += dt;
     let waiting = pipes.waiting();
-    // The light of the sky comes late and changes every shader.
+    // The light of the sky comes late.
     o.quiet = if waiting == 0 && !lit.is_empty() { o.quiet + 1 } else { 0 };
     o.most = o.most.max(waiting);
     let shaders = if o.most == 0 { 0.0 } else { 1.0 - waiting as f32 / o.most as f32 };

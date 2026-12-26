@@ -237,6 +237,7 @@ fn finish(
     server: Res<AssetServer>,
     mut s: Stores,
     eye: Query<Entity, Or<(With<Eye>, With<Mirror>)>>,
+    glow: Query<Entity, With<sky::Glow>>,
     mirror: Option<Res<crate::camera::MirrorPicture>>,
 ) {
     let (Some(mut making), Some(lights), Some(art), Some(nursery), Some(yard)) = (making, lights, art, nursery, yard) else {
@@ -274,7 +275,7 @@ fn finish(
     life::gulls(&mut commands, root, &map, &yard);
 
     let env = lights.0.iter().find(|l| l.0 == weather.mood.file).and_then(|l| s.images.get(&l.1));
-    let cube = env.and_then(|i| sky::light_cube(i, weather.turn)).map(|i| s.images.add(i));
+    let cube = env.and_then(|i| sky::light_cube(i, weather.turn));
     if cube.is_none() {
         error!("no light from the sky: {} is missing", weather.mood.file);
     }
@@ -286,11 +287,16 @@ fn finish(
             falloff: FogFalloff::Exponential { density: 1.0 / weather.mood.haze_reach },
             ..default()
         });
-        if let Some(c) = &cube {
-            // The engine works out new light only where there is none.
-            e.remove::<EnvironmentMapLight>();
-            e.insert(GeneratedEnvironmentMapLight { environment_map: c.clone(), intensity: weather.mood.fill, ..default() });
-        }
+        e.remove::<sky::Lit>();
+    }
+    glow.iter().for_each(|e| commands.entity(e).despawn());
+    let intensity = weather.mood.fill;
+    if q.tier == Tier::Lowest {
+        let specular_map = s.images.add(sky::dull_light(cube.as_ref()));
+        let diffuse_map = specular_map.clone();
+        commands.spawn((sky::Glow, EnvironmentMapLight { diffuse_map, specular_map, intensity, ..default() }));
+    } else if let Some(environment_map) = cube.map(|i| s.images.add(i)) {
+        commands.spawn((sky::Glow, GeneratedEnvironmentMapLight { environment_map, intensity, ..default() }));
     }
     commands.insert_resource(Loaded { order: made.order, map, root, weather, fields });
 }
@@ -299,22 +305,31 @@ fn finish(
 /// and not again for every frame.
 fn settle_light(
     mut commands: Commands,
-    loaded: Option<Res<Loaded>>,
-    fresh: Query<Entity, (With<GeneratedEnvironmentMapLight>, With<EnvironmentMapLight>)>,
+    glow: Query<(Entity, &EnvironmentMapLight, Has<GeneratedEnvironmentMapLight>), With<sky::Glow>>,
+    eyes: Query<(Entity, Has<sky::Lit>), Or<(With<Eye>, With<Mirror>)>>,
     pipes: Res<crate::pipes::Pipes>,
     mut frames: Local<u32>,
 ) {
-    if loaded.is_none_or(|l| l.is_changed()) || fresh.is_empty() {
+    let Ok((e, light, busy)) = glow.single() else {
         *frames = 0;
         return;
+    };
+    // Its pictures are on the graphics card one frame after they were made. The light before
+    // stays until then: without any, all shaders would be made once more.
+    if eyes.iter().any(|(_, lit)| !lit) {
+        *frames += 1;
+        if *frames > 2 {
+            eyes.iter().for_each(|(e, _)| _ = commands.entity(e).insert((sky::Lit, light.clone())));
+            *frames = 0;
+        }
+        return;
     }
-    if pipes.waiting() == 0 {
+    if busy && pipes.waiting() == 0 {
         *frames += 1;
     }
     if *frames > 60 {
-        for e in &fresh {
-            commands.entity(e).remove::<GeneratedEnvironmentMapLight>();
-        }
+        *frames = 0;
+        commands.entity(e).remove::<GeneratedEnvironmentMapLight>();
     }
 }
 

@@ -194,6 +194,28 @@ pub fn follow(cam: Query<&GlobalTransform, With<crate::camera::Eye>>, mut dome: 
     }
 }
 
+/// Works out the light of the sky for the cameras.
+#[derive(Component)]
+pub struct Glow;
+
+/// A camera that sees by the light of this hole's sky.
+#[derive(Component)]
+pub struct Lit;
+
+/// No light, for a camera before the first hole. The shaders are the same with it as with a sky.
+pub fn dark(images: &mut Assets<Image>) -> EnvironmentMapLight {
+    let mut img = Image::new_fill(
+        Extent3d { width: 1, height: 1, depth_or_array_layers: 6 },
+        TextureDimension::D2,
+        &[0; 8],
+        TextureFormat::Rgba16Float,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..default() });
+    let img = images.add(img);
+    EnvironmentMapLight { diffuse_map: img.clone(), specular_map: img, ..default() }
+}
+
 /// Turns the small light panorama into the cube map the engine wants.
 pub fn light_cube(env: &Image, turn: f32) -> Option<Image> {
     const N: u32 = 64;
@@ -208,17 +230,7 @@ pub fn light_cube(env: &Image, turn: f32) -> Option<Image> {
     for face in 0..6 {
         for y in 0..N {
             for x in 0..N {
-                let u = (x as f32 + 0.5) / N as f32 * 2.0 - 1.0;
-                let v = (y as f32 + 0.5) / N as f32 * 2.0 - 1.0;
-                let d = match face {
-                    0 => Vec3::new(1.0, -v, -u),
-                    1 => Vec3::new(-1.0, -v, u),
-                    2 => Vec3::new(u, 1.0, v),
-                    3 => Vec3::new(u, -1.0, -v),
-                    4 => Vec3::new(u, -v, 1.0),
-                    _ => Vec3::new(-u, -v, -1.0),
-                }
-                .normalize();
+                let d = toward(face, x as usize, y as usize, N as usize).normalize();
                 // Cube maps are left handed.
                 let d = Vec3::new(d.x, d.y, -d.z);
                 let a = (d.x.atan2(-d.z) / std::f32::consts::TAU + 0.5 + turn).rem_euclid(1.0);
@@ -236,14 +248,96 @@ pub fn light_cube(env: &Image, turn: f32) -> Option<Image> {
             }
         }
     }
+    Some(cube(N, out))
+}
+
+/// Six square faces of numbers with half precision.
+fn cube(n: u32, data: Vec<u8>) -> Image {
     let mut img = Image::new(
-        Extent3d { width: N, height: N, depth_or_array_layers: 6 },
+        Extent3d { width: n, height: n, depth_or_array_layers: 6 },
         TextureDimension::D2,
-        out,
+        data,
         TextureFormat::Rgba16Float,
         RenderAssetUsages::RENDER_WORLD,
     );
     img.sampler = ImageSampler::linear();
     img.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..default() });
-    Some(img)
+    img
+}
+
+/// Where the middle of a texel of a cube map looks, not normalized.
+fn toward(face: usize, x: usize, y: usize, n: usize) -> Vec3 {
+    let [u, v] = [x, y].map(|i| (i as f32 + 0.5) / n as f32 * 2.0 - 1.0);
+    match face {
+        0 => Vec3::new(1.0, -v, -u),
+        1 => Vec3::new(-1.0, -v, u),
+        2 => Vec3::new(u, 1.0, v),
+        3 => Vec3::new(u, -1.0, -v),
+        4 => Vec3::new(u, -v, 1.0),
+        _ => Vec3::new(-u, -v, -1.0),
+    }
+}
+
+/// The light that a dull surface gets from the whole sky, for every way it can face. The simplest
+/// quality needs no more, and nine numbers for each colour hold it. The engine works out the same
+/// with the graphics card, which takes a phone 24 ms in every frame.
+pub fn dull_light(sky: Option<&Image>) -> Image {
+    const N: usize = 16;
+    let waves = |d: Vec3| {
+        let (x, y, z) = (d.x, d.y, d.z);
+        let first = [0.282095, 0.488603 * y, 0.488603 * z, 0.488603 * x, 1.092548 * x * y, 1.092548 * y * z];
+        let last = [0.315392 * (3.0 * z * z - 1.0), 1.092548 * x * z, 0.546274 * (x * x - y * y)];
+        std::array::from_fn::<f32, 9, _>(|i| if i < 6 { first[i] } else { last[i - 6] })
+    };
+    let mut sum = [Vec3::ZERO; 9];
+    if let Some((n, data)) = sky.and_then(|s| Some((s.width() as usize, s.data.as_ref()?))) {
+        for (i, p) in data.chunks_exact(8).enumerate() {
+            let d = toward(i / (n * n), i % n, i / n % n, n);
+            let c = Vec3::from_array(std::array::from_fn(|k| half::f16::from_le_bytes([p[k * 2], p[k * 2 + 1]]).to_f32()));
+            // Texels in the corners cover less of the sky.
+            let part = 4.0 / (n * n) as f32 / d.length().powi(3);
+            sum.iter_mut().zip(waves(d.normalize())).for_each(|(s, w)| *s += c * w * part);
+        }
+    }
+    let soft = |i: usize| [1.0, 2.0 / 3.0, 0.25][(i > 0) as usize + (i > 3) as usize];
+    let mut out = Vec::with_capacity(N * N * 6 * 8);
+    for i in 0..N * N * 6 {
+        let w = waves(toward(i / (N * N), i % N, i / N % N, N).normalize());
+        let c: Vec3 = (0..9).map(|i| sum[i] * w[i] * soft(i)).sum();
+        for v in c.max(Vec3::ZERO).extend(1.0).to_array() {
+            out.extend(half::f16::from_f32(v).to_le_bytes());
+        }
+    }
+    cube(N as u32, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dull_light_is_the_mean_of_the_half_sky() {
+        let sky = |f: &dyn Fn(Vec3) -> f32| {
+            let n = 32;
+            let v = |i: usize| f(toward(i / (n * n), i % n, i / n % n, n).normalize());
+            let all = (0..n * n * 6).flat_map(|i| [v(i), v(i), v(i), 1.0]);
+            cube(n as u32, all.flat_map(|v| half::f16::from_f32(v).to_le_bytes()).collect())
+        };
+        // Next to the middle of the faces to the right, up and down.
+        let seen = |img: &Image| {
+            let (n, data) = (img.width() as usize, img.data.as_ref().unwrap());
+            [0, 2, 3].map(|face| {
+                let at = ((face * n + n / 2) * n + n / 2) * 8;
+                half::f16::from_le_bytes([data[at], data[at + 1]]).to_f32()
+            })
+        };
+        let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.03);
+        let even = seen(&dull_light(Some(&sky(&|_| 0.5))));
+        assert!(near(even, [0.5; 3]), "{even:?}");
+        let above = seen(&dull_light(Some(&sky(&|d| (d.y > 0.0) as u32 as f32))));
+        // As much of the upper half as a surface that faces this way can see.
+        let right = [0, 2, 3].map(|face| (1.0 + toward(face, 8, 8, 16).normalize().y) / 2.0);
+        assert!(near(above, right), "{above:?} {right:?}");
+        assert_eq!(seen(&dull_light(None)), [0.0; 3]);
+    }
 }

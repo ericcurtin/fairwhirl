@@ -91,6 +91,7 @@ pub fn spawn(
 ) {
     let lens = Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.08, far: 20000.0, ..default() });
     let exposure = Exposure { ev100: 11.35 };
+    let dark = crate::world::sky::dark(images);
     let eye_id = commands
         .spawn((
             Eye,
@@ -107,6 +108,7 @@ pub fn spawn(
                 highlights: ColorGradingSection::default(),
             },
             shade(q.soft),
+            dark.clone(),
             RenderLayers::from_layers(&[0, MAIN_ONLY]),
             edges(q.msaa),
         ))
@@ -183,6 +185,7 @@ pub fn spawn(
             exposure,
             Tonemapping::None,
             Msaa::Off,
+            dark,
         ));
     }
 }
