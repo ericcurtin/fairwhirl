@@ -9,6 +9,8 @@ mod drill;
 #[cfg(test)]
 mod flesh;
 mod gallery;
+#[cfg(test)]
+mod gate;
 mod girth;
 pub mod grip;
 #[cfg(test)]
