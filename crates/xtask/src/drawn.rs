@@ -14,7 +14,7 @@ pub fn put(bundle: &Path) -> Result<Vec<String>> {
     let course = &fairwhirl_content::courses()[0];
     let draw = |p: &Piece| {
         let c = p.draw(course);
-        let packed = Packed::new(&c.bytes(), c.w as u32, c.h as u32).ok_or_else(|| format!("{p:?} has an odd size"))?;
+        let packed = Packed::new(&c.bytes(), c.w as u32, c.h as u32, false).ok_or_else(|| format!("{p:?} has an odd size"))?;
         Ok((format!("{p:?}"), packed))
     };
     let mut out = vec![];

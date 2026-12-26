@@ -86,7 +86,7 @@ fn complete(img: &mut Image, file: &Path) {
     for t in 0..times {
         small = Some(halve(small.as_deref().unwrap_or(data), w >> t, h >> t, holes));
     }
-    let (all, n) = chain(small.as_deref().unwrap_or(data), w >> times, h >> times);
+    let (all, n) = chain(small.as_deref().unwrap_or(data), w >> times, h >> times, true);
     let clamp = matches!(&img.sampler, ImageSampler::Descriptor(s) if s.address_mode_u == ImageAddressMode::ClampToEdge);
     img.data = Some(all);
     (img.texture_descriptor.size.width, img.texture_descriptor.size.height) = ((w >> times) as u32, (h >> times) as u32);

@@ -33,8 +33,9 @@ fn coverage(px: &[u8], scale: f32) -> f32 {
     n as f32 / (px.len() / 4) as f32
 }
 
-/// All levels one after another, and how many. Leaves keep their density as they shrink.
-pub fn chain(base: &[u8], w: usize, h: usize) -> (Vec<u8>, u32) {
+/// All levels one after another, and how many. With `leaves` whatever has holes keeps its density as
+/// it shrinks. Icons and the like must not: they would turn pale.
+pub fn chain(base: &[u8], w: usize, h: usize, leaves: bool) -> (Vec<u8>, u32) {
     let cutout = base.chunks_exact(4).any(|p| p[3] < 250);
     let want = if cutout { coverage(base, 1.0) } else { 1.0 };
     let (mut all, mut level, mut lw, mut lh, mut n) = (base.to_vec(), base.to_vec(), w, h, 1);
@@ -42,7 +43,7 @@ pub fn chain(base: &[u8], w: usize, h: usize) -> (Vec<u8>, u32) {
         level = halve(&level, lw, lh, cutout);
         (lw, lh) = ((lw / 2).max(1), (lh / 2).max(1));
         n += 1;
-        if cutout && lw * lh > 16 {
+        if leaves && cutout && lw * lh > 16 {
             let (mut lo, mut hi) = (0.5f32, 4.0f32);
             for _ in 0..7 {
                 let mid = (lo + hi) * 0.5;
@@ -68,10 +69,24 @@ mod tests {
         for (i, p) in px.chunks_exact_mut(4).enumerate() {
             p[3] = if i % 4 == 0 { 255 } else { 0 };
         }
-        let (all, n) = chain(&px, 64, 32);
+        let (all, n) = chain(&px, 64, 32, true);
         assert_eq!(n, 7);
         let texels: usize = [64 * 32, 32 * 16, 16 * 8, 8 * 4, 4 * 2, 2, 1].iter().sum();
         assert_eq!(all.len(), texels * 4);
         assert!(coverage(&all[64 * 32 * 4..][..32 * 16 * 4], 1.0) > 0.2);
+    }
+
+    #[test]
+    fn a_solid_shape_stays_solid_as_it_shrinks() {
+        let mut px = vec![0u8; 32 * 32 * 4];
+        for (i, p) in px.chunks_exact_mut(4).enumerate() {
+            p[3] = if i % 32 < 16 { 255 } else { 0 };
+        }
+        let (all, _) = chain(&px, 32, 32, false);
+        let levels = [32 * 32, 16 * 16, 8 * 8, 4 * 4];
+        for n in 1..levels.len() {
+            let from: usize = levels[..n].iter().sum();
+            assert_eq!(all[from * 4..][3], 255, "level {n}");
+        }
     }
 }

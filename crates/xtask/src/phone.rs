@@ -82,7 +82,7 @@ fn kept(keep: &Path, parts: &[&[u8]], size: u32, make: impl FnOnce() -> Result<O
 fn pack(keep: &Path, bytes: &[u8], most: u32) -> Result<Vec<u8>> {
     let made = kept(keep, &[bytes], most, || {
         let (px, w, h) = shrink(plain(bytes)?, most);
-        Ok(Packed::new(&px, w, h))
+        Ok(Packed::new(&px, w, h, true))
     })?;
     Ok(made.unwrap_or_else(|| bytes.to_vec()))
 }
@@ -95,7 +95,7 @@ fn relief(keep: &Path, n: &[u8], r: &[u8]) -> Result<Vec<u8>> {
             return Err("relief and roughness differ in size".into());
         }
         let px: Vec<u8> = n.chunks_exact(4).zip(r.chunks_exact(4)).flat_map(|(n, r)| [n[0], n[1], r[1], r[0]]).collect();
-        Ok(Packed::new(&px, w, h))
+        Ok(Packed::new(&px, w, h, true))
     })?;
     made.ok_or_else(|| "this ground picture has an odd size".into())
 }
@@ -529,7 +529,7 @@ mod tests {
         for round in 0..40u8 {
             std::thread::scope(|s| {
                 for _ in 0..8 {
-                    s.spawn(|| kept(&keep, &[&[round]], 4, || Ok(Packed::new(&[9; 64], 4, 4))).unwrap());
+                    s.spawn(|| kept(&keep, &[&[round]], 4, || Ok(Packed::new(&[9; 64], 4, 4, true))).unwrap());
                 }
             });
         }

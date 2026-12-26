@@ -43,12 +43,12 @@ fn sizes(w: u32, h: u32, levels: u32) -> impl Iterator<Item = (usize, usize)> {
 }
 
 impl Packed {
-    /// Packs RGBA8. Graphics chips want sides that can be divided by 4.
-    pub fn new(px: &[u8], w: u32, h: u32) -> Option<Self> {
+    /// Packs RGBA8. Graphics chips want sides that can be divided by 4. For `leaves` see [`chain`].
+    pub fn new(px: &[u8], w: u32, h: u32, leaves: bool) -> Option<Self> {
         if w == 0 || h == 0 || !w.is_multiple_of(4) || !h.is_multiple_of(4) || px.len() != (w * h * 4) as usize {
             return None;
         }
-        let (all, levels) = chain(px, w as usize, h as usize);
+        let (all, levels) = chain(px, w as usize, h as usize, leaves);
         let (mut out, mut from) = (vec![], 0);
         for (w, h) in sizes(w, h, levels) {
             let level = &all[from..from + w * h * 4];
@@ -160,7 +160,7 @@ mod tests {
     fn others_read_the_blocks_the_same_way() {
         for alpha in [false, true] {
             let px = picture(64, 32, alpha);
-            let p = Packed::new(&px, 64, 32).unwrap();
+            let p = Packed::new(&px, 64, 32, true).unwrap();
             assert_eq!(p.levels, 7);
             assert_eq!(Packed::read(&p.write()).as_ref(), Some(&p));
             let own = p.plain();
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn one_colour_stays_as_it_is() {
         for c in [[0, 0, 0, 255], [255, 255, 255, 255], [128, 128, 255, 255], [10, 200, 90, 0], [90, 14, 33, 120]] {
-            let got = Packed::new(&c.repeat(64), 8, 8).unwrap().plain();
+            let got = Packed::new(&c.repeat(64), 8, 8, true).unwrap().plain();
             let far = got.chunks(4).flat_map(|p| (0..4).map(move |i| p[i].abs_diff(c[i]))).max();
             assert!(far <= Some(2), "{c:?}: {:?}", &got[..4]);
         }
@@ -184,9 +184,9 @@ mod tests {
 
     #[test]
     fn broken_files_are_refused() {
-        let file = Packed::new(&picture(16, 16, false), 16, 16).unwrap().write();
+        let file = Packed::new(&picture(16, 16, false), 16, 16, true).unwrap().write();
         assert_eq!(Packed::read(&file[..file.len() - 1]), None);
         assert_eq!(Packed::read(b"FWTX"), None);
-        assert!(Packed::new(&[0; 6 * 6 * 4], 6, 6).is_none());
+        assert!(Packed::new(&[0; 6 * 6 * 4], 6, 6, true).is_none());
     }
 }
