@@ -403,7 +403,8 @@ fn tags_keep_clear_of_the_golfer() {
                 for n in 0..40 {
                     let wave = (n as f32 * 0.12).sin().max(0.0);
                     let (tags, things) = step(&mut app, flag, wave, putting);
-                    assert_eq!(tags.len(), if putting { 1 } else { 2 });
+                    assert!(tags.len() == 1 || tags.len() == 2 && !putting);
+                    last = last.filter(|l| l.len() == tags.len());
                     for (i, t) in tags.iter().enumerate() {
                         let hit = things.iter().chain(&tags[..i]).find(|o| {
                             let both = t.intersect(**o);

@@ -774,7 +774,10 @@ fn act(
         a.without = without;
         let fresh = a.pose.is_none();
         let mut pose = match &a.pose {
-            old if matches!(a.who, Who::Fan { .. }) => a.girth.step(&skel, old.as_ref(), &want, rate, dt),
+            // Far away nobody sees where a hand rests.
+            old if matches!(a.who, Who::Fan { .. }) && (far < 25.0 || old.is_none()) => {
+                a.girth.step(&skel, old.as_ref(), &want, rate, dt)
+            }
             Some(old) if rate < 90.0 => old.follow(&want, rate, dt),
             _ => want,
         };

@@ -564,22 +564,32 @@ struct Drift {
     order: u8,
     way: Option<usize>,
     off: Vec2,
+    /// Too far from its point to say anything about it.
+    lost: bool,
 }
 
 impl Drift {
-    fn aim(&mut self, tag: Rect, blocks: &[Rect], room: Rect) -> Vec2 {
+    fn aim(&mut self, tag: Rect, blocks: &[Rect], room: Rect) -> Option<Vec2> {
         let ways = WAYS.map(|w| clear(tag, blocks, w, room));
         // Not into a corner where the next wave of an arm would drive it out again.
         let tight = |o: Vec2| o != Vec2::ZERO && (tag.min.x + o.x < 150.0 || tag.max.x + o.x > room.max.x - 80.0);
         let cost = |i: usize| ways[i].map(|o| o.length() * [1.0, 1.0, 1.1, 1.3][i] + if tight(o) { 200.0 } else { 0.0 });
         let best = (0..4).filter(|i| cost(*i).is_some()).min_by(|a, b| cost(*a).partial_cmp(&cost(*b)).unwrap());
-        let Some(best) = best else { return self.off };
         let stays = self.way.filter(|w| ways[*w].is_some_and(|o| o != Vec2::ZERO && o.length() < room.width() * 0.35));
-        let way = stays.unwrap_or(best);
+        let way = stays.or(best)?;
         let to = ways[way].unwrap_or_default();
         self.way = (to != Vec2::ZERO).then_some(way);
-        to
+        Some(to)
     }
+}
+
+const GAUGE: f32 = 80.0;
+
+/// Stands before the golfer, on the other side for the left-handed.
+#[derive(Component)]
+struct Beside {
+    middle: f32,
+    off: f32,
 }
 
 /// Pull and target.
@@ -590,12 +600,13 @@ fn gauge(p: &mut Kids, t: &Theme) {
         pinned(Node {
             left: percent(50),
             // Beside the golfer, who stands in the middle of the whole screen.
-            margin: UiRect::left(px((t.rim.right - t.rim.left) * 0.5 + if t.small { 96.0 } else { 132.0 })),
+            width: px(GAUGE),
             bottom: px(if t.small { 60.0 } else { 104.0 }),
             align_items: AlignItems::Center,
             ..col(8.0)
         }),
         When(|s| s.aiming() && !(s.real() && !s.h.putting)),
+        Beside { middle: (t.rim.right - t.rim.left) * 0.5, off: if t.small { 90.0 } else { 126.0 } },
         Firm,
     ))
     .with_children(|p| {
@@ -1144,6 +1155,7 @@ fn follow(
         Live<Tall, Node>,
         Query<(&Spot, &mut Drift, &mut Node, &mut Visibility, &ComputedNode)>,
         Live<Lift, Node>,
+        Live<Beside, Node>,
     )>,
     firm: Query<(&ComputedNode, &UiGlobalTransform), With<Firm>>,
     mut words: Query<(&Words, &mut Text)>,
@@ -1172,6 +1184,12 @@ fn follow(
             n.bottom = v;
         }
     }
+    for (b, mut n) in &mut nodes.p4() {
+        let v = px(b.middle + if me.settings.left_handed { -b.off - GAUGE } else { b.off });
+        if n.margin.left != v {
+            n.margin.left = v;
+        }
+    }
     let rim = Vec2::new(t.rim.left, t.rim.top);
     let mut blocks: Vec<Rect> = firm
         .iter()
@@ -1191,13 +1209,9 @@ fn follow(
         let at = (f.0)(&s)
             .map(|p| p / t.unit - rim)
             .filter(|p| p.x > -60.0 && p.x < t.size.x + 60.0 && p.y > -20.0 && p.y < t.size.y + 40.0);
-        let show = if at.is_some() { Visibility::Inherited } else { Visibility::Hidden };
-        let fresh = *vis != show;
-        if fresh {
-            *vis = show;
-        }
         let Some(p) = at else {
             drift.way = None;
+            vis.set_if_neq(Visibility::Hidden);
             continue;
         };
         let size = own.size * own.inverse_scale_factor;
@@ -1206,6 +1220,16 @@ fn follow(
         // The tag stands on its point.
         let tag = Rect::from_corners(p - Vec2::new(size.x * 0.5, size.y), p + Vec2::X * size.x * 0.5);
         let to = drift.aim(tag, &blocks, room);
+        // The flag keeps its tag until the swing.
+        let far = to.is_none_or(|o| o.length() > if drift.lost { 90.0 } else { 130.0 });
+        drift.lost = far && (drift.order > 1 || hud.stage == Stage::Swing) || drift.lost && hud.stage == Stage::Swing;
+        let to = to.unwrap_or(drift.off);
+        let show = if drift.lost { Visibility::Hidden } else { Visibility::Inherited };
+        let fresh = vis.set_if_neq(show);
+        if drift.lost {
+            drift.way = None;
+            continue;
+        }
         // Gently, but out of the way at once.
         let now = Rect { min: tag.min + drift.off, max: tag.max + drift.off };
         let rate = if blocks.iter().any(|b| !now.intersect(*b).is_empty()) { 24.0 } else { 7.0 };
@@ -1350,21 +1374,21 @@ mod tests {
         let room = Rect::new(0.0, 0.0, 1200.0, 700.0);
         let tag = |x: f32, y: f32| Rect::new(x, y, x + 180.0, y + 32.0);
         let bar = Rect::new(400.0, 100.0, 440.0, 340.0);
-        let moved = |x: f32, y: f32| Drift::default().aim(tag(x, y), &[bar], room);
+        let moved = |x: f32, y: f32| Drift::default().aim(tag(x, y), &[bar], room).unwrap();
         assert_eq!(moved(100.0, 150.0), Vec2::ZERO);
         assert_eq!(moved(230.0, 150.0), Vec2::new(-10.5, 0.0));
         assert_eq!(moved(430.0, 200.0), Vec2::new(10.5, 0.0));
         assert_eq!(moved(330.0, 80.0), Vec2::new(0.0, -12.5));
         // Past the next thing too, and never out of the picture.
         let two = [bar, Rect::new(150.0, 100.0, 230.0, 340.0)];
-        assert_eq!(Drift::default().aim(tag(225.0, 300.0), &two, room), Vec2::new(0.0, 40.5));
-        assert_eq!(Drift::default().aim(tag(225.0, 200.0), &two, room), Vec2::new(0.0, -132.5));
-        assert_eq!(Drift::default().aim(tag(40.0, 200.0), &[Rect::new(100.0, 0.0, 190.0, 340.0)], room).x, 150.5);
+        assert_eq!(Drift::default().aim(tag(225.0, 300.0), &two, room), Some(Vec2::new(0.0, 40.5)));
+        assert_eq!(Drift::default().aim(tag(225.0, 200.0), &two, room), Some(Vec2::new(0.0, -132.5)));
+        assert_eq!(Drift::default().aim(tag(40.0, 200.0), &[Rect::new(100.0, 0.0, 190.0, 340.0)], room).unwrap().x, 150.5);
         // Somebody waves: the tag keeps to its side.
         let mut d = Drift::default();
         let sides: Vec<f32> = (0..40)
             .map(|i| (i as f32 * 0.7).sin() * 40.0)
-            .map(|w| d.aim(tag(300.0, 200.0), &[Rect::new(340.0 - w, 90.0, 442.0 + w, 600.0)], room).x)
+            .map(|w| d.aim(tag(300.0, 200.0), &[Rect::new(340.0 - w, 90.0, 442.0 + w, 600.0)], room).unwrap().x)
             .collect();
         assert!(sides.iter().all(|x| x.signum() == sides[0].signum() && *x != 0.0), "{sides:?}");
     }
