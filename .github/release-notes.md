@@ -13,7 +13,7 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Known faults**
 
-- **Android:** tried on one phone only, a Redmi 13. A test version just before this one held about 30 frames a second on hole 1, but the flight over the hole and the way to the green were slower (22 to 24), and single frames still take too long. Other holes and long play have not been measured. The first start takes 15 to 20 seconds.
+- **Android:** tried on one phone only, a Redmi 13. Version 0.1.5 runs at about 30 frames a second there in most of hole 1, with the plainest picture, which the game chooses by itself. The flight over the hole, the second shot and the way to the green still drop to between 21 and 25, and single frames take up to twice as long as they should elsewhere. Other holes and long play have not been measured.
 - **Golfers:** Crappy Gilmoor crouches at the ball with his hands almost in his lap, which looks wrong. In some moves of all golfers an arm goes through the body or a wrist bends too far. The caddie and the bag are often cut off by the edge of the picture. We are working on this now.
 - **Launch monitor:** the club is a guess from the measured numbers, and neighbouring clubs are often hard to tell apart. Correct it after the shot if it matters to you.
 - **Windows laptops with two graphics chips:** the picture could run at half speed. The game now notices this and goes round it, but that has not been tried on such a laptop yet. If it still looks jerky, switch off "Wait for the screen" in the settings.
