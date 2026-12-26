@@ -1130,6 +1130,15 @@ impl Skeleton {
         }
     }
 
+    pub fn hips(&self) -> usize {
+        self.ids.pelvis
+    }
+
+    /// The bone of the head, and which way is up on it.
+    pub fn crown(&self) -> (usize, Vec3) {
+        (self.ids.head, self.bones[self.ids.head].rot.inverse() * Vec3::Y)
+    }
+
     pub fn palm_rest(&self, s: usize) -> (Vec3, Vec3, f32) {
         let (f, _, n, l) = self.palm(s);
         (f, n, l)

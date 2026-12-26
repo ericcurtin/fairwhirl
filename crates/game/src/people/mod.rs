@@ -524,6 +524,22 @@ fn outline(
         let points = all.flat_map(|p| [p + across, p - across, p + Vec3::Y * 0.13, p]).filter_map(spot);
         points.map(|p| Rect::from_corners(p, p)).reduce(|a, b| a.union(b))
     };
+    hud.hips = round.as_ref().and_then(|r| {
+        let (a, ..) = find(Who::Golfer(r.turn))?;
+        Some(bones.get(*a.bones.get(a.skel.as_ref()?.hips())?).ok()?.translation())
+    });
+    hud.face = round.as_ref().and_then(|r| {
+        let (a, ..) = find(Who::Golfer(r.turn))?;
+        let (c, t) = eye.single().ok()?;
+        let scale = front.single().ok()?.logical_target_size()? / c.logical_target_size()?;
+        let (head, up) = a.skel.as_ref()?.crown();
+        let head = bones.get(*a.bones.get(head)?).ok()?;
+        // Chin to crown, and hair that stands up.
+        let balls = [(0.08, 0.13), (0.30, 0.08)].map(|(high, wide)| (head.translation() + head.rotation() * up * high, wide));
+        let points = balls.into_iter().flat_map(|(p, w)| [t.right() * w, t.left() * w, t.up() * w, t.down() * w].map(|o| p + o));
+        let on = points.filter_map(|p| Some(c.world_to_viewport(t, p).ok()? * scale));
+        on.map(|p| Rect::from_corners(p, p)).reduce(|a, b| a.union(b))
+    });
     let now = || {
         let (g, turn) = (game?, round?.turn);
         let (a, at, _) = find(Who::Golfer(turn))?;

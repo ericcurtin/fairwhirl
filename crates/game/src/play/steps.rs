@@ -1074,6 +1074,7 @@ pub fn report(
         Some((spot(Vec3::new(p.x as f32, ground(p.x, p.y) + 1.4, p.y as f32))?, d, run))
     });
     h.lesson = lesson.line();
+    h.settled = g.stage == Stage::Aim && g.clock > 2.2;
 
     // A line now and then, never the same twice in a row.
     let golfer = book.golfer(&round.players[round.turn].golfer);

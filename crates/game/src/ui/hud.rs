@@ -22,7 +22,7 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Pop>().add_systems(Update, (build, over, follow, pop).chain().after(super::pages));
+        app.init_resource::<Pop>().add_systems(Update, (build, over, follow, pop, aside).chain().after(super::pages));
     }
 }
 
@@ -84,6 +84,23 @@ struct Pop {
 #[derive(Component)]
 struct PopText;
 
+/// Words in the middle that go to one side while the golfer's face is behind them.
+#[derive(Component, Default)]
+struct Aside {
+    /// The right side.
+    side: Option<bool>,
+    off: Vec2,
+    said: String,
+    stage: Option<Stage>,
+    /// Frames until the words are measured: so long they do not slide.
+    fresh: u8,
+}
+
+/// From the top, of the height.
+const WORD_TOP: f32 = 0.17;
+/// Words are not squeezed into less than this.
+const LEAST: f32 = 230.0;
+
 fn live(p: &mut Kids, t: &Theme, size: f32, f: Face, c: Color, w: fn(&See) -> String) -> Entity {
     let e = over_text(p, t, size, f, c);
     p.commands_mut().entity(e).insert(Words(w));
@@ -138,9 +155,15 @@ fn build(
         sensor(p, t, low);
         skip(p, t, edge, low);
         p.spawn((
-            pinned(Node { width: percent(100), top: percent(17), justify_content: JustifyContent::Center, ..row(0.0) }),
+            pinned(Node {
+                width: percent(100),
+                top: percent(WORD_TOP * 100.0),
+                justify_content: JustifyContent::Center,
+                ..row(0.0)
+            }),
             UiTransform::default(),
             PopText,
+            Aside::default(),
         ))
         .with_children(|p| {
             over_text(p, t, HUGE, Face::Slant, hue(SUN));
@@ -583,6 +606,20 @@ pub fn tags(w: &mut World) -> (Vec<Rect>, Vec<Rect>) {
     (tags, firm.iter(w).filter(|f| !f.0.is_empty()).map(place).collect())
 }
 
+/// What is said and the word after a strike, as large as they are drawn, in the measure of the interface.
+#[cfg(test)]
+pub fn said(w: &mut World) -> [Option<Rect>; 2] {
+    let mut all = w.query::<(&Aside, &Children, Has<PopText>)>();
+    let rows: Vec<_> = all.iter(w).map(|(_, k, word)| (k[0], word)).collect();
+    [false, true].map(|word| {
+        let e = rows.iter().find(|r| r.1 == word)?.0;
+        let (n, g) = (w.get::<ComputedNode>(e)?, w.get::<UiGlobalTransform>(e)?);
+        let k = n.inverse_scale_factor;
+        let shown = g.to_scale_angle_translation().0 * n.size * k;
+        (shown.min_element() > 1.0).then(|| Rect::from_center_size(g.translation * k, shown))
+    })
+}
+
 /// How a tag gives way. It stays on its side for as long as it needs one.
 #[derive(Component, Default)]
 struct Drift {
@@ -609,10 +646,17 @@ impl Drift {
         let ways = [left, right, up, down, bent(Vec2::NEG_X), bent(Vec2::X)];
         // Not into a corner where the next wave of an arm would drive it out again.
         let tight = |o: Vec2| o != Vec2::ZERO && (tag.min.x + o.x < 150.0 || tag.max.x + o.x > room.max.x - 80.0);
-        let cost =
-            |i: usize| ways[i].map(|o| o.length() * [1.0, 1.0, 1.1, 1.3, 1.6, 1.6][i] + if tight(o) { 200.0 } else { 0.0 });
+        // Nor down to the feet of the golfer, where it says nothing about the flag.
+        let deep = |o: Vec2| o.y > 100.0 && tag.max.y + o.y > room.max.y * 0.62;
+        let cost = |i: usize| {
+            ways[i].map(|o| {
+                let bad = [tight(o), deep(o)].into_iter().filter(|b| *b).count() as f32;
+                o.length() * [1.0, 1.0, 1.1, 1.3, 1.6, 1.6][i] + 200.0 * bad
+            })
+        };
         let best = (0..6).filter(|i| cost(*i).is_some()).min_by(|a, b| cost(*a).partial_cmp(&cost(*b)).unwrap());
-        let stays = self.way.filter(|w| ways[*w].is_some_and(|o| o != Vec2::ZERO && o.length() < room.width() * 0.35));
+        let stays =
+            self.way.filter(|w| ways[*w].is_some_and(|o| o != Vec2::ZERO && o.length() < room.width() * 0.35 && !deep(o)));
         let way = stays.or(best)?;
         let to = ways[way].unwrap_or_default();
         self.way = (to != Vec2::ZERO).then_some(way);
@@ -867,7 +911,8 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
     // Under the golfer after the shot, in the sky before the next one.
     let places: [(Val, Val, fn(&See) -> bool); 2] = [
         (auto(), px(low), |s| s.h.stage == Stage::Rest && told(s)),
-        (px(low + 46.0), auto(), |s| s.h.stage == Stage::Aim && told(s)),
+        // Not before the golfer has bent down: they would lie on the face.
+        (px(low + 46.0), auto(), |s| s.h.stage == Stage::Aim && s.h.settled && told(s)),
     ];
     for (top, bottom, on) in places {
         let aim = top != auto();
@@ -908,18 +953,26 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
                     }
                 });
             }
-            p.spawn(row(10.0)).with_children(|p| {
-                hit_with(p, t);
-                p.spawn((
-                    Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
-                    BackgroundColor(fade(INK, 0.80)),
-                    Firm,
-                    When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
-                ))
-                .with_children(|p| {
-                    super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+            // Beside the head at address, on the free side.
+            let free: [(AlignSelf, UiRect, fn(&See) -> bool); 2] = [
+                (AlignSelf::End, UiRect::right(px(if t.small { 150 } else { 170 })), |s| !s.me.settings.left_handed),
+                (AlignSelf::Start, UiRect::left(px(if t.small { 42 } else { 100 })), |s| s.me.settings.left_handed),
+            ];
+            let middle: [(AlignSelf, UiRect, fn(&See) -> bool); 1] = [(AlignSelf::Auto, UiRect::ZERO, |_| true)];
+            for (side, margin, on) in if aim { &free[..] } else { &middle[..] } {
+                p.spawn((Node { align_self: *side, margin: *margin, ..row(10.0) }, When(*on))).with_children(|p| {
+                    hit_with(p, t);
+                    p.spawn((
+                        Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
+                        BackgroundColor(fade(INK, 0.80)),
+                        Firm,
+                        When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
+                    ))
+                    .with_children(|p| {
+                        super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+                    });
                 });
-            });
+            }
         });
     }
 }
@@ -1065,11 +1118,13 @@ fn speech(p: &mut Kids, t: &Theme, low: f32) {
         When(|s| {
             s.h.speech.is_some() && !s.real() && s.h.lesson.is_none() && s.h.stage != Stage::Swing && s.h.stage != Stage::Flyover
         }),
+        UiTransform::default(),
+        Aside::default(),
     ))
     .with_children(|p| {
         p.spawn((
             Node {
-                max_width: px(if t.small { 430.0 } else { 470.0 }),
+                max_width: px(talk_width(t)),
                 padding: UiRect { left: px(12), right: px(22), top: px(10), bottom: px(11) },
                 border_radius: round(22.0),
                 ..row(13.0)
@@ -1101,6 +1156,9 @@ fn speech(p: &mut Kids, t: &Theme, low: f32) {
             });
         });
     });
+}
+fn talk_width(t: &Theme) -> f32 {
+    if t.small { 430.0 } else { 470.0 }
 }
 #[derive(Component)]
 struct Talk;
@@ -1449,6 +1507,107 @@ fn pop(
         // Overshoots a little, then settles.
         let s = 1.0 + 1.9 * (k - 1.0).powi(3) + 0.9 * (k - 1.0).powi(2);
         tr.scale = Vec2::splat(s.max(0.05));
+    }
+}
+
+/// Whether words this wide go to the right of the face: to the nearer side with room for them, or else to the wider one.
+fn beside(face: Rect, wide: f32, free: (f32, f32)) -> bool {
+    let (left, right) = (face.min.x - free.0, free.1 - face.max.x);
+    match (left >= wide, right >= wide) {
+        (true, true) => face.center().x * 2.0 <= free.0 + free.1,
+        (false, false) => right >= left,
+        (_, r) => r,
+    }
+}
+
+/// What is said and the word after a strike keep off the golfer's face and off the card.
+fn aside(
+    (hud, t, p, time): (Res<Hud>, Res<Theme>, Res<Pop>, Res<Time>),
+    mut rows: Query<(&mut Aside, &mut UiTransform, &Children, Has<PopText>)>,
+    mut nodes: Query<(&mut Node, &ComputedNode)>,
+    panels: Query<(&ComputedNode, &UiGlobalTransform), (Or<(With<Firm>, With<Solid>)>, Without<Talk>)>,
+    mut seen: Local<Option<Rect>>,
+) {
+    let rim = Vec2::new(t.rim.left, t.rim.top);
+    let middle = t.size.x * 0.5;
+    let all = Rect::from_corners(Vec2::ZERO, t.size);
+    // Far away nobody minds.
+    let face = hud
+        .face
+        .map(|r| Rect { min: r.min / t.unit - rim, max: r.max / t.unit - rim })
+        .filter(|r| r.height() > t.size.y * 0.05 && !r.intersect(all).is_empty())
+        .map(|r| r.inflate(24.0));
+    let jump = |a: Rect, b: Rect| a.center().distance(b.center()) > t.size.x * 0.06;
+    let cut = match (*seen, face) {
+        (Some(a), Some(b)) => jump(a, b),
+        (a, b) => a.is_some() != b.is_some(),
+    };
+    *seen = face;
+    let panels: Vec<_> = panels
+        .iter()
+        .filter(|f| !f.0.is_empty())
+        .map(|(n, g)| {
+            let k = n.inverse_scale_factor;
+            Rect::from_center_size(g.translation * k - rim, n.size * k).inflate(8.0)
+        })
+        .filter(|r| r.width() < t.size.x * 0.6)
+        .collect();
+    // The word goes under what is said.
+    let mut under = 0.0f32;
+    let mut rows: Vec<_> = rows.iter_mut().collect();
+    rows.sort_by_key(|r| r.3);
+    for (mut a, mut tr, kids, word) in rows {
+        let Some((mut n, own)) = kids.first().and_then(|k| nodes.get_mut(*k).ok()) else { continue };
+        let words = if word { p.text.as_str() } else { hud.speech.as_ref().map_or("", |s| &s.1) };
+        if a.said != words || a.stage != Some(hud.stage) {
+            *a = Aside { said: words.into(), stage: Some(hud.stage), fresh: 6, ..default() };
+        }
+        a.fresh = if cut { 3 } else { a.fresh.saturating_sub(1) };
+        if a.fresh > 0 {
+            a.side = None;
+        }
+        let size = own.size * own.inverse_scale_factor;
+        let (usual, top, wide, high) = if word {
+            let usual = t.size.y * WORD_TOP;
+            (usual, usual.max(under), size.x + 16.0, size.y)
+        } else {
+            // The next line may be as wide as it gets.
+            let low = if t.small { 12.0 } else { 22.0 };
+            under = if own.is_empty() { 0.0 } else { low + size.y + 6.0 };
+            (low, low, talk_width(&t), size.y.max(76.0))
+        };
+        let zone = Rect::new(middle - wide * 0.5, top, middle + wide * 0.5, top + high);
+        let at = face.map_or(0.0, |f| f.center().x);
+        let mut free = (t.edge, t.size.x - t.edge);
+        for r in panels.iter().filter(|r| r.max.y > zone.min.y && r.min.y < zone.max.y) {
+            if r.center().x < at { free.0 = free.0.max(r.max.x) } else { free.1 = free.1.min(r.min.x) }
+        }
+        if a.side.is_none()
+            && let Some(f) = face.filter(|f| !f.intersect(zone).is_empty() || zone.max.x > free.1)
+        {
+            a.side = Some(beside(f, wide, free));
+        }
+        let (mut to, mut most, mut share) = (Vec2::new(0.0, top - usual), talk_width(&t), 1.0);
+        if let (Some(right), Some(f)) = (a.side, face) {
+            let room = if right { (f.max.x, free.1) } else { (free.0, f.min.x) };
+            let have = (room.1 - room.0).max(LEAST);
+            most = most.min(have);
+            share = if word { (have / wide).min(1.0) } else { 1.0 };
+            let half = if word { wide * share } else { size.x.min(most) } * 0.5;
+            // No further than it has to.
+            to.x = if right { (room.0 + half).max(middle) } else { (room.1 - half).min(middle) } - middle;
+        }
+        if !word && n.max_width != px(most) {
+            n.max_width = px(most);
+        }
+        if word && p.age < 1.5 {
+            tr.scale *= share;
+        }
+        a.off = if a.fresh > 0 { to } else { a.off.lerp(to, 1.0 - (-time.delta_secs() * 9.0).exp()) };
+        let v = Val2::px(a.off.x.round(), a.off.y.round());
+        if tr.translation != v {
+            tr.translation = v;
+        }
     }
 }
 

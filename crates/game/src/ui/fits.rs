@@ -180,6 +180,7 @@ pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
         again: true,
         drop: Some(true),
         advice: sensor,
+        settled: true,
         guess: sensor.then_some((Club::Pitching, false)),
         ..default()
     }
@@ -334,7 +335,7 @@ fn a_press_counts_though_the_page_is_built_again() {
     app.add_systems(PreUpdate, point.after(fit));
     let window = app.world_mut().spawn((Window { resolution: (1280, 720).into(), ..default() }, PrimaryWindow)).id();
     go(&mut app, Screen::Home);
-    (0..6).for_each(|_| app.update());
+    (0..12).for_each(|_| app.update());
     let play = |app: &mut App| {
         let mut all = app.world_mut().query::<(Entity, &Press, &UiGlobalTransform)>();
         let (e, p, g) = all.iter(app.world()).find(|(_, p, _)| matches!(p.tap, Tap::Go(_))).expect("a button");
@@ -474,6 +475,63 @@ fn tags_keep_clear_of_the_golfer() {
         }
     }
     assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(12)].join("\n"));
+}
+
+/// Nobody talks over the golfer's face: not at address, not after a shot, not beside the card of the hole.
+#[test]
+fn words_leave_the_face_free() {
+    let mut bad = vec![];
+    let long = "It is uphill and into the wind, so take one more club than you think you need.";
+    for (x, y, scale) in
+        [(1280, 720, 1.0), (1920, 1080, 1.0), (1024, 768, 1.0), (3440, 1440, 1.0), (2460, 1080, 2.6), (1080, 1920, 1.0)]
+    {
+        let size = UVec2::new(x, y);
+        let logical = size.as_vec2() / scale;
+        let mut app = phone(size, scale, Insets { left: if scale > 1.0 { 100.0 } else { 0.0 }, ..default() });
+        go(&mut app, Screen::Play);
+        round(&mut app, 18, 1, false, Mode::Stroke);
+        // Where heads are: the middle of the picture and of its height, right- and left-handed.
+        let heads = [
+            (Stage::Aim, false, 0.345),
+            (Stage::Aim, false, 0.62),
+            (Stage::Aim, true, 0.33),
+            (Stage::Aim, true, 0.64),
+            (Stage::Rest, false, 0.5),
+            (Stage::HoleOver, false, 0.40),
+        ];
+        for (stage, putting, across) in heads {
+            for (line, high) in [("Quiet, please.", 0.15), (long, 0.15), (long, 0.23)] {
+                let mut h = hud(stage, logical, putting, false);
+                h.speech = Some(("Bruno".into(), line.into()));
+                let head = Vec2::new(logical.y * 0.11, logical.y * 0.15);
+                let face = Rect::from_center_size(Vec2::new(across, high) * logical, head);
+                h.face = Some(face);
+                app.insert_resource(h);
+                app.world_mut().write_message(crate::play::Moment::Rest {
+                    outcome: fairwhirl_core::round::Outcome::Holed,
+                    left: 0.0,
+                    feeling: crate::play::Feeling::Thrilled,
+                });
+                (0..12).for_each(|_| app.update());
+                let unit = app.world().resource::<Theme>().unit;
+                let face = Rect { min: face.min / unit, max: face.max / unit };
+                let words = hud::said(app.world_mut());
+                assert!(words.iter().all(Option::is_some), "{size} {stage:?}: nothing is said");
+                for r in words.into_iter().flatten() {
+                    let on = |o: Rect| !r.intersect(o).is_empty();
+                    if on(face) || r.min.x < 0.0 || r.max.x > logical.x / unit {
+                        bad.push(format!("{size} {stage:?} putt {putting} at {across} {high}: {r:?} on {face:?}"));
+                    }
+                }
+                if let [Some(a), Some(b)] = words
+                    && !a.intersect(b).is_empty()
+                {
+                    bad.push(format!("{size} {stage:?} at {across} {high}: {b:?} on the words {a:?}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad.join("\n"));
 }
 
 /// The numbers of the last shot leave the tags in the world readable, wherever those are.

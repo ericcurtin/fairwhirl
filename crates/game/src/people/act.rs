@@ -730,8 +730,13 @@ fn float(
             Note::Chat { name, text: says, rude } => {
                 for (_, mut f, _) in shown.iter_mut().filter(|x| x.1.chat) {
                     f.up += line;
+                    // On a phone there is room for two, between the notices and the slope.
+                    if t.small && f.up > line * 1.5 {
+                        f.age = f.age.max(f.life - 0.3);
+                    }
                 }
-                let place = pinned(Node { left: px(t.left() + 22.0), bottom: percent(27), ..row(0.0) });
+                let low = if t.small { 37 } else { 27 };
+                let place = pinned(Node { left: px(t.left() + 22.0), bottom: percent(low), ..row(0.0) });
                 let (mut f, u, i, z) = floats(4.2, 0.0, 0.0, false);
                 f.chat = true;
                 (f.up, f.lift) = (fresh * line, fresh * line);
@@ -827,7 +832,7 @@ fn dream(
     let u = g.clock - 0.25;
     let k = smooth(u / 0.35) * smooth((DREAM - g.clock) / 0.3);
     for (_, mut x) in &mut shown {
-        let size = if t.size.x < 1000.0 { 0.68 } else { 1.0 };
+        let size = if t.small { 0.70 } else { 1.0 };
         x.scale = Vec2::splat(size * if t.calm { 1.0 } else { k.max(0.02) });
     }
     for mut n in &mut ball {
@@ -842,7 +847,9 @@ fn dream(
     let s = |x: f32, y: f32, w: f32, h: f32, r: f32| {
         pinned(Node { left: px(x), top: px(y), width: px(w), height: px(h), border_radius: round(r), ..default() })
     };
-    let place = pinned(Node { left: px(t.left() + 26.0), top: percent(20), ..col(0.0) });
+    // On a phone between the number of the shot and what is said about the slope. It shrinks to its middle.
+    let (left, top) = if t.small { (t.left() - 30.0, px(t.rim.top + 87.0)) } else { (t.left() + 26.0, percent(20)) };
+    let place = pinned(Node { left: px(left), top, ..col(0.0) });
     commands
         .spawn((
             Dream,
