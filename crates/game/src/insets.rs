@@ -22,7 +22,7 @@ impl Insets {
     }
     /// What is left of a screen of this size.
     pub fn inside(self, size: Vec2) -> Vec2 {
-        (size - Vec2::new(self.left + self.right, self.top + self.bottom)).max(size * 0.5)
+        (size - Vec2::new(self.left + self.right, self.top + self.bottom)).max(size * 0.25)
     }
 }
 

@@ -25,7 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+pub const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 pub struct DisplayPlugin;
 
