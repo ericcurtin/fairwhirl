@@ -832,23 +832,28 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
                 p.spawn((
                     Node { padding: UiRect::axes(px(6), px(5.0 * k)), border_radius: round(20.0), ..row(0.0) },
                     BackgroundColor(fade(INK, 0.80)),
+                    Firm,
                 ))
                 .with_children(|p| {
                     for (name, value, on) in part {
                         p.spawn((Node { width: px(112.0 * k), align_items: AlignItems::Center, ..col(0.0) }, When(*on)))
                             .with_children(|p| {
-                                live(p, t, 36.0 * k * own, Face::Slant, Color::WHITE, *value);
+                                live(p, t, 33.0 * k * own, Face::Slant, Color::WHITE, *value);
                                 let e = live(p, t, if t.small { 11.0 } else { 13.0 } * own, Face::Semi, fade(WHITE, 0.88), *name);
                                 p.commands_mut().entity(e).insert(TextLayout::no_wrap());
                             });
                     }
                 });
             }
-            p.spawn((row(0.0), When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))))).with_children(
-                |p| {
-                    super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
-                },
-            );
+            p.spawn((
+                Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
+                BackgroundColor(fade(INK, 0.80)),
+                Firm,
+                When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
+            ))
+            .with_children(|p| {
+                super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+            });
         });
     }
 }
@@ -897,7 +902,11 @@ const NUMBERS: [Number; 14] = [
     ),
     (|_| "Spin, rpm".into(), |s| format!("{}{:.0}", tilde(s, 1), shot(s, |l| l.spin)), |_| true),
     (|_| "Spin axis".into(), |s| format!("{}{}", tilde(s, 2), sided(shot(s, |l| l.axis), 1)), |_| true),
-    (|_| "Landing angle".into(), |s| format!("{:.0}\u{b0}", shot(s, |l| l.descent)), |_| true),
+    (
+        |_| "Landing angle".into(),
+        |s| s.h.last.and_then(|l| l.descent).map_or("\u{2013}".into(), |d| format!("{d:.0}\u{b0}")),
+        |_| true,
+    ),
     (
         |s| pace_unit(s, "Club speed"),
         |s| format!("{}{}", tilde(s, 3), pace(s, shot(s, |l| l.club_speed.unwrap_or(0.0)))),
@@ -1090,6 +1099,7 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
                 ..col(2.0)
             },
             glass(),
+            Firm,
         ))
         .with_children(|p| {
             // One of the two at a time, there is little room.

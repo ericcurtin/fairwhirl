@@ -436,8 +436,8 @@ pub struct LastShot {
     pub spin: f64,
     pub axis: f64,
     pub direction: f64,
-    /// Degrees below level where it came down.
-    pub descent: f64,
+    /// Degrees below level where it came down. `None` if it never left the ground.
+    pub descent: Option<f64>,
     pub club_speed: Option<f64>,
     pub path: Option<f64>,
     pub face: Option<f64>,

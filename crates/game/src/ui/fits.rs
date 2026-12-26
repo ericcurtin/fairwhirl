@@ -158,7 +158,7 @@ fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
             spin: 2600.0,
             axis: -4.0,
             direction: 1.5,
-            descent: 38.0,
+            descent: Some(38.0),
             club_speed: Some(47.0),
             path: Some(1.0),
             face: Some(-1.0),
@@ -422,4 +422,47 @@ fn tags_keep_clear_of_the_golfer() {
         }
     }
     assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(12)].join("\n"));
+}
+
+/// The numbers of the last shot leave the tags in the world readable, wherever those are.
+#[test]
+fn tags_and_numbers_do_not_share_a_place() {
+    let mut bad = vec![];
+    for (x, y, scale) in [(1280, 720, 1.0), (1920, 1080, 1.0), (1920, 1200, 1.5), (3440, 1440, 1.0), (2400, 1080, 2.6)] {
+        let size = UVec2::new(x, y);
+        let logical = size.as_vec2() / scale;
+        let mut app = phone(size, scale, Insets::default());
+        go(&mut app, Screen::Play);
+        round(&mut app, 18, 1, true, Mode::Stroke);
+        let mut m = app.world_mut().resource_mut::<Monitor>();
+        (m.kind, m.status.state) = (SensorKind::R10, fairwhirl_sensors::State::Ready);
+        for (fx, fy) in [(0.5, 0.05), (0.48, 0.28), (0.3, 0.33), (0.7, 0.36), (0.5, 0.5)] {
+            for (mx, my) in [(0.0, 0.0), (0.02, 0.1), (0.05, 0.2)] {
+                let mut h = hud(Stage::Aim, logical, false, true);
+                h.strokes = 3;
+                let flag = Vec2::new(fx, fy);
+                h.flag = Some(flag * logical);
+                h.mark = Some(((flag + Vec2::new(mx, my)) * logical, 50.0));
+                h.best_line = None;
+                app.insert_resource(h);
+                (0..40).for_each(|_| app.update());
+                let w = app.world_mut();
+                let mut all = w.query::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility, &Text)>();
+                let seen: Vec<_> = all
+                    .iter(w)
+                    .filter(|a| a.2.get() && a.0.size.min_element() > 1.0 && !a.3.is_empty())
+                    .map(|(n, g, _, text)| (Rect::from_center_size(g.translation, n.size), text.0.clone()))
+                    .collect();
+                for s in [" up", "estimated", "Carry"] {
+                    assert!(seen.iter().any(|x| x.1.contains(s)), "{s} is missing in {seen:?}");
+                }
+                for (i, a) in seen.iter().enumerate() {
+                    for b in seen[..i].iter().filter(|b| !a.0.intersect(b.0).is_empty()) {
+                        bad.push(format!("{size} flag {flag}: {:?} on {:?}, {}", a.1, b.1, a.0.intersect(b.0).size()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }
