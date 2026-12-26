@@ -61,7 +61,7 @@ struct When(fn(&See) -> bool);
 #[derive(Component)]
 struct Tall(fn(&See) -> f32);
 #[derive(Component)]
-struct Turn(fn(&See) -> f32);
+pub struct Turn(fn(&See) -> f32);
 /// Place on screen in logical pixels.
 #[derive(Component)]
 struct Spot(fn(&See) -> Option<Vec2>);
@@ -547,7 +547,7 @@ fn slope_words(s: &See) -> String {
 
 /// Tags keep clear of it.
 #[derive(Component)]
-struct Firm;
+pub struct Firm;
 
 const WAYS: [Vec2; 4] = [Vec2::NEG_X, Vec2::X, Vec2::NEG_Y, Vec2::Y];
 
@@ -856,15 +856,19 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
         let aim = top != auto();
         let tight = aim && t.small;
         let wide = match (tight, t.small) {
-            (true, _) => 95.0,
+            (true, _) => 90.0,
             (_, true) => 100.0,
             _ => 112.0,
         };
-        // Past the hole and score on the left.
+        // Past the hole and score on the left, and short of the wind on a small screen.
         let node = Node {
             width: percent(100),
             align_items: AlignItems::Center,
-            padding: UiRect::left(px(if aim { 130.0 } else { 0.0 })),
+            padding: UiRect::left(px(match (tight, aim) {
+                (true, _) => 98.0,
+                (_, true) => 130.0,
+                _ => 0.0,
+            })),
             top,
             bottom,
             ..col(5.0 * k)
@@ -953,9 +957,14 @@ fn pace(s: &See, v: f64) -> String {
     s.u().speed(v).split(' ').next().unwrap_or_default().to_string()
 }
 
+/// The name of a number. Where there is little room, its unit says the rest.
+fn short(s: &See, name: &str) -> String {
+    if s.t.small { name.split(' ').next().unwrap_or_default().into() } else { name.into() }
+}
+
 fn pace_unit(s: &See, name: &str) -> String {
     let all = s.u().speed(1.0);
-    format!("{name}, {}", all.split(' ').nth(1).unwrap_or_default())
+    format!("{}, {}", short(s, name), all.split(' ').nth(1).unwrap_or_default())
 }
 
 /// Name with unit, value, and when it is there.
@@ -964,7 +973,7 @@ const NUMBERS: [Number; 14] = [
     (|s| yards(s, "Total"), |s| format!("{:.0}", s.u().distance(shot(s, |l| l.total))), |_| true),
     (|s| yards(s, "Offline"), |s| sided(s.u().distance(shot(s, |l| l.offline)), 0), |_| true),
     (|s| pace_unit(s, "Ball speed"), |s| pace(s, shot(s, |l| l.ball_speed)), |_| true),
-    (|_| "Launch angle".into(), |s| format!("{}{:.1}\u{b0}", tilde(s, 0), shot(s, |l| l.launch)), |_| true),
+    (|s| short(s, "Launch angle"), |s| format!("{}{:.1}\u{b0}", tilde(s, 0), shot(s, |l| l.launch)), |_| true),
     (|_| "Direction".into(), |s| format!("{}{}", tilde(s, 4), sided(shot(s, |l| l.direction), 1)), |_| true),
     (
         |s| if s.u() == Units::Yards { "Apex, ft".into() } else { "Apex, m".into() },
@@ -974,7 +983,7 @@ const NUMBERS: [Number; 14] = [
     (|_| "Spin, rpm".into(), |s| format!("{}{:.0}", tilde(s, 1), shot(s, |l| l.spin)), |_| true),
     (|_| "Spin axis".into(), |s| format!("{}{}", tilde(s, 2), sided(shot(s, |l| l.axis), 1)), |_| true),
     (
-        |_| "Landing angle".into(),
+        |s| short(s, "Landing angle"),
         |s| s.h.last.and_then(|l| l.descent).map_or("\u{2013}".into(), |d| format!("{d:.0}\u{b0}")),
         |_| true,
     ),
