@@ -5,7 +5,7 @@ crappy furious0: free wrist bend | 11
 crappy furious0: free wrist sideways | 16
 crappy furious1: club forearm turn | 51
 crappy furious1: club wrist sideways | 40
-crappy furious1: free forearm in the thigh | 160
+crappy furious1: free forearm in the thigh | 157
 crappy furious2: free wrist bend | 11
 crappy furious2: free wrist sideways | 16
 crappy hurled: club elbow turns over | 17
@@ -14,15 +14,12 @@ crappy hurled: club shoulder turn | 35
 crappy hurled: free elbow turns over | 17
 crappy hurled: free fingers in the head | 31
 crappy hurled: free shoulder turn | 35
-crappy menu: club forearm turn | 68
-crappy menu: club wrist sideways | 57
+crappy menu: club forearm turn | 40
+crappy menu: club wrist sideways | 47
 crappy menu: free elbow like a wing | 40
 crappy menu: free fingers in the head | 56
-crappy menu: free forearm turn | 15
-crappy menu: free wrist bend | 33
-crappy menu: free wrist sideways | 34
-crappy nose: club forearm in the calf | 287
-crappy nose: club forearm in the thigh | 289
+crappy menu: free wrist bend | 21
+crappy menu: free wrist sideways | 27
 crappy record: club wrist sideways | 49
 crappy record: free shoulder back | 28
 crappy record: free shoulder turn | 87
@@ -34,14 +31,7 @@ crappy thrilled2: free shoulder turn | 37
 crappy wait: club forearm turn | 34
 crappy wait: club wrist sideways | 64
 crappy wrestle: club wrist sideways | 18
-juno furious0: free fingers in the head | 58
-juno furious1: free fingers in the head | 58
-juno furious2: free fingers in the head | 58
 juno menu: club wrist sideways | 34
-juno menu: free fingers in the hips | 57
-juno menu: free fingers in the thigh | 49
-juno menu: free hand in the hips | 105
-juno menu: free hand in the thigh | 72
 juno record: free shoulder turn | 17
 saige autograph: club forearm turn | 18
 saige calm: club wrist bend | 40

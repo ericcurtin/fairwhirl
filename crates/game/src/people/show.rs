@@ -163,7 +163,7 @@ pub fn nose_to_nose(t: f32) -> Pose {
         p.feet =
             [Foot { at: v(0.24, 0.0, -0.02), yaw: 24.0, heel: 30.0 }, Foot { at: v(-0.24, 0.02, -0.36), yaw: -10.0, heel: 76.0 }];
         // He leans on the fist with the club in it, which lies on the ground.
-        p.grip = v(0.36, 0.06, 0.34);
+        p.grip = v(0.10, 0.06, 0.56);
         p.shaft = v(0.35, -0.03, 0.93);
         p.hands[1] =
             Hand { at: v(-0.12, 0.40, 0.72), palm: v(0.5, -0.6, 0.0), fingers: v(0.1, -0.7, 0.7), curl: 0.6, ..default() };
@@ -230,7 +230,7 @@ pub fn snap(t: f32) -> Pose {
             p.feet[0].heel = 22.0;
             p.feet[1] = Foot { at: v(-0.10, 0.48, 0.18), yaw: 0.0, heel: 40.0 };
             p.hands[1] =
-                Hand { at: v(-0.285, 0.91, 0.36), palm: v(1.0, -0.2, 0.0), fingers: v(-0.05, -0.2, 1.0), curl: 0.3, ..default() };
+                Hand { at: v(-0.305, 0.93, 0.40), palm: v(1.0, -0.2, 0.0), fingers: v(-0.05, -0.2, 1.0), curl: 0.3, ..default() };
             p.chest = v(0.0, 24.0, 6.0 * s);
             p.look = v(0.2 * s, 0.35, 1.0);
             p.face = face(&[(SAD, 0.7), (JAW, 1.0), (SURPRISE, 0.4)]);
@@ -241,7 +241,7 @@ pub fn snap(t: f32) -> Pose {
     let low = |s: f32| hop(s).with(|p| p.root.y = 0.0);
     // The hand leaves the club over the knee, and comes to it from outside.
     let over = bang.mix(&hop(1.0), 0.4).with(|p| {
-        p.hands[1] = Hand { lock: 0.0, at: v(-0.42, 1.12, 0.42), ..hop(1.0).hands[1] };
+        p.hands[1] = Hand { lock: 0.0, at: v(-0.46, 1.14, 0.44), ..hop(1.0).hands[1] };
         p.feet[1].at.y = 0.34;
     });
     play(
@@ -543,7 +543,13 @@ fn on_toes(t: f32, side: f32) -> Pose {
         p.tilt = 5.0 * rock;
         p.feet[0].heel = 26.0 * (-rock).max(0.0);
         p.feet[1].heel = 26.0 * rock.max(0.0);
-        p.hands[1] = if side > 0.0 { hip_hand(1) } else { fist(v(-0.30, 1.12 + 0.05 * rock, 0.20), v(0.3, 0.8, 0.5)) };
+        p.hands[1] = if side > 0.0 {
+            // On the hip, not in it.
+            let hand = hip_hand(1);
+            Hand { at: hand.at + v(-0.075 + p.hips.x, 0.0, 0.0), ..hand }
+        } else {
+            fist(v(-0.30, 1.12 + 0.05 * rock, 0.20), v(0.3, 0.8, 0.5))
+        };
         p.look = v(0.12 * rock, 0.02, 1.0);
         p.face = face(&[(SMILE, 0.9), (BROWS, 0.3)]);
     })
@@ -608,14 +614,15 @@ fn jog_in(t: f32) -> Pose {
         return ready.with(|p| {
             let high = 4.0 * u * (1.0 - u);
             p.hands[0].lock = 0.0;
-            p.hands[0].at = ready.grip + v(0.05, -0.05 - 0.04 * high, -0.08);
+            p.hands[0].at = ready.grip + v(0.05 + 0.26 * high, -0.05 - 0.04 * high, -0.08 + 0.06 * high);
             p.hands[0].palm = v(0.0, 0.3, 0.9);
             p.hands[0].fingers = v(-0.8, 0.5, 0.2);
             p.hands[0].curl = 0.35;
             p.shaft = q * ready.shaft;
-            p.grip = mid + v(0.0, 0.13 * high, 0.24 * high) - p.shaft * 0.42;
+            // Out beside her, so it never turns before her face.
+            p.grip = mid + v(0.42 * high, 0.10 * high, 0.24 * high) - p.shaft * 0.42;
             p.club_face = q * ready.club_face;
-            p.look = v(0.05, 0.12 + 0.10 * high, 1.0);
+            p.look = v(0.05 + 0.45 * high, 0.12 + 0.10 * high, 1.0);
             p.hips.y = -0.05 + 0.05 * u;
             p.face[SURPRISE] = 0.3 * high;
         });
@@ -767,7 +774,7 @@ fn loiter(t: f32) -> Pose {
             p.hip.y = 22.0;
             p.chest = v(12.0 * x, 42.0, 0.0);
             p.grip = v(0.26 + 0.04 * x, 0.86, 0.30);
-            p.shaft = v(-0.56 + 0.22 * x, -0.76, 0.50);
+            p.shaft = v(-0.56 + 0.22 * x, -0.76, 0.78);
             p.club_face = v(0.65, 0.0, 0.75);
             p.look = v(0.1 * x, -0.05, 1.0);
             p.feet[0].at.x = 0.30;

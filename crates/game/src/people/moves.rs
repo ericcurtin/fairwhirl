@@ -1485,7 +1485,7 @@ fn despair(t: f32) -> Pose {
     let base = hold_club();
     let palm = base.with(|p| {
         p.hands[1] =
-            Hand { at: v(-0.01, 1.62, 0.39), palm: v(0.1, 0.1, -1.0), fingers: v(0.5, 0.85, 0.14), curl: 0.1, ..default() };
+            Hand { at: v(-0.01, 1.62, 0.415), palm: v(0.1, 0.1, -1.0), fingers: v(0.5, 0.85, 0.14), curl: 0.1, ..default() };
         p.chest = v(0.0, 14.0, 0.0);
         p.look = v(0.0, -0.45, 0.9);
         p.face = face(&[(SAD, 1.0), (0, 0.9), (1, 0.9)]);
