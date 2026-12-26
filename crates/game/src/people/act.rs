@@ -449,7 +449,14 @@ pub enum Spare {
 }
 
 /// What the body does before a shot, instead of only standing at the ball. A pull ends it at once.
-pub fn before(style: SwingStyle, g: &Game, round: &Round, ball: Vec3) -> Option<(Pose, Option<Spare>)> {
+/// `ground` is its height at a place of the golfer's own measure.
+pub fn before(
+    style: SwingStyle,
+    g: &Game,
+    round: &Round,
+    ball: Vec3,
+    ground: impl Fn(Vec3) -> f32,
+) -> Option<(Pose, Option<Spare>)> {
     if g.stage != Stage::Aim || g.motion != Motion::Address || round.with_sensor {
         return None;
     }
@@ -465,6 +472,11 @@ pub fn before(style: SwingStyle, g: &Game, round: &Round, ball: Vec3) -> Option<
                 let p = show::nose_to_nose(u + 0.40).with(|p| {
                     p.root.x = ball.x - 0.02;
                     p.root.z = ball.z - 0.80;
+                    // The club on the ground lies as the ground does.
+                    let low = 1.0 - smooth((p.grip.y - 0.06) / 0.5);
+                    let (here, there) = (ground(p.root + p.grip), ground(p.root + p.grip + p.shaft * 0.9));
+                    p.grip.y += here * low;
+                    p.shaft.y += (there - here) / 0.9 * low;
                 });
                 (p, None)
             })

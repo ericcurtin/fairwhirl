@@ -277,10 +277,21 @@ impl Stance {
         p.club_face = press * Vec3::X;
     }
 
+    /// How much higher or lower than on a gentle slope the ball lies, as in the face of a bunker.
+    fn steep(&self) -> f32 {
+        (self.ball.y - self.ball.y.clamp(-0.12, 0.12)).clamp(-0.45, 0.45)
+    }
+
+    /// Steps back from a ball far above the feet, or the belly is in the way of the hands.
+    fn away(&self) -> f32 {
+        self.steep().max(0.0) * 0.8
+    }
+
     /// The sole lies on the ground, also where that rises to a ball above the feet. A stick with the hands apart
     /// stays steeper, or the upper hand comes into his lap.
     fn lay(&self) -> Quat {
-        Quat::from_rotation_x(-(self.ball.y / self.ball.z).clamp(0.0, 0.12) * if self.stick() { 0.42 } else { 1.0 })
+        let gentle = (self.ball.y / self.ball.z).clamp(0.0, 0.12) * if self.stick() { 0.42 } else { 1.0 };
+        Quat::from_rotation_x(-gentle - self.steep().max(0.0) * 1.8)
     }
 
     fn angle(&self) -> f32 {
@@ -333,6 +344,7 @@ impl Stance {
             _ => 1.0,
         };
         (if self.ball.y < 0.0 && !self.stick() { 0.5 } else { 0.45 }) * (-self.ball.y).clamp(-0.12, 0.12) * part
+            + (-self.steep()).max(0.0) * 0.35
     }
 
     /// And how much further the chest leans, degrees.
@@ -346,6 +358,7 @@ impl Stance {
             } else {
                 35.0
             }
+            + self.steep().abs() * if self.ball.y > 0.0 { 20.0 } else { 100.0 }
     }
 
     pub fn address(&self) -> Pose {
@@ -370,6 +383,10 @@ impl Stance {
         });
         p.hips.y -= self.dip + self.low();
         p.hips.z += self.ball.y.clamp(-0.12, 0.12) * if self.ball.y > 0.0 && self.stick() { 0.0 } else { 0.2 };
+        for f in &mut p.feet {
+            f.at.z -= self.away();
+        }
+        p.hips.z -= self.away();
         self.at_ball(&mut p, self.ball.x + self.ahead());
         p
     }
@@ -410,7 +427,7 @@ impl Stance {
         };
         let set = |hips: Vec3, hip: Vec3, chest: Vec3, grip: Vec3, shaft: Vec3| {
             a.with(|p| {
-                p.hips = hips - Vec3::Y * if n < 7 { self.dip + self.low() } else { 0.0 };
+                p.hips = hips - Vec3::Y * if n < 7 { self.dip + self.low() } else { 0.0 } - Vec3::Z * self.away();
                 p.hip = v(hip.x * full, hip.y * self.hinge() / 20.0, hip.z);
                 p.chest = v(chest.x * full, chest.y + self.lean - 34.0 + self.stoop(), chest.z);
                 p.grip = grip;

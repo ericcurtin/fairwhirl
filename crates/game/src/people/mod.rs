@@ -23,6 +23,8 @@ pub mod grip;
 mod joints;
 pub mod moves;
 pub mod rig;
+#[cfg(test)]
+mod sand;
 mod show;
 pub mod sitter;
 pub mod skin;
@@ -709,7 +711,8 @@ fn act(
                     a.going.stop();
                 }
                 (want, rate) = swing_pose(&st, a.style, motion, t);
-                if let Some((p, s)) = act::before(a.style, g, round, st.ball) {
+                let under = |p: Vec3| (ground(at + turn * mirror(p) * k) - at.y) / k;
+                if let Some((p, s)) = act::before(a.style, g, round, st.ball, under) {
                     (want, spare, rate) = (p, s, 14.0);
                     a.going.stop();
                 } else if !replay {

@@ -162,9 +162,8 @@ pub fn nose_to_nose(t: f32) -> Pose {
         p.look = v(0.0, -0.72, 0.7);
         p.feet =
             [Foot { at: v(0.24, 0.0, -0.02), yaw: 24.0, heel: 30.0 }, Foot { at: v(-0.24, 0.02, -0.36), yaw: -10.0, heel: 76.0 }];
-        p.hands[0].lock = 0.0;
-        p.hands[0] = open(v(0.30, 0.06, 0.42), v(0.0, -1.0, 0.0), v(0.2, 0.0, 1.0));
-        p.grip = v(0.62, 0.05, 0.10);
+        // He leans on the fist with the club in it, which lies on the ground.
+        p.grip = v(0.36, 0.06, 0.34);
         p.shaft = v(0.35, -0.03, 0.93);
         p.hands[1] =
             Hand { at: v(-0.12, 0.40, 0.72), palm: v(0.5, -0.6, 0.0), fingers: v(0.1, -0.7, 0.7), curl: 0.6, ..default() };

@@ -559,6 +559,16 @@ impl Skeleton {
         }
     }
 
+    /// Where a knee is.
+    #[cfg(test)]
+    pub fn knee(&self, s: &Solved, h: usize) -> Vec3 {
+        let mut now: Vec<Transform> = vec![];
+        for (i, t) in s.bones.iter().enumerate() {
+            now.push(self.bones[i].parent.map_or(*t, |p| now[p] * *t));
+        }
+        now[self.ids.calf[h]].translation
+    }
+
     /// How far the knees are bent, degrees, the middle of both.
     pub fn knees(&self, s: &Solved) -> f32 {
         let (b, id) = (&self.bones, &self.ids);
