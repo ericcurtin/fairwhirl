@@ -275,7 +275,7 @@ fn finish(
     life::gulls(&mut commands, root, &map, &yard);
 
     let env = lights.0.iter().find(|l| l.0 == weather.mood.file).and_then(|l| s.images.get(&l.1));
-    let cube = env.and_then(|i| sky::light_cube(i, weather.turn)).map(|i| s.images.add(i));
+    let cube = env.and_then(|i| sky::light_cube(i, weather.turn));
     if cube.is_none() {
         error!("no light from the sky: {} is missing", weather.mood.file);
     }
@@ -290,8 +290,13 @@ fn finish(
         e.remove::<sky::Lit>();
     }
     glow.iter().for_each(|e| commands.entity(e).despawn());
-    if let Some(environment_map) = cube {
-        commands.spawn((sky::Glow, GeneratedEnvironmentMapLight { environment_map, intensity: weather.mood.fill, ..default() }));
+    let intensity = weather.mood.fill;
+    if q.tier == Tier::Lowest {
+        let specular_map = s.images.add(sky::dull_light(cube.as_ref()));
+        let diffuse_map = specular_map.clone();
+        commands.spawn((sky::Glow, EnvironmentMapLight { diffuse_map, specular_map, intensity, ..default() }));
+    } else if let Some(environment_map) = cube.map(|i| s.images.add(i)) {
+        commands.spawn((sky::Glow, GeneratedEnvironmentMapLight { environment_map, intensity, ..default() }));
     }
     commands.insert_resource(Loaded { order: made.order, map, root, weather, fields });
 }
@@ -300,12 +305,12 @@ fn finish(
 /// and not again for every frame.
 fn settle_light(
     mut commands: Commands,
-    glow: Query<(Entity, &EnvironmentMapLight), (With<sky::Glow>, With<GeneratedEnvironmentMapLight>)>,
+    glow: Query<(Entity, &EnvironmentMapLight, Has<GeneratedEnvironmentMapLight>), With<sky::Glow>>,
     eyes: Query<(Entity, Has<sky::Lit>), Or<(With<Eye>, With<Mirror>)>>,
     pipes: Res<crate::pipes::Pipes>,
     mut frames: Local<u32>,
 ) {
-    let Ok((e, light)) = glow.single() else {
+    let Ok((e, light, busy)) = glow.single() else {
         *frames = 0;
         return;
     };
@@ -319,10 +324,11 @@ fn settle_light(
         }
         return;
     }
-    if pipes.waiting() == 0 {
+    if busy && pipes.waiting() == 0 {
         *frames += 1;
     }
     if *frames > 60 {
+        *frames = 0;
         commands.entity(e).remove::<GeneratedEnvironmentMapLight>();
     }
 }

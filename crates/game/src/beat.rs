@@ -48,6 +48,11 @@ pub fn parts() -> [f32; 3] {
     [&PLAY, &DRAW, &CARD].map(|v| v.load(Relaxed) as f32 / 1000.0)
 }
 
+/// Milliseconds the last frame waited for the picture of the window.
+pub fn waited() -> f32 {
+    WAIT.load(Relaxed) as f32 / 1000.0
+}
+
 /// Is a frame too much for this computer? `every` is the time from one to the next, `hz` the
 /// screen if the game waits for it. Late frames alone do not count: only a computer that also
 /// has too much work gets a simpler picture.

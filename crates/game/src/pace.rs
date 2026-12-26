@@ -218,7 +218,7 @@ impl Plugin for PacePlugin {
         let mut before = threads();
         let (mut part, mut then): (Vec<f32>, _) = (vec![], threads());
         // On a phone every frame may take this long.
-        let late = if crate::bundle::lean() { 50.0 } else { 25.0 };
+        let late = if crate::bundle::lean() { 40.0 } else { 25.0 };
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             r.add_systems(Render, draws.in_set(RenderSystems::PrepareBindGroups));
         }
@@ -271,7 +271,15 @@ impl Plugin for PacePlugin {
                     work.retain(|w| w.1 > 2.0);
                     let list: Vec<_> = work.iter().map(|(n, t)| format!("{n} {t:.0}")).collect();
                     let at = (now - born).as_secs_f32();
-                    info!("{at:6.2} s {:?}: {ms:.0} ms, {} shaders waiting, {}", screen.get(), pipes.waiting(), list.join(", "));
+                    let [game, draw, picture] = beat::parts();
+                    info!(
+                        "{at:6.2} s {:?}: {ms:.0} ms (game {game:.0}, drawing {draw:.0}, waiting {:.0}, graphics {picture:.0}), \
+                         {} shaders waiting, {}",
+                        screen.get(),
+                        beat::waited(),
+                        pipes.waiting(),
+                        list.join(", ")
+                    );
                 }
             },
         );
