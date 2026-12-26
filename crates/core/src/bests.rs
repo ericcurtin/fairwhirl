@@ -79,6 +79,8 @@ pub enum What {
     HolePin,
     Drive,
     Carry(Club),
+    /// With a real club that nobody is sure of.
+    AnyCarry,
     BallSpeed,
     Pin,
     HoleOut,
@@ -128,7 +130,7 @@ impl What {
     }
     pub fn size(self) -> Size {
         match self {
-            What::Carry(_) | What::BallSpeed => Size::Short,
+            What::Carry(_) | What::AnyCarry | What::BallSpeed => Size::Short,
             What::Course => Size::Biggest,
             _ => Size::Big,
         }
@@ -140,6 +142,7 @@ impl What {
             What::HolePin => format!("Closest on hole {hole}"),
             What::Drive => "Longest drive".into(),
             What::Carry(c) => format!("Longest carry, {}", c.name().to_lowercase()),
+            What::AnyCarry => "Longest carry".into(),
             What::BallSpeed => "Fastest ball".into(),
             What::Pin => "Closest to the pin".into(),
             What::HoleOut => "Longest hole-out".into(),
@@ -153,7 +156,7 @@ impl What {
     /// A mark in the player's units. `fine` adds a decimal.
     pub fn value(self, v: f64, u: Units, fine: bool) -> String {
         match self {
-            What::HoleDrive | What::Drive | What::Carry(_) | What::HoleOut => {
+            What::HoleDrive | What::Drive | What::Carry(_) | What::AnyCarry | What::HoleOut => {
                 if fine {
                     format!("{:.1} {}", u.distance(v), u.short())
                 } else {
@@ -281,6 +284,8 @@ pub struct Marks {
     pub courses: BTreeMap<String, CourseMarks>,
     pub drive: Option<f64>,
     pub carry: BTreeMap<Club, f64>,
+    /// The longest measured one, whatever the club was.
+    pub any_carry: Option<f64>,
     /// m/s.
     pub ball_speed: Option<f64>,
     pub pin: Option<f64>,
@@ -324,7 +329,8 @@ fn take_score(map: &mut BTreeMap<String, u32>, key: &str, v: u32, what: What, ho
 /// The parts of a shot that marks are made of, metres and m/s.
 #[derive(Clone, Copy, Debug)]
 pub struct Hit {
-    pub club: Club,
+    /// `None` for a real club that nobody is sure of.
+    pub club: Option<Club>,
     pub carry: f64,
     pub total: f64,
     /// Distance to the pin before and after.
@@ -358,7 +364,7 @@ impl Bests {
     /// The ball has stopped.
     pub fn stopped(&mut self, at: &Scene, h: &Hit) -> Vec<Feat> {
         let mut out = Vec::new();
-        if !at.counts || !h.in_play || h.club == Club::Putter {
+        if !at.counts || !h.in_play || h.club == Some(Club::Putter) {
             return out;
         }
         let n = at.hole + 1;
@@ -378,10 +384,14 @@ impl Bests {
         if h.holed {
             take(&mut b.hole_out, h.total, What::HoleOut, n, &mut out);
         }
-        if h.carry > 5.0 {
-            let mut slot = b.carry.get(&h.club).copied();
-            take(&mut slot, h.carry, What::Carry(h.club), n, &mut out);
-            b.carry.extend(slot.map(|v| (h.club, v)));
+        if at.sensor && h.carry > LEAST_CARRY {
+            // With a known club its own mark is the one to speak of.
+            let mut any = Vec::new();
+            take(&mut b.any_carry, h.carry, What::AnyCarry, n, &mut any);
+            out.extend(any.into_iter().filter(|_| h.club.is_none()));
+        }
+        if let Some(club) = h.club {
+            out.extend(b.carried(club, h.carry, n));
         }
         out
     }
@@ -466,7 +476,20 @@ impl Bests {
     }
 }
 
+/// Shorter than this is no carry to speak of, metres.
+const LEAST_CARRY: f64 = 5.0;
+
 impl Marks {
+    /// A carry with a club that is certain.
+    pub fn carried(&mut self, club: Club, carry: f64, hole: u32) -> Option<Feat> {
+        if carry <= LEAST_CARRY {
+            return None;
+        }
+        let (mut slot, mut out) = (self.carry.get(&club).copied(), Vec::new());
+        take(&mut slot, carry, What::Carry(club), hole, &mut out);
+        self.carry.extend(slot.map(|v| (club, v)));
+        out.pop()
+    }
     pub fn hole(&self, course: &str, hole: u32) -> Option<&HoleMarks> {
         self.courses.get(course)?.holes.get(&hole)
     }
@@ -487,6 +510,7 @@ impl Marks {
             What::HolePin => h()?.pin,
             What::Drive => self.drive,
             What::Carry(c) => self.carry.get(&c).copied(),
+            What::AnyCarry => self.any_carry,
             What::BallSpeed => self.ball_speed,
             What::Pin => self.pin,
             What::HoleOut => self.hole_out,
@@ -508,7 +532,7 @@ mod tests {
     }
     fn drive(total: f64) -> Hit {
         Hit {
-            club: Club::Driver,
+            club: Some(Club::Driver),
             carry: total * 0.93,
             total,
             before: 350.0,
@@ -580,7 +604,7 @@ mod tests {
     #[test]
     fn close_to_the_pin_needs_a_real_approach() {
         let mut b = Bests::default();
-        let shot = |before, left| Hit { before, left, on_green: true, from_tee: false, club: Club::Iron7, ..drive(120.0) };
+        let shot = |before, left| Hit { before, left, on_green: true, from_tee: false, club: Some(Club::Iron7), ..drive(120.0) };
         assert!(!b.stopped(&at(1), &shot(12.0, 0.2)).iter().any(|f| f.what == What::Pin), "a chip is not an approach");
         b.stopped(&at(1), &shot(120.0, 3.0));
         let f = b.stopped(&at(1), &shot(120.0, 1.0));

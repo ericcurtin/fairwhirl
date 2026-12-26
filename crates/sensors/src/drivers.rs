@@ -333,7 +333,11 @@ mod tests {
         }
     }
     fn sensor<D: Fake>(name: &'static str, club: Club) -> Sensor {
-        Sensor::with_driver(name, Play::<D>(name, std::marker::PhantomData), Setup { club, ..Default::default() })
+        Sensor::with_driver(
+            name,
+            Play::<D>(name, std::marker::PhantomData),
+            Setup { club, putting: club == Club::Putter, ..Default::default() },
+        )
     }
 
     /// Lets the fake radar see a shot as soon as it is armed.

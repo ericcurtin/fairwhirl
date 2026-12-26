@@ -382,6 +382,10 @@ pub struct Hud {
     /// Share of ball speed this lie leaves.
     pub lie_keeps: f64,
     pub club: Option<Club>,
+    /// Real clubs: this one is only advice, not picked by hand.
+    pub advice: bool,
+    /// Real clubs: what the last shot was hit with, and whether the player said so.
+    pub guess: Option<(Club, bool)>,
     /// Carry and total of the chosen club from here at the guide power, metres.
     pub carry: f64,
     pub total: f64,
@@ -506,6 +510,8 @@ pub enum Act {
     /// Pick up and take the stroke limit.
     PickUp,
     Mulligan,
+    /// The last measured shot was hit with the club shown (0), a longer (-1) or a shorter (1) one.
+    HitWith(i32),
     /// A real ball is waiting: get to the next shot at once.
     Hurry,
 }

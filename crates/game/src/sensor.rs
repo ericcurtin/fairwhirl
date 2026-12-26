@@ -3,10 +3,16 @@
 
 use crate::{
     app::{Act, Book, Mode, Monitor, Profile, Round, SensorKind, Stage},
-    play::{Game, Reading},
+    play::{Game, Guess, Reading},
 };
 use bevy::prelude::*;
-use fairwhirl_core::{Club, Rng, round::Putting, swing::Strike, units::MPH};
+use fairwhirl_core::{
+    Club, Rng, Surface,
+    likely::{Clues, USUAL_PACE},
+    round::Putting,
+    swing::Strike,
+    units::MPH,
+};
 use fairwhirl_sensors::{Driver, Event, Hand, Link, Measurements, Origin, Sensor, Setup, Shot, Source, State, simulate};
 use std::{
     sync::mpsc::{Receiver, Sender, channel},
@@ -105,14 +111,15 @@ fn manage(
         }
     }
     let Some(sensor) = &run.sensor else { return };
-    let (armed, club) = match (&round, &game) {
+    let (armed, club, putting) = match (&round, &game) {
         (Some(r), g) => ready(g.as_deref(), r),
         // In the menus every shot is a test.
-        _ => (true, Club::Iron7),
+        _ => (true, Club::Iron7, false),
     };
     let want = Setup {
         armed,
         club,
+        putting,
         hand: if s.left_handed { Hand::Left } else { Hand::Right },
         altitude_m: s.altitude,
         temperature_c: book.courses[0].celsius,
@@ -170,12 +177,15 @@ pub fn deliver(
     if let Some(g) = &mut game
         && g.stage == Stage::Aim
     {
-        g.club = shot.club;
         let style = book.golfer(&r.players[r.turn].golfer).style;
-        let (strike, reading) = convert(&shot);
-        if shot.club != Club::Putter {
-            profile.progress.pace_from(shot.ball_speed / (shot.club.spec().speed * MPH));
+        let guess = guess(&shot, g, r.turn, profile.progress.pace);
+        let (strike, reading) = convert(&shot, &guess);
+        if guess.club != Club::Putter {
+            profile.progress.pace_from(guess.share);
         }
+        // The golfer on the screen swings what fits the shot.
+        g.club = guess.club;
+        g.guess = Some(guess);
         g.commit(strike, Some(reading), style);
         acts.write(Act::Resume);
     } else if waited < 30.0 {
@@ -186,28 +196,64 @@ pub fn deliver(
     }
 }
 
-/// Whether a real shot would be played now, and with which club.
+/// The club this shot was most likely hit with. A club chosen by hand counts, unless the
+/// numbers cannot be its.
+fn guess(shot: &Shot, g: &Game, turn: usize, pace: Option<f64>) -> Guess {
+    let play = g.play(turn);
+    let green = matches!(play.lie, Surface::Green | Surface::Fringe);
+    let clues = Clues { pace, lie: Some(play.lie), drive: play.lie == Surface::Tee && play.facts.par > 3 };
+    let likely = shot.likely(&clues);
+    let told = g.chosen.filter(|c| match c {
+        Club::Putter => shot.putt,
+        c => !shot.putt && likely.chances[*c as usize] > 0.02,
+    });
+    let club = told.unwrap_or(if shot.putt && green { Club::Putter } else { likely.club().0 });
+    let share = match told {
+        Some(c) => shot.ball_speed / (c.spec().speed * MPH),
+        // How fast they swing must not follow from how fast they are thought to swing.
+        None => shot.likely(&Clues::default()).share,
+    };
+    Guess {
+        turn,
+        club,
+        told: told.is_some(),
+        clear: likely.clear() == Some(club),
+        share,
+        speed: shot.ball_speed,
+        pace,
+        filed: None,
+    }
+}
+
+/// Whether a real shot would be played now, the club to suggest, and whether it is a putt.
 /// Between shots it is, so nobody has to wait for the game.
-fn ready(g: Option<&Game>, r: &Round) -> (bool, Club) {
+fn ready(g: Option<&Game>, r: &Round) -> (bool, Club, bool) {
     let more = r.plan.mode == Mode::Practice || r.players[0].card.holes.len() < r.plan.holes;
-    let Some(g) = g else { return (more, Club::Driver) };
-    let real = |c: Club| c != Club::Putter || r.rule.putting == Putting::Real;
+    let Some(g) = g else { return (more, Club::Driver, false) };
+    let real = r.rule.putting == Putting::Real;
+    let at = |turn: usize, club: Club| {
+        let lie = g.play(turn).lie;
+        // On the green only the putts on the screen are not hit with a real club.
+        let waits = real || lie != Surface::Green || club != Club::Putter;
+        (waits, club, real && matches!(lie, Surface::Green | Surface::Fringe))
+    };
     match g.stage {
-        Stage::Aim => (real(g.club), g.club),
+        Stage::Aim => at(r.turn, g.club),
         Stage::Rest | Stage::Replay | Stage::Flyover if g.over.is_none() => match g.up_next() {
-            Some(t) => (real(g.first_club(t)), g.first_club(t)),
-            None => (more, Club::Driver),
+            Some(t) => at(t, g.first_club(t)),
+            None => (more, Club::Driver, false),
         },
-        Stage::HoleOver | Stage::Replay | Stage::Loading => (more, Club::Driver),
-        _ => (false, g.club),
+        Stage::HoleOver | Stage::Replay | Stage::Loading => (more, Club::Driver, false),
+        _ => (false, g.club, false),
     }
 }
 
 /// The measured shot, unchanged, in the game's terms.
-pub fn convert(shot: &Shot) -> (Strike, Reading) {
+pub fn convert(shot: &Shot, guess: &Guess) -> (Strike, Reading) {
     let r = shot.reading();
-    let spec = shot.club.spec();
-    let power = (shot.ball_speed / (spec.speed * MPH)).clamp(0.15, 1.05);
+    // Only for the size of the swing on the screen.
+    let full = if guess.club == Club::Putter { 1.0 } else { guess.pace.unwrap_or(USUAL_PACE) };
+    let power = (shot.ball_speed / (guess.club.spec().speed * MPH * full)).clamp(0.15, 1.05);
     let guess = |o: Origin| o == Origin::Estimated;
     let guessed = [guess(r.angle), guess(r.spin), guess(r.axis), guess(r.club), guess(r.direction)];
     let m = &shot.measured;
@@ -254,9 +300,10 @@ mod tests {
             axis: Some(5.0),
             ..default()
         };
-        let shot =
-            Shot { id: 1, source: "t", device: "t".into(), club: Club::Driver, putt: false, ball_speed: 60.0, measured: m };
-        let (_, r) = convert(&shot);
+        let shot = Shot { id: 1, source: "t", device: "t".into(), putt: false, ball_speed: 60.0, measured: m };
+        let shown = |club| Guess { club, ..default() };
+        let (_, r) = convert(&shot, &shown(Club::Driver));
+        assert_eq!(convert(&shot, &shown(Club::Lob)).1.launch, r.launch);
         assert_eq!(
             (r.launch.speed, r.launch.angle, r.launch.direction, r.launch.spin, r.launch.axis),
             (60.0, 14.0, -2.0, 3100.0, 5.0)

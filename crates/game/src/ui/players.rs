@@ -716,21 +716,19 @@ fn numbers(p: &mut Kids, c: &Ctx, o: &Profile, beside: Option<&Profile>, sensor:
             });
         });
     }
-    let clubs: Vec<_> = Club::ALL
-        .into_iter()
-        .filter(|x| *x != Club::Putter)
-        .filter_map(|x| {
-            let v = o.progress.trends.get(&x).filter(|v| !v.is_empty())?;
-            Some((x, v.iter().map(|s| s.carry as f64).sum::<f64>() / v.len() as f64))
-        })
+    let sure = Club::ALL.into_iter().filter(|x| *x != Club::Putter).filter_map(|x| Some((x.name(), o.progress.trends.get(&x)?)));
+    let clubs: Vec<_> = sure
+        .chain([("Any club", &o.progress.loose)])
+        .filter(|x| !x.1.is_empty())
+        .map(|(name, v)| (name, v.iter().map(|s| s.carry as f64).sum::<f64>() / v.len() as f64))
         .collect();
     if !clubs.is_empty() {
         text(p, t, "Carry with each club", BODY, Face::Heavy, hue(INK));
         let most = clubs.iter().map(|x| x.1).fold(60.0, f64::max);
-        for (club, v) in clubs {
+        for (name, v) in clubs {
             p.spawn(row(10.0)).with_children(|p| {
                 p.spawn(Node { width: px(112.0 * t.text), ..default() }).with_children(|p| {
-                    text(p, t, club.name(), SMALL + 1.0, Face::Semi, hue(INK));
+                    text(p, t, name, SMALL + 1.0, Face::Semi, hue(INK));
                 });
                 bar(p, (v / most) as f32, 0.0, TEAL, fade(INK, 0.08), 10.0);
                 p.spawn(Node { width: px(64.0 * t.text), justify_content: JustifyContent::End, ..row(0.0) }).with_children(|p| {

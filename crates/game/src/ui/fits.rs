@@ -173,6 +173,8 @@ fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
         over: Some(HoleEnd { score: 4, par: 5, name: "Birdie", given: Some(2), gain: Gain { xp: 60, ..default() } }),
         here: Here { score: Some(4), drive: Some(240.0) },
         again: true,
+        advice: sensor,
+        guess: sensor.then_some((Club::Pitching, false)),
         ..default()
     }
 }
@@ -257,6 +259,14 @@ fn every_screen(size: UVec2, scale: f32, insets: Insets) -> Vec<String> {
             outside(&mut app, size, &format!("{s:?} {tab}"), &mut bad);
         }
     }
+    let mut me = app.world_mut().resource_mut::<Profile>();
+    let usual = std::mem::take(&mut me.progress);
+    me.progress.counts.insert(fairwhirl_core::progress::Metric::SensorSwings, 9.0);
+    me.progress.bests.sensor.carry.insert(Club::Driver, 200.0);
+    assert!(me.progress.clubs_in_doubt());
+    go(&mut app, Home);
+    outside(&mut app, size, "clear the clubs", &mut bad);
+    app.world_mut().resource_mut::<Profile>().progress = usual;
     // One person's numbers, and a name typed on the screen.
     let who = app.world().resource::<Profile>().id;
     (0..4).for_each(|tab| {
@@ -442,6 +452,8 @@ fn tags_and_numbers_do_not_share_a_place() {
                 h.strokes = 3;
                 let flag = Vec2::new(fx, fy);
                 h.flag = Some(flag * logical);
+                h.golfer = Some(Rect::new(0.32, 0.38, 0.47, 0.95)).map(|r| Rect { min: r.min * logical, max: r.max * logical });
+                h.pole = Some(Rect::from_center_size((flag + Vec2::new(0.0, 0.01)) * logical, Vec2::splat(logical.y * 0.02)));
                 h.mark = Some(((flag + Vec2::new(mx, my)) * logical, 50.0));
                 h.best_line = None;
                 app.insert_resource(h);
@@ -460,6 +472,23 @@ fn tags_and_numbers_do_not_share_a_place() {
                     for b in seen[..i].iter().filter(|b| !a.0.intersect(b.0).is_empty()) {
                         bad.push(format!("{size} flag {flag}: {:?} on {:?}, {}", a.1, b.1, a.0.intersect(b.0).size()));
                     }
+                }
+            }
+        }
+        // After the shot: the numbers and the buttons beside them.
+        app.insert_resource(hud(Stage::Rest, logical, false, true));
+        (0..4).for_each(|_| app.update());
+        let w = app.world_mut();
+        let mut all = w.query::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility, Option<&Text>, Option<&Press>)>();
+        let seen: Vec<_> = all.iter(w).filter(|a| a.2.get() && a.0.size.min_element() > 1.0).collect();
+        let area = |n: &ComputedNode, g: &UiGlobalTransform| Rect::from_center_size(g.translation, n.size);
+        for (n, g, _, _, press) in seen.iter().filter(|a| a.4.is_some()) {
+            let button = area(n, g);
+            for (n, g, _, text, _) in seen.iter().filter(|a| a.3.is_some_and(|t| !t.is_empty())) {
+                let text_area = area(n, g);
+                if !button.intersect(text_area).is_empty() && !(button.contains(text_area.min) && button.contains(text_area.max))
+                {
+                    bad.push(format!("{size}: {:?} covers {:?}", press.map(|p| p.tap), text.map(|t| &t.0)));
                 }
             }
         }

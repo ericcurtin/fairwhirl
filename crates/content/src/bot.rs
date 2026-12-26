@@ -6,6 +6,7 @@ use alloc::{vec, vec::Vec};
 use fairwhirl_core::{
     Air, Club, Ground, Launch, Phase, Rng, Sim, Surface,
     flight::yardage,
+    ground::Lies,
     round::{HolePlay, HoleResult, PuttRule},
     swing::{Assist, Intent, Situation, Skill, Stance, Strike, resolve},
 };
@@ -19,14 +20,43 @@ pub struct Bag {
     carry: Vec<[f64; 8]>,
     total: Vec<[f64; 8]>,
     pub skill: Skill,
+    /// Real clubs, and what a bad lie costs them.
+    real: Option<Lies>,
 }
 
 impl Bag {
     pub fn new(skill: Skill) -> Self {
-        let table = |f: fn((f64, f64)) -> f64| {
-            Club::ALL[..14].iter().map(|c| POWERS.map(|p| f(yardage(c.launch(p, skill.strength), Air::default())))).collect()
-        };
-        Self { carry: table(|y| y.0), total: table(|y| y.1), skill }
+        Self::fill(skill, None)
+    }
+    /// The clubs of somebody who hits real balls, `pace` times as fast as a tour player.
+    pub fn real(pace: f64, lies: Lies) -> Self {
+        Self::fill(Skill { strength: pace, recovery: 0.0, ..Skill::default() }, Some(lies))
+    }
+    fn fill(skill: Skill, real: Option<Lies>) -> Self {
+        let mut bag = Self { carry: Vec::new(), total: Vec::new(), skill, real };
+        for c in &Club::ALL[..14] {
+            let y = POWERS.map(|p| yardage(bag.level(*c, p), Air::default()));
+            bag.carry.push(y.map(|y| y.0));
+            bag.total.push(y.map(|y| y.1));
+        }
+        bag
+    }
+    fn level(&self, club: Club, power: f64) -> Launch {
+        match self.real {
+            Some(_) => club.usual(power * self.skill.strength),
+            None => club.launch(power, self.skill.strength),
+        }
+    }
+    /// Share of ball speed left from a lie.
+    pub fn keeps(&self, lie: Surface) -> f64 {
+        self.real.map_or(lie.feel().speed, |l| l.keeps(lie).0)
+    }
+    /// The launch to expect. The slope under a mat is level, so it only counts on screen.
+    pub fn launch(&self, club: Club, power: f64, lie: Surface, stance: Stance) -> Launch {
+        match self.real {
+            Some(l) => l.play(self.level(club, power), lie),
+            None => expected(club, power, lie, self.skill, stance),
+        }
     }
     pub fn carry(&self, club: Club, power: f64) -> f64 {
         self.carry.get(club as usize).map_or(0.0, |t| lookup(t, power))
@@ -49,7 +79,7 @@ impl Bag {
     }
     /// The shortest club that carries this far, from a lie.
     pub fn club_for(&self, carry: f64, lie: Surface) -> Club {
-        let keep = lie.feel().speed;
+        let keep = self.keeps(lie);
         let first = if lie == Surface::Tee { 0 } else { 1 };
         let longest = match lie {
             Surface::Sand => Club::Iron8,
@@ -120,7 +150,7 @@ pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air, full:
     let pin = map.pin;
     let left = at.distance(pin);
     let long = bag.club_for(1e9, lie);
-    let reach = bag.total(long, 1.0) * lie.feel().speed;
+    let reach = bag.total(long, 1.0) * bag.keeps(lie);
     let mut goals = vec![pin];
     if left > reach * 0.96 {
         let axis = map.land.axis();
@@ -139,10 +169,10 @@ pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air, full:
             if lie != Surface::Tee && club == Club::Driver {
                 continue;
             }
-            let power = if full && club != Club::Lob { 1.0 } else { bag.power_for(club, want / lie.feel().speed) };
+            let power = if full && club != Club::Lob { 1.0 } else { bag.power_for(club, want / bag.keeps(lie)) };
             for turn in [0.0, -2.5, 2.5, -6.0, 6.0, -11.0, 11.0] {
                 let aim = heading(ball, goal) + f64::to_radians(turn);
-                let l = expected(club, power, lie, bag.skill, stance(map, ball, aim));
+                let l = bag.launch(club, power, lie, stance(map, ball, aim));
                 let mut sim = Sim::new(ball, l, aim, air, Some(pin));
                 sim.finish(map);
                 let end = sim.ball.pos;

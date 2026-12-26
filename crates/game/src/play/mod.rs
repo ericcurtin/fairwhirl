@@ -24,9 +24,9 @@ use fairwhirl_core::{
     bests::{Kind, Size, What},
     flight::Turf,
     ground::Lies,
-    progress::{Fact, Gain, Stamp},
+    progress::{Fact, Filed, Gain, Stamp},
     round::{HolePlay, Outcome},
-    swing::{Contact, Gesture, Intent, Skill, Strike},
+    swing::{Contact, Gesture, Intent, Strike},
 };
 use glam::{DVec2, DVec3};
 use std::sync::Arc;
@@ -146,7 +146,8 @@ pub struct Game {
     pub club: Club,
     pub intent: Intent,
     pub advice: Option<bot::Plan>,
-    thinking: Option<Task<bot::Plan>>,
+    /// Advice, and the clubs again if the player hits further or shorter than was thought.
+    thinking: Option<Task<(bot::Plan, Option<Bag>)>>,
     pub gesture: Gesture,
     pending: Option<(Strike, Option<Reading>)>,
     pub motion: Motion,
@@ -170,6 +171,35 @@ pub struct Game {
     pub reach: Option<Reach>,
     reach_key: Option<(Club, i64, i64, i64)>,
     undo: Option<Undo>,
+    /// The club picked by hand for this shot. Without one the club is a suggestion.
+    pub chosen: Option<Club>,
+    /// What the last measured shot was hit with, as far as anybody knows.
+    pub guess: Option<Guess>,
+}
+
+/// The club of a measured shot. A monitor sees the ball, not the club, so this is a guess
+/// until the player says so. The shot itself never depends on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Guess {
+    pub turn: usize,
+    pub club: Club,
+    /// The player said so.
+    pub told: bool,
+    /// No other club comes close.
+    pub clear: bool,
+    /// Ball speed beside a tour player's.
+    pub share: f64,
+    /// Ball speed as measured, and the player's pace before this shot.
+    pub speed: f64,
+    pub pace: Option<f64>,
+    /// Where it was written down.
+    pub filed: Option<Filed>,
+}
+
+impl Default for Guess {
+    fn default() -> Self {
+        Self { turn: 0, club: Club::Iron7, told: false, clear: false, share: 0.8, speed: 0.0, pace: None, filed: None }
+    }
 }
 
 /// How things stood before the last shot.

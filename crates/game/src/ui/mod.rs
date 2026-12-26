@@ -97,6 +97,8 @@ pub enum Tap {
     Start,
     Lesson,
     Again,
+    /// Clear the numbers of each club, or keep them.
+    Clubs(bool),
     Set(Opt, i32),
     Sensor(SensorKind),
     Fire,
@@ -1138,6 +1140,13 @@ fn serve(
             }
             Tap::Fire => _ = fire.write(default()),
             Tap::Port(p) => me.settings.port = p,
+            Tap::Clubs(clear) => {
+                if clear {
+                    me.progress.clear_clubs();
+                } else {
+                    me.progress.trust_clubs();
+                }
+            }
             Tap::Spin => {}
         }
         sounds.write(Play(sound));

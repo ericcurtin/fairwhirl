@@ -91,6 +91,15 @@ pub fn read(
         if (onward && !menu) || (tapped && free && g.stage != Stage::HoleOver && g.clock > 0.6) {
             acts.write(Act::Next);
         }
+        // Up and down put the guessed club of a real shot right.
+        if g.stage == Stage::Rest && g.guess.is_some() {
+            if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::KeyW]) || pad(GamepadButton::RightTrigger) {
+                acts.write(Act::HitWith(-1));
+            }
+            if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) || pad(GamepadButton::LeftTrigger) {
+                acts.write(Act::HitWith(1));
+            }
+        }
         g.gesture.cancel();
         g.pointer = default();
         (k.load, k.fall) = (None, None);

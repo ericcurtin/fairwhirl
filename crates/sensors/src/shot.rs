@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-use fairwhirl_core::{Club, Launch, units::MPH};
+use fairwhirl_core::{
+    Club, Launch,
+    likely::{Clues, Likely, Numbers, is_putt},
+};
 use std::fmt;
 
 /// What a monitor reported, in m/s, degrees, rpm and metres. Angles are
@@ -31,9 +34,7 @@ pub struct Shot {
     pub id: u64,
     pub source: &'static str,
     pub device: String,
-    /// The club that was set when it arrived.
-    pub club: Club,
-    /// A low-speed shot with the putter.
+    /// Slow and along the ground.
     pub putt: bool,
     /// m/s
     pub ball_speed: f64,
@@ -88,9 +89,8 @@ impl fmt::Display for Reject {
 
 /// Slowest ball counted, m/s. A short chip is about 3.
 const MIN_SPEED: f64 = 1.5;
+/// The same on the green, where a real putt is waited for.
 const MIN_PUTT: f64 = 0.2;
-/// Faster than this with the putter in hand is no putt.
-const MAX_PUTT: f64 = 13.0;
 
 fn within(v: Option<f64>, lo: f64, hi: f64) -> Option<f64> {
     v.filter(|v| v.is_finite() && *v >= lo && *v <= hi)
@@ -99,7 +99,7 @@ fn within(v: Option<f64>, lo: f64, hi: f64) -> Option<f64> {
 impl Measurements {
     /// Refuse what cannot be a shot. Drop side values that make no sense, so
     /// that one bad number does not cost the player the shot.
-    pub(crate) fn check(mut self, club: Club) -> Result<(f64, Self), Reject> {
+    pub(crate) fn check(mut self, putting: bool) -> Result<(f64, Self), Reject> {
         self.club_speed = within(self.club_speed, 0.1, 75.0);
         let speed = match self.ball_speed {
             Some(v) if !v.is_finite() || !(-0.001..=105.0).contains(&v) => return Err(Reject::Implausible("ball speed")),
@@ -107,7 +107,7 @@ impl Measurements {
             _ if self.club_speed.is_some() => return Err(Reject::PracticeSwing),
             _ => return Err(Reject::NoBallData),
         };
-        if speed < if club == Club::Putter { MIN_PUTT } else { MIN_SPEED } {
+        if speed < if putting { MIN_PUTT } else { MIN_SPEED } {
             return Err(Reject::TooSlow);
         }
         if self.angle.is_some() && within(self.angle, -20.0, 80.0).is_none() {
@@ -140,34 +140,34 @@ impl Measurements {
     }
 }
 
-pub(crate) fn is_putt(club: Club, speed: f64) -> bool {
-    club == Club::Putter && speed <= MAX_PUTT
-}
-
-/// Ball speed over club speed of a clean strike.
-pub(crate) fn smash(club: Club) -> f64 {
-    if club == Club::Putter { 1.6 } else { 1.49 - 0.0068 * (club.spec().loft - 10.5) }
+/// Whether a ball rolls off like a putt. A putting mat does not measure the angle, so on
+/// the green a slow ball without one is a putt too.
+pub(crate) fn rolls(m: &Measurements, speed: f64, putting: bool) -> bool {
+    is_putt(speed, m.angle.or(putting.then_some(0.0)))
 }
 
 impl Shot {
-    /// The launch, with anything the monitor left out estimated from the ball
-    /// speed and the club.
+    /// What the measured numbers say about the rest of them and about the club.
+    pub fn likely(&self, clues: &Clues) -> Likely {
+        let m = &self.measured;
+        let spin = m.spin.filter(|_| !m.spin_estimated);
+        Numbers { speed: self.ball_speed, angle: m.angle, spin, club_speed: m.club_speed }.likely(clues)
+    }
+
+    /// The launch, with anything the monitor left out estimated from what it did
+    /// measure. No club is asked for: the ball does not know it either.
     pub fn reading(&self) -> Reading {
-        let (m, spec) = (&self.measured, self.club.spec());
+        let m = &self.measured;
         let origin = |v: Option<f64>| if v.is_some() { Origin::Measured } else { Origin::Estimated };
-        let usual = self.club.launch(self.ball_speed / (spec.speed * MPH), 1.0);
-        let angle = m.angle.unwrap_or(usual.angle);
+        let (usual, putter) = (self.likely(&Clues::default()), Club::Putter.spec());
+        let angle = m.angle.unwrap_or(if self.putt { putter.angle } else { usual.angle });
         // The ball starts mostly where the face points.
         let direction = m.direction.unwrap_or(match (m.face, m.path) {
             (Some(f), Some(p)) => 0.8 * f + 0.2 * p,
             (Some(f), None) => f,
             _ => 0.0,
         });
-        // A higher launch than usual for the club comes with more spin.
-        let spin = m.spin.unwrap_or_else(|| {
-            let lift = if m.angle.is_some() { (angle / usual.angle).clamp(0.5, 1.6).sqrt() } else { 1.0 };
-            usual.spin * if self.putt { 1.0 } else { lift }
-        });
+        let spin = m.spin.unwrap_or(if self.putt { putter.spin } else { usual.spin });
         // The axis tips by the face-to-path angle over the spin loft.
         let axis = m.axis.unwrap_or(match (m.face, m.path) {
             (Some(f), Some(p)) if !self.putt => {
@@ -182,7 +182,7 @@ impl Shot {
             direction: origin(m.direction),
             spin: if m.spin_estimated { Origin::Estimated } else { origin(m.spin) },
             axis: origin(m.axis),
-            club_speed: m.club_speed.unwrap_or(self.ball_speed / smash(self.club)),
+            club_speed: m.club_speed.unwrap_or(if self.putt { self.ball_speed / Club::Putter.smash() } else { usual.club_speed }),
             club: origin(m.club_speed),
         }
     }
@@ -231,10 +231,11 @@ impl Hash {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fairwhirl_core::units::MPH;
 
-    fn shot(club: Club, m: Measurements) -> Shot {
-        let (ball_speed, measured) = m.check(club).unwrap();
-        Shot { id: 1, source: "t", device: "t".into(), club, putt: is_putt(club, ball_speed), ball_speed, measured }
+    fn shot(m: Measurements) -> Shot {
+        let (ball_speed, measured) = m.check(false).unwrap();
+        Shot { id: 1, source: "t", device: "t".into(), putt: rolls(&measured, ball_speed, false), ball_speed, measured }
     }
     fn ball(speed: f64) -> Measurements {
         Measurements { ball_speed: Some(speed), ..Default::default() }
@@ -250,39 +251,64 @@ mod tests {
             club_speed: Some(45.0),
             ..ball(67.0)
         };
-        let r = shot(Club::Driver, m).reading();
+        let r = shot(m).reading();
         assert_eq!(r.launch, Launch { speed: 67.0, angle: 12.5, direction: -1.2, spin: 2800.0, axis: 4.0 });
         assert_eq!([r.angle, r.direction, r.spin, r.axis, r.club], [Origin::Measured; 5]);
     }
 
     #[test]
-    fn ball_speed_alone_is_enough_for_every_club() {
-        for club in Club::ALL {
-            for share in [0.15, 0.5, 0.85, 1.0, 1.2] {
-                let r = shot(club, ball(club.spec().speed * MPH * share)).reading();
-                assert!(r.launch.plausible() && r.launch.angle > 0.0, "{club:?} {share} {r:?}");
-                assert_eq!([r.angle, r.direction, r.spin, r.axis, r.club], [Origin::Estimated; 5]);
-                assert!((1.0..=1.65).contains(&(r.launch.speed / r.club_speed)), "{club:?}");
-            }
+    fn ball_speed_alone_is_enough() {
+        for mph in [4.0, 20.0, 50.0, 70.0, 90.0, 120.0, 150.0, 190.0] {
+            let r = shot(ball(mph * MPH)).reading();
+            assert!(r.launch.plausible() && (8.0..42.0).contains(&r.launch.angle), "{mph} {r:?}");
+            assert!(r.launch.spin > 1500.0 && r.launch.spin < 11_000.0, "{mph} {r:?}");
+            assert_eq!([r.angle, r.direction, r.spin, r.axis, r.club], [Origin::Estimated; 5]);
+            assert!((1.0..=1.65).contains(&(r.launch.speed / r.club_speed)), "{mph}");
         }
-        // A tour seven iron comes back as the club table has it.
-        let spec = Club::Iron7.spec();
-        let l = shot(Club::Iron7, ball(spec.speed * MPH)).reading().launch;
-        assert!((l.angle - spec.angle).abs() < 0.1 && (l.spin - spec.spin).abs() < 10.0);
+    }
+
+    /// Published launches, see `core/tests/published.rs`: ball speed and club speed in mph,
+    /// launch angle, spin. One number at a time is left out and must come back near enough.
+    #[test]
+    fn what_is_missing_comes_back_near_the_published_tables() {
+        let table = [
+            ("tour driver", 167.0, 113.0, 10.9, 2686.0),
+            ("women's tour driver", 140.0, 94.0, 13.2, 2611.0),
+            ("amateur driver", 132.6, 93.4, 12.6, 3275.0),
+            ("94 mph driver", 137.0, 94.0, 13.6, 2772.0),
+            ("tour 7 iron", 120.0, 90.0, 16.3, 7097.0),
+            ("women's tour 7 iron", 104.0, 76.0, 19.0, 6699.0),
+            ("80 mph 6 iron", 110.0, 80.0, 16.9, 5956.0),
+            ("tour wedge", 102.0, 83.0, 24.2, 9304.0),
+            ("women's tour wedge", 86.0, 70.0, 25.6, 8403.0),
+            ("72 mph wedge", 86.0, 72.0, 26.7, 8408.0),
+        ];
+        for (name, speed, club, angle, spin) in table {
+            let all = Measurements { angle: Some(angle), spin: Some(spin), club_speed: Some(club * MPH), ..ball(speed * MPH) };
+            let r = shot(Measurements { spin: None, ..all }).reading();
+            assert!((r.launch.spin / spin - 1.0).abs() < 0.25, "{name}: spin {:.0}, published {spin}", r.launch.spin);
+            let r = shot(Measurements { angle: None, ..all }).reading();
+            assert!((r.launch.angle - angle).abs() < 3.0, "{name}: launch {:.1}, published {angle}", r.launch.angle);
+            let r = shot(Measurements { club_speed: None, ..all }).reading();
+            assert!((r.club_speed / MPH / club - 1.0).abs() < 0.08, "{name}: club {:.0} mph", r.club_speed / MPH);
+        }
+        // A putt rolls: hardly any spin, and the head is slower than the ball.
+        let r = shot(Measurements { angle: Some(2.0), ..ball(6.0 * MPH) }).reading();
+        assert!(r.launch.spin < 100.0 && (3.0..5.0).contains(&(r.club_speed / MPH)), "{r:?}");
     }
 
     #[test]
     fn missing_axis_follows_face_and_path() {
         let m = |face, path| Measurements { face: Some(face), path: Some(path), ..ball(60.0) };
-        let r = shot(Club::Driver, m(2.0, -2.0)).reading();
+        let r = shot(m(2.0, -2.0)).reading();
         assert!(r.launch.axis > 5.0 && r.launch.direction > 0.0 && r.axis == Origin::Estimated, "{r:?}");
-        assert!(shot(Club::Driver, m(-2.0, 2.0)).reading().launch.axis < -5.0);
+        assert!(shot(m(-2.0, 2.0)).reading().launch.axis < -5.0);
     }
 
     #[test]
     fn parts_make_total_spin() {
         let m = Measurements { backspin: Some(3000.0), sidespin: Some(-600.0), ..ball(60.0) };
-        let r = shot(Club::Driver, m).reading();
+        let r = shot(m).reading();
         assert!((r.launch.spin - 3059.4).abs() < 0.1 && r.launch.axis < -11.0);
         assert_eq!((r.spin, r.axis), (Origin::Measured, Origin::Measured));
     }
@@ -290,38 +316,40 @@ mod tests {
     #[test]
     fn unseen_spin_and_club_are_estimated_not_fatal() {
         let m = Measurements { spin: Some(0.0), axis: Some(3.0), club_speed: Some(10.0), ..ball(60.0) };
-        let s = shot(Club::Iron5, m);
+        let s = shot(m);
         assert_eq!((s.measured.spin, s.measured.axis, s.measured.club_speed), (None, None, None));
-        assert!(s.reading().launch.spin > 3000.0);
+        assert!(s.reading().launch.spin > 2000.0);
         let m = Measurements { spin: Some(2500.0), spin_estimated: true, ..ball(60.0) };
-        let r = shot(Club::Driver, m).reading();
+        let r = shot(m).reading();
         assert_eq!((r.launch.spin, r.spin), (2500.0, Origin::Estimated));
     }
 
     #[test]
     fn misreads_have_reasons() {
-        let no = |m: Measurements, c| m.check(c).unwrap_err();
-        assert_eq!(no(Measurements::default(), Club::Driver), Reject::NoBallData);
-        assert_eq!(no(ball(0.0), Club::Driver), Reject::NoBallData);
+        let no = |m: Measurements, putting| m.check(putting).unwrap_err();
+        assert_eq!(no(Measurements::default(), false), Reject::NoBallData);
+        assert_eq!(no(ball(0.0), false), Reject::NoBallData);
         let swing = Measurements { club_speed: Some(40.0), ..Default::default() };
-        assert_eq!(no(swing, Club::Driver), Reject::PracticeSwing);
-        assert_eq!(no(ball(1.0), Club::Sand), Reject::TooSlow);
-        assert_eq!(no(ball(0.1), Club::Putter), Reject::TooSlow);
+        assert_eq!(no(swing, false), Reject::PracticeSwing);
+        assert_eq!(no(ball(1.0), false), Reject::TooSlow);
+        assert_eq!(no(ball(0.1), true), Reject::TooSlow);
         for v in [f64::NAN, f64::INFINITY, 300.0, -5.0] {
-            assert_eq!(no(ball(v), Club::Driver), Reject::Implausible("ball speed"));
+            assert_eq!(no(ball(v), false), Reject::Implausible("ball speed"));
         }
         let m = Measurements { angle: Some(f64::NAN), ..ball(50.0) };
-        assert_eq!(no(m, Club::Driver), Reject::Implausible("launch angle"));
+        assert_eq!(no(m, false), Reject::Implausible("launch angle"));
         let m = Measurements { direction: Some(-90.0), ..ball(50.0) };
-        assert_eq!(no(m, Club::Driver), Reject::Implausible("start direction"));
+        assert_eq!(no(m, false), Reject::Implausible("start direction"));
     }
 
     #[test]
-    fn putts_are_marked() {
-        let p = shot(Club::Putter, ball(2.0));
-        assert!(p.putt && p.reading().launch.angle < 10.0);
-        assert!(!shot(Club::Putter, ball(50.0)).putt);
-        assert!(!shot(Club::Lob, ball(5.0)).putt);
+    fn putts_are_seen_without_being_told() {
+        let low = |v, a| Measurements { angle: Some(a), ..ball(v) };
+        let p = shot(low(2.0, 3.0));
+        assert!(p.putt && p.reading().launch.spin < 100.0);
+        assert!(!shot(low(50.0, 3.0)).putt && !shot(low(5.0, 30.0)).putt && !shot(ball(2.0)).putt);
+        // A putting mat has no angle to tell, but it is only listened to on the green.
+        assert!(rolls(&ball(2.0), 2.0, true));
     }
 
     #[test]
@@ -352,11 +380,9 @@ mod tests {
                 carry: v(),
                 spin_estimated: false,
             };
-            for club in [Club::Driver, Club::Putter, Club::Lob] {
-                if m.check(club).is_ok() {
-                    let r = shot(club, m).reading();
-                    assert!(r.launch.plausible() && r.club_speed.is_finite(), "{m:?} {r:?}");
-                }
+            if m.check(false).is_ok() {
+                let r = shot(m).reading();
+                assert!(r.launch.plausible() && r.club_speed.is_finite(), "{m:?} {r:?}");
             }
         }
     }

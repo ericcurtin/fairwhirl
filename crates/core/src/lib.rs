@@ -13,6 +13,7 @@ pub mod club;
 pub mod flight;
 pub mod ground;
 pub mod launch;
+pub mod likely;
 pub mod names;
 pub mod progress;
 pub mod rng;

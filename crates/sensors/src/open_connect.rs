@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(p.reply()["Message"], "Shot received successfully");
         let x = shot(&mut s);
         let l = x.reading().launch;
-        assert!((l.speed - 147.5 * MPH).abs() < 1e-9 && x.club == Club::Wood3 && !x.putt);
+        assert!((l.speed - 147.5 * MPH).abs() < 1e-9 && !x.putt);
         assert_eq!((l.angle, l.direction, l.spin, l.axis), (14.3, 2.3, 3250.0, -13.2));
         assert_eq!((x.measured.face, x.measured.path, x.measured.attack), (Some(1.0), Some(0.5), Some(-1.0)));
         assert!((x.measured.carry.unwrap() - 200.0 * YARD).abs() < 1e-9);
@@ -498,7 +498,7 @@ mod tests {
             let (found, _) = split(&mut b);
             for v in &found {
                 if let Some(m) = read_shot(v, &|_| None) {
-                    let _ = m.check(Club::Driver);
+                    let _ = m.check(false);
                 }
             }
             // Whatever is left over, a later good message still gets through.
