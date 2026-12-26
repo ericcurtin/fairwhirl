@@ -144,7 +144,7 @@
     ),
     (
         id: "saige", name: "Saige Marinac", title: "The Headliner", home: "Coral Point",
-        bio: "Thirty, two college titles, four seasons on the mini tours and the best sand wedge you will ever stand next to. She also owns the ring light, the channel and every joke about herself. People come for the look and stay for the short game.",
+        bio: "Twenty, one college title, one season on the mini tours and the best sand wedge you will ever stand next to. She also owns the ring light, the channel and every joke about herself. People come for the look and stay for the short game.",
         story: "A stuffed shirt at the Tour office called her a poster, not a player. She framed the letter, put it on the channel and entered every event on the calendar. The camera stays on, and nothing gets cut.",
         model: "people/saige_v3.glb", putter: "club_putter_v2", style: Elegant, favourite: Sand, height: 1.73, colour: (240, 98, 84),
         start: (strength: 0.88, control: 0.78, spin: 0.85, recovery: 0.75, putting: 0.65),
@@ -221,7 +221,7 @@
         ),
         friends: [
             (name: "Priya", role: "Films it all, sees it all", model: "crowd_11", says: [
-                "We're live. Forty thousand watching. One of them is your mother.",
+                "We're live. Forty thousand watching. One of them is the dress code.",
                 "Battery's at nine percent. So win quickly.",
                 "The comments are mostly hearts. The rest want to know which wedge that was.",
             ]),
@@ -241,13 +241,13 @@
             (name: "Clubhouse", model: "saige_v3_c", colour: (31, 143, 138)),
         ],
         chat: (
-            good: ["THE WEDGE QUEEN", "how is that legal", "my dad just stood up and clapped", "saige for president of golf", "that spin!!", "I paused my own wedding", "ok I'm buying a sand wedge", "teach me", "hold that finish", "again again again", "the ball said thank you"],
+            good: ["THE WEDGE QUEEN", "how is that legal", "the whole office just stood up and clapped", "saige for president of golf", "that spin!!", "I paused my own wedding", "ok I'm buying a sand wedge", "teach me", "hold that finish", "again again again", "the ball said thank you"],
             bad: ["we saw nothing", "it's the wind. it's always the wind", "the tree started it", "still better than me", "blooper tape is gonna be great"],
             rude: [
                 ("golf is not a fashion show", "Then why are you wearing that shirt, sweetheart?"),
                 ("bet she can't even chip", "Bet accepted. Bring your wallet."),
                 ("stick to modelling", "I do. I model good tempo."),
-                ("my grandpa hits it further", "Then I'd like to meet your grandpa."),
+                ("my neighbour hits it further", "Lovely. Can he stop it by the pin?"),
                 ("is that even within the rules", "Page 12, darling. I wear it like a bookmark."),
                 ("overrated", "Rated, though."),
                 ("is the outfit helping", "Ask the scorecard. It has less on it than I do."),
