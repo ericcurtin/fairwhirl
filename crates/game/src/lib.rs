@@ -37,6 +37,7 @@ mod smaller;
 #[cfg(feature = "desktop")]
 mod speaker;
 mod splash;
+mod still;
 mod store;
 mod studio;
 mod threads;

@@ -224,6 +224,29 @@ struct Stores<'w> {
     foliage: ResMut<'w, Assets<kit::FoliageMaterial>>,
 }
 
+/// Is the hole that was asked for there, with its people, its light and all of its shaders?
+#[derive(SystemParam)]
+pub struct Whole<'w, 's> {
+    making: Option<Res<'w, Making>>,
+    loaded: Option<Res<'w, Loaded>>,
+    order: Option<Res<'w, Order>>,
+    crew: Option<Res<'w, crate::people::Crew>>,
+    pipes: Res<'w, crate::pipes::Pipes>,
+    eyes: Query<'w, 's, Has<sky::Lit>, Or<(With<Eye>, With<Mirror>)>>,
+    glow: Query<'w, 's, (), With<sky::Glow>>,
+}
+
+impl Whole<'_, '_> {
+    /// Shaders are only asked for when something is drawn, so this has to hold for a few frames.
+    pub fn ready(&self) -> bool {
+        let here = matches!((&self.loaded, &self.order), (Some(l), Some(o)) if l.order == **o);
+        let people = self.crew.as_ref().is_none_or(|c| c.here);
+        // New cameras have no light at first, and every shader is made once more when it comes.
+        let light = self.glow.is_empty() || self.eyes.iter().all(|lit| lit);
+        here && self.making.is_none() && people && light && self.pipes.waiting() == 0
+    }
+}
+
 fn finish(
     mut commands: Commands,
     making: Option<ResMut<Making>>,

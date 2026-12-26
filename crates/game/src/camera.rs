@@ -43,6 +43,9 @@ pub struct Picture {
 }
 
 impl Picture {
+    pub fn new(of: Handle<Image>) -> Self {
+        Self { of }
+    }
     /// To be called when the picture has got another size: the engine keeps the old one otherwise.
     pub fn renew(&mut self, small: &Small) {
         self.of = small.0.clone();
@@ -57,6 +60,12 @@ impl UiMaterial for Picture {
         // Nothing lies behind it.
         d.fragment.iter_mut().flat_map(|f| &mut f.targets).flatten().for_each(|t| t.blend = None);
     }
+}
+
+/// Fills the screen with it.
+pub fn full(p: Handle<Picture>) -> impl Bundle {
+    let node = Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() };
+    (MaterialNode(p), node)
 }
 
 /// Sees the world from below the sea for reflections.
@@ -148,13 +157,7 @@ pub fn spawn(
             front.insert(RenderTarget::Image(t));
         }
         let front = front.id();
-        commands.spawn((
-            Front,
-            UiTargetCamera(front),
-            GlobalZIndex(i32::MIN),
-            MaterialNode(pictures.add(Picture { of: img })),
-            Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
-        ));
+        commands.spawn((Front, UiTargetCamera(front), GlobalZIndex(i32::MIN), full(pictures.add(Picture::new(img)))));
     }
     let mut eye = commands.entity(eye_id);
     // Nothing is shaded that something nearer hides. The cards of phones do that by themselves.

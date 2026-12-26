@@ -4,9 +4,8 @@ use crate::app::{Conditions, Here, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
 use crate::people::act::{calm, says, stay};
-use crate::pipes::Pipes;
 use crate::roster::Roster;
-use crate::world::Loaded;
+use crate::world::{Loaded, Whole};
 use bevy::tasks::{AsyncComputeTaskPool, block_on, poll_once};
 use fairwhirl_core::{
     Ground, STEP,
@@ -84,7 +83,7 @@ pub fn open_hole(
     game: Option<Res<Game>>,
     loaded: Option<Res<Loaded>>,
     want: Option<Res<Order>>,
-    (pipes, crew): (Res<Pipes>, Option<Res<crate::people::Crew>>),
+    (whole, change): (Whole, Option<Res<crate::still::Change>>),
     book: Res<Book>,
     (profile, roster): (Res<Profile>, Res<Roster>),
     mut hud: ResMut<Hud>,
@@ -100,9 +99,9 @@ pub fn open_hole(
     hud.hole_name = hole.name.clone();
     hud.par = hole.par;
     hud.length = loaded.map.length_from(round.players[round.turn].tees as usize);
-    let ready = pipes.waiting() == 0 && crew.is_none_or(|c| c.here);
-    *calm = if loaded.order == *want && want.hole == round.hole && ready { *calm + 1 } else { 0 };
-    if *calm < 4 {
+    let ready = whole.ready() && change.is_none_or(|c| !c.waits());
+    *calm = if want.hole == round.hole && ready { *calm + 1 } else { 0 };
+    if *calm < 6 {
         return;
     }
     let _t = crate::pace::took("open the hole");

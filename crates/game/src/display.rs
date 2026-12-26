@@ -8,6 +8,7 @@ use crate::{
     pipes::Pipes,
     play::Game,
     quality::{FOUR, Quality, SOFTWARE, Tier},
+    still::{self, Change},
     studio::{Args, Target},
     world::{Loaded, Order, mips::SMALL},
 };
@@ -35,6 +36,7 @@ pub struct DisplayPlugin;
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(UiMaterialPlugin::<camera::Picture>::default())
+            .add_plugins(still::plugin)
             .init_resource::<Gauge>()
             .insert_resource(Pace { most: FAST, next: None })
             // No lamp casts a shadow, and the engine keeps 25 MB for it.
@@ -42,7 +44,7 @@ impl Plugin for DisplayPlugin {
             .add_systems(PreStartup, begin)
             .add_systems(Update, show)
             .add_systems(Update, shade.run_if(resource_changed::<Quality>))
-            .add_systems(Update, (window, choose, measure, apply, resize).chain());
+            .add_systems(Update, (window, choose, measure, still::change, apply, resize).chain());
         if PHONE {
             app.add_systems(Last, rest.in_set(beat::Waits));
         }
@@ -237,7 +239,8 @@ fn choose(
     screen: Res<State<Screen>>,
     order: Option<Res<Order>>,
     mut g: ResMut<Gauge>,
-    mut q: ResMut<Quality>,
+    mut change: ResMut<Change>,
+    q: Res<Quality>,
 ) {
     if *screen.get() == Screen::Loading {
         g.rest = 4.0;
@@ -247,9 +250,9 @@ fn choose(
     let pick = if hidden { g.pick.take() } else { None };
     let set = if args.plain { Some(Quality::plain()) } else { args.tier.or(me.settings.quality).map(Quality::new) };
     if let Some(new) = set.or(pick.filter(|_| !args.headless))
-        && !new.same(&q)
+        && !new.same(change.next(&q))
     {
-        *q = new;
+        change.ask(new, &q);
         (g.rest, g.times) = (4.0, vec![]);
     }
 }
@@ -263,7 +266,7 @@ fn measure(
     pipes: Res<Pipes>,
     windows: Query<&Window, With<PrimaryWindow>>,
     time: Res<Time<Real>>,
-    q: Res<Quality>,
+    (q, change): (Res<Quality>, Res<Change>),
     mut g: ResMut<Gauge>,
     mut pace: ResMut<Pace>,
     beat: Option<Res<Beat>>,
@@ -275,7 +278,7 @@ fn measure(
     };
     let seen = windows.single().is_ok_and(|w| w.focused);
     let fixed = args.tier.is_some() || me.settings.quality.is_some();
-    if args.headless || (fixed && !PHONE) || g.pick.is_some() || !calm || !seen || pipes.waiting() > 0 {
+    if args.headless || (fixed && !PHONE) || g.pick.is_some() || !calm || !seen || change.busy() || pipes.waiting() > 0 {
         g.times.clear();
         g.work.clear();
         return;

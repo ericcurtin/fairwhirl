@@ -11,6 +11,7 @@ use crate::{
     pipes::Pipes,
     quality::{Quality, SOFTWARE},
     splash,
+    still::Change,
     studio::Args,
     ui::{self, Page, gallery::Gallery, kit::Theme},
     world::{Loaded, Order, Ready, Soon, kit::Kit, sky::Lit},
@@ -144,9 +145,9 @@ fn open(
     (actors, coming, lit): (Query<&crate::people::Actor>, Query<(), With<Arriving>>, Query<(), (With<Eye>, With<Lit>)>),
     time: Res<Time<Real>>,
     args: Res<Args>,
-    mut q: ResMut<Quality>,
+    (q, mut change): (Res<Quality>, ResMut<Change>),
     mut me: ResMut<Profile>,
-    mut order: Option<ResMut<Order>>,
+    order: Option<Res<Order>>,
     mut next: ResMut<NextState<Screen>>,
     mut limit: ResMut<RenderAssetBytesPerFrame>,
     screen: Option<Res<Beat>>,
@@ -171,7 +172,7 @@ fn open(
             if soon.is_some() {
                 // A script starts its own hole.
                 next.set(Screen::Title);
-            } else if loaded.is_some_and(|l| order.as_ref().is_some_and(|o| l.order == **o)) {
+            } else if !change.waits() && loaded.is_some_and(|l| order.as_ref().is_some_and(|o| l.order == **o)) {
                 o.turn(Act::Golfer, card);
             }
             0.55
@@ -203,10 +204,7 @@ fn open(
                 let slow = beat::slow(every, work, display::kept(screen.as_deref(), &me), display::slow());
                 if let (true, Some(l)) = (slow, q.simpler()) {
                     info!("this computer is slow at {}, trying {}", q.label(), l.label());
-                    *q = l;
-                    if let Some(o) = &mut order {
-                        o.set_changed();
-                    }
+                    change.ask(l, &q);
                     o.turn(Act::Build, card);
                 } else {
                     (me.settings.measured, me.settings.plain) = (Some(q.tier), q.plain);
