@@ -2,7 +2,7 @@
 //! Picture quality, full screen and vsync.
 
 use crate::{
-    app::{Profile, Screen, Stage},
+    app::{Profile, Screen, Settings, Stage},
     beat::{self, Beat},
     camera::{self, Eye, Front, Mirror, Small},
     pipes::Pipes,
@@ -115,6 +115,13 @@ pub fn mode(windowed: bool) -> WindowMode {
 pub const KEYS: &str =
     if cfg!(target_os = "macos") { "Control, Command and F also switch." } else { "F11 or Alt+Enter also switch." };
 
+/// The computer may have been busy at the first start, so the second one measures again, once.
+fn look_again(s: &mut Settings, first: Tier) {
+    if !s.again && s.measured.is_some_and(|m| m < first) {
+        (s.measured, s.plain, s.again) = (None, false, true);
+    }
+}
+
 /// The window comes with the first picture, not black before it.
 fn show(pipes: Res<Pipes>, time: Res<Time<Real>>, mut w: Query<&mut Window, With<PrimaryWindow>>) {
     if let Ok(mut w) = w.single_mut()
@@ -159,6 +166,7 @@ fn window(me: Res<Profile>, args: Res<Args>, mut w: Query<&mut Window, With<Prim
                 *size = Some(was);
             }
             w.mode = mode;
+            w.decorations = true;
         }
     }
 }
@@ -194,9 +202,8 @@ fn begin(
     let first = card.as_ref().map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)));
     let software = card.is_some_and(|c| c.device_type == wgpu::DeviceType::Cpu);
     SOFTWARE.store(software && !args.headless, Ordering::Relaxed);
-    // The computer may have been busy at the first start, so the second one looks again.
-    if !args.headless && !me.settings.again && me.settings.measured.is_some_and(|m| m < first) {
-        (me.settings.measured, me.settings.plain, me.settings.again) = (None, false, true);
+    if !args.headless {
+        look_again(&mut me.settings, first);
     }
     let own = if args.headless { Some(q.tier) } else { me.settings.measured };
     let t = args.tier.or(me.settings.quality).or(own).unwrap_or(first);
@@ -403,7 +410,7 @@ mod tests {
 
     #[test]
     fn keys_switch_between_window_and_full_screen() {
-        let old: crate::app::Settings = serde_json::from_str(r#"{"fullscreen":false}"#).unwrap();
+        let old: Settings = serde_json::from_str(r#"{"fullscreen":false}"#).unwrap();
         assert!(!old.windowed, "a save from before fills the screen too");
         let mut app = App::new();
         app.init_resource::<ButtonInput<KeyCode>>().init_resource::<Profile>().insert_resource(Args::read());
@@ -419,5 +426,18 @@ mod tests {
         assert_eq!(press(&[], KeyCode::F11), (true, false));
         assert_eq!(press(&[KeyCode::AltLeft], KeyCode::Enter), (false, false));
         assert_eq!(press(&[], KeyCode::Enter), (false, true));
+    }
+
+    #[test]
+    fn a_busy_first_start_does_not_decide_for_good() {
+        let mut s = Settings { measured: Some(Tier::Lowest), plain: true, ..default() };
+        look_again(&mut s, Tier::Medium);
+        assert_eq!((s.measured, s.plain), (None, false));
+        s.measured = Some(Tier::Low);
+        look_again(&mut s, Tier::Medium);
+        assert_eq!(s.measured, Some(Tier::Low), "only once");
+        let mut s = Settings { measured: Some(Tier::Medium), ..default() };
+        look_again(&mut s, Tier::Medium);
+        assert_eq!(s.measured, Some(Tier::Medium), "nothing to win");
     }
 }

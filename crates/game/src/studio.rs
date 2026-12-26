@@ -284,6 +284,7 @@ pub fn engine(app: &mut App, args: &mut Args) {
     let render_creation = ready.unwrap_or_else(|| card.into());
     plugins = plugins.set(RenderPlugin { render_creation, ..default() });
     let phone = cfg!(any(target_os = "android", target_os = "ios"));
+    let windowed = args.windowed.unwrap_or_else(crate::store::windowed);
     let mut window = Window {
         title: "Fairwhirl".into(),
         name: Some("io.github.ericcurtin.fairwhirl".into()),
@@ -291,11 +292,13 @@ pub fn engine(app: &mut App, args: &mut Args) {
         mode: if phone {
             WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
         } else {
-            crate::display::mode(args.windowed.unwrap_or_else(crate::store::windowed))
+            crate::display::mode(windowed)
         },
         desired_maximum_frame_latency: args.latency,
         // See `display::show`. Not tried on macOS, so there it is visible at once.
         visible: phone || cfg!(target_os = "macos"),
+        // X11 shows it small for a moment before it fills the screen, and an empty frame is ugly.
+        decorations: windowed || !cfg!(target_os = "linux"),
         prefers_home_indicator_hidden: true,
         prefers_status_bar_hidden: true,
         // A swing may start at the edge of the screen.
