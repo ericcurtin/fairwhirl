@@ -385,15 +385,25 @@ fn wake(
     }
 }
 
+/// How strongly each corner follows its bones. Phones keep this in fewer bytes.
+fn full(weights: &VertexAttributeValues) -> Option<Vec<[f32; 4]>> {
+    match weights {
+        VertexAttributeValues::Float32x4(w) => Some(w.clone()),
+        VertexAttributeValues::Unorm16x4(w) => Some(w.iter().map(|w| w.map(|x| x as f32 / 65535.0)).collect()),
+        _ => None,
+    }
+}
+
 /// About `many` points of the skin at rest, each with the bone it follows most.
 fn points(mesh: &Mesh, skin: &SkinnedMesh, bones: &[Entity], many: usize) -> Vec<(Vec3, usize)> {
-    let (Some(at), Some(VertexAttributeValues::Uint16x4(joints)), Some(VertexAttributeValues::Float32x4(weights))) = (
+    let (Some(at), Some(VertexAttributeValues::Uint16x4(joints)), Some(weights)) = (
         mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3()),
         mesh.attribute(Mesh::ATTRIBUTE_JOINT_INDEX),
         mesh.attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT),
     ) else {
         return vec![];
     };
+    let Some(weights) = full(weights) else { return vec![] };
     let ids: Vec<Option<usize>> = skin.joints.iter().map(|e| bones.iter().position(|b| b == e)).collect();
     let step = at.len() / many + 1;
     (0..at.len())

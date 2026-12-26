@@ -7,7 +7,7 @@ use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology},
+    mesh::{AttributeQuantization, Indices, PrimitiveTopology},
     pbr::{ExtendedMaterial, MaterialExtension},
     platform::collections::HashMap,
     prelude::*,
@@ -343,17 +343,29 @@ fn chunk(map: &HoleMap, x0: f64, z0: f64, size: f64, step: f64) -> Mesh {
         }
     }
     let w = (n + 3) as u32;
-    for j in 0..w - 1 {
-        for i in 0..w - 1 {
-            let a = j * w + i;
-            if (i + j) % 2 == 0 {
-                s.index.extend([a, a + w, a + 1, a + 1, a + w, a + w + 1]);
-            } else {
-                s.index.extend([a, a + w, a + w + 1, a, a + w + 1, a + 1]);
-            }
+    for (i, j) in lanes(w - 1) {
+        let a = j * w + i;
+        if (i + j) % 2 == 0 {
+            s.index.extend([a, a + w, a + 1, a + 1, a + w, a + w + 1]);
+        } else {
+            s.index.extend([a, a + w, a + w + 1, a, a + w + 1, a + 1]);
         }
     }
     s.mesh()
+}
+
+/// The squares of a grid in narrow lanes. Graphics cards remember only the last few corners, and
+/// would work out nearly all of them twice in long rows.
+fn lanes(w: u32) -> impl Iterator<Item = (u32, u32)> {
+    const WIDE: usize = 7;
+    (0..w).step_by(WIDE).flat_map(move |a| (0..w).flat_map(move |j| (a..(a + WIDE as u32).min(w)).map(move |i| (i, j))))
+}
+
+/// The same in fewer bytes. Shore distances go below nought, so they need the wider kind.
+fn small(mut m: Mesh) -> Mesh {
+    let _ = m.compress_normals();
+    let _ = m.quantize_colors(AttributeQuantization::Float16);
+    m
 }
 
 /// Land around the hole on a coarse grid. Colour carries shore distance and beach.
@@ -400,15 +412,13 @@ fn distant(map: &HoleMap, mid: DVec2, reach: f64, step: f64, hole: Option<(DVec2
         }
     }
     let w = n as u32;
-    for j in 0..w - 1 {
-        for i in 0..w - 1 {
-            let a = j * w + i;
-            // Fully under finer land.
-            if [a, a + 1, a + w, a + w + 1].iter().all(|v| under[*v as usize]) {
-                continue;
-            }
-            s.index.extend([a, a + w, a + 1, a + 1, a + w, a + w + 1]);
+    for (i, j) in lanes(w - 1) {
+        let a = j * w + i;
+        // Fully under finer land.
+        if [a, a + 1, a + w, a + w + 1].iter().all(|v| under[*v as usize]) {
+            continue;
         }
+        s.index.extend([a, a + w, a + 1, a + 1, a + w, a + w + 1]);
     }
     let heights = spots.iter().map(|s| s.height).collect();
     (s, heights, n)
@@ -483,7 +493,10 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
             .chunks(spots.len().div_ceil(jobs))
             .map(|c| {
                 s.spawn(move || {
-                    let make = |x: f64, z: f64, step: f64| chunk(map, x, z, CHUNK as f64, step);
+                    let make = |x: f64, z: f64, step: f64| {
+                        let m = chunk(map, x, z, CHUNK as f64, step);
+                        if light { small(m) } else { m }
+                    };
                     c.iter()
                         .map(|(x, z, step)| {
                             let steps =
@@ -501,7 +514,7 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
     let fours = corners
         .map(|(i, j)| {
             let at = map.origin + DVec2::new(i as f64, j as f64) * 2.0 * CHUNK as f64;
-            (Vec3::new(at.x as f32, 0.0, at.y as f32), chunk(map, at.x, at.y, 2.0 * CHUNK as f64, 4.0))
+            (Vec3::new(at.x as f32, 0.0, at.y as f32), small(chunk(map, at.x, at.y, 2.0 * CHUNK as f64, 4.0)))
         })
         .collect();
     let mid = (map.land.axis().at(map.length() * 0.5) / 16.0).round() * 16.0;
@@ -518,7 +531,11 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
     LandParts {
         chunks,
         fours,
-        far: if light { [a.blocks(6), b.blocks(5)] } else { [a.blocks(1), b.blocks(1)] },
+        far: if light {
+            [a.blocks(6), b.blocks(5)].map(|all| all.into_iter().map(small).collect())
+        } else {
+            [a.blocks(1), b.blocks(1)]
+        },
         far_picture,
         far_origin: (mid - DVec2::splat(1056.0)).as_vec2(),
         far_size: Vec2::splat((n - 1) as f32 * 8.0 * wide as f32),

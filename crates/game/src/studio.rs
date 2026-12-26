@@ -34,8 +34,10 @@ use crate::{
 use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
     camera::{ImageRenderTarget, RenderTarget},
+    gltf::GltfPlugin,
     light::NotShadowCaster,
     log::{DEFAULT_FILTER, LogPlugin},
+    mesh::{AttributeQuantization, MeshAttributeCompressionFlags, MeshCompressionArgs},
     pbr::PbrPlugin,
     prelude::*,
     render::{
@@ -256,6 +258,21 @@ pub fn engine(app: &mut App, args: &mut Args) {
         let mut without = WgpuFeatures::DEPTH_CLIP_CONTROL;
         without.set(WgpuFeatures::PARTIALLY_BOUND_BINDING_ARRAY, args.split);
         card.disabled_features = Some(without);
+        // Much of the time goes into carrying corners through slow memory.
+        let small = [
+            (Mesh::ATTRIBUTE_COLOR.id, AttributeQuantization::Unorm8),
+            (Mesh::ATTRIBUTE_JOINT_WEIGHT.id, AttributeQuantization::Unorm16),
+        ];
+        plugins = plugins.set(GltfPlugin {
+            mesh_compression: MeshCompressionArgs {
+                compress_indices: true,
+                quantize_attributes: small.to_vec().into(),
+                compress_attributes: MeshAttributeCompressionFlags::COMPRESS_NORMAL
+                    | MeshAttributeCompressionFlags::COMPRESS_TANGENT
+                    | MeshAttributeCompressionFlags::COMPRESS_UV0,
+            },
+            ..default()
+        });
         // Steps on the graphics card that sort what to draw cost more here than they save.
         plugins = plugins.set(PbrPlugin { use_gpu_instance_buffer_builder: args.sort, ..default() });
     }

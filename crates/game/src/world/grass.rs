@@ -2,7 +2,10 @@
 //! Real blades around the camera, drawn as copies of a few patches.
 
 use super::{land::Fields, look::Palette, water::MAIN_ONLY};
-use crate::{camera::Eye, quality::Quality};
+use crate::{
+    camera::Eye,
+    quality::{Quality, Tier},
+};
 use bevy::{
     asset::RenderAssetUsages,
     camera::{
@@ -144,7 +147,12 @@ impl Lawn {
             noise,
         });
         let lods = [
-            meshes.add(patch(q.grass * 3.4, 0.0085, 2, 1)),
+            // Fewer and broader ones where corners are dear.
+            meshes.add(if q.tier == Tier::Lowest {
+                patch(q.grass * 1.5, 0.019, 1, 1)
+            } else {
+                patch(q.grass * 3.4, 0.0085, 2, 1)
+            }),
             meshes.add(patch(q.grass, 0.017, 1, 2)),
             meshes.add(patch(q.grass * 0.3, 0.036, 1, 3)),
         ];

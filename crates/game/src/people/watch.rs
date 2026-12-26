@@ -128,13 +128,14 @@ fn skin(
             continue;
         }
         let (Some(mesh), Some(bind)) = (meshes.get(&m.0), binds.get(&s.inverse_bindposes)) else { continue };
-        let (Some(at), Some(VertexAttributeValues::Uint16x4(joints)), Some(VertexAttributeValues::Float32x4(weights))) = (
+        let (Some(at), Some(VertexAttributeValues::Uint16x4(joints)), Some(weights)) = (
             mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3()),
             mesh.attribute(Mesh::ATTRIBUTE_JOINT_INDEX),
             mesh.attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT),
         ) else {
             continue;
         };
+        let Some(weights) = super::full(weights) else { continue };
         let list: Vec<_> = s.joints.iter().map(|e| bones.get(*e).ok()).collect();
         let world: Vec<Mat4> =
             list.iter().zip(bind.iter()).map(|(b, i)| b.map_or(Mat4::IDENTITY, |b| b.0.to_matrix()) * *i).collect();
