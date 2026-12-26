@@ -20,6 +20,15 @@ pub struct View {
     pub fov: f32,
 }
 
+impl View {
+    /// Where `p` is in a picture of this shape, -1 to 1 to the right and up. None behind the camera.
+    pub fn sees(&self, p: Vec3, wide: f32) -> Option<Vec2> {
+        let q = Transform::from_translation(self.eye).looking_at(self.look, Vec3::Y).to_matrix().inverse().transform_point3(p);
+        let k = (lens(self.fov, wide) * 0.5).tan() * -q.z;
+        (q.z < -0.05).then(|| Vec2::new(q.x / (k * wide), q.y / k))
+    }
+}
+
 impl Default for View {
     fn default() -> Self {
         Self { eye: Vec3::new(0.0, 20.0, 5.0), look: Vec3::ZERO, fov: FOV }
@@ -48,7 +57,7 @@ pub struct Director {
     sun: Vec3,
     /// Metres tall, the golfer whose turn it is.
     tall: f32,
-    aspect: f32,
+    pub aspect: f32,
     /// Where the caddie comes to celebrate.
     pub friend: Option<Vec3>,
 }
@@ -132,7 +141,7 @@ fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
 }
 
 /// The camera behind the ball for a full shot and for a putt: metres back, to the side and up, and the angle of view.
-pub const ADDRESS: [(f32, f32, f32, f32); 2] = [(3.75, 0.28, 1.60, FOV), (3.1, 0.60, 1.50, 0.80)];
+pub const ADDRESS: [(f32, f32, f32, f32); 2] = [(4.0, 0.28, 1.60, FOV), (3.5, 0.60, 1.50, 0.80)];
 
 /// How far the camera has gone round the golfer `t` seconds after a shot, from the way of the shot.
 pub fn turned(putt: bool, t: f32) -> f32 {
@@ -143,19 +152,32 @@ pub fn turned(putt: bool, t: f32) -> f32 {
 /// The first camera of a replay: metres to the right and ahead.
 pub const REPLAY: (f32, f32) = (1.6, 4.2);
 
-fn address(g: &Game, turn: usize, left: bool) -> View {
-    let ball = g.play(turn).ball.as_vec3();
-    let f = g.aim_dir();
+/// The angle of view on a screen of this shape: tall ones see the same width.
+pub fn lens(fov: f32, wide: f32) -> f32 {
+    if wide < 1.2 { 2.0 * ((fov * 0.5).tan() * (1.2 / wide).min(2.55)).atan() } else { fov }
+}
+
+pub fn address(g: &Game, turn: usize, left: bool) -> View {
+    behind(&g.map, g.play(turn).ball.as_vec3(), g.aim_dir(), left, g.club == Club::Putter)
+}
+
+/// Behind whoever plays the ball along `f`.
+pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool) -> View {
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
-    let putt = g.club == Club::Putter;
     let (back, side, up, fov) = ADDRESS[putt as usize];
-    let eye = above(&g.map, ball - f * back + r * side + Vec3::Y * up, 1.05);
+    let eye = above(map, ball - f * back + r * side + Vec3::Y * up, 1.05);
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.
-    let tilt = if putt { 0.0 } else { ((g.map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
-    let v = over_the_edge(&g.map, ball, View { eye: clear(&g.map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov });
-    ball_in_picture(ball, v)
+    let tilt = if putt { 0.0 } else { ((map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
+    let v = over_the_edge(map, ball, View { eye: clear(map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov });
+    // Feet stay above the panels at the bottom.
+    let v = ball_in_picture(ball, v, if putt { LOW + 0.045 } else { LOW });
+    let foot = ball - r * 0.75 - f * 0.15;
+    ball_in_picture(foot.with_y(map.height(foot.x as f64, foot.z as f64) as f32), v, LOW + 0.055)
 }
+
+/// How far below the middle the ball is at address, of the way to the lower edge.
+const LOW: f32 = 0.465;
 
 /// How far below the horizon `p` is seen, in radians.
 fn below(eye: Vec3, p: Vec3) -> f32 {
@@ -169,8 +191,8 @@ fn pitched(v: View, pitch: f32) -> View {
 }
 
 /// On steep ground the ball would lie at the lower edge of the picture or under it: looks down a little more.
-fn ball_in_picture(ball: Vec3, v: View) -> View {
-    let pitch = below(v.eye, ball) - ((v.fov * 0.5).tan() * 0.8).atan();
+fn ball_in_picture(ball: Vec3, v: View, low: f32) -> View {
+    let pitch = below(v.eye, ball) - ((v.fov * 0.5).tan() * low).atan();
     if pitch > below(v.eye, v.look) { pitched(v, pitch) } else { v }
 }
 
@@ -359,10 +381,9 @@ pub fn direct(
     let turned = t.rotation * wobble;
     t.translation += turned;
     if let Projection::Perspective(p) = &mut *lens {
-        // Tall screens see the same width.
         let wide = p.aspect_ratio.max(0.3);
         d.aspect = wide;
-        p.fov = if wide < 1.2 { 2.0 * ((v.fov * 0.5).tan() * (1.2 / wide).min(1.9)).atan() } else { v.fov };
+        p.fov = self::lens(v.fov, wide);
     }
 }
 
@@ -528,7 +549,7 @@ fn replay(g: &Game, now: View) -> (Kind, View, f32) {
         // From just past the end, and a long lens while the ball is still far.
         let end = l.end.as_vec3();
         let eye = in_sight(&g.map, above(&g.map, end + h * 2.4 + r * 1.5 + Vec3::Y * 1.1, 0.9), end);
-        return (Kind::Replay(2), View { eye, look: at, fov: lens(eye, at, 2.6) }, 0.0);
+        return (Kind::Replay(2), View { eye, look: at, fov: close_up(eye, at, 2.6) }, 0.0);
     }
     let land = l.land_time as f32;
     if t - 0.8 < land - 1.3 {
@@ -536,11 +557,11 @@ fn replay(g: &Game, now: View) -> (Kind, View, f32) {
         return (Kind::Replay(1), View { eye, look: at, fov: 0.62 }, 0.0);
     }
     let v = landing(&g.map, l);
-    (Kind::Replay(2), View { look: at, fov: lens(v.eye, at, 6.0).min(0.5), ..v }, 0.0)
+    (Kind::Replay(2), View { look: at, fov: close_up(v.eye, at, 6.0).min(0.5), ..v }, 0.0)
 }
 
 /// The angle that shows `high` metres at the ball, so that a ball of real size is never lost.
-fn lens(eye: Vec3, ball: Vec3, high: f32) -> f32 {
+fn close_up(eye: Vec3, ball: Vec3, high: f32) -> f32 {
     (high / eye.distance(ball).max(0.1)).clamp(0.2, 0.62)
 }
 
@@ -608,7 +629,7 @@ mod tests {
                         let (back, _, up, fov) = ADDRESS[0];
                         let eye = above(&map, ball - f * back + Vec3::Y * up, 1.05);
                         let v = View { eye, look: ball + f * 30.0, fov };
-                        let new = ball_in_picture(ball, over_the_edge(&map, ball, v));
+                        let new = ball_in_picture(ball, over_the_edge(&map, ball, v), LOW);
                         let low = below(new.eye, ball) - below(new.eye, new.look);
                         assert!(
                             low.tan() < (fov * 0.5).tan() * 0.82,

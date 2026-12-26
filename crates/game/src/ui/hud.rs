@@ -432,8 +432,9 @@ fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         When(|s| s.aiming()),
     ))
     .with_children(|p| {
-        // Lie and slope.
-        p.spawn(Node { ..row(8.0) }).with_children(|p| {
+        // Lie, and the slope over it: beside it they would lie over the golfer's feet.
+        let up = Node { flex_direction: FlexDirection::ColumnReverse, align_items: AlignItems::Start, ..col(6.0) };
+        p.spawn(up).with_children(|p| {
             p.spawn((Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(18.0), ..row(8.0) }, glass()))
                 .with_children(|p| {
                     p.spawn((
@@ -626,7 +627,12 @@ const GAUGE: f32 = 80.0;
 struct Beside {
     middle: f32,
     off: f32,
+    low: [f32; 2],
 }
+
+/// The other way round for the left-handed, and this much further right.
+#[derive(Component)]
+struct Flip(f32);
 
 /// Pull and target.
 fn gauge(p: &mut Kids, t: &Theme) {
@@ -637,12 +643,16 @@ fn gauge(p: &mut Kids, t: &Theme) {
             left: percent(50),
             // Beside the golfer, who stands in the middle of the whole screen.
             width: px(GAUGE),
-            bottom: px(if t.small { 60.0 } else { 104.0 }),
             align_items: AlignItems::Center,
             ..col(8.0)
         }),
         When(|s| s.aiming() && !(s.real() && !s.h.putting)),
-        Beside { middle: (t.rim.right - t.rim.left) * 0.5, off: if t.small { 90.0 } else { 126.0 } },
+        Beside {
+            middle: (t.rim.right - t.rim.left) * 0.5,
+            off: if t.small { 90.0 } else { 126.0 },
+            // On a small screen a long name of a club reaches under it on the left.
+            low: if t.small { [60.0, 96.0] } else { [104.0; 2] },
+        },
         Firm,
     ))
     .with_children(|p| {
@@ -694,6 +704,8 @@ fn gauge(p: &mut Kids, t: &Theme) {
             // Target.
             p.spawn((
                 pinned(Node { left: px(-30), right: px(-9), top: px(0), border: UiRect::bottom(px(5)), ..default() }),
+                UiTransform::default(),
+                Flip(21.0),
                 BorderColor::all(hue(SUN)),
                 Tall(|s| (s.h.guide / 1.10) as f32),
             ))
@@ -1257,7 +1269,7 @@ fn follow(
     )>,
     firm: Query<(&ComputedNode, &UiGlobalTransform), With<Firm>>,
     mut words: Query<(&Words, &mut Text)>,
-    mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>)>,
+    mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>, Live<Flip, UiTransform>)>,
     mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BackgroundColor>)>,
     mut icons: ParamSet<(Live<Glyph, ImageNode>, Query<&mut ImageNode, With<Portrait>>)>,
     time: Res<Time>,
@@ -1283,10 +1295,20 @@ fn follow(
         }
     }
     for (b, mut n) in &mut nodes.p4() {
-        let v = px(b.middle + if me.settings.left_handed { -b.off - GAUGE } else { b.off });
-        if n.margin.left != v {
-            n.margin.left = v;
+        let left = me.settings.left_handed;
+        let (v, low) = (px(b.middle + if left { -b.off - GAUGE } else { b.off }), px(b.low[left as usize]));
+        if n.margin.left != v || n.bottom != low {
+            (n.margin.left, n.bottom) = (v, low);
         }
+    }
+    for (f, mut tr) in &mut turns.p2() {
+        let left = me.settings.left_handed;
+        let to = if left {
+            UiTransform { translation: Val2::px(f.0, 0.0), ..UiTransform::from_scale(Vec2::new(-1.0, 1.0)) }
+        } else {
+            default()
+        };
+        tr.set_if_neq(to);
     }
     let rim = Vec2::new(t.rim.left, t.rim.top);
     let mut blocks: Vec<Rect> = firm
@@ -1297,7 +1319,7 @@ fn follow(
             Rect::from_center_size(g.translation * k - rim, n.size * k).inflate(8.0)
         })
         .collect();
-    let seen = [hud.golfer, hud.pole.filter(|_| s.aiming())];
+    let seen = [hud.golfer, hud.caddie, hud.pole.filter(|_| s.aiming())];
     blocks.extend(seen.into_iter().flatten().map(|r| Rect { min: r.min / t.unit - rim, max: r.max / t.unit - rim }.inflate(8.0)));
     let room = Rect::from_corners(Vec2::ZERO, t.size);
     let mut tags = nodes.p2();
@@ -1318,9 +1340,10 @@ fn follow(
         // The tag stands on its point.
         let tag = Rect::from_corners(p - Vec2::new(size.x * 0.5, size.y), p + Vec2::X * size.x * 0.5);
         let to = drift.aim(tag, &blocks, room);
-        // The flag keeps its tag until the swing.
+        // The flag keeps its tag until the swing, but not where the caddie leaves no room for it.
         let far = to.is_none_or(|o| o.length() > if drift.lost { 90.0 } else { 130.0 });
-        drift.lost = far && (drift.order > 1 || hud.stage == Stage::Swing) || drift.lost && hud.stage == Stage::Swing;
+        drift.lost = far && (drift.order > 1 || hud.stage == Stage::Swing || hud.caddie.is_some())
+            || drift.lost && hud.stage == Stage::Swing;
         let to = to.unwrap_or(drift.off);
         let show = if drift.lost { Visibility::Hidden } else { Visibility::Inherited };
         let fresh = vis.set_if_neq(show);

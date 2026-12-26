@@ -16,6 +16,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
+use fairwhirl_content::HoleMap;
 use fairwhirl_core::{BallEvent, Club, Ground, Rng, Surface, swing::LONG_PUTT};
 use glam::DVec2;
 
@@ -134,6 +135,16 @@ fn setup(
     ));
 }
 
+/// Metres to each side of the ball, and ahead of it: a ball may lie two clubs behind them.
+pub const MARKERS: DVec2 = DVec2::new(2.5, 2.2);
+
+/// The two markers of a tee, square to the way the player faces.
+pub fn tee_markers(map: &HoleMap, tee: usize) -> [DVec2; 2] {
+    let at = map.land.tees()[tee].at;
+    let ahead = (map.first_look(tee) - at).normalize_or(DVec2::NEG_Y);
+    [-1.0, 1.0].map(|k| at + ahead.perp() * MARKERS.x * k + ahead * MARKERS.y)
+}
+
 /// Puts the flag, tee markers and ball on a new hole.
 fn furnish(
     mut commands: Commands,
@@ -179,13 +190,12 @@ fn furnish(
         ChildOf(l.root),
     ));
     let mut seen: Vec<DVec2> = Vec::new();
-    for t in l.map.land.tees() {
+    for (i, t) in l.map.land.tees().iter().enumerate().take(3) {
         if seen.contains(&t.at) {
             continue;
         }
         seen.push(t.at);
-        for x in [-2.6, 2.6] {
-            let p = t.at + t.ahead.perp() * x + t.ahead * 0.1;
+        for p in tee_markers(&l.map, i) {
             yard.put(&mut commands, l.root, "tee_marker", Transform::from_translation(at(p.x, p.y)));
         }
     }
@@ -760,7 +770,7 @@ fn bits(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fairwhirl_content::{HoleMap, hole_seed};
+    use fairwhirl_content::hole_seed;
     use fairwhirl_core::{Air, Launch, Phase, STEP, Sim};
 
     /// The middle of the model must be its origin, or the ball bobs as it turns.

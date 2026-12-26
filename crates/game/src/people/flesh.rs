@@ -10,8 +10,8 @@ use super::{
 use bevy::prelude::*;
 use std::collections::HashMap;
 
-struct Model {
-    skel: Skeleton,
+pub struct Model {
+    pub skel: Skeleton,
     girth: Girth,
     parents: Vec<Option<usize>>,
     names: Vec<String>,
@@ -22,7 +22,7 @@ struct Model {
     faces: Vec<[usize; 3]>,
 }
 
-fn load(name: &str) -> Option<Model> {
+pub fn load(name: &str) -> Option<Model> {
     let file = std::path::Path::new(&crate::bundle::folder()).join(format!("people/{name}.glb"));
     let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&std::fs::read(file).ok()?).ok()?;
     let blob = blob?;
@@ -92,14 +92,18 @@ fn far(p: Vec3, [a, b, c]: [Vec3; 3]) -> f32 {
 }
 
 /// The deepest point of an arm in the body or the head: metres, which part of the arm and of the body.
-fn deepest(m: &Model, pose: &Pose) -> (f32, String) {
+/// Every point of the skin in a pose.
+pub fn posed(m: &Model, pose: &Pose) -> Vec<Vec3> {
     let s = m.skel.solve(pose, [0.0; 2], default());
     let mut now: Vec<Mat4> = vec![];
     for (i, t) in s.bones.iter().enumerate() {
         now.push(m.parents[i].map_or(Mat4::IDENTITY, |p| now[p]) * t.to_matrix());
     }
-    let at: Vec<Vec3> =
-        m.skin.iter().map(|v| v.iter().map(|(b, p, w)| now[*b].transform_point3(*p) * *w).sum::<Vec3>()).collect();
+    m.skin.iter().map(|v| v.iter().map(|(b, p, w)| now[*b].transform_point3(*p) * *w).sum::<Vec3>()).collect()
+}
+
+fn deepest(m: &Model, pose: &Pose) -> (f32, String) {
+    let at = posed(m, pose);
     let arm = |i: usize| {
         ["lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb"].iter().any(|n| m.names[m.bone[i]].starts_with(n))
     };

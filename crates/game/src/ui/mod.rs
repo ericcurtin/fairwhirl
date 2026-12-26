@@ -4,13 +4,13 @@
 mod course;
 pub mod draw;
 #[cfg(test)]
-mod fits;
+pub mod fits;
 pub mod focus;
 pub mod gallery;
 #[cfg(test)]
 mod graph;
 mod hints;
-mod hud;
+pub mod hud;
 pub mod ink;
 pub mod kit;
 mod menus;

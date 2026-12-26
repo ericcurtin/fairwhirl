@@ -422,6 +422,8 @@ pub struct Hud {
     pub flag: Option<Vec2>,
     /// The golfer with arms and hair, and the flag with its stick, where they are on screen.
     pub golfer: Option<Rect>,
+    /// The caddie while he is in the picture.
+    pub caddie: Option<Rect>,
     pub pole: Option<Rect>,
     /// The caddie or golfer speaks: who, what.
     pub speech: Option<(String, String)>,

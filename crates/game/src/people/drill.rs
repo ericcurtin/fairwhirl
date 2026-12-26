@@ -758,7 +758,7 @@ fn bags_stand_beside_caddies() {
             for n in 0..240 {
                 let t = i as f32 * 4.0 + n as f32 * DT;
                 // Half towards the golfer, half towards the camera, as `act` turns him.
-                let want = beside_bag(watch, t, Vec3::new(0.3, -0.1, 0.95).normalize(), Vec3::new(0.79, 0.0, -0.61));
+                let want = beside_bag(watch, t, Vec3::new(0.3, -0.1, 0.95).normalize(), Vec3::new(0.79, 0.0, -0.61), true);
                 let pose = now.map_or(want, |old: Pose| old.follow(&want, 8.0, DT));
                 now = Some(pose);
                 let s = skel.solve(&pose, [0.0; 2], [Vec2::ZERO; 2]);

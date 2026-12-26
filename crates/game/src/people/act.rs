@@ -131,12 +131,20 @@ fn settle(map: &HoleMap, ball: Vec3, f: Vec3, r: Vec3, side: f32, back: f32, per
 }
 
 #[derive(Component)]
-struct Stood(Thing, f32, f32);
+pub struct Stood(Thing, f32, f32);
+
+impl Stood {
+    pub fn is_bag(&self) -> bool {
+        self.0 == Thing::Bag
+    }
+}
 
 /// His own bag, and how long ago it was kicked.
 #[derive(Resource, Default)]
 pub struct Bag {
     pub kicked: Option<f32>,
+    /// There is room for it.
+    pub there: bool,
 }
 
 /// Brings the people and props of whoever plays, and moves them along with the ball.
@@ -227,7 +235,11 @@ fn gather(
         let person = actor.is_some() || s.0 == Thing::Boards;
         // Nothing lies about on a green.
         let place = settle(&l.map, ball, f, r, s.1, s.2, person).filter(|_| person || !putt);
-        *vis = if place.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        if s.is_bag() {
+            bag.there = place.is_some();
+        } else {
+            *vis = if place.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        }
         let Some(p) = place else { continue };
         let to = (ball - p).with_y(0.0).normalize_or(Vec3::Z);
         *t = Transform::from_translation(p).with_rotation(Quat::from_rotation_y(to.x.atan2(to.z)));

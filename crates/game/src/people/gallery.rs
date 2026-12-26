@@ -5,7 +5,7 @@
 use super::{Actor, Who, rig::Pose};
 use crate::{
     app::{Profile, Round, Stage},
-    director::{ADDRESS, REPLAY, turned},
+    director::{ADDRESS, Director, REPLAY, lens, turned},
     play::Game,
     world::Loaded,
 };
@@ -43,6 +43,8 @@ pub struct Shot {
     pub ahead: Vec3,
     pub left: bool,
     pub putt: bool,
+    /// Width of the picture for a height of 1.
+    pub wide: f32,
 }
 
 impl Shot {
@@ -51,6 +53,17 @@ impl Shot {
         let (q, f) = (p - self.ball, self.ahead);
         let side = q.dot(Vec3::new(-f.z, 0.0, f.x));
         Vec2::new(if self.left { -side } else { side }, q.dot(f))
+    }
+
+    /// Whether the edge of the picture would cut somebody at `p` in half. Far away it does not matter.
+    pub fn cuts(&self, p: Vec3) -> bool {
+        let (back, side, _, fov) = ADDRESS[self.putt as usize];
+        let eye = Vec2::new(side, -back);
+        let way = (Vec2::new(0.0, if self.putt { 5.0 } else { 30.0 }) - eye).normalize();
+        let q = self.side_and_ahead(p) - eye;
+        let half = (lens(fov, self.wide) * 0.5).tan() * self.wide;
+        let off = (q.perp_dot(way).abs() - half * q.dot(way)) / half.hypot(1.0);
+        q.length() < 25.0 && q.dot(way) > -0.5 && off.abs() < 0.45
     }
 
     /// Whether somebody at `p` stands right behind the golfer for one of the usual cameras.
@@ -79,7 +92,7 @@ pub struct Home {
 
 /// A place for everybody. Who is in the way or behind the golfer moves to the nearest free one.
 pub fn places(shot: &Shot, homes: &[Home], free: impl Fn(usize, Vec3) -> bool) -> Vec<Vec3> {
-    let clear = |p: Vec3, seed| aside(p, shot.ball, shot.ahead, seed) == p && !shot.hides(p);
+    let clear = |p: Vec3, seed| aside(p, shot.ball, shot.ahead, seed) == p && !shot.hides(p) && !shot.cuts(p);
     let mut out: Vec<Option<Vec3>> = homes.iter().map(|h| clear(h.at, h.seed).then_some(h.at)).collect();
     let mut rest: Vec<usize> = (0..homes.len()).filter(|i| out[*i].is_none()).collect();
     rest.sort_by(|a, b| homes[*a].at.distance_squared(shot.ball).total_cmp(&homes[*b].at.distance_squared(shot.ball)));
@@ -105,9 +118,9 @@ pub fn places(shot: &Shot, homes: &[Home], free: impl Fn(usize, Vec3) -> bool) -
 /// Sends everybody to their places when a shot begins, or when the player turns round.
 pub fn stand(
     (game, round, loaded): (Option<Res<Game>>, Option<Res<Round>>, Option<Res<Loaded>>),
-    profile: Res<Profile>,
+    (profile, director): (Res<Profile>, Res<Director>),
     mut fans: Query<&mut Actor>,
-    mut at: Local<Option<(Vec3, f64, bool)>>,
+    mut at: Local<Option<(Vec3, f64, bool, f32)>>,
 ) {
     let (Some(g), Some(round), Some(l)) = (game, round, loaded) else { return };
     if !matches!(g.stage, Stage::Loading | Stage::Flyover | Stage::Aim) {
@@ -115,11 +128,13 @@ pub fn stand(
     }
     let ball = g.play(round.turn).ball.as_vec3();
     let putt = g.club == Club::Putter;
-    let same = at.is_some_and(|(b, h, p)| b.distance(ball) < 0.05 && (h - g.heading).abs() < 0.12 && p == putt);
+    let same = at.is_some_and(|(b, h, p, w)| {
+        b.distance(ball) < 0.05 && (h - g.heading).abs() < 0.12 && p == putt && (w - director.aspect).abs() < 0.02
+    });
     if same && fans.iter().all(|a| a.spot.is_none_or(|s| s.set || s.home.y <= -40.0)) {
         return;
     }
-    *at = Some((ball, g.heading, putt));
+    *at = Some((ball, g.heading, putt, director.aspect));
     let mut fans: Vec<_> =
         fans.iter_mut().filter(|a| matches!(a.who, Who::Fan { .. }) && a.spot.is_some_and(|s| s.home.y > -40.0)).collect();
     let homes: Vec<Home> = fans
@@ -129,7 +144,7 @@ pub fn stand(
             Some(Home { at: a.spot?.home, seed, looks: a.id.bytes().fold(0, |n, b| n * 31 % 9973 + b as u32) })
         })
         .collect();
-    let shot = Shot { ball, ahead: g.aim_dir(), left: profile.settings.left_handed, putt };
+    let shot = Shot { ball, ahead: g.aim_dir(), left: profile.settings.left_handed, putt, wide: director.aspect };
     let own: Vec<bool> = fans.iter().map(|a| a.own).collect();
     let to = places(&shot, &homes, |i, p| {
         let q = DVec2::new(p.x as f64, p.z as f64);
@@ -186,6 +201,26 @@ impl Spot {
         } else {
             self.to = self.home;
         }
+        self.go(face, dt)
+    }
+
+    #[cfg(test)]
+    pub fn now(&self) -> Vec3 {
+        self.now
+    }
+
+    pub fn arrived(&self) -> bool {
+        self.now.xz().distance(self.to.xz()) < 0.04
+    }
+
+    /// A new place to go to, or to be at once.
+    pub fn send(&mut self, to: Vec3, at_once: bool) {
+        self.to = to;
+        self.fresh |= at_once;
+    }
+
+    /// Walks on, or turns to `face`.
+    pub fn go(&mut self, mut face: f32, dt: f32) -> Option<f32> {
         if std::mem::take(&mut self.fresh) {
             (self.now, self.yaw) = (self.to, face);
             return None;
@@ -271,16 +306,16 @@ mod tests {
                 }
                 shots.push((map.pin + DVec2::new(1.5, 4.0), map.pin, true));
                 for (from, to, putt) in shots {
-                    for left in [false, true] {
+                    for (left, wide) in [(false, 1.78), (true, 1.78), (false, 1.33), (true, 2.28), (false, 0.56)] {
                         let d = (to - from).normalize().as_vec2();
                         let ball = Vec3::new(from.x as f32, 0.0, from.y as f32);
-                        let shot = Shot { ball, ahead: Vec3::new(d.x, 0.0, d.y), left, putt };
+                        let shot = Shot { ball, ahead: Vec3::new(d.x, 0.0, d.y), left, putt, wide };
                         let now = places(&shot, &homes, |_, p| map.stands(DVec2::new(p.x as f64, p.z as f64)));
                         all += now.len();
                         for (n, p) in now.iter().enumerate() {
                             let what = format!("hole {} from {from}, left {left}: {p}", i + 1);
                             assert_eq!(aside(*p, ball, shot.ahead, homes[n].seed), *p, "in the way: {what}");
-                            lost += shot.hides(*p) as usize;
+                            lost += (shot.hides(*p) || shot.cuts(*p)) as usize;
                             let near = now[..n].iter().enumerate().find(|(m, q)| {
                                 q.xz().distance(p.xz()) < 0.5 && homes[*m].at.xz().distance(homes[n].at.xz()) > 0.5
                             });

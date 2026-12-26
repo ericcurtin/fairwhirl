@@ -672,6 +672,13 @@ impl HoleMap {
     pub fn length_from(&self, tee: usize) -> f64 {
         self.length() - self.land.axis.near(self.land.tees[tee.min(2)].at).along
     }
+    /// The point of the hole a player faces first on a tee.
+    pub fn first_look(&self, tee: usize) -> DVec2 {
+        if self.hole.par == 3 {
+            return self.pin;
+        }
+        self.land.axis.at((self.length() - self.length_from(tee) + 150.0).min(self.length()))
+    }
     /// Length of the hole along the line of play, metres.
     pub fn length(&self) -> f64 {
         self.land.axis.length()

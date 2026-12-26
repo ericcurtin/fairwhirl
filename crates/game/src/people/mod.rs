@@ -3,11 +3,14 @@
 
 pub mod act;
 mod body;
+mod caddie;
 mod cloth;
 #[cfg(test)]
 mod drill;
 #[cfg(test)]
 mod flesh;
+#[cfg(test)]
+mod framing;
 mod gallery;
 #[cfg(test)]
 mod gate;
@@ -58,7 +61,10 @@ impl Plugin for PeoplePlugin {
             .add_systems(Update, (cast, wake, skin::dress, react, outline).chain())
             .add_systems(
                 PostUpdate,
-                (gallery::stand, act, relieve).chain().after(crate::director::direct).before(TransformSystems::Propagate),
+                (gallery::stand, act, caddie::show_bag, relieve)
+                    .chain()
+                    .after(crate::director::direct)
+                    .before(TransformSystems::Propagate),
             );
     }
 }
@@ -111,6 +117,7 @@ pub struct Actor {
     blink: f32,
     skip: u8,
     spot: Option<gallery::Spot>,
+    caddie: Option<caddie::Caddie>,
     manner: act::Manner,
     habit: Habit,
     girth: girth::Girth,
@@ -182,6 +189,7 @@ impl Actor {
             blink: 1.0,
             skip: 0,
             spot: None,
+            caddie: None,
             manner: default(),
             habit: default(),
             girth: default(),
@@ -501,21 +509,25 @@ fn outline(
     (game, round, time): (Option<Res<Game>>, Option<Res<Round>>, Res<Time>),
     mut hud: ResMut<Hud>,
     (eye, front): (Query<(&Camera, &GlobalTransform), With<Eye>>, Query<&Camera, With<Front>>),
-    actors: Query<(&Actor, &GlobalTransform)>,
+    actors: Query<(&Actor, &GlobalTransform, &Visibility)>,
     bones: Query<&GlobalTransform>,
     mut last: Local<Option<(Rect, Vec3, Stage)>>,
 ) {
-    let now = || {
-        let (g, turn) = (game?, round?.turn);
+    let find = |who: Who| actors.iter().find(|(a, _, v)| a.who == who && **v != Visibility::Hidden);
+    let shape = |a: &Actor| {
         let (c, t) = eye.single().ok()?;
-        let (a, at) = actors.iter().find(|(a, _)| a.who == Who::Golfer(turn))?;
         let scale = front.single().ok()?.logical_target_size()? / c.logical_target_size()?;
         let spot = |p: Vec3| Some(c.world_to_viewport(t, p).ok()? * scale);
         let all = a.bones.iter().filter_map(|b| Some(bones.get(*b).ok()?.translation()));
         // Bones run inside the skin.
         let across = t.right() * 0.10;
         let points = all.flat_map(|p| [p + across, p - across, p + Vec3::Y * 0.13, p]).filter_map(spot);
-        let rect = points.map(|p| Rect::from_corners(p, p)).reduce(|a, b| a.union(b))?;
+        points.map(|p| Rect::from_corners(p, p)).reduce(|a, b| a.union(b))
+    };
+    let now = || {
+        let (g, turn) = (game?, round?.turn);
+        let (a, at, _) = find(Who::Golfer(turn))?;
+        let (rect, (_, t)) = (shape(a)?, eye.single().ok()?);
         Some((rect, at.affine().inverse().transform_point3(t.translation()), g.stage))
     };
     let now = now();
@@ -529,6 +541,7 @@ fn outline(
         (now, _) => now,
     };
     hud.golfer = last.map(|l| l.0);
+    hud.caddie = find(Who::Caddie).and_then(|a| shape(a.0));
 }
 
 /// How a club is drawn: at an end of the grip, turned, with the target side.
@@ -684,38 +697,45 @@ fn act(
                     None => (g.play(round.turn).ball.as_vec3(), g.heading),
                 };
                 let f = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
-                let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
-                // He steps in to point, then back out of the way. Never ahead of the ball.
-                let points = g.stage == Stage::Aim && g.club != Club::Putter;
-                let near = if points { 1.0 - ((g.clock - 2.6) / 0.7).clamp(0.0, 1.0) } else { 0.0 };
-                let near = near * near * (3.0 - 2.0 * near);
-                let post = |near: f32| ball + r * (3.3 - 1.6 * near) - f * (0.8 - 0.5 * near);
-                let mut at = director.friend.unwrap_or(post(near));
-                at.y = ground(at);
+                let line = caddie::Line::new(ball, f, left);
                 let mine = book.golfer(&round.players[round.turn].golfer).caddie == a.id;
-                let ok = mine
-                    && matches!(l.map.surface(at.x as f64, at.z as f64), s if s != Surface::Water && s != Surface::Sand)
-                    && (at.y - ball.y).abs() < 1.2
-                    && l.map.leaves(at.as_dvec3() + glam::DVec3::Y) <= 0.0;
+                if !mine {
+                    a.caddie = None;
+                    *vis = Visibility::Hidden;
+                    a.skel = Some(skel);
+                    continue;
+                }
+                let me = a.caddie.get_or_insert_with(caddie::Caddie::new);
+                let shown = director.on_golfer() || matches!(g.stage, Stage::Replay | Stage::HoleOver);
+                let does = me.go(g, &line, round.turn, shown, director.aspect, dt);
+                me.place(&mut place, ground);
+                if let Some(p) = director.friend {
+                    // Turned to the camera.
+                    let to = (eye.translation - p).with_y(0.0).normalize_or(Vec3::Z);
+                    *place =
+                        Transform::from_translation(p.with_y(ground(p))).with_rotation(Quat::from_rotation_y(to.x.atan2(to.z)));
+                }
+                let at = place.translation;
+                let beside = director.friend.is_some() || does == caddie::Does::Waits;
+                let ok = !beside
+                    || !matches!(l.map.surface(at.x as f64, at.z as f64), Surface::Water | Surface::Sand)
+                        && (at.y - ball.y).abs() < 1.2
+                        && l.map.leaves(at.as_dvec3() + glam::DVec3::Y) <= 0.0;
                 *vis = if ok { Visibility::Inherited } else { Visibility::Hidden };
-                // Half towards the golfer, half towards the camera.
-                let to = match director.friend {
-                    Some(p) => (eye.translation - p).with_y(0.0).normalize_or(Vec3::Z),
-                    None => (-r * 0.8 - f * 0.62).normalize(),
-                };
-                place.translation = at;
-                place.rotation = Quat::from_rotation_y(to.x.atan2(to.z));
-                // The bag stays behind when he steps in.
-                if let Some(mut b) = a.bag.and_then(|e| parts.get_mut(e).ok()) {
+                // The bag stays where he waits. Nothing lies about on a green.
+                if let Some(e) = a.bag
+                    && let Ok(mut b) = parts.get_mut(e)
+                {
                     *b = BAG;
                     if left {
                         b.translation.x = -b.translation.x;
                         b.rotation = b.rotation.inverse();
                     }
-                    if director.friend.is_none() {
-                        let gone = post(0.0) - post(near);
-                        b.translation += place.rotation.inverse() * gone.with_y(ground(at + gone) - at.y);
+                    if !beside {
+                        let p = line.at(caddie::WAIT);
+                        b.translation = place.rotation.inverse() * (p.with_y(ground(p)) - at);
                     }
+                    b.scale = Vec3::splat(if caddie::bag_lies(&l.map, place.transform_point(b.translation)) { 1.0 } else { 0.0 });
                 }
                 let away = g.live.as_ref().map(|s| s.pos());
                 let watch = match (g.motion, g.stage) {
@@ -723,13 +743,16 @@ fn act(
                     (Motion::Feel(Feeling::Pleased, _), _) => Watch::Clap,
                     (Motion::Feel(Feeling::Furious, _), _) => Watch::Groan,
                     (_, Stage::Flight) => Watch::Track,
-                    (_, Stage::Aim) if points && g.clock < 2.6 => Watch::Point,
+                    _ if does == caddie::Does::Points => Watch::Point,
                     _ => Watch::Idle,
                 };
                 let away = away.filter(|_| director.friend.is_none());
-                let face = away.unwrap_or(ball - r * 0.8 + Vec3::Y * 1.3);
+                let face = away.unwrap_or(ball - line.side * 0.8 + Vec3::Y * 1.3);
                 let look = place.rotation.inverse() * (face - at - Vec3::Y * 1.45).normalize_or(Vec3::Z);
-                want = beside_bag(watch, t, look, place.rotation.inverse() * f);
+                want = beside_bag(watch, t, look, place.rotation.inverse() * f, beside);
+                if let caddie::Does::Walks(s) = does {
+                    gallery::walk(&mut want, s);
+                }
             }
             Who::Fan { seed } => {
                 if far > 260.0 {
@@ -1001,14 +1024,20 @@ const BAG: Transform = Transform {
 };
 
 /// A caddie with his bag. `ahead` is the way to the hole.
-fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3) -> Pose {
+fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool) -> Pose {
     let mut p = moves::bystander(watch, t, if watch == Watch::Cheer { 0.55 } else { 0.31 }, Habit::Loose, &default(), look);
     if watch == Watch::Point {
-        p.hands[1].at = Vec3::new(-0.2, 1.38, 0.05) + ahead * 0.52;
-        p.hands[1].fingers = ahead;
+        // With the arm on the side of the hole.
+        let left = ahead.x > 0.0;
+        if left {
+            p = p.mirror();
+        }
+        let (hand, k) = if left { (0, 1.0) } else { (1, -1.0) };
+        p.hands[hand].at = Vec3::new(0.2 * k, 1.38, 0.05) + ahead * 0.52;
+        p.hands[hand].fingers = ahead;
         p.look = ahead.lerp(look, 0.3);
     }
-    if watch == Watch::Idle {
+    if watch == Watch::Idle && bag {
         // One hand rests on the bag.
         p.hands[0].at = Vec3::new(0.40, 1.04, 0.10);
         p.hands[0].palm = Vec3::new(0.1, -1.0, 0.0);

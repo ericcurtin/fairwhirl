@@ -134,7 +134,7 @@ impl Game {
     fn new(map: Arc<HoleMap>, bags: Vec<Bag>, tees: &[Tees], air: Air, rng: Rng) -> Self {
         let plays: Vec<_> = tees.iter().map(|t| HolePlay::new(map.facts_from(*t as usize))).collect();
         let (tee, n) = (plays[0].facts.tee, bags.len());
-        let first = map.land.axis().at((map.length() - map.length_from(tees[0] as usize) + 150.0).min(map.length()));
+        let first = map.first_look(tees[0] as usize);
         Game {
             plays,
             booked: vec![None; n],
