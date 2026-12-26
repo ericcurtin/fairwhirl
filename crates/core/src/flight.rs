@@ -17,6 +17,8 @@ pub const RADIUS: f64 = 0.02135;
 pub const CUP: f64 = 0.054;
 const G: f64 = 9.81;
 const PIN_HEIGHT: f64 = 2.2;
+/// How fast a ball drops through leaves, in metres a second.
+const DROP: f64 = 4.5;
 /// Steps of knocking about on roofs and between walls, ten seconds. Then it is put down beside them.
 const PATIENCE: u32 = 2400;
 /// No shot runs longer than this.
@@ -282,7 +284,10 @@ impl Sim {
 
         let leaves = ground.leaves(pos);
         if leaves > 0.0 {
-            vel *= libm::exp(-leaves * 2.6 * STEP * 10.0);
+            // Twigs catch the ball, then it drops from one to the next.
+            let kept = libm::exp(-leaves * 2.6 * STEP * 10.0);
+            let fall = vel.y.clamp(-DROP, 0.0);
+            vel = DVec3::new(vel.x * kept, fall + (vel.y - fall) * kept, vel.z * kept);
             self.ball.spin *= 0.97;
             if !self.in_leaves {
                 event(BallEvent::Leaves);
@@ -602,6 +607,27 @@ mod tests {
         let w = shot(102.0, 24.2, 9304.0);
         let roll = (w.total() - w.carry()) / YARD;
         assert!((-6.0..8.0).contains(&roll), "wedge rolled {roll:.1} yd");
+    }
+
+    #[test]
+    fn a_tree_does_not_hold_the_ball_in_the_air() {
+        struct Tree;
+        impl Ground for Tree {
+            fn height(&self, _: f64, _: f64) -> f64 {
+                0.0
+            }
+            fn surface(&self, _: f64, _: f64) -> Surface {
+                Surface::Rough
+            }
+            fn leaves(&self, p: DVec3) -> f64 {
+                if (-60.0..-50.0).contains(&p.z) && p.y > 2.0 { 1.0 } else { 0.0 }
+            }
+        }
+        let l = Launch { speed: 40.0, angle: 20.0, ..Default::default() };
+        let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+        s.finish(&Tree);
+        assert!((-62.0..-48.0).contains(&s.ball.pos.z), "it went through: {:.1} m", -s.ball.pos.z);
+        assert!(s.time < 8.0, "it hung in the leaves for {:.1} s", s.time);
     }
 
     #[test]
