@@ -21,6 +21,7 @@ mod opening;
 mod order;
 mod pace;
 mod party;
+mod passes;
 mod people;
 mod pipes;
 pub mod platform;
@@ -134,6 +135,9 @@ pub fn run(platform: impl Platform) -> AppExit {
     }
     platform::here().build(&mut app);
     cheap::lean(&mut app, sort);
+    if bundle::lean() {
+        passes::few(&mut app);
+    }
     threads::calm(&mut app, many);
     app.run()
 }

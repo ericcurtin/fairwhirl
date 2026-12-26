@@ -121,8 +121,15 @@ pub fn spawn(
         img.sampler = bevy::image::ImageSampler::linear();
         let img = images.add(img);
         eye.insert((RenderTarget::Image(img.clone().into()), Small(img.clone())));
-        let mut front =
-            commands.spawn((Front, IsDefaultUiCamera, Camera2d, Camera { order: 1, ..default() }, Msaa::Off, Tonemapping::None));
+        let mut front = commands.spawn((
+            Front,
+            IsDefaultUiCamera,
+            Camera2d,
+            crate::passes::flat(),
+            Camera { order: 1, ..default() },
+            Msaa::Off,
+            Tonemapping::None,
+        ));
         if let Some(t) = target {
             front.insert(RenderTarget::Image(t));
         }

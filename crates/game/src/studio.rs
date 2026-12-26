@@ -111,6 +111,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --handheld    1280x720, 30 frames a second, the simplest picture and little memory
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
+  --wide        phones: bright colours with 16 bits instead of 11
   --pace        log every late frame and why, and the usual times every ten seconds
   --present auto|fifo|mailbox|immediate, --latency 1..3, --threads one|many
                 how pictures get to the screen, to find out why it is slow
@@ -173,6 +174,7 @@ impl Args {
                 "--headless" => a.headless = true,
                 "--gpu-sort" => a.sort = true,
                 "--split" => a.split = true,
+                "--wide" => crate::passes::WIDE.store(true, Ordering::Relaxed),
                 "--handheld" => (a.handheld, a.size, a.fps) = (true, handheld::SIZE, handheld::MOST as u32),
                 "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
                 "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),

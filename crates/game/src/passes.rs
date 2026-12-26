@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Fewer passes for phones. Their graphics cards draw small tiles in memory of their own, and every
+//! pass that ends or begins moves a whole picture to or from the slow memory. So everything in the
+//! world is drawn in one pass that only keeps the finished picture, and the interface goes straight
+//! to the screen.
+
+use bevy::{
+    core_pipeline::{
+        Core3d, Core3dSystems,
+        core_3d::{AlphaMask3d, Opaque3d, Transparent3d, main_opaque_pass_3d, main_transparent_pass_3d},
+        schedule::Core2d,
+    },
+    ecs::{
+        schedule::{ScheduleCleanupPolicy, ScheduleLabel},
+        system::SystemParam,
+    },
+    prelude::*,
+    render::{
+        Render, RenderApp, RenderSystems,
+        camera::{CameraRenderGraph, ExtractedCamera, NormalizedRenderTargetExt},
+        diagnostic::RecordDiagnostics,
+        render_asset::RenderAssets,
+        render_phase::{ViewBinnedRenderPhases, ViewSortedRenderPhases},
+        render_resource::{RenderPassDescriptor, StoreOp, TextureFormat},
+        renderer::{RenderContext, RenderDevice, ViewQuery},
+        settings::WgpuFeatures,
+        sync_world::MainEntity,
+        texture::{GpuImage, ManualTextureViews},
+        view::{ExtractedView, ExtractedWindow, ViewDepthStencilTexture, ViewTarget},
+    },
+    ui_render::{TransparentUi, UiCameraView, UiViewTarget},
+};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Whether colours in the world take 16 bits each on phones too.
+pub static WIDE: AtomicBool = AtomicBool::new(false);
+
+/// What a camera does that only shows the interface.
+#[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
+struct Flat;
+
+/// The way of drawing for the camera of the interface.
+pub fn flat() -> CameraRenderGraph {
+    if crate::bundle::lean() { CameraRenderGraph::new(Flat) } else { CameraRenderGraph::new(Core2d) }
+}
+
+pub fn few(app: &mut App) {
+    let Some(r) = app.get_sub_app_mut(RenderApp) else { return };
+    let world = r.world_mut();
+    world.schedule_scope(Core3d, |world, s| {
+        for gone in [
+            s.remove_systems_in_set(main_opaque_pass_3d, world, ScheduleCleanupPolicy::RemoveSystemsOnly),
+            s.remove_systems_in_set(main_transparent_pass_3d, world, ScheduleCleanupPolicy::RemoveSystemsOnly),
+        ] {
+            if let Err(e) = gone {
+                error!("the world is drawn twice: {e}");
+            }
+        }
+    });
+    r.add_systems(Core3d, whole.in_set(Core3dSystems::MainPass))
+        .init_schedule(Flat)
+        .add_systems(Flat, screen)
+        .add_systems(Render, formats.after(RenderSystems::ExtractCommands).before(RenderSystems::PrepareAssets));
+}
+
+#[derive(SystemParam)]
+struct Targets<'w, 's> {
+    windows: Query<'w, 's, (MainEntity, &'static ExtractedWindow)>,
+    images: Res<'w, RenderAssets<GpuImage>>,
+    manual: Res<'w, ManualTextureViews>,
+}
+
+/// Small numbers for bright colours, and for the interface those of the screen itself.
+fn formats(
+    device: Res<RenderDevice>,
+    targets: Targets,
+    cameras: Query<(Entity, &ExtractedCamera)>,
+    interface: Query<(Entity, &UiViewTarget)>,
+    mut views: Query<&mut ExtractedView>,
+) {
+    let small = device.features().contains(WgpuFeatures::RG11B10UFLOAT_RENDERABLE) && !WIDE.load(Ordering::Relaxed);
+    for (e, camera) in &cameras {
+        let format = if camera.schedule == Flat.intern() {
+            camera.target.as_ref().and_then(|t| t.get_texture_view_format(&targets.windows, &targets.images, &targets.manual))
+        } else {
+            (camera.hdr && small).then_some(TextureFormat::Rg11b10Ufloat)
+        };
+        let Some(format) = format else { continue };
+        for e in interface.iter().filter(|(_, of)| of.0 == e).map(|(e, _)| e).chain([e]) {
+            if let Ok(mut v) = views.get_mut(e) {
+                v.target_format = format;
+            }
+        }
+    }
+}
+
+/// Everything in the world. Nobody needs the depth afterwards, nor the samples of the edges.
+fn whole(
+    world: &World,
+    view: ViewQuery<(&ExtractedCamera, &ExtractedView, &ViewTarget, &ViewDepthStencilTexture)>,
+    solid: Res<ViewBinnedRenderPhases<Opaque3d>>,
+    holes: Res<ViewBinnedRenderPhases<AlphaMask3d>>,
+    clear: Res<ViewSortedRenderPhases<Transparent3d>>,
+    mut ctx: RenderContext,
+) {
+    let entity = view.entity();
+    let (camera, view, target, depth) = view.into_inner();
+    let id = &view.retained_view_entity;
+    let (Some(solid), Some(holes), Some(clear)) = (solid.get(id), holes.get(id), clear.get(id)) else { return };
+    let diagnostics = ctx.diagnostic_recorder();
+    let diagnostics = diagnostics.as_deref();
+    let mut colour = target.get_color_attachment();
+    if colour.resolve_target.is_some() {
+        colour.ops.store = StoreOp::Discard;
+    }
+    let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
+        label: Some("world"),
+        color_attachments: &[Some(colour)],
+        depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Discard)),
+        ..default()
+    });
+    let span = diagnostics.pass_span(&mut pass, "world");
+    if let Some(v) = &camera.viewport {
+        pass.set_camera_viewport(v);
+    }
+    let mut done = Ok(());
+    if !solid.is_empty() {
+        done = done.and(solid.render(&mut pass, world, entity));
+    }
+    if !holes.is_empty() {
+        done = done.and(holes.render(&mut pass, world, entity));
+    }
+    if !clear.items.is_empty() {
+        done = done.and(clear.render(&mut pass, world, entity));
+    }
+    if let Err(e) = done {
+        error!("the world: {e:?}");
+    }
+    span.end(&mut pass);
+}
+
+/// The interface, on the screen itself.
+fn screen(
+    world: &World,
+    view: ViewQuery<(&UiCameraView, &ViewTarget)>,
+    views: Query<&ExtractedView>,
+    phases: Res<ViewSortedRenderPhases<TransparentUi>>,
+    mut ctx: RenderContext,
+) {
+    let (UiCameraView(entity), target) = view.into_inner();
+    let Ok(view) = views.get(*entity) else { return };
+    let Some(phase) = phases.get(&view.retained_view_entity) else { return };
+    // The first picture may come before the screen has said what it takes.
+    if target.out_texture_view_format() != Some(view.target_format) {
+        return;
+    }
+    let Some(colour) = target.out_texture_color_attachment(Some(LinearRgba::BLACK)) else { return };
+    let diagnostics = ctx.diagnostic_recorder();
+    let diagnostics = diagnostics.as_deref();
+    let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
+        label: Some("screen"),
+        color_attachments: &[Some(colour)],
+        ..default()
+    });
+    let span = diagnostics.pass_span(&mut pass, "screen");
+    if let Err(e) = phase.render(&mut pass, world, *entity) {
+        error!("the interface: {e:?}");
+    }
+    span.end(&mut pass);
+}

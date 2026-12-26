@@ -137,13 +137,21 @@ fn hue(warm: f32, light: f32) -> vec3<f32> {
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     let p = in.p.xyz;
     let xz = p.xz;
-    let fairway = in.a.x;
-    let green = in.a.y;
-    let bunker = in.a.z;
-    let tee = in.a.w;
-    let shore = in.b.y;
-    let beach = in.b.w;
     let away = in.e.x;
+    var a = in.a;
+    var b = in.b;
+    // Far land has too few corners for a path or a bunker.
+    let uv = (xz - g.origin) / g.size;
+    if away > 56.0 && all(abs(uv - 0.5) < vec2(0.5)) {
+        a = textureSampleLevel(field_a, field_s, uv, 0.0);
+        b = textureSampleLevel(field_b, field_s, uv, 0.0);
+    }
+    let fairway = a.x;
+    let green = a.y;
+    let bunker = a.z;
+    let tee = a.w;
+    let shore = b.y;
+    let beach = b.w;
     let n1 = in.p.w - 0.5;
     let n3 = in.n.w;
     let dx = dpdx(xz);
@@ -184,11 +192,11 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         let mown = clamp(0.5 - (fairway + frayed * 0.3) * quick, 0.0, 1.0) * flat;
         let soft = 0.5 / max(0.035, px / 7.0);
         if mown > 0.0 {
-            var s = clamp(0.5 + sin(in.b.z * 0.4488) * soft * 0.5, 0.0, 1.0);
+            var s = clamp(0.5 + sin(b.z * 0.4488) * soft * 0.5, 0.0, 1.0);
             if g.mowing > 2.5 {
                 s = 0.6 + n2 * 0.5;
             } else if g.mowing > 1.5 {
-                s = clamp(0.5 + in.b.z * 2.0, 0.0, 1.0);
+                s = clamp(0.5 + b.z * 2.0, 0.0, 1.0);
             } else if g.mowing > 0.5 {
                 let q = clamp(0.5 + sin(vec2(xz.x + xz.y, xz.x - xz.y) * 0.318) * soft * 0.5, vec2(0.0), vec2(1.0));
                 s = (q.x + q.y) * 0.5;
@@ -200,8 +208,8 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         light = mix(light, 0.98, fringe);
         put(FAIRWAY, vec3(1.05, 0.78, 1.6) * g.fair.rgb * hue(n1 * 0.16 * mown, light), xz / 3.0, fine - 1.585, turf);
     }
-    if in.b.x < 1.0 {
-        let on = clamp(0.5 - (in.b.x + frayed * 0.2) * quick, 0.0, 1.0) * step(1.0, green) * step(0.0, tee);
+    if b.x < 1.0 {
+        let on = clamp(0.5 - (b.x + frayed * 0.2) * quick, 0.0, 1.0) * step(1.0, green) * step(0.0, tee);
         if on > 0.0 {
             put(PATH, vec3(1.0), xz * 0.4, fine - 1.32, on);
         }
@@ -219,7 +227,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         }
     }
     // Rock wherever it is steep. Its picture lies on it from the side that suits best.
-    let steep = step_down(0.68, 0.80, in.n.y + n2 * 0.16) * step(-0.6, bunker) * step(1.4, green) * (1.0 - cut) * (1.0 - sandy * 0.6);
+    let steep = step_down(0.68, 0.80, in.n.y + n2 * 0.16) * clamp(bunker * 1.25 - 0.75, 0.0, 1.0) * clamp(green * 0.83 - 1.17, 0.0, 1.0) * (1.0 - cut) * (1.0 - sandy * 0.6);
     if steep > 0.0 {
         let k = abs(in.n.xyz);
         let far = away > 110.0;

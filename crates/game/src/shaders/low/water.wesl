@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Water for the lowest quality: one look at the waves and one at the sky.
+// Water for the lowest quality: two looks at the waves.
 import bevy_pbr::render::{
     mesh_view_bindings,
     mesh_view_bindings::{view, globals},
@@ -42,18 +42,22 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let f = fract(q);
         let a = mix(textureLoad(near_h, i, 0).r, textureLoad(near_h, i + vec2(1, 0), 0).r, f.x);
         let b = mix(textureLoad(near_h, i + vec2(0, 1), 0).r, textureLoad(near_h, i + vec2(1, 1), 0).r, f.x);
-        depth = max(p.y - mix(a, b, f.y), 0.0);
+        // The map of heights ends without a line.
+        let rim = min(min(q.x, q.y), min(w.size.x - q.x, w.size.y - q.y) - 2.0);
+        depth = mix(20.0, max(p.y - mix(a, b, f.y), 0.0), clamp(rim * 0.04, 0.0, 1.0));
     }
 
     let wave = textureSample(waves, wave_s, p.xz / 17.0 + vec2(0.017, 0.011) * t).xy - 0.5;
+    let broad = textureSample(waves, wave_s, p.zx / 83.0 + vec2(0.006, -0.008) * t).xy - 0.5;
     let near = 1.0 / (1.0 + away * 0.004);
-    let n = normalize(vec3(wave.x * near, 1.0, wave.y * near));
+    let tilt = (wave * 0.65 + broad * 0.75) * near;
+    let n = normalize(vec3(tilt.x, 1.0, tilt.y));
     let facing = clamp(dot(n, v), 0.0, 1.0);
     let slant = 1.0 - facing;
     let fresnel = 0.022 + slant * slant * slant * slant * slant * mix(0.33, 0.73, pond);
 
     // Clear and turquoise in the shallows, deep blue further out.
-    var body = mix(w.deep.rgb, w.shallow.rgb, exp(-depth * mix(0.20, 0.7, pond))) * (1.0 + (wave.x + wave.y) * 0.4);
+    var body = mix(w.deep.rgb, w.shallow.rgb, exp(-depth * mix(0.20, 0.7, pond))) * (1.0 + broad.x * 0.6 + wave.y * 0.2);
     body *= (0.62 + 0.75 * max(w.sun.y, 0.0)) * mix(vec3(1.0), w.sun_colour.rgb, 0.5);
     // Its mirror picture of the sky is the haze above the horizon and the blue further up.
     let up = clamp(reflect(-v, n).y, 0.0, 1.0);
