@@ -289,14 +289,26 @@ fn resize(
     windows: Query<&Window, (With<PrimaryWindow>, Changed<Window>)>,
     small: Query<&Small>,
     mut images: ResMut<Assets<Image>>,
+    mut pictures: ResMut<Assets<camera::Picture>>,
 ) {
     let (Ok(w), Ok(s)) = (windows.single(), small.single()) else { return };
-    let mut want = q.picture(w.physical_size());
-    want = want.max(UVec2::splat(64));
-    if images.get(&s.0).is_some_and(|i| i.size() != want)
-        && let Some(mut i) = images.get_mut(&s.0)
+    fit(w.physical_size(), &q, s, &mut images, &mut pictures);
+}
+
+pub fn fit(
+    screen: UVec2,
+    q: &Quality,
+    small: &Small,
+    images: &mut Assets<Image>,
+    pictures: &mut Assets<camera::Picture>,
+) {
+    let want = q.picture(screen);
+    if images.get(&small.0).is_some_and(|i| i.size() != want)
+        && let Some(mut i) = images.get_mut(&small.0)
     {
         i.resize(Extent3d { width: want.x, height: want.y, depth_or_array_layers: 1 });
+        // What shows it holds on to the picture of before, which nobody draws any more.
+        pictures.iter_mut().for_each(|(_, p)| p.renew(small));
     }
 }
 
@@ -310,6 +322,29 @@ mod tests {
         v.extend([0.2; 20]);
         assert!(median(&mut v) < slow());
         assert!(median(&mut [0.03; 50]) > slow());
+    }
+
+    #[test]
+    fn a_new_size_reaches_what_shows_the_picture() {
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()));
+        app.init_asset::<Image>().init_asset::<camera::Picture>();
+        app.insert_resource(Quality::new(Tier::Lowest)).add_systems(Update, resize);
+        let window = app.world_mut().spawn((Window { resolution: (1080, 2460).into(), ..default() }, PrimaryWindow)).id();
+        app.add_systems(
+            Startup,
+            |mut c: Commands, mut i: ResMut<Assets<Image>>, mut p: ResMut<Assets<camera::Picture>>, q: Res<Quality>| {
+                camera::spawn(&mut c, &mut i, &mut p, &q, None, UVec2::new(1080, 2460));
+            },
+        );
+        app.update();
+        app.update();
+        app.world_mut().resource_mut::<Messages<AssetEvent<camera::Picture>>>().clear();
+        app.world_mut().get_mut::<Window>(window).unwrap().resolution.set_physical_resolution(2460, 1080);
+        app.update();
+        let news = app.world().resource::<Messages<AssetEvent<camera::Picture>>>();
+        let told = news.iter_current_update_messages().any(|e| matches!(e, AssetEvent::Modified { .. }));
+        assert!(told, "a phone turned at the start would show the picture of before");
     }
 
     #[test]

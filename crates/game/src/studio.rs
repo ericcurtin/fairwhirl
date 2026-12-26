@@ -812,6 +812,23 @@ fn run(
             });
             reel.settle = 3;
         }
+        // As if the window got another size: `window 2460 1080`.
+        "window" => {
+            let size = UVec2::new(num(1).unwrap_or(1280.0) as u32, num(2).unwrap_or(720.0) as u32);
+            commands.queue(move |w: &mut World| {
+                let mut state = bevy::ecs::system::SystemState::<(
+                    Res<Quality>,
+                    Query<&camera::Small>,
+                    ResMut<Assets<Image>>,
+                    ResMut<Assets<camera::Picture>>,
+                )>::new(w);
+                if let Ok((q, small, mut images, mut pictures)) = state.get_mut(w)
+                    && let Ok(s) = small.single()
+                {
+                    crate::display::fit(size, &q, s, &mut images, &mut pictures);
+                }
+            });
+        }
         // Smooth edges and soft shadows: `edges 4`, `soft off`.
         "edges" | "soft" => {
             let (edges, n, on) = (words[0] == "edges", num(1), words.get(1) != Some(&"off"));

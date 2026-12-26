@@ -39,6 +39,13 @@ pub struct Picture {
     of: Handle<Image>,
 }
 
+impl Picture {
+    /// To be called when the picture has got another size: the engine keeps the old one otherwise.
+    pub fn renew(&mut self, small: &Small) {
+        self.of = small.0.clone();
+    }
+}
+
 impl UiMaterial for Picture {
     fn fragment_shader() -> ShaderRef {
         "embedded://fairwhirl/shaders/picture.wesl".into()
