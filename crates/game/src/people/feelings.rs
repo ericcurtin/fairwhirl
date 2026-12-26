@@ -75,7 +75,7 @@ fn look(only: &str) -> Found {
                 let mut s = step(skel, &st, &mut now, frame, DT, left);
                 let bones = joints::solved(&raw, skel, &mut s);
                 let arms = elbows(ids, &bones);
-                if ["finish", "address", "to the ball"].contains(&what) {
+                if ["finish", "address", "to the ball", "pulled out of it"].contains(&what) {
                     last = Some(arms);
                     continue;
                 }

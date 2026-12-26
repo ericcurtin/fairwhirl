@@ -17,6 +17,7 @@ mod gallery;
 #[cfg(test)]
 mod gate;
 mod girth;
+mod going;
 pub mod grip;
 #[cfg(test)]
 mod joints;
@@ -117,6 +118,8 @@ pub struct Actor {
     bag: Option<Entity>,
     /// When somebody on show came.
     since: Option<f32>,
+    /// On the way to the ball.
+    going: going::Going,
     last: Vec3,
     blink: f32,
     skip: u8,
@@ -190,6 +193,7 @@ impl Actor {
             cloth: default(),
             bag: None,
             since: None,
+            going: default(),
             last: Vec3::ZERO,
             blink: 1.0,
             skip: 0,
@@ -616,6 +620,7 @@ fn act(
                 if !on {
                     // The next turn starts afresh.
                     a.pose = None;
+                    a.going.stop();
                     a.skel = Some(skel);
                     continue;
                 }
@@ -663,9 +668,18 @@ fn act(
                 } else {
                     g.motion
                 };
+                // Nobody slides over the course: at another ball the pose starts afresh.
+                if at.distance(was) > 1.0 {
+                    a.pose = None;
+                    a.going.stop();
+                }
                 (want, rate) = swing_pose(&st, a.style, motion, t);
                 if let Some((p, s)) = act::before(a.style, g, round, st.ball, want) {
                     (want, spare, rate) = (p, s, 14.0);
+                    a.going.stop();
+                } else if !replay {
+                    let now = a.pose.map(|p| if left { p.mirror() } else { p });
+                    (want, rate) = a.going.go(&st, motion, t, now.as_ref(), (want, rate), dt);
                 }
                 if let (Motion::Address, Some((turn, face))) = (motion, director.gaze) {
                     (want.look, want.face) = (Quat::from_rotation_y(-turn.to_radians()) * Vec3::X, face);
@@ -704,10 +718,6 @@ fn act(
                 }
                 place.translation = at;
                 place.rotation = turn;
-                // Nobody slides over the course: at another ball the pose starts afresh.
-                if at.distance(was) > 1.0 {
-                    a.pose = None;
-                }
             }
             Who::Caddie => {
                 let (Some(g), Some(round)) = (&game, &round) else {

@@ -4,6 +4,7 @@
 use super::{
     BAG, POLE, beside_bag,
     body::{Part, air},
+    going::Going,
     grip,
     joints::{self, Body, Raw},
     moves::{self, Stance, THROW, Watch},
@@ -79,28 +80,66 @@ fn add(to: &mut Script, dt: f32, name: &'static str, long: f32, f: impl Fn(f32) 
     }));
 }
 
+/// Writes a script as the game would play it: with the way to the ball, and the way back when a club is let down.
+struct Player<'a> {
+    st: &'a Stance,
+    dt: f32,
+    going: Going,
+    now: Option<Pose>,
+    script: Script,
+}
+
+impl<'a> Player<'a> {
+    fn new(st: &'a Stance, dt: f32, now: Option<Pose>) -> Self {
+        Self { st, dt, going: default(), now, script: vec![] }
+    }
+
+    fn frame(&mut self, name: &'static str, t: f32, (want, rate): (Pose, f32)) {
+        self.now = Some(self.now.filter(|_| rate < 90.0).map_or(want, |p| p.follow(&want, rate, self.dt)));
+        self.script.push((name, t, want, rate));
+    }
+
+    fn does(&mut self, name: &'static str, long: f32, m: impl Fn(f32) -> Motion) {
+        let dt = self.dt;
+        for t in (0..(long / dt).ceil() as usize).map(|i| i as f32 * dt) {
+            let want = swing_pose(self.st, self.st.style, m(t), t);
+            let want = self.going.go(self.st, m(t), t, self.now.as_ref(), want, dt);
+            self.frame(name, t, want);
+        }
+    }
+
+    fn shows(&mut self, name: &'static str, long: f32, f: impl Fn(f32) -> (Pose, f32)) {
+        self.going.stop();
+        let dt = self.dt;
+        for t in (0..(long / dt).ceil() as usize).map(|i| i as f32 * dt) {
+            self.frame(name, t, f(t));
+        }
+    }
+}
+
 /// One shot from waiting to the mood after it.
 fn shot(st: &Stance, dt: f32, power: f32, f: Feeling, n: u32) -> Script {
-    let mut s = vec![];
     let style = st.style;
     let long = match st.club {
         _ if st.slaps() => SLAP,
         Club::Putter => 0.14,
         _ => 0.09,
     };
-    let mut go = |name, long, m: &dyn Fn(f32) -> Motion| add(&mut s, dt, name, long, |t| swing_pose(st, style, m(t), t));
+    let mut p = Player::new(st, dt, None);
+    let mut go = |name, long, m: &dyn Fn(f32) -> Motion| p.does(name, long, m);
     go("wait", 0.5, &|_| Motion::Wait);
-    go("address", 0.8, &|_| Motion::Address);
+    go("address", 1.3, &|_| Motion::Address);
     // Half way back, and a change of mind.
     go("back", 0.5, &|t| Motion::Back(power * t * 1.2));
-    go("again", 0.5, &|_| Motion::Address);
+    go("again", 0.9, &|_| Motion::Address);
     go("back", 0.9, &|t| Motion::Back(power * (t / 0.8).min(1.0)));
     if !st.slaps() {
         go("flick", 0.18, &|t| Motion::Flick(t / 0.18, power));
     }
     go("down", long + dt, &|t| Motion::Down((long - t).max(0.0), power));
     go("through", 3.6, &|t| Motion::Through(t, power));
-    add(&mut s, dt, "mood", 5.0, |t| (moves::feel(style, f, t, n).with(|p| p.root_yaw += 38.0), moves::settle(t)));
+    p.shows("mood", 5.0, |t| (moves::feel(style, f, t, n).with(|p| p.root_yaw += 38.0), moves::settle(t)));
+    let mut s = p.script;
     if moves::hurls(style, f, n) {
         // From here the club flies by itself.
         for f in s.iter_mut().filter(|f| f.0 == "mood" && f.1 > THROW.0) {
@@ -114,10 +153,17 @@ fn shot(st: &Stance, dt: f32, power: f32, f: Feeling, n: u32) -> Script {
 pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
     let mut all: Vec<Script> = vec![];
     let mut one = |name, long, f: &dyn Fn(f32) -> Pose| {
-        let mut s = vec![];
-        add(&mut s, dt, name, long, |t| (f(t), 14.0));
-        add(&mut s, dt, "address", 0.8, |t| swing_pose(st, st.style, Motion::Address, t));
-        all.push(s);
+        let mut p = Player::new(st, dt, None);
+        p.shows(name, long, |t| (f(t), 14.0));
+        p.does("address", 1.3, |_| Motion::Address);
+        all.push(p.script);
+        // Cut short by a pull. An autograph is for after a shot.
+        for part in [0.3, 0.55, 0.8].into_iter().filter(|_| name != "autograph") {
+            let mut p = Player::new(st, dt, None);
+            p.shows(name, long * part, |t| (f(t), 14.0));
+            p.does("pulled out of it", 0.9, |t| Motion::Back((t * 1.3).min(1.0)));
+            all.push(p.script);
+        }
     };
     match st.style {
         SwingStyle::Elegant => {
@@ -465,10 +511,10 @@ pub(super) fn asides(st: &Stance) -> Vec<Script> {
             s
         })
         .collect();
-    let mut way = vec![];
-    add(&mut way, DT, "to the ball", 0.5, |_| swing_pose(st, st.style, Motion::Wait, 0.0));
-    add(&mut way, DT, "to the ball", 1.0, |t| swing_pose(st, st.style, Motion::Address, t));
-    all.push(way);
+    let mut way = Player::new(st, DT, None);
+    way.does("to the ball", 0.5, |_| Motion::Wait);
+    way.does("to the ball", 1.4, |_| Motion::Address);
+    all.push(way.script);
     let mut idle = vec![];
     add(&mut idle, DT, "menu", 36.0, |t| show::on_show(st.style, t, false));
     all.push(idle);
@@ -550,17 +596,16 @@ fn clubs_stay_outside_when_cut_short() {
                     let s = step(skel, st, &mut None, frame, DT, left);
                     bad.look(skel, &s, || format!("{name} new in {}", frame.0), || note("starts here", 0.0));
                     let next = all[(i + n) % all.len()];
-                    let mut after = vec![];
-                    let mut go = |name, m: &dyn Fn(f32) -> Motion| {
-                        add(&mut after, DT, name, 0.6, |t| swing_pose(&next, next.style, m(t), t))
-                    };
+                    let from = now.filter(|_| frame.0 != "wrestle");
+                    let mut after = Player::new(&next, DT, from.map(|p: Pose| if left { p.mirror() } else { p }));
+                    let mut go = |name, m: &dyn Fn(f32) -> Motion| after.does(name, 1.2, m);
                     match (n / 13) % 3 {
                         0 => go("then waits", &|_| Motion::Wait),
                         1 => go("then address", &|_| Motion::Address),
                         _ => go("then swings", &|t| Motion::Back(t * 1.6)),
                     }
-                    let mut from = now.filter(|_| frame.0 != "wrestle");
-                    for f in &after {
+                    let mut from = from;
+                    for f in &after.script {
                         let s = step(skel, &next, &mut from, f, DT, left);
                         bad.look(
                             skel,
@@ -637,7 +682,7 @@ fn feet_stand_on_the_ground() {
                             // Once the stance is taken the ball of the foot stays where it is until the strike.
                             let ball = list.iter().position(|b| b.0 == format!("ball{}", ["_l", "_r"][side])).expect("a foot");
                             let toe = base(bones[ball].translation.into()).with_y(0.0);
-                            if !st.slaps() && ["again", "back", "flick", "down"].contains(what) || *what == "address" && *t > 0.7
+                            if !st.slaps() && ["again", "back", "flick", "down"].contains(what) || *what == "address" && *t > 1.15
                             {
                                 let from = *stance[side].get_or_insert(toe);
                                 note(format!("{name} {what} slides"), from.distance(toe) * 1000.0, 14.0, when());
