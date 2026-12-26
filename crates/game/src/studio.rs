@@ -22,6 +22,7 @@ use crate::{
     handheld,
     insets::Insets,
     pipes::Pipes,
+    platform,
     play::{Feeling, Game, Moment, Motion, input::Fake},
     portraits::{self, Sitting},
     quality::{self, Quality, Tier},
@@ -39,12 +40,11 @@ use bevy::{
         RenderPlugin,
         gpu_readback::{Readback, ReadbackComplete},
         render_resource::{TextureFormat, TextureUsages},
-        settings::{InstanceFlags, MemoryHints, WgpuFeatures, WgpuSettings},
+        settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuFeatures, WgpuSettings},
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
     window::{ExitCondition, PresentMode, ScreenEdge, WindowMode},
-    winit::WinitPlugin,
 };
 use fairwhirl_core::{
     Ground,
@@ -227,7 +227,7 @@ fn threads() -> TaskPoolPlugin {
     TaskPoolPlugin { task_pool_options }
 }
 
-pub fn engine(app: &mut App, args: &Args) {
+pub fn engine(app: &mut App, args: &mut Args) {
     let assets = AssetPlugin { file_path: crate::bundle::folder(), ..default() };
     // The loader of `mips.rs` stands in for the one of the engine on purpose.
     let log = LogPlugin {
@@ -252,36 +252,37 @@ pub fn engine(app: &mut App, args: &Args) {
         // Steps on the graphics card that sort what to draw cost more here than they save.
         plugins = plugins.set(PbrPlugin { use_gpu_instance_buffer_builder: args.sort, ..default() });
     }
-    plugins = plugins.set(RenderPlugin { render_creation: card.into(), ..default() });
+    let ready = platform::here().graphics().map(|r| RenderCreation::Manual(Box::new(r)));
+    let render_creation = ready.unwrap_or_else(|| card.into());
+    plugins = plugins.set(RenderPlugin { render_creation, ..default() });
+    let phone = cfg!(any(target_os = "android", target_os = "ios"));
+    let mut window = Window {
+        title: "Fairwhirl".into(),
+        name: Some("io.github.ericcurtin.fairwhirl".into()),
+        resolution: crate::display::first_size().into(),
+        mode: if phone {
+            WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+        } else {
+            crate::display::mode(args.windowed.unwrap_or_else(crate::store::windowed))
+        },
+        desired_maximum_frame_latency: args.latency,
+        prefers_home_indicator_hidden: true,
+        prefers_status_bar_hidden: true,
+        // A swing may start at the edge of the screen.
+        preferred_screen_edges_deferring_system_gestures: ScreenEdge::All,
+        ..default()
+    };
+    args.headless |= !platform::here().window(&mut window);
     if args.headless {
-        app.add_plugins(
-            plugins
-                .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
-                .disable::<WinitPlugin>(),
-        )
+        app.add_plugins(platform::bare(plugins).set(WindowPlugin {
+            primary_window: None,
+            exit_condition: ExitCondition::DontExit,
+            ..default()
+        }))
         .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / args.fps as f64)));
     } else {
-        let phone = cfg!(any(target_os = "android", target_os = "ios"));
-        app.add_plugins(plugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Fairwhirl".into(),
-                name: Some("io.github.ericcurtin.fairwhirl".into()),
-                resolution: crate::display::first_size().into(),
-                mode: if phone {
-                    WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
-                } else {
-                    crate::display::mode(args.windowed.unwrap_or_else(crate::store::windowed))
-                },
-                desired_maximum_frame_latency: args.latency,
-                prefers_home_indicator_hidden: true,
-                prefers_status_bar_hidden: true,
-                // A swing may start at the edge of the screen.
-                preferred_screen_edges_deferring_system_gestures: ScreenEdge::All,
-                ..default()
-            }),
-            ..default()
-        }));
+        app.add_plugins(plugins.set(WindowPlugin { primary_window: Some(window), ..default() }));
     }
 }
 

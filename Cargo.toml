@@ -17,9 +17,13 @@ publish = false
 [workspace.dependencies]
 fairwhirl-core = { path = "crates/core" }
 fairwhirl-content = { path = "crates/content" }
-fairwhirl-sensors = { path = "crates/sensors" }
+fairwhirl-sensors = { path = "crates/sensors", default-features = false }
 fairwhirl-texels = { path = "crates/texels" }
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "audio", "jpeg", "webp", "system_font_discovery"] }
+# Window, controllers and sound come with the feature `desktop` of the game.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "3d_bevy_render", "default_app", "default_font", "gamepad", "jpeg", "multi_threaded",
+    "picking", "scene", "std", "ui_api", "ui_bevy_render", "bevy_ui_widgets", "webp",
+] }
 glam = { version = "0.33.2", default-features = false, features = ["f64", "libm", "serde"] }
 libm = "0.2"
 wgpu = { version = "30", default-features = false }

@@ -8,11 +8,7 @@ use crate::{
     play::{Game, Moment, Motion},
     world::Loaded,
 };
-use bevy::{
-    audio::{PlaybackMode, Volume},
-    platform::collections::HashMap,
-    prelude::*,
-};
+use bevy::{platform::collections::HashMap, prelude::*};
 use fairwhirl_core::{BallEvent, Club, Ground, Surface, round::Outcome, swing::Contact};
 
 /// How loud each file should play, so that they sit well together.
@@ -57,12 +53,33 @@ const GAINS: &[(f32, &[&str])] = &[
     (1.0, &["hit_driver_pure"]),
 ];
 
+/// Plays a file of the bundle once.
+#[derive(Message, Clone, Debug)]
+pub struct Sound {
+    pub file: String,
+    pub volume: f32,
+    /// Pitch and pace, 1 as recorded.
+    pub speed: f32,
+}
+
+/// Plays a file of the bundle again and again while its entity is there. The volume changes.
+#[derive(Component, Clone, Debug)]
+pub struct Loop {
+    pub file: String,
+    pub volume: f32,
+}
+
+/// Everything stands still while this is on.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct Hush(pub bool);
+
+/// Files and how loud each should play.
 #[derive(Resource, Default)]
-struct Sounds(HashMap<&'static str, (Handle<AudioSource>, f32)>);
+pub struct Sounds(HashMap<&'static str, (String, f32)>);
 
 /// A sound that plays all the time or fades out.
 #[derive(Component)]
-struct Channel {
+pub struct Channel {
     name: &'static str,
     music: bool,
     now: f32,
@@ -76,13 +93,15 @@ pub struct SoundPlugin;
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Sounds>()
+            .init_resource::<Hush>()
             .add_message::<Effect>()
+            .add_message::<Sound>()
             .add_systems(Startup, load)
             .add_systems(PostUpdate, (moments, swing, music, ambience, effects, fade).chain());
     }
 }
 
-fn load(mut sounds: ResMut<Sounds>, server: Res<AssetServer>) {
+fn load(mut sounds: ResMut<Sounds>) {
     let there = bundle::list("sound", ".ogg");
     if there.is_empty() {
         warn!("no sounds in the asset bundle");
@@ -90,7 +109,7 @@ fn load(mut sounds: ResMut<Sounds>, server: Res<AssetServer>) {
     for (gain, name) in GAINS.iter().flat_map(|(g, n)| n.iter().map(move |n| (*g, *n))) {
         let file = format!("sound/{name}.ogg");
         if there.contains(&file) {
-            sounds.0.insert(name, (server.load(file), gain));
+            sounds.0.insert(name, (file, gain));
         }
     }
 }
@@ -245,12 +264,8 @@ fn swing(game: Option<Res<Game>>, mut out: MessageWriter<Effect>, mut was: Local
 }
 
 fn channel(commands: &mut Commands, s: &Sounds, name: &'static str, music: bool, want: f32) {
-    let Some((h, _)) = s.0.get(name) else { return };
-    commands.spawn((
-        Channel { name, music, now: 0.0, want },
-        AudioPlayer(h.clone()),
-        PlaybackSettings { mode: PlaybackMode::Loop, volume: Volume::SILENT, ..default() },
-    ));
+    let Some((file, _)) = s.0.get(name) else { return };
+    commands.spawn((Channel { name, music, now: 0.0, want }, Loop { file: file.clone(), volume: 0.0 }));
 }
 
 fn music(
@@ -336,7 +351,7 @@ fn ambience(
 }
 
 fn effects(
-    mut commands: Commands,
+    mut out: MessageWriter<Sound>,
     sounds: Res<Sounds>,
     me: Res<Profile>,
     mut plays: MessageReader<Play>,
@@ -348,12 +363,11 @@ fn effects(
         return;
     }
     for Effect(name, level, speed) in all {
-        let Some((h, gain)) = sounds.0.get(name) else {
+        let Some((file, gain)) = sounds.0.get(name) else {
             debug!("no sound called {name}");
             continue;
         };
-        let volume = Volume::Linear(gain * level * v);
-        commands.spawn((AudioPlayer(h.clone()), PlaybackSettings { volume, speed, ..PlaybackSettings::DESPAWN }));
+        out.write(Sound { file: file.clone(), volume: gain * level * v, speed });
     }
 }
 
@@ -361,21 +375,19 @@ fn level(s: &Settings, music: bool) -> f32 {
     loud(if music { s.music } else { s.ambience })
 }
 
-fn fade(
+pub fn fade(
     mut commands: Commands,
     sounds: Res<Sounds>,
     me: Res<Profile>,
     time: Res<Time<Real>>,
-    mut all: Query<(Entity, &mut Channel, Option<&mut AudioSink>)>,
+    mut all: Query<(Entity, &mut Channel, &mut Loop)>,
 ) {
-    for (e, mut c, sink) in &mut all {
+    for (e, mut c, mut l) in &mut all {
         let rate = if c.music { 0.9 } else { 0.7 } * time.delta_secs().min(0.1);
         let to = c.want;
         c.now += (to - c.now).clamp(-rate, rate);
-        if let Some(mut s) = sink {
-            let gain = sounds.0.get(c.name).map_or(1.0, |x| x.1);
-            s.set_volume(Volume::Linear(c.now * gain * level(&me.settings, c.music)));
-        }
+        let gain = sounds.0.get(c.name).map_or(1.0, |x| x.1);
+        l.volume = c.now * gain * level(&me.settings, c.music);
         if c.music && c.want == 0.0 && c.now == 0.0 {
             commands.entity(e).despawn();
         }

@@ -23,17 +23,25 @@ mod pace;
 mod party;
 mod people;
 mod pipes;
+pub mod platform;
 mod play;
 mod portraits;
 mod quality;
 mod roster;
 mod save;
 mod sensor;
+#[cfg(feature = "desktop")]
+mod speaker;
 mod store;
 mod studio;
 mod threads;
 mod ui;
 mod world;
+
+pub use audio::{Hush, Loop, Sound};
+pub use bevy;
+pub use insets::Insets;
+pub use platform::{Desktop, Platform};
 
 use bevy::{asset::embedded_asset, prelude::*};
 
@@ -49,7 +57,7 @@ pub fn on_android(android: bevy::android::android_activity::AndroidApp) {
     if bevy::android::ANDROID_APP.set(android).is_err() {
         away::android::leave();
     }
-    run();
+    run(Desktop);
 }
 
 /// Hands big blocks back to the system as soon as they are free. Reading the pictures leaves
@@ -63,7 +71,9 @@ fn tidy_memory() {
     }
 }
 
-pub fn run() -> AppExit {
+/// Plays the game on this platform until it is left.
+pub fn run(platform: impl Platform) -> AppExit {
+    platform::choose(platform);
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     tidy_memory();
     let mut args = studio::Args::read();
@@ -78,7 +88,7 @@ pub fn run() -> AppExit {
     let mut app = App::new();
     // A fault in one system is written down and does not end a round.
     app.set_error_handler(bevy::ecs::error::error);
-    studio::engine(&mut app, &args);
+    studio::engine(&mut app, &mut args);
     embedded_asset!(app, "shaders/ground.wesl");
     embedded_asset!(app, "shaders/sky.wesl");
     embedded_asset!(app, "shaders/water.wesl");
@@ -121,6 +131,7 @@ pub fn run() -> AppExit {
     if watch {
         app.add_plugins(people::watch::WatchPlugin);
     }
+    platform::here().build(&mut app);
     cheap::lean(&mut app, sort);
     threads::calm(&mut app, many);
     app.run()

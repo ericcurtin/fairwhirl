@@ -44,6 +44,10 @@ cargo run --release -- --handheld
 
 Add `--pace` for a line every ten seconds with the time of a frame, the draws, the triangles and the memory.
 
+### Without desktop parts
+
+`cargo build --release -p fairwhirl --no-default-features` leaves out the window, controllers, sound, local time and launch monitors. This program only draws pictures, with `--headless`. Another program can use the game as a library and bring its own parts: see `crates/game/src/platform.rs`.
+
 ## Packages
 
 `cargo xtask package TARGET` builds the game and writes a folder and one file for players to `out/`. Add `--profile release` for a faster build that runs a little slower, or `--no-assets` to leave the assets out.

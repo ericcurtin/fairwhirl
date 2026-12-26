@@ -3,6 +3,7 @@
 
 use crate::{
     app::{Book, Profile, Toast, ToastKind},
+    platform::here,
     roster::{self, Device, Roster},
 };
 use bevy::{app::AppExit, platform::collections::HashMap, prelude::*};
@@ -24,6 +25,11 @@ pub struct Folder(pub Option<PathBuf>);
 pub struct Line(pub Vec<u64>);
 
 pub fn folder() -> Option<PathBuf> {
+    here().saves()
+}
+
+/// `FAIRWHIRL_DATA`, or where each system keeps such things.
+pub fn usual() -> Option<PathBuf> {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let dir = if let Some(d) = var("FAIRWHIRL_DATA") {
         d

@@ -8,12 +8,10 @@ use crate::{
     play::Moment,
 };
 use bevy::{
-    audio::AudioPlugin,
     camera::{ImageRenderTarget, RenderTarget},
     log::LogPlugin,
     render::{RenderPlugin, render_resource::TextureFormat, settings::WgpuSettings},
     time::TimeUpdateStrategy,
-    winit::WinitPlugin,
 };
 use fairwhirl_core::{
     Club, Surface,
@@ -28,14 +26,15 @@ const STAGES: [Stage; 8] =
 fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     let mut app = App::new();
     let none = WgpuSettings { backends: None, ..default() };
+    let plugins = crate::platform::bare(DefaultPlugins.build());
+    #[cfg(feature = "desktop")]
+    let plugins = plugins.disable::<bevy::audio::AudioPlugin>();
     app.add_plugins(
-        DefaultPlugins
+        plugins
             .set(AssetPlugin { file_path: crate::bundle::folder(), ..default() })
             .set(WindowPlugin { primary_window: None, ..default() })
             .set(RenderPlugin { render_creation: none.into(), ..default() })
-            .disable::<WinitPlugin>()
-            .disable::<LogPlugin>()
-            .disable::<AudioPlugin>(),
+            .disable::<LogPlugin>(),
     )
     .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(50)))
     .insert_resource(insets)

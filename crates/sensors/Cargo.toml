@@ -11,7 +11,9 @@ repository.workspace = true
 publish.workspace = true
 
 [features]
-default = ["r10", "flightscope", "square", "exputt"]
+default = ["r10", "flightscope", "square", "exputt", "open-connect"]
+# Connector programs on this computer or the network.
+open-connect = ["dep:socket2"]
 # Bluetooth monitors. Windows, macOS and Linux only; no effect elsewhere.
 r10 = ["dep:tenover", "dep:zbus", "dep:windows"]
 square = ["dep:allsquare", "dep:flightrelay"]
@@ -23,7 +25,7 @@ exputt = ["dep:threeputt", "dep:flightrelay"]
 fairwhirl-core.workspace = true
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true, features = ["std"] }
-socket2 = "0.6"
+socket2 = { version = "0.6", optional = true }
 flightrelay = { version = "0.7", default-features = false, features = ["driver"], optional = true }
 ironsight = { version = "0.10.1", features = ["driver"], optional = true }
 threeputt = { version = "0.3", features = ["driver"], optional = true }

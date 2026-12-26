@@ -4,6 +4,7 @@
 //! In front it makes do with less when memory runs out, and gets a new surface when it lost its own.
 
 use crate::{
+    audio::Hush,
     opening::veil,
     people::skin::SkinMaterial,
     quality::{Quality, Tier},
@@ -125,12 +126,12 @@ fn left() -> Option<u64> {
     Some(line.trim().split(' ').next()?.parse::<u64>().ok()? << 10)
 }
 
-fn turn(w: &mut World, mut seen: Local<MessageCursor<AppLifecycle>>) {
+pub fn turn(w: &mut World, mut seen: Local<MessageCursor<AppLifecycle>>) {
     let news: Vec<AppLifecycle> = seen.read(w.resource::<Messages<AppLifecycle>>()).copied().collect();
     for n in news {
         match n {
             AppLifecycle::Suspended => {
-                hush(w, true);
+                w.insert_resource(Hush(true));
                 #[cfg(target_os = "android")]
                 android::leave_when_closed();
                 let short = left().is_some_and(|b| b < SCARCE) || w.contains_resource::<Always>();
@@ -141,7 +142,7 @@ fn turn(w: &mut World, mut seen: Local<MessageCursor<AppLifecycle>>) {
                 }
             }
             AppLifecycle::Running => {
-                hush(w, false);
+                w.insert_resource(Hush(false));
                 #[cfg(target_os = "android")]
                 android::stay();
                 if w.remove_resource::<Gone>().is_some() {
@@ -174,15 +175,6 @@ fn thrift(time: Res<Time<Real>>, mut kit: ResMut<kit::Kit>, mut q: ResMut<Qualit
         if q.tier > Tier::Lowest {
             *q = Quality::new(Tier::Lowest);
         }
-    }
-}
-
-fn hush(w: &mut World, quiet: bool) {
-    let mut all = w.query::<AnyOf<(&AudioSink, &SpatialAudioSink)>>();
-    for (a, b) in all.iter(w) {
-        let turn = |s: &dyn AudioSinkPlayback| if quiet { s.pause() } else { s.play() };
-        a.into_iter().for_each(|s| turn(s));
-        b.into_iter().for_each(|s| turn(s));
     }
 }
 
