@@ -13,6 +13,7 @@ pub mod moving;
 pub mod plants;
 pub mod sites;
 pub mod sky;
+mod trial;
 pub mod water;
 pub mod woods;
 
@@ -91,7 +92,9 @@ impl Plugin for WorldPlugin {
         .add_systems(Startup, fetch)
         .add_systems(
             Update,
-            (stock, prepare, start, finish, settle_light, grass::tend).chain().run_if(not(resource_exists::<crate::away::Gone>)),
+            (stock, prepare, start, finish, trial::begin, settle_light, trial::end, grass::tend)
+                .chain()
+                .run_if(not(resource_exists::<crate::away::Gone>)),
         )
         .add_systems(Update, (life::live, moving::turn, land::refine))
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
