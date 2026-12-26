@@ -86,7 +86,7 @@ pub fn costs(store: &DiagnosticsStore) {
     let work = |n: &str| ["elapsed_gpu", "elapsed_cpu", "count"].iter().any(|k| n.ends_with(k));
     all.iter().filter(|d| d.0 > 0.05 && work(&d.1)).take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
     let size = |n: &str| ["fragment_shader_invocations", "vertex_shader_invocations"].iter().any(|k| n.ends_with(k));
-    all.iter().filter(|d| d.0 > 2000.0 && size(&d.1)).take(16).for_each(|(v, n)| info!("{:8.0} thousand {n}", v / 1000.0));
+    all.iter().filter(|d| d.0 > 1000.0 && size(&d.1)).take(16).for_each(|(v, n)| info!("{:8.0} thousand {n}", v / 1000.0));
 }
 
 /// What the next line about the frames since the last one is called, from the script word `sum`.
@@ -107,12 +107,13 @@ fn sum_up(name: &str, all: &[f32], busy: f32, store: &DiagnosticsStore, card: Op
     let [game, draw, picture] = beat::parts();
     info!(
         "sum{name}: frame {:.1} ms, one in twenty over {:.1}; processor {busy:.1} ms (game {game:.1}, drawing {draw:.1}), graphics {picture:.1} ms; \
-         {} draws, {:.0} thousand triangles, {:.2} million pixels; program {:.0} MB (at most {:.0}), graphics {:.0} MB; \
+         {} draws, {:.0} thousand triangles, {:.0} thousand corners, {:.2} million pixels; program {:.0} MB (at most {:.0}), graphics {:.0} MB; \
          {:.1} frames a second, one in a hundred over {:.0} ms, longest {:.0}",
         at(0.5),
         at(0.95),
         DRAWS.iter().map(|d| d.load(Ordering::Relaxed)).sum::<usize>(),
         count("clipper_invocations") / 1e3,
+        count("vertex_shader_invocations") / 1e3,
         count("fragment_shader_invocations") / 1e6,
         mb(own),
         mb(most),
