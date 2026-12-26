@@ -23,6 +23,8 @@ pub enum Sign {
     /// The directional buttons, or only left and right of them.
     Cross,
     Sides,
+    Up,
+    Down,
     /// Shoulder buttons.
     L,
     R,
@@ -77,6 +79,7 @@ fn page(s: Screen, paused: bool, focus: &Focus, desk: &Desk) -> Line {
 /// On the course.
 fn shot(h: &Hud, real: bool, keys: &Keys) -> Line {
     let mut v: Line = Vec::new();
+    let drop = h.drop.map(|past| (&[East][..], if past { "Drop past the water" } else { "Drop before the water" }));
     match h.stage {
         Stage::Loading | Stage::HoleOver => {}
         Stage::Flyover | Stage::Flight => v.push((&[South], "Skip")),
@@ -88,6 +91,13 @@ fn shot(h: &Hud, real: bool, keys: &Keys) -> Line {
             }
             if h.again && real {
                 v.push((&[North], "Mulligan"));
+            }
+            v.extend(drop);
+            if let Some((_, sure)) = h.guess {
+                v.push((&[L, R], "Other club"));
+                if !sure {
+                    v.push((&[Up], "That club"));
+                }
             }
         }
         Stage::Aim | Stage::Swing if keys.loading() => v.push((&[South], "Let go at the mark")),
@@ -102,13 +112,25 @@ fn shot(h: &Hud, real: bool, keys: &Keys) -> Line {
             if !real && !h.putting {
                 v.push((&[Cross], "Shape, spin"));
             }
-            if !h.putting {
+            let last = h.guess.filter(|_| real && !h.putting);
+            // The line has an end.
+            let busy = last.is_some() || h.drop.is_some();
+            if !h.putting && !busy {
                 v.push((&[North], "Caddie"));
             }
-            v.push((&[West], "View"));
+            if !busy {
+                v.push((&[West], "View"));
+            }
+            if let Some((_, sure)) = last {
+                if !sure {
+                    v.push((&[Up], "That club"));
+                }
+                v.push((&[Down], "Other club"));
+            }
             if h.lie == Surface::Green {
                 v.push((&[East], "Slope"));
             }
+            v.extend(drop);
             v.push((&[Start], "Menu"));
         }
     }
@@ -191,10 +213,21 @@ fn sign(p: &mut Kids, t: &Theme, s: Sign, k: f32) {
                 }
             });
         }
-        Cross | Sides => {
+        Cross | Sides | Up | Down => {
             p.spawn(square).with_children(|p| {
                 for (x, y) in [(0.0, 7.5), (7.5, 0.0), (-7.5, 0.0), (0.0, -7.5)] {
-                    dot(p, x, y, 7.0, 1.5, if s == Cross || y == 0.0 { hue(SUN) } else { dim });
+                    dot(
+                        p,
+                        x,
+                        y,
+                        7.0,
+                        1.5,
+                        if s == Cross || (s == Sides && y == 0.0) || (s == Up && y < 0.0) || (s == Down && y > 0.0) {
+                            hue(SUN)
+                        } else {
+                            dim
+                        },
+                    );
                 }
                 dot(p, 0.0, 0.0, 8.0, 0.0, dim);
             });

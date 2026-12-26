@@ -7,7 +7,11 @@ use super::{
     focus::Board,
     *,
 };
-use crate::pilot::{self, Pilot};
+use crate::{
+    pilot::{self, Pilot},
+    world::{Loaded, Order, sky::Weather},
+};
+use bevy::app::AppExit;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// A page with everything that answers to a controller.
@@ -279,4 +283,75 @@ fn unplugged_in_the_middle() {
     assert!(!app.world().resource::<Pads>().gone);
     order(&mut app, "down");
     assert!(here(&mut app).is_some());
+}
+
+/// The land of the next hole, without anything to see.
+fn land(mut commands: Commands, order: Option<Res<Order>>, old: Option<Res<Loaded>>) {
+    let Some(order) = order.map(|o| *o).filter(|o| old.is_none_or(|l| l.order != *o)) else { return };
+    let course = &fairwhirl_content::courses()[order.course];
+    let seed = fairwhirl_content::hole_seed(course, order.hole);
+    let map = std::sync::Arc::new(fairwhirl_content::HoleMap::new(&course.holes[order.hole], seed, order.pin));
+    let weather = Weather::new(map.hole.sky, 0.0);
+    commands.insert_resource(Loaded { order, map, root: Entity::PLACEHOLDER, weather, fields: default() });
+}
+
+/// Somebody starts the game for the first time, types a name, picks a golfer, plays all 18 holes,
+/// changes a setting and quits, and touches nothing but a controller. The physics are the real ones.
+#[test]
+fn the_whole_game_with_a_controller() {
+    let mut app = table(UVec2::new(1280, 720));
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .add_systems(PostUpdate, land);
+    crate::play::round(&mut app);
+    app.insert_resource(Roster::default());
+    app.insert_resource(Profile { id: 5, ..default() });
+    app.world_mut().remove_resource::<Round>();
+    let at = |app: &App| *app.world().resource::<State<Screen>>().get();
+    go(&mut app, Screen::Title);
+    app.update();
+    order(&mut app, "south");
+    assert_eq!(at(&app), Screen::Name);
+    for words in ["type Zoe B", "go Golfer", "go Crappy Gilmoor", "start"] {
+        order(&mut app, words);
+    }
+    assert_eq!(at(&app), Screen::Home);
+    let me = app.world().resource::<Profile>();
+    assert_eq!((me.name.as_str(), me.golfer.as_str()), ("Zoe B", "crappy"));
+    order(&mut app, "go Golfers");
+    order(&mut app, "r");
+    order(&mut app, "go Choose");
+    assert_eq!(app.world().resource::<Profile>().golfer, "saige");
+    for words in ["go Play golf", "go To the course", "start"] {
+        order(&mut app, words);
+    }
+    assert_eq!(at(&app), Screen::Play);
+    order(&mut app, "play");
+    let mut frames = 0;
+    while at(&app) != Screen::Results {
+        app.update();
+        frames += 1;
+        let hud = app.world().resource::<Hud>();
+        assert!(frames < 60_000, "still on hole {} after {} shots, {:?}", hud.hole, hud.strokes, hud.stage);
+    }
+    order(&mut app, "play off");
+    let card = app.world().resource::<Round>().players[0].card.clone();
+    assert_eq!(card.holes.len(), 18);
+    println!("{} shots, {} frames", card.holes.iter().map(|h| h.score).sum::<u32>(), frames);
+    // As good as the caddie's advice: the stick and the button do what was meant.
+    assert!(card.to_par() < 12, "{}", card.to_par());
+    order(&mut app, "east");
+    assert_eq!(at(&app), Screen::Home);
+    order(&mut app, "go Settings");
+    order(&mut app, "to Units");
+    let old = app.world().resource::<Profile>().settings.units;
+    order(&mut app, "right");
+    assert_ne!(app.world().resource::<Profile>().settings.units, old);
+    order(&mut app, "east");
+    order(&mut app, "east");
+    assert_eq!(at(&app), Screen::Title);
+    app.world_mut().resource_mut::<Messages<AppExit>>().clear();
+    order(&mut app, "go Quit");
+    assert!(app.should_exit().is_some() || !app.world().resource::<Messages<AppExit>>().is_empty());
 }

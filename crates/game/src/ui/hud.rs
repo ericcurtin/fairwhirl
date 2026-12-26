@@ -776,9 +776,16 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
                 });
             });
     });
-    // The numbers of the finished shot.
+    // The numbers of the finished shot, on a small screen between the golfer and the buttons.
+    let sides = if t.small { UiRect { left: px(345), right: px(150), ..default() } } else { default() };
     p.spawn((
-        pinned(Node { width: percent(100), bottom: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        pinned(Node {
+            width: percent(100),
+            bottom: px(low),
+            padding: sides,
+            justify_content: JustifyContent::Center,
+            ..row(0.0)
+        }),
         When(|s| s.h.stage == Stage::Rest && !s.real() && s.h.last.is_some_and(|l| l.club != Club::Putter)),
     ))
     .with_children(|p| {
@@ -848,6 +855,11 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
     for (top, bottom, on) in places {
         let aim = top != auto();
         let tight = aim && t.small;
+        let wide = match (tight, t.small) {
+            (true, _) => 95.0,
+            (_, true) => 100.0,
+            _ => 112.0,
+        };
         // Past the hole and score on the left.
         let node = Node {
             width: percent(100),
@@ -866,15 +878,12 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
                 ))
                 .with_children(|p| {
                     for (name, value, on) in part {
-                        p.spawn((
-                            Node { width: px(if t.small { 100.0 } else { 112.0 }), align_items: AlignItems::Center, ..col(0.0) },
-                            When(*on),
-                        ))
-                        .with_children(|p| {
-                            live(p, t, 33.0 * k * own, Face::Slant, Color::WHITE, *value);
-                            let e = live(p, t, 13.6 * own, Face::Semi, fade(WHITE, 0.88), *name);
-                            p.commands_mut().entity(e).insert(TextLayout::no_wrap());
-                        });
+                        p.spawn((Node { width: px(wide), align_items: AlignItems::Center, ..col(0.0) }, When(*on)))
+                            .with_children(|p| {
+                                live(p, t, 33.0 * k * own, Face::Slant, Color::WHITE, *value);
+                                let e = live(p, t, 13.6 * own, Face::Semi, fade(WHITE, 0.88), *name);
+                                p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                            });
                     }
                 });
             }

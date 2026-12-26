@@ -684,7 +684,7 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         s.quality.map_or("Automatic", |q| q.label()),
                         Opt::Quality,
                     );
-                    one("Full screen", crate::display::KEYS, yes(!s.windowed), Opt::Window);
+                    one("Full screen", if t.foot > 0.0 { "" } else { crate::display::KEYS }, yes(!s.windowed), Opt::Window);
                     one("Wait for the screen", "Stops tearing. Off gives the shortest delay.", yes(s.vsync), Opt::Vsync);
                     one(
                         "Handheld",

@@ -123,12 +123,24 @@ pub fn read(
         }
         // Up and down put the guessed club of a real shot right.
         if g.stage == Stage::Rest && g.guess.is_some() {
-            if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::KeyW]) || pad(GamepadButton::RightTrigger) {
+            // The shoulders and the directional buttons to the sides point to the arrows beside its name.
+            let turn = |a, b| pad(a) || pad(b);
+            if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::KeyW])
+                || turn(GamepadButton::LeftTrigger, GamepadButton::DPadLeft)
+            {
                 acts.write(Act::HitWith(-1));
             }
-            if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) || pad(GamepadButton::LeftTrigger) {
+            if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS])
+                || turn(GamepadButton::RightTrigger, GamepadButton::DPadRight)
+            {
                 acts.write(Act::HitWith(1));
             }
+            if pad(GamepadButton::DPadUp) {
+                acts.write(Act::HitWith(0));
+            }
+        }
+        if g.stage == Stage::Rest && hud.drop.is_some() && (keys.just_pressed(KeyCode::KeyX) || pad(GamepadButton::East)) {
+            acts.write(Act::Drop);
         }
         if g.stage == Stage::Rest && pad(GamepadButton::West) {
             acts.write(Act::Replay);
@@ -172,7 +184,7 @@ pub fn read(
         if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) || pad(GamepadButton::LeftTrigger) {
             acts.write(Act::Club(1));
         }
-        if keys.just_pressed(KeyCode::KeyX) {
+        if keys.just_pressed(KeyCode::KeyX) || hud.drop.is_some() && pad(GamepadButton::East) {
             acts.write(Act::Drop);
         }
         if keys.just_pressed(KeyCode::KeyM) {
@@ -184,8 +196,17 @@ pub fn read(
         if keys.just_pressed(KeyCode::KeyC) || pad(GamepadButton::North) {
             acts.write(Act::Suggest);
         }
-        if keys.just_pressed(KeyCode::KeyG) || pad(GamepadButton::East) {
+        if keys.just_pressed(KeyCode::KeyG) || hud.drop.is_none() && pad(GamepadButton::East) {
             acts.write(Act::Grid);
+        }
+        // The club of the last measured shot can still be put right.
+        if let Some(q) = g.guess.filter(|_| real) {
+            if pad(GamepadButton::DPadUp) {
+                acts.write(Act::HitWith(if q.told { -1 } else { 0 }));
+            }
+            if pad(GamepadButton::DPadDown) {
+                acts.write(Act::HitWith(1));
+            }
         }
         let step = |a, b| keys.just_pressed(b) as i32 as f64 - keys.just_pressed(a) as i32 as f64;
         let (dx, dy) = (step(KeyCode::KeyQ, KeyCode::KeyE), step(KeyCode::KeyF, KeyCode::KeyR));
