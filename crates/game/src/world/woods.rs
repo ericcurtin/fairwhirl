@@ -5,7 +5,7 @@
 use super::{cards_n1, cards_n2};
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::NoFrustumCulling,
+    camera::{primitives::Aabb, visibility::NoAutoAabb},
     light::NotShadowCaster,
     mesh::Indices,
     pbr::{ExtendedMaterial, MaterialExtension},
@@ -13,6 +13,7 @@ use bevy::{
     render::render_resource::*,
     shader::ShaderRef,
 };
+use std::collections::BTreeMap;
 
 pub type WoodsMaterial = ExtendedMaterial<StandardMaterial, WoodsExt>;
 
@@ -95,9 +96,13 @@ pub fn card(name: &str) -> Option<Card> {
     })
 }
 
-/// Cards of a whole hole, one mesh for each picture file.
+/// Cards of a whole hole, one mesh for each picture file. On phones one for each square of land too,
+/// so that those out of view are left out and near ones are drawn before those that they hide.
 #[derive(Default)]
-pub struct Woods([Sheet; SHEETS.len()]);
+pub struct Woods(BTreeMap<(usize, [i32; 2]), Sheet>);
+
+/// Side of such a square in metres.
+const SQUARE: f32 = 64.0;
 
 /// Materials of the picture files that the course needs.
 pub type Papers = [Option<Handle<WoodsMaterial>>; SHEETS.len()];
@@ -112,12 +117,13 @@ pub fn papers(server: &AssetServer, materials: &mut Assets<WoodsMaterial>, used:
 
 impl Woods {
     pub fn add(&mut self, c: Card, at: Vec3, size: f32, turn: f32, begins: f32, light: f32) {
-        self.0[c.sheet].add(c, at, size, turn, begins, light);
+        let square = if crate::bundle::lean() { (at.xz() / SQUARE).floor().as_ivec2().to_array() } else { [0; 2] };
+        self.0.entry((c.sheet, square)).or_default().add(c, at, size, turn, begins, light);
     }
 
     pub fn spawn(self, commands: &mut Commands, parent: Entity, papers: &Papers, meshes: &mut Assets<Mesh>) {
-        for (sheet, paper) in self.0.into_iter().zip(papers) {
-            if let Some(m) = paper {
+        for ((file, _), sheet) in self.0 {
+            if let Some(m) = &papers[file] {
                 sheet.spawn(commands, parent, m, meshes);
             }
         }
@@ -133,6 +139,8 @@ struct Sheet {
     /// Offset of the corner in metres, to the right and up.
     corner: Vec<[f32; 2]>,
     index: Vec<u32>,
+    /// What the cards can cover, however they turn.
+    room: Option<(Vec3, Vec3)>,
 }
 
 impl Sheet {
@@ -147,12 +155,14 @@ impl Sheet {
             self.corner.push([(x - 0.5) * c.wide * size, y * c.tall * size]);
         }
         self.index.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+        let side = Vec3::new(0.5, 0.0, 0.5) * c.wide * size;
+        let (low, high) = self.room.unwrap_or((at, at));
+        self.room = Some((low.min(at - side), high.max(at + side + Vec3::Y * c.tall * size)));
     }
 
     fn spawn(self, commands: &mut Commands, parent: Entity, material: &Handle<WoodsMaterial>, meshes: &mut Assets<Mesh>) {
-        if self.pos.is_empty() {
-            return;
-        }
+        let Some((low, high)) = self.room else { return };
+        let room = Aabb::from_min_max(low, high);
         let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.extra)
@@ -162,8 +172,9 @@ impl Sheet {
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material.clone()),
-            crate::order::Order::Behind(0),
-            NoFrustumCulling,
+            crate::order::Order::Wood(room.center.into()),
+            room,
+            NoAutoAabb,
             NotShadowCaster,
             super::water::mirrored(),
             ChildOf(parent),

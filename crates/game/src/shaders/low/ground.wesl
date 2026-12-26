@@ -8,11 +8,12 @@ import bevy_pbr::prepass::io::{Vertex, VertexOutput, FragmentOutput, decompress_
 @else
 import bevy_pbr::render::{
     mesh_view_bindings,
-    mesh_view_bindings::{view, globals, lights, fog},
+    mesh_view_bindings::{view, globals, lights},
     forward_io::{Vertex, decompress_vertex},
     shadows::fetch_directional_shadow,
 };
 @if(TONEMAP_IN_SHADER && !PREPASS_PIPELINE) import bevy_core_pipeline::tonemapping::tone_mapping;
+@if(DISTANCE_FOG && !PREPASS_PIPELINE) import bevy_pbr::render::mesh_view_bindings::fog;
 
 struct Ground {
     origin: vec2<f32>,
@@ -298,8 +299,9 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     let grassy = 1.0 + in.e.y * (1.0 - in_sand) * (1.0 - steep);
     var out = (colour * ((*sun).color.rgb * lit + sky) + sky * 0.03) * (view.exposure * grassy);
     out += glow * (out.g * 2.0 + 0.2);
-    let clear = exp(-away * fog.be.x);
-    let seen = vec4(mix(fog.base_color.rgb, out, clear), 1.0);
+    var seen = vec4(out, 1.0);
+@if(DISTANCE_FOG)
+    seen = vec4(mix(fog.base_color.rgb, out, exp(-away * fog.be.x)), 1.0);
 @if(TONEMAP_IN_SHADER)
     return tone_mapping(seen, view.color_grading);
 @else
