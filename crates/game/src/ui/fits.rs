@@ -341,7 +341,7 @@ fn a_press_counts_though_the_page_is_built_again() {
         (e, p.tap, g.translation)
     };
     let (before, tap, position) = play(&mut app);
-    let mut finger = |app: &mut App, phase| {
+    let finger = |app: &mut App, phase| {
         app.world_mut().write_message(TouchInput { phase, position, window, force: None, id: 7 });
         app.update();
     };
