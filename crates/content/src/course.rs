@@ -649,6 +649,18 @@ pub struct Row {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Site(pub String, pub f64, pub f64, pub f64, pub f64);
 
+/// The model of a site, where a course calls it by another name.
+pub fn file_name(site: &str) -> &str {
+    match site {
+        "wall" => "drywall_4m",
+        "cart" => "golf_cart",
+        "sailboat_a" => "sailboat_sloop",
+        "sailboat_b" => "sailboat_dinghy",
+        "yacht" => "motor_yacht",
+        s => s,
+    }
+}
+
 pub const COURSES: &[&str] = &[include_str!("../data/porto_velara.ron")];
 
 pub fn load(text: &str) -> Result<Course, String> {

@@ -15,6 +15,7 @@ pub mod golfers;
 #[cfg(feature = "std")]
 pub mod review;
 pub mod shape;
+pub mod solids;
 pub mod terrain;
 
 pub use course::{Course, Hole, Kind, courses};

@@ -81,6 +81,8 @@ pub enum Moment {
         left: f32,
         feeling: Feeling,
     },
+    /// The ball is taken away from a wall.
+    Freed,
     HoleOver {
         to_par: i32,
     },

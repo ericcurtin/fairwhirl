@@ -833,6 +833,9 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     g.motion = Motion::Feel(feeling, 0.0);
     g.tape = Some(Tape { live: l });
     moments.write(Moment::Rest { outcome, left: left as f32, feeling });
+    if g.plays[turn].freed {
+        moments.write(Moment::Freed);
+    }
     g.go(Stage::Rest);
     g.cheer = None;
     desk.cheer(g, round, &feats, moments);

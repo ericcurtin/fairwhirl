@@ -8,7 +8,7 @@ use super::{
 };
 use crate::quality::{Quality, Tier};
 use bevy::{camera::visibility::VisibilityRange, platform::collections::HashMap, prelude::*};
-use fairwhirl_content::HoleMap;
+use fairwhirl_content::{HoleMap, course::file_name};
 
 pub type Made = Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>;
 
@@ -25,18 +25,6 @@ pub struct Yard {
     flows: Flows,
     /// Metres from which plainer versions are shown.
     plain: f32,
-}
-
-/// Names used by courses that differ from the file.
-pub fn file_name(site: &str) -> &str {
-    match site {
-        "wall" => "drywall_4m",
-        "cart" => "golf_cart",
-        "sailboat_a" => "sailboat_sloop",
-        "sailboat_b" => "sailboat_dinghy",
-        "yacht" => "motor_yacht",
-        s => s,
-    }
 }
 
 impl Yard {

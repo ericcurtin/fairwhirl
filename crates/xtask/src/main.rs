@@ -12,6 +12,7 @@ mod map;
 mod notices;
 mod package;
 mod phone;
+mod solids;
 #[path = "../../game/src/splash.rs"]
 #[expect(dead_code, reason = "only the look counts here")]
 mod splash;
@@ -38,6 +39,8 @@ const HELP: &str = "cargo xtask <task>
            Pack new and changed files into the next archive and note its sha256 in assets.toml
   phone FOLDER OUT
            Make the bundle for phones: smaller pictures, packed for their graphics chips
+  solids FOLDER
+           Work out what stops a ball from the models of a bundle folder
   package TARGET [--no-assets] [--profile dist] [--out DIR] [--assets DIR]
            Build the game and pack it for players
   capture DEMO OUT.mp4 [--size 1920x1200] [--fps 60] [--quality high] [--profile release]
@@ -67,6 +70,10 @@ fn main() -> ExitCode {
         Some("phone") => match &args[1..] {
             [dir, out] => phone::run(Path::new(dir), Path::new(out)),
             _ => Err("usage: cargo xtask phone FOLDER OUT".into()),
+        },
+        Some("solids") => match args.get(1) {
+            Some(dir) => solids::run(Path::new(dir)),
+            None => Err("usage: cargo xtask solids FOLDER".into()),
         },
         Some("package") => package::package(&args[1..]),
         Some("capture") => capture::run_demo(&args[1..]),

@@ -154,6 +154,8 @@ pub struct HolePlay {
     pub on_in: Option<u32>,
     /// The other place to drop after a ball in the water, until the next stroke.
     pub drop: Option<DropZone>,
+    /// The last ball lay against a wall and was moved away from it, without a penalty.
+    pub freed: bool,
 }
 
 /// A second place to drop, for the same stroke.
@@ -197,6 +199,7 @@ impl HolePlay {
             shots: Vec::new(),
             on_in: None,
             drop: None,
+            freed: false,
         }
     }
     pub fn to_pin(&self) -> f64 {
@@ -233,6 +236,7 @@ impl HolePlay {
         }
         let from = self.lie;
         self.drop = None;
+        self.freed = false;
         self.strokes += 1;
         if club == Club::Putter {
             self.putts += 1;
@@ -290,6 +294,11 @@ impl HolePlay {
             left,
             outcome,
         });
+        if outcome == Outcome::InPlay
+            && let Some(p) = relief(self.ball, self.facts.pin, ground)
+        {
+            (self.ball, self.lie, self.freed) = (p, ground.surface(p.x, p.z), true);
+        }
         outcome
     }
 
@@ -325,6 +334,39 @@ fn can_drop(p: DVec2, ground: &impl Ground) -> bool {
         && !ground.out_of_bounds(p.x, p.y)
         && !matches!(ground.surface(p.x, p.y), Surface::Water | Surface::Rock | Surface::Sand | Surface::Beach)
         && ground.normal(p.x, p.y).y > 0.94
+        && has_room(p, ground)
+}
+
+/// No wall in the way of a swing, of whoever stands at the ball or of a look at it.
+pub fn has_room(p: DVec2, ground: &impl Ground) -> bool {
+    let floor = DVec3::new(p.x, ground.height(p.x, p.y), p.y);
+    let free = |up: f64, way: DVec3| ground.wall(floor + DVec3::Y * up, floor + DVec3::Y * up + way).is_none();
+    let round = (0..16).map(|i| DVec2::from_angle(i as f64 * core::f64::consts::FRAC_PI_8) * 2.2);
+    free(0.25, DVec3::Y * 3.0) && round.into_iter().all(|d| [0.25, 1.2].iter().all(|up| free(*up, DVec3::new(d.x, 0.0, d.y))))
+}
+
+/// The nearest place with room to play a ball that lies against a wall, no nearer the hole.
+/// `None` where the ball can be played as it lies.
+pub fn relief(ball: DVec3, pin: DVec2, ground: &impl Ground) -> Option<DVec3> {
+    let at = DVec2::new(ball.x, ball.z);
+    if has_room(at, ground) {
+        return None;
+    }
+    let lie = ground.surface(at.x, at.y);
+    let good = |p: DVec2| {
+        let s = ground.surface(p.x, p.y);
+        p.distance(pin) >= at.distance(pin)
+            && (can_drop(p, ground) || s == lie && ground.water(p.x, p.y).is_none() && has_room(p, ground))
+            && (s != Surface::Green || lie == Surface::Green)
+    };
+    let away = (at - pin).normalize_or(DVec2::X);
+    let turn = |i: usize| DVec2::from_angle((i.div_ceil(2) as f64) * if i.is_multiple_of(2) { 0.2 } else { -0.2 }).rotate(away);
+    let places = (1..60).flat_map(|ring| (0..32).map(move |i| (ring as f64 * 0.4, i))).map(|(far, i)| at + turn(i) * far);
+    let on = |p: DVec2, up: f64| DVec3::new(p.x, ground.height(p.x, p.y) + up, p.y);
+    // On the same side of the wall if there is a place.
+    let near = places.filter(|p| good(*p));
+    let first = near.clone().find(|p| ground.wall(on(at, 0.25), on(*p, 0.25)).is_none());
+    first.or_else(|| near.clone().next()).map(|p| on(p, 0.0))
 }
 
 /// The first good place past the water on the way from `ball` to the pin, never on the green.
@@ -460,7 +502,10 @@ pub fn match_status(a: &[u32], b: &[u32], holes: usize) -> (i32, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Air, ground::Flat};
+    use crate::{
+        Air,
+        ground::{Flat, Wall},
+    };
     use alloc::vec;
 
     struct Pond;
@@ -525,6 +570,34 @@ mod tests {
         assert_eq!(h.score(), 2);
         assert!(Pond.water(h.ball.x, h.ball.z).is_none());
         assert!(h.ball.z > -41.0, "never nearer the hole than the water");
+    }
+
+    /// A wall across the way, 40 m on.
+    struct Fence;
+    impl Ground for Fence {
+        fn height(&self, _: f64, _: f64) -> f64 {
+            0.0
+        }
+        fn surface(&self, _: f64, _: f64) -> Surface {
+            Surface::Rough
+        }
+        fn wall(&self, a: DVec3, b: DVec3) -> Option<Wall> {
+            let normal = if a.z > -40.0 { DVec3::Z } else { -DVec3::Z };
+            let cut = (a.z + 40.0) * (b.z + 40.0) < 0.0 && a.y.min(b.y) < 1.5;
+            cut.then(|| Wall { at: a.lerp(b, (a.z + 40.0) / (a.z - b.z)) + normal * 1e-3, normal, off: DVec2::X })
+        }
+    }
+
+    #[test]
+    fn a_ball_against_a_wall_is_dropped_away_from_it() {
+        let mut h = HolePlay::new(facts(150.0));
+        let l = Launch { speed: 24.0, angle: 5.0, ..Default::default() };
+        assert_eq!(play(&mut h, &Fence, l, Club::Iron7, PuttRule::default()), Outcome::InPlay);
+        assert!(h.freed && h.score() == 1, "it costs nothing");
+        assert!((-38.0..-36.0).contains(&h.ball.z) && h.ball.x.abs() < 1.0, "{}", h.ball);
+        let short = Launch { speed: 6.0, angle: 20.0, direction: 180.0, ..Default::default() };
+        play(&mut h, &Fence, short, Club::Lob, PuttRule::default());
+        assert!(!h.freed, "there is room here");
     }
 
     #[test]

@@ -133,12 +133,22 @@ impl Lies {
     }
 }
 
-/// Something solid that stands on the ground: a trunk, a wall, a pole.
+/// Something round that stands on the ground: a trunk, a pole.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Post {
     pub centre: DVec2,
     pub radius: f64,
     pub top: f64,
+}
+
+/// A side of something solid, where a ball meets it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wall {
+    /// Bottom of the ball when it touches.
+    pub at: DVec3,
+    pub normal: DVec3,
+    /// On top of something: the way down.
+    pub off: DVec2,
 }
 
 /// The land as the ball sees it. World space, metres, y up.
@@ -157,6 +167,10 @@ pub trait Ground {
         0.0
     }
     fn post(&self, _p: DVec3) -> Option<Post> {
+        None
+    }
+    /// The first wall or roof between two points.
+    fn wall(&self, _from: DVec3, _to: DVec3) -> Option<Wall> {
         None
     }
     fn normal(&self, x: f64, z: f64) -> DVec3 {

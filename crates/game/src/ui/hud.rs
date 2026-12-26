@@ -1481,6 +1481,7 @@ fn pop(
             },
             Moment::Rest { outcome: Outcome::Water, .. } => ("In the water".into(), 0x9ADBFF),
             Moment::Rest { outcome: Outcome::OutOfBounds, .. } => ("Out of bounds".into(), 0xFFB4AD),
+            Moment::Freed => ("Free drop".into(), WHITE),
             Moment::Rest { outcome: Outcome::Holed, .. } => ("In the hole!".into(), SUN),
             // The banner says it.
             Moment::Cheer(s) if *s > Size::Short => (String::new(), WHITE),

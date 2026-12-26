@@ -7,7 +7,7 @@
 //! of Physics 80 (2002). Cup capture follows B. W. Holmes, "Putting: how a golf
 //! ball and hole interact", American Journal of Physics 59 (1991).
 
-use crate::{Ground, Launch, Surface};
+use crate::{Ground, Launch, Surface, ground::Wall};
 use glam::{DVec2, DVec3};
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,8 @@ pub const RADIUS: f64 = 0.02135;
 pub const CUP: f64 = 0.054;
 const G: f64 = 9.81;
 const PIN_HEIGHT: f64 = 2.2;
+/// Steps of knocking about on roofs and between walls, ten seconds. Then it is put down beside them.
+const PATIENCE: u32 = 2400;
 /// No shot runs longer than this.
 const LIMIT: f64 = 60.0;
 
@@ -156,6 +158,8 @@ pub struct Sim {
     /// Last point over dry, in-bounds land.
     pub last_dry: DVec3,
     in_leaves: bool,
+    /// How long it has been knocking about on roofs and against walls.
+    knocks: u32,
 }
 
 impl Sim {
@@ -179,6 +183,7 @@ impl Sim {
             descent: 0.0,
             last_dry: start,
             in_leaves: false,
+            knocks: 0,
         }
     }
 
@@ -218,8 +223,23 @@ impl Sim {
             self.last_dry = DVec3::new(x, ground.height(x, z), z);
         }
         if self.time > LIMIT && !self.ball.phase.done() {
-            self.settle(ground, event);
+            self.put_down(flat(self.ball.vel), ground, event);
         }
+    }
+
+    /// Ends the shot at the first free place that way, when the ball is caught high up.
+    fn put_down(&mut self, way: DVec2, ground: &impl Ground, event: &mut impl FnMut(BallEvent)) {
+        let (p, way) = (self.ball.pos, way.normalize_or(DVec2::X));
+        if self.knocks > 0 && p.y - ground.height(p.x, p.z) > 0.05 {
+            let along = (1..400).map(|i| flat(p) + way * (0.25 * i as f64));
+            let free = |p: &DVec2| {
+                let floor = DVec3::new(p.x, ground.height(p.x, p.y), p.y);
+                ground.water(p.x, p.y).is_none() && ground.wall(floor + DVec3::Y * 200.0, floor).is_none()
+            };
+            let to = along.into_iter().find(free).unwrap_or(flat(self.last_dry));
+            self.ball.pos = DVec3::new(to.x, 0.0, to.y);
+        }
+        self.settle(ground, event);
     }
 
     fn end(&mut self, phase: Phase, event: &mut impl FnMut(BallEvent), e: BallEvent) {
@@ -291,6 +311,24 @@ impl Sim {
                 event(BallEvent::Pin);
             }
         }
+        let (mut pos, mut vel) = (pos, vel);
+        if let Some(wall) = ground.wall(p, pos) {
+            let rest = 1.0 - (p.distance(wall.at) / p.distance(pos).max(1e-9)).min(1.0);
+            (pos, vel) = (wall.at, self.rebound(&wall, vel, event));
+            if wall.normal.y > 0.5 {
+                // Nothing stays on a roof.
+                let down = flat(vel).dot(wall.off);
+                let push = wall.off * (2.5 - down).max(0.0) - (flat(vel) - wall.off * down) * (4.0 * STEP);
+                vel += DVec3::new(push.x, 0.0, push.y);
+                let on = pos + DVec3::new(vel.x, 0.0, vel.z) * (STEP * rest);
+                pos = if ground.wall(pos, on).is_none() { on } else { pos };
+            }
+            self.knocks += 1;
+            if self.knocks > PATIENCE {
+                self.ball.pos = pos;
+                return self.put_down(wall.off, ground, event);
+            }
+        }
         self.ball.pos = pos;
         self.ball.vel = vel;
 
@@ -307,11 +345,30 @@ impl Sim {
         let h = ground.height(pos.x, pos.z);
         if pos.y <= h {
             self.ball.pos.y = h;
+            if ground.wall(p, self.ball.pos).is_some() {
+                // Between a beam and the grass there is no room for it: back out.
+                (self.ball.pos, self.ball.vel) = (p, DVec3::new(vel.x * -0.4, 0.0, vel.z * -0.4));
+                self.knocks += 1;
+                return;
+            }
             if self.landed.is_none() {
                 self.touch_down(self.ball.pos, vel);
             }
             self.bounce(ground, event);
         }
+    }
+
+    /// The speed after meeting a wall.
+    fn rebound(&mut self, wall: &Wall, vel: DVec3, event: &mut impl FnMut(BallEvent)) -> DVec3 {
+        let n = wall.normal;
+        let into = -vel.dot(n);
+        let along = vel + n * into;
+        if into < 0.3 {
+            return along;
+        }
+        self.ball.spin *= 0.3;
+        event(BallEvent::Post);
+        along * 0.75 + n * into * 0.45
     }
 
     fn touch_down(&mut self, at: DVec3, vel: DVec3) {
@@ -447,6 +504,23 @@ impl Sim {
             }
         }
         let h = ground.height(next.x, next.z);
+        if let Some(wall) = ground.wall(p, DVec3::new(next.x, h, next.z)) {
+            v = self.rebound(&wall, v, event);
+            self.ball.vel = v;
+            if wall.normal.y > 0.5 {
+                self.ball.pos = wall.at;
+                self.ball.phase = Phase::Flying;
+                return;
+            }
+            // It lies still against the wall when nothing pulls it along.
+            self.knocks += 1;
+            let along = pull - wall.normal * pull.dot(wall.normal).min(0.0);
+            let caught = along.length() * 5.0 / 7.0 < hold * G * 1.05 || self.knocks > PATIENCE / 10;
+            if (v.length() < 0.1 && caught) || self.knocks > PATIENCE {
+                self.settle(ground, event);
+            }
+            return;
+        }
         // The land can drop away faster than the ball falls.
         if next.y - h > 0.03 + s * s * 0.0004 {
             self.ball.pos = next;

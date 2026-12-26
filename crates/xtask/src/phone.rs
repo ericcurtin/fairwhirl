@@ -100,13 +100,13 @@ fn relief(keep: &Path, n: &[u8], r: &[u8]) -> Result<Vec<u8>> {
     made.ok_or_else(|| "this ground picture has an odd size".into())
 }
 
-struct Model {
-    json: Value,
-    bin: Vec<u8>,
+pub struct Model {
+    pub json: Value,
+    pub bin: Vec<u8>,
 }
 
 impl Model {
-    fn read(b: &[u8]) -> Result<Self> {
+    pub fn read(b: &[u8]) -> Result<Self> {
         let word = |at: usize| b.get(at..at + 4).and_then(|w| w.try_into().ok()).map(|w| u32::from_le_bytes(w) as usize);
         let bad = "not a GLB file";
         let len = word(12).ok_or(bad)?;

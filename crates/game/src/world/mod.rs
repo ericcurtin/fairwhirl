@@ -111,7 +111,7 @@ fn fetch(mut commands: Commands, server: Res<AssetServer>) {
 /// Models that a course needs: its plants, its set pieces, and what every round uses.
 fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) -> BTreeSet<String> {
     let sites = |c: &fairwhirl_content::Course| -> BTreeSet<String> {
-        c.holes.iter().flat_map(|h| h.sites.iter().map(|s| sites::file_name(&s.0).to_string())).collect()
+        c.holes.iter().flat_map(|h| h.sites.iter().map(|s| fairwhirl_content::course::file_name(&s.0).to_string())).collect()
     };
     let here = sites(course);
     let elsewhere: BTreeSet<String> = all.iter().flat_map(sites).filter(|s| !here.contains(s)).collect();

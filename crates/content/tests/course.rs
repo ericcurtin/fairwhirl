@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use fairwhirl_content::{HoleMap, awards::achievements, course, golfers, hole_seed, review};
+use fairwhirl_content::{HoleMap, awards::achievements, course, golfers, hole_seed, review, solids};
 use fairwhirl_core::{
-    Ground,
-    round::{Tees, past_water, tees_for},
+    Air, BallEvent, Ground, Launch, Phase, Sim, Surface,
+    round::{Tees, has_room, past_water, relief, tees_for},
     units::YARD,
 };
-use glam::Vec3Swizzles;
+use glam::{DVec2, DVec3, Vec3Swizzles};
 
 fn all() -> Vec<course::Course> {
     course::COURSES.iter().map(|t| course::load(t).unwrap()).collect()
@@ -118,4 +118,155 @@ fn tees_suit_the_carries_of_the_player() {
     let best = |yards: f64| tees_for(yards * YARD, holes.iter().copied());
     assert_eq!((best(120.0), best(235.0), best(280.0)), (Some(Tees::Front), Some(Tees::Middle), Some(Tees::Back)));
     assert_eq!(tees_for(140.0 * YARD, [holes[6]].into_iter()), None, "hole 7 has one tee");
+}
+
+fn maps() -> Vec<(String, HoleMap)> {
+    let holes = |c: course::Course| (0..c.holes.len()).map(move |i| (i, HoleMap::new(&c.holes[i], hole_seed(&c, i), 0)));
+    all().into_iter().flat_map(holes).map(|(i, m)| (format!("hole {}", i + 1), m)).collect()
+}
+
+/// Balls rolled and struck at every building, wall and rock of every hole, from all sides.
+#[test]
+fn nothing_solid_lets_a_ball_through() {
+    let (mut moved, mut tight) = (0, 0);
+    let (mut bad, mut stopped, mut longest, mut taken) = (vec![], std::collections::BTreeMap::new(), 0.0f64, 0);
+    for (hole, map) in maps() {
+        for (name, ..) in &map.sites {
+            let known = map.solids.iter().any(|s| s.name == *name) || solids::GIVES_WAY.contains(&name.as_str());
+            assert!(known, "{hole}: a ball passes {name}, run `cargo xtask solids`");
+        }
+        for s in map.solids.iter().filter(|s| map.covers(s.at.x, s.at.z)) {
+            // The middle of a ball, seen from the model.
+            let within = |p: DVec3| {
+                let p = p + DVec3::Y * 0.021;
+                s.blocks.iter().any(|b| {
+                    let [x, y, z] = [DVec3::X, DVec3::Y, DVec3::Z].map(|a| (s.place(a) - s.at).normalize());
+                    let k = (s.place(DVec3::X) - s.at).length();
+                    let q = DVec3::new((p - s.at).dot(x), (p - s.at).dot(y), (p - s.at).dot(z)) / k;
+                    q.cmpgt(b.lo + 0.002).all() && q.cmplt(b.hi - 0.002).all()
+                })
+            };
+            let ends = |b: &solids::Block| b.lo.xz().abs().max(b.hi.xz().abs()).length() * 1.2;
+            let wide = s.blocks.iter().map(ends).fold(0.0, f64::max);
+            // There is no rolling on the sea.
+            let wet = map.water(s.at.x, s.at.z).is_some();
+            let hits = stopped.entry((hole.clone(), s.name.clone())).or_insert(0);
+            for i in 0..24 {
+                let a = i as f64 * 0.2618;
+                let far = wide + 1.5;
+                let way = DVec2::from_angle(a);
+                let side = way.perp() * ((i * 7 % 11) as f64 / 5.0 - 1.0) * (wide * 0.5).min(3.0);
+                let from = DVec2::new(s.at.x, s.at.z) - way * far + side;
+                let start =
+                    DVec3::new(from.x, map.height(from.x, from.y).max(map.water(from.x, from.y).unwrap_or(-99.0)), from.y);
+                for (speed, up, high) in
+                    [(6.0, 0.0, 0.0), (14.0, 0.0, 0.0), (25.0, 3.0, 0.3), (60.0, 1.0, 0.2), (22.0, 48.0, 0.0)]
+                {
+                    let launch = Launch { speed, angle: up, ..Launch::default() };
+                    let heading = libm::atan2(way.x, -way.y);
+                    let mut sim =
+                        Sim::new(start + DVec3::Y * if wet { 0.4 + high } else { high }, launch, heading, Air::default(), None);
+                    let mut met = false;
+                    if within(sim.ball.pos) {
+                        continue;
+                    }
+                    let (mut inside, mut near) = (None, 0.0);
+                    while !sim.ball.phase.done() {
+                        let was = sim.ball.pos;
+                        sim.step(&map, &mut |e| met |= e == BallEvent::Post);
+                        taken += u32::from(sim.ball.phase == Phase::Resting && sim.ball.pos.distance(was) > 0.1);
+                        if (sim.ball.pos - s.at).xz().length() < wide + 1.0 {
+                            near = sim.time;
+                        }
+                        if within(sim.ball.pos) {
+                            inside = inside.or(Some(sim.ball.pos));
+                        }
+                    }
+                    *hits += met as u32;
+                    longest = longest.max(near);
+                    bad.extend(inside.map(|p| format!("{hole}: in {} at {p:.2}, {speed} m/s, {up} degrees, side {i}", s.name)));
+                    if sim.ball.phase == Phase::Resting {
+                        let y = map.height(sim.ball.pos.x, sim.ball.pos.z);
+                        assert!((sim.ball.pos.y - y).abs() < 0.01, "{hole}: rests on {}", s.name);
+                        // From there it can be played, or it is dropped where it can.
+                        let on = relief(sim.ball.pos, map.pin, &map);
+                        moved += u32::from(on.is_some());
+                        let p = on.unwrap_or(sim.ball.pos);
+                        tight += u32::from(!has_room(p.xz(), &map));
+                    }
+                }
+            }
+        }
+    }
+    println!("{stopped:?}\nat most {longest:.1} s at one place, {moved} moved, {tight} without room");
+    assert!(tight == 0, "no room to play {tight} balls");
+    assert!(longest < 20.0 && taken == 0, "caught for {longest:.1} s, {taken} never came down");
+    assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(30)].join("\n"));
+    let missed: Vec<_> = stopped.iter().filter(|s| *s.1 == 0).collect();
+    assert!(missed.is_empty(), "never hit: {missed:?}");
+}
+
+/// The same land, with or without its walls, and whether a ball met one.
+struct Land<'a>(&'a HoleMap, bool, std::cell::Cell<bool>);
+
+impl Ground for Land<'_> {
+    fn wall(&self, a: DVec3, b: DVec3) -> Option<fairwhirl_core::ground::Wall> {
+        let w = self.0.wall(a, b).filter(|_| self.1);
+        self.2.set(self.2.get() || w.is_some());
+        w
+    }
+    fn height(&self, x: f64, z: f64) -> f64 {
+        self.0.height(x, z)
+    }
+    fn surface(&self, x: f64, z: f64) -> Surface {
+        self.0.surface(x, z)
+    }
+    fn water(&self, x: f64, z: f64) -> Option<f64> {
+        self.0.water(x, z)
+    }
+    fn out_of_bounds(&self, x: f64, z: f64) -> bool {
+        self.0.out_of_bounds(x, z)
+    }
+    fn leaves(&self, p: DVec3) -> f64 {
+        self.0.leaves(p)
+    }
+    fn post(&self, p: DVec3) -> Option<fairwhirl_core::ground::Post> {
+        self.0.post(p)
+    }
+}
+
+/// A shot that meets no wall ends exactly where it would without any.
+#[test]
+fn walls_change_no_other_shot() {
+    let (mut same, mut met) = (0, 0);
+    for (hole, map) in maps() {
+        for i in 0..60 {
+            let along = map.length() * (i / 12) as f64 / 5.0;
+            let from = map.land.axis().at(along);
+            let to = map.land.axis().at(along + 10.0) - from;
+            let heading = libm::atan2(to.x, -to.y) + ((i % 12) as f64 - 5.5) * 0.09;
+            let start = DVec3::new(from.x, map.height(from.x, from.y), from.y);
+            let launch = Launch {
+                speed: 30.0 + (i * 13 % 45) as f64,
+                angle: 8.0 + (i * 7 % 30) as f64,
+                spin: 3500.0,
+                ..Launch::default()
+            };
+            let play = |walls| {
+                let land = Land(&map, walls, false.into());
+                let mut sim = Sim::new(start, launch, heading, Air::default(), Some(map.pin));
+                sim.finish(&land);
+                (sim.ball.pos, sim.landed, sim.time, land.2.get())
+            };
+            let (a, b) = (play(true), play(false));
+            if a.3 {
+                met += 1;
+            } else {
+                same += 1;
+                assert_eq!(a, b, "{hole}, shot {i}");
+            }
+        }
+    }
+    println!("{same} the same, {met} met a wall");
+    assert!(same > met * 10);
 }

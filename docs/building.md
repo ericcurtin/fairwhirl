@@ -114,6 +114,8 @@ cargo xtask bundle FOLDER out
 
 The first command reads `tools/*/sources.toml`, writes `assets.toml` and names files without a source. `tools/packaging/leave_out.txt` lists files that are not shipped. The second packs new and changed files into the next archive (`assets-v2`, `assets-v3` and so on) and notes its checksum in `assets.toml`. Older archives stay as they are, so older commits still build. Upload the archive before you push. The same files always give the same archive.
 
+When a building, wall or rock of a course has changed, run `cargo xtask solids FOLDER` too. It works out from the models what a ball cannot pass and writes `crates/content/data/solids.ron`.
+
 ## Releases
 
 There is nothing to do by hand. When every job of a CI run on `main` is green, the packages of that run become a release of that commit. One failed or cancelled job, and there is none.

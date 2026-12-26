@@ -5,9 +5,14 @@
 use crate::{
     course::{Country, CoverKind, Hole, Kind, Site},
     shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth, sq},
+    solids::Solid,
 };
 use alloc::{collections::BTreeMap, string::String, vec, vec::Vec};
-use fairwhirl_core::{Ground, Rng, Surface, ground::Post, round::HoleFacts};
+use fairwhirl_core::{
+    Ground, Rng, Surface,
+    ground::{Post, Wall},
+    round::HoleFacts,
+};
 use glam::{DVec2, DVec3};
 
 /// Cell size of the baked grid, metres.
@@ -552,6 +557,8 @@ pub struct HoleMap {
     /// Posts with a rope between them, in front of large galleries.
     pub ropes: Vec<Vec<DVec3>>,
     pub sites: Vec<(String, DVec3, f64, f64)>,
+    /// Those of them that a ball cannot pass.
+    pub solids: Vec<Solid>,
     pub pin: DVec2,
     near: BTreeMap<(i32, i32), Vec<u32>>,
 }
@@ -620,6 +627,7 @@ impl HoleMap {
             people: Vec::new(),
             ropes: Vec::new(),
             sites: Vec::new(),
+            solids: Vec::new(),
             pin,
             near: BTreeMap::new(),
         };
@@ -633,6 +641,7 @@ impl HoleMap {
                 (s.0.clone(), DVec3::new(p.x, y, p.y), s.3.to_radians(), s.4)
             })
             .collect();
+        map.solids = map.sites.iter().filter_map(|(name, at, turn, k)| Solid::new(name, *at, *turn, *k)).collect();
         map.pin = map.settle_pin(pin);
         map.grow(seed);
         map.gather(seed);
@@ -1086,5 +1095,9 @@ impl Ground for HoleMap {
             let (radius, top) = (b.trunk * t.scale + 0.02, t.pos.y + b.height * 0.75 * t.scale);
             (b.trunk > 0.0 && p.y < top && centre.distance_squared(at) < radius * radius).then_some(Post { centre, radius, top })
         })
+    }
+    fn wall(&self, from: DVec3, to: DVec3) -> Option<Wall> {
+        let all = self.solids.iter().filter_map(|s| s.meets(from, to));
+        all.min_by(|a, b| a.0.total_cmp(&b.0)).map(|w| w.1)
     }
 }

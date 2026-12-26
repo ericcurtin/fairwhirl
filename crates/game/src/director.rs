@@ -239,11 +239,14 @@ fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
     View { eye, look: p + dir * 10.0 - Vec3::Y * (t * 0.6).min(1.5), fov: 0.86 }
 }
 
-/// Whether nothing stands between the camera and the ball: no slope, no edge of a bunker, no leaves.
+/// Whether nothing stands between the camera and the ball: no slope, no edge of a bunker, no leaves, no wall.
 fn sees(map: &HoleMap, eye: Vec3, ball: Vec3) -> bool {
     let ball = ball + Vec3::Y * 0.03;
     let far = (eye - ball).length();
     let steps = (far / 0.4).ceil().max(2.0) as usize;
+    if map.wall(ball.as_dvec3(), eye.as_dvec3()).is_some() {
+        return false;
+    }
     (1..steps).all(|i| {
         let p = ball.lerp(eye, i as f32 / steps as f32);
         // Blades of grass, but not right at the ball.
