@@ -48,7 +48,7 @@ impl Plugin for DisplayPlugin {
 /// Finds a tier that runs well when the player leaves the choice to the game.
 #[derive(Resource, Default)]
 struct Gauge {
-    pick: Option<Tier>,
+    pick: Option<Quality>,
     times: Vec<f32>,
     /// Work in each of them, where the graphics card tells.
     work: Vec<f32>,
@@ -161,7 +161,8 @@ fn begin(
     let own = if args.headless { Some(q.tier) } else { me.settings.measured };
     let first = || card.map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)));
     let t = args.tier.or(me.settings.quality).or(own).unwrap_or_else(first);
-    *q = Quality::new(t);
+    let plain = args.plain || (me.settings.plain && args.tier.or(me.settings.quality).is_none() && t == Tier::Lowest);
+    *q = if plain { Quality::plain() } else { Quality::new(t) };
     SMALL.store(t <= Tier::Low, Ordering::Relaxed);
 }
 
@@ -180,11 +181,11 @@ fn choose(
     }
     let hidden = order.is_some_and(|o| o.is_changed());
     let pick = if hidden { g.pick.take() } else { None };
-    let want = args.tier.or(me.settings.quality).or(if args.headless { None } else { pick });
-    if let Some(t) = want
-        && t != q.tier
+    let set = if args.plain { Some(Quality::plain()) } else { args.tier.or(me.settings.quality).map(Quality::new) };
+    if let Some(new) = set.or(pick.filter(|_| !args.headless))
+        && !new.same(&q)
     {
-        *q = Quality::new(t);
+        *q = new;
         (g.rest, g.times) = (4.0, vec![]);
     }
 }
@@ -226,7 +227,10 @@ fn measure(
         return;
     }
     let typical = median(&mut g.times);
+    // One frame in ten is slower than this.
+    let worst = g.times[g.times.len() * 9 / 10];
     let work = (!g.work.is_empty()).then(|| median(&mut g.work));
+    let hardest = g.work.get(g.work.len() * 9 / 10).copied();
     g.times.clear();
     g.work.clear();
     if PHONE && pace.most > EVEN {
@@ -237,12 +241,14 @@ fn measure(
         g.rest = 3.0;
         return;
     }
-    let slow = beat::slow(typical, work, kept(beat.as_deref(), &me), slow()) && !fixed;
-    let lower = Tier::ALL.iter().rev().find(|t| **t < q.tier).copied();
-    if let (true, Some(t)) = (slow, lower) {
-        info!("this computer is slow at {}, trying {}", q.tier.label(), t.label());
-        g.pick = Some(t);
-        me.settings.measured = Some(t);
+    let lower = q.simpler();
+    // The last step is also there for a picture that is only uneven.
+    let (every, work) = if lower.as_ref().is_some_and(|l| l.plain) { (worst, hardest) } else { (typical, work) };
+    let slow = beat::slow(every, work, kept(beat.as_deref(), &me), slow()) && !fixed;
+    if let (true, Some(l)) = (slow, lower) {
+        info!("this computer is slow at {}, trying {}", q.label(), l.label());
+        (me.settings.measured, me.settings.plain) = (Some(l.tier), l.plain);
+        g.pick = Some(l);
     }
     g.rest = 6.0;
 }

@@ -42,6 +42,9 @@ pub static PIXELS: AtomicU32 = AtomicU32::new(0);
 #[derive(Resource, Clone, Debug)]
 pub struct Quality {
     pub tier: Tier,
+    /// One step below the lowest tier, which only the game itself takes: a smaller picture without
+    /// smooth edges, shadows only near the camera, and fewer plants and people.
+    pub plain: bool,
     pub shadow_size: usize,
     pub cascades: usize,
     pub shadow_reach: f32,
@@ -71,7 +74,43 @@ pub struct Quality {
 
 impl Quality {
     pub fn new(tier: Tier) -> Self {
-        let mut q = Self::of(tier);
+        Self::of(tier).tried()
+    }
+
+    pub fn plain() -> Self {
+        let q = Self {
+            plain: true,
+            shadow_size: 512,
+            shadow_reach: 14.0,
+            grass: 22.0,
+            grass_reach: 5.0,
+            msaa: 1,
+            pixels: 0.36,
+            trees: 0.22,
+            models: 24.0,
+            crowd: 0.1,
+            ..Self::of(Tier::Lowest)
+        };
+        q.tried()
+    }
+
+    /// The next simpler one, on phones and the like down to `plain`.
+    pub fn simpler(&self) -> Option<Self> {
+        let lower = Tier::ALL.into_iter().rev().find(|t| *t < self.tier).map(Self::new);
+        lower.or((crate::bundle::lean() && !self.plain).then(Self::plain))
+    }
+
+    pub fn same(&self, other: &Self) -> bool {
+        (self.tier, self.plain) == (other.tier, other.plain)
+    }
+
+    pub fn label(&self) -> &'static str {
+        if self.plain { "the simplest picture" } else { self.tier.label() }
+    }
+
+    /// With what is tried from outside.
+    fn tried(mut self) -> Self {
+        let q = &mut self;
         let (samples, pixels) = (SAMPLES.load(Ordering::Relaxed), PIXELS.load(Ordering::Relaxed));
         if samples > 0 {
             q.msaa = samples;
@@ -82,12 +121,14 @@ impl Quality {
         if q.msaa == 2 && FOUR.load(Ordering::Relaxed) {
             q.msaa = 4;
         }
-        q
+        self
     }
+
     fn of(tier: Tier) -> Self {
         match tier {
             Tier::Lowest => Self {
                 tier,
+                plain: false,
                 shadow_size: 1024,
                 cascades: 1,
                 shadow_reach: 34.0,
@@ -108,6 +149,7 @@ impl Quality {
             },
             Tier::Low => Self {
                 tier,
+                plain: false,
                 shadow_size: 1024,
                 cascades: 2,
                 shadow_reach: 60.0,
@@ -128,6 +170,7 @@ impl Quality {
             },
             Tier::Medium => Self {
                 tier,
+                plain: false,
                 shadow_size: 2048,
                 cascades: 3,
                 shadow_reach: 120.0,
@@ -148,6 +191,7 @@ impl Quality {
             },
             Tier::High => Self {
                 tier,
+                plain: false,
                 shadow_size: 3072,
                 cascades: 4,
                 shadow_reach: 190.0,
@@ -168,6 +212,7 @@ impl Quality {
             },
             Tier::Ultra => Self {
                 tier,
+                plain: false,
                 shadow_size: 4096,
                 cascades: 4,
                 shadow_reach: 240.0,
@@ -205,5 +250,14 @@ mod tests {
         assert!(Quality::new(Tier::Low).picture(hd).x < 1400);
         assert_eq!(Quality::new(Tier::High).picture(hd), hd);
         assert!(Quality::new(Tier::Low).picture(UVec2::ZERO).x >= 64);
+    }
+
+    #[test]
+    fn steps_end_below_the_lowest_tier() {
+        let steps = |q: Quality| std::iter::successors(Some(q), Quality::simpler).count();
+        assert!(steps(Quality::new(Tier::Ultra)) >= Tier::ALL.len());
+        assert!(Quality::plain().simpler().is_none());
+        assert!(Quality::plain().pixels < Quality::new(Tier::Lowest).pixels);
+        assert!(!Quality::plain().same(&Quality::new(Tier::Lowest)));
     }
 }

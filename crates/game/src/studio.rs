@@ -78,6 +78,8 @@ pub struct Args {
     pub scale: f32,
     pub fps: u32,
     pub tier: Option<Tier>,
+    /// The step below the lowest tier.
+    pub plain: bool,
     /// Log late frames.
     pub pace: bool,
     /// How pictures go to the screen, instead of the setting.
@@ -110,6 +112,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --windowed    start in a window, as scripts do; --fullscreen fills the screen
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
+  --plain       the step below lowest, which the game takes by itself on slow phones
   --handheld    1280x720, 30 frames a second, the simplest picture and little memory
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
@@ -145,6 +148,7 @@ impl Args {
             scale: 1.0,
             fps: 60,
             tier: None,
+            plain: false,
             pace: false,
             present: None,
             latency: None,
@@ -188,6 +192,7 @@ impl Args {
                 }
                 "--scale" => a.scale = v().parse().unwrap_or(1.0f32).clamp(0.5, 4.0),
                 "--quality" => a.tier = Tier::named(&v()),
+                "--plain" => (a.tier, a.plain) = (Some(Tier::Lowest), true),
                 "--pace" => a.pace = true,
                 "--present" => a.present = crate::beat::mode(&v()),
                 "--latency" => a.latency = v().parse().ok().and_then(|n: u32| NonZeroU32::new(n.min(3))),

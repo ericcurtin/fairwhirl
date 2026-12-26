@@ -157,6 +157,8 @@ pub struct Settings {
     /// wrote as `measured` is not read.
     #[serde(rename = "judged")]
     pub measured: Option<Tier>,
+    /// Even the lowest one was too slow.
+    pub plain: bool,
     /// In a window. Otherwise the game fills the screen.
     pub windowed: bool,
     /// Small picture, thirty frames a second and little memory, from the next start on.
@@ -232,6 +234,7 @@ impl Default for Settings {
             assist: Assist::Relaxed,
             quality: None,
             measured: None,
+            plain: false,
             windowed: false,
             handheld: false,
             vsync: true,

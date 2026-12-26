@@ -9,7 +9,7 @@ use crate::{
     display, memory,
     people::Arriving,
     pipes::Pipes,
-    quality::{Quality, Tier},
+    quality::Quality,
     studio::Args,
     ui::{self, gallery::Gallery},
     world::{Loaded, Order, Ready, Soon, kit::Kit},
@@ -166,16 +166,15 @@ fn open(
                 let every = display::median(&mut o.times[from..]);
                 let work = (o.work.len() > from).then(|| display::median(&mut o.work[from..]));
                 let slow = beat::slow(every, work, display::kept(screen.as_deref(), &me), display::slow());
-                let lower = Tier::ALL.iter().rev().find(|t| **t < q.tier).copied();
-                if let (true, Some(t)) = (slow, lower) {
-                    info!("this computer is slow at {}, trying {}", q.tier.label(), t.label());
-                    *q = Quality::new(t);
+                if let (true, Some(l)) = (slow, q.simpler()) {
+                    info!("this computer is slow at {}, trying {}", q.label(), l.label());
+                    *q = l;
                     if let Some(o) = &mut order {
                         o.set_changed();
                     }
                     o.turn(Act::Build, card);
                 } else {
-                    me.settings.measured = Some(q.tier);
+                    (me.settings.measured, me.settings.plain) = (Some(q.tier), q.plain);
                     o.turn(Act::Settle, card);
                 }
             }
