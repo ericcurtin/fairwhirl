@@ -147,6 +147,7 @@ pub fn spawn(
     });
     commands.spawn((
         SkyDome,
+        crate::order::Order::Behind(9),
         Mesh3d(meshes.add(Sphere::new(9000.0).mesh().ico(4).unwrap_or_else(|_| Sphere::new(9000.0).into()))),
         MeshMaterial3d(dome),
         NotShadowCaster,

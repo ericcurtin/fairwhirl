@@ -2,6 +2,7 @@
 //! The course surface: meshes, field textures and the ground material.
 
 use super::{look::Palette, mips::smooth_sampler};
+use crate::order::Order;
 use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
@@ -522,9 +523,11 @@ pub fn spawn(
         },
     });
     for (at, m, coarse) in parts.chunks {
+        let mid = at + Vec3::new(0.5, 0.0, 0.5) * CHUNK as f32;
+        let mid = Order::Middle(mid.with_y(map.height(mid.x as f64, mid.z as f64) as f32));
         let mut put = |m: Mesh| {
             let shape = (Mesh3d(meshes.add(m)), MeshMaterial3d(ground.clone()), super::water::mirrored());
-            commands.spawn((shape, Transform::from_translation(at), Visibility::default(), ChildOf(parent))).id()
+            commands.spawn((shape, mid, Transform::from_translation(at), Visibility::default(), ChildOf(parent))).id()
         };
         let fine = put(m);
         if let Some(coarse) = coarse.map(put) {
@@ -532,8 +535,9 @@ pub fn spawn(
             commands.entity(coarse).insert((NotShadowCaster, Near(false), Visibility::Hidden));
         }
     }
-    for m in parts.far {
+    for (i, m) in parts.far.into_iter().enumerate() {
         commands.spawn((
+            Order::Behind(i as u8),
             Mesh3d(meshes.add(m)),
             MeshMaterial3d(ground.clone()),
             NotShadowCaster,
