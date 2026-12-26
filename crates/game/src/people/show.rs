@@ -833,7 +833,7 @@ pub fn wrestle(t: f32) -> Pose {
         p.feet =
             [Foot { at: v(0.26, 0.0, 0.10), yaw: 22.0, heel: 0.0 }, Foot { at: v(-0.26, 0.0, -0.10), yaw: -22.0, heel: 0.0 }];
         p.hips.y = -0.07;
-        p.grip = v(0.14, 1.22, 0.42);
+        p.grip = v(0.10, 1.22, 0.50);
         p.shaft = v(0.10, -0.99, -0.06);
         p.hands[1].lock = 1.0;
         p.face = face(&[(ANGRY, 1.0), (JAW, 0.5)]);
@@ -844,7 +844,7 @@ pub fn wrestle(t: f32) -> Pose {
             p.chest = v(-24.0 * side, 12.0 + 18.0 * down, 16.0 * side);
             p.hip = v(-10.0 * side, 4.0, 5.0 * side);
             // The top goes past the face, not into it.
-            p.grip = v(0.16 + 0.08 * side, 1.20 - 0.10 * down, 0.48);
+            p.grip = v(0.12 + 0.08 * side, 1.20 - 0.10 * down, 0.565);
             p.shaft = if side > 0.0 { v(0.62, -0.80, 0.0) } else { v(-0.10, -0.80, 0.09) }.normalize();
             p.tilt = 18.0 * side;
             p.root_yaw = 26.0 * side;
@@ -862,12 +862,16 @@ pub fn wrestle(t: f32) -> Pose {
         p.grip = v(0.44, 1.27, 0.20);
         p.shaft = v(0.03, -1.0, -0.03);
         p.hands[1].lock = 0.0;
-        p.hands[1] = open(v(-0.10, 1.38, 0.38), v(0.6, 0.0, 0.6), v(0.3, 0.9, 0.2));
+        p.hands[1] = open(v(-0.02, 1.38, 0.52), v(0.6, 0.0, 0.6), v(0.3, 0.9, 0.2));
+        p.hands[1].elbow = v(-1.0, 0.0, 0.3);
         p.look = v(0.25, 0.1, 1.0);
         p.face = face(&[(SMILE, 0.7), (BROWS, 0.7)]);
     });
     let round = lean(1.0, 0.6).mix(&pats, 0.5).with(|p| {
         p.grip = v(0.42, 1.24, 0.42);
+        p.hands[1].at = v(-0.10, 1.28, 0.66);
+        p.hands[1].elbow = v(-2.0, 0.0, 1.5);
+        p.hands[1].lock = 0.0;
         p.shaft = v(0.30, -0.93, 0.12).normalize();
     });
     play(
@@ -903,7 +907,7 @@ pub const JUGGLE: f32 = 3.5;
 pub fn juggle(t: f32) -> (Pose, Option<super::act::Spare>) {
     use super::act::Spare;
     let hold = hold_club().with(|p| {
-        p.grip = v(-0.06, 1.02, 0.30);
+        p.grip = v(0.08, 1.02, 0.40);
         p.shaft = v(0.55, -0.10, 0.83).normalize();
         p.club_face = v(0.0, 1.0, 0.10);
         p.hands[1] = open(v(-0.46, 1.10, 0.14), v(0.0, -1.0, 0.0), v(-0.8, 0.1, 0.5));
@@ -912,6 +916,16 @@ pub fn juggle(t: f32) -> (Pose, Option<super::act::Spare>) {
         p.feet[0] = Foot { at: v(0.14, 0.0, 0.16), yaw: 22.0, heel: 8.0 };
         p.look = v(0.35, -0.12, 0.9);
         p.face = face(&[(SMIRK, 0.8), (SMILE, 0.4)]);
+    });
+    // Where the club meets it at last, a backhand down the hole.
+    let met = v(0.27, 1.0, 1.22);
+    let strike = hold.with(|p| {
+        p.grip = v(0.02, 1.06, 0.42);
+        p.shaft = v(-0.64, -0.05, 0.77).normalize();
+        p.club_face = v(0.77, 0.0, 0.64);
+        p.chest = v(-8.0, 4.0, 0.0);
+        p.look = v(-0.2, 0.0, 1.0);
+        p.root_yaw = 40.0;
     });
     let start = 0.45;
     // Each flight: when it starts and how long it takes.
@@ -930,59 +944,34 @@ pub fn juggle(t: f32) -> (Pose, Option<super::act::Spare>) {
         p.grip.y += 0.035 * (1.0 - near / 0.10).max(0.0);
         p.look.y = -0.12 + h * 0.75;
         if at > 1.7 {
-            // Round she goes while it is up.
-            let k = smooth(u / long);
+            // She turns to the target while it is up and winds up across her chest.
             let round = hold.with(|p| {
-                p.grip = v(-0.24, 1.06, -0.16);
-                p.shaft = v(0.50, -0.12, -0.86).normalize();
-                p.club_face = v(0.86, 0.0, 0.5);
-                p.chest = v(-34.0, 6.0, 0.0);
-                p.look = v(0.75, 0.45, 0.45);
-                p.root_yaw = 58.0;
+                p.grip = v(-0.14, 1.16, 0.42);
+                p.shaft = v(-0.95, 0.25, -0.05).normalize();
+                p.club_face = Vec3::Z;
+                p.chest = v(-30.0, 6.0, 0.0);
+                p.look = v(0.0, 0.45, 0.9);
+                p.root_yaw = 40.0;
             });
-            p = p.mix(&round, k);
-            let from = v(0.44, 1.0 + h, 1.02);
-            return (p, Some(Spare::At(from.lerp(v(0.62, 1.0 + h, -0.34), k))));
+            p = play(&[(0.0, p), (0.56, round), (0.68, round), (long, strike), (9.0, strike)], u);
+            let from = v(0.56, 1.0 + h, 1.12);
+            return (p, Some(Spare::At(from.lerp(met.with_y(1.0 + h), smooth(u / long)))));
         }
         return (p, Some(Spare::Over(h)));
     }
     let u = t - hit;
     let end = hold.with(|p| {
-        p.grip = v(0.25, 1.12, -0.30);
-        p.shaft = v(0.95, 0.20, -0.25).normalize();
-        p.chest = v(20.0, 0.0, 0.0);
-        p.root_yaw = 48.0;
-        p.look = v(0.0, 0.05, 1.0);
+        p.grip = v(0.36, 1.20, 0.30);
+        p.shaft = v(0.85, 0.35, 0.40).normalize();
+        p.club_face = v(0.42, 0.0, -0.90);
+        p.chest = v(22.0, 0.0, 0.0);
+        p.root_yaw = 46.0;
+        p.look = v(0.3, 0.05, 1.0);
         p.face = face(&[(SMILE, 1.0), (0, 1.0)]);
     });
-    let p = play(
-        &[
-            (
-                0.0,
-                hold.with(|p| {
-                    p.grip = v(-0.24, 1.06, -0.16);
-                    p.shaft = v(0.50, -0.12, -0.86).normalize();
-                    p.root_yaw = 58.0;
-                }),
-            ),
-            (
-                0.06,
-                hold.with(|p| {
-                    // Wide round her back.
-                    p.grip = v(0.0, 1.10, -0.34);
-                    p.shaft = v(0.80, 0.0, -0.60).normalize();
-                    p.chest = v(-6.0, 3.0, 0.0);
-                    p.root_yaw = 53.0;
-                }),
-            ),
-            (0.13, end),
-            (0.9, end),
-            (9.0, end),
-        ],
-        u,
-    );
+    let p = play(&[(0.0, strike), (0.12, end), (9.0, end)], u);
     // Off it goes, down the hole.
-    (p, Some(Spare::At(v(0.62 + 15.0 * u, 1.0 + 7.0 * u - 4.9 * u * u, -0.34))))
+    (p, Some(Spare::At(met + v(15.0 * u, 7.0 * u - 4.9 * u * u, 0.0))))
 }
 
 /// Pats the ball on the turf with the wedge like a basketball, then bats it away with one hand.
@@ -1026,7 +1015,7 @@ pub fn dribble(t: f32) -> (Pose, Option<super::act::Spare>) {
     if u < hit {
         let h = 4.9 * u * (0.94 - u);
         let back = hold(0.0).with(|p| {
-            p.grip = v(-0.12, 1.24, 0.30);
+            p.grip = v(-0.04, 1.14, 0.50);
             p.shaft = v(-0.72, 0.30, 0.45).normalize();
             p.club_face = v(0.6, 0.0, 0.8);
             p.chest.x = -22.0;
@@ -1050,7 +1039,7 @@ pub fn dribble(t: f32) -> (Pose, Option<super::act::Spare>) {
 pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
     use super::act::Spare;
     let base = cover(1.0);
-    let ball = v(0.04, 1.26, 0.34);
+    let ball = v(0.04, 1.26, 0.38);
     let sign = |k: f32| {
         base.with(|p| {
             p.grip = v(0.30, 1.05, 0.12);
@@ -1059,7 +1048,7 @@ pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
                 palm: v(0.8, -0.3, 0.0),
                 fingers: v(0.5, 0.1, 0.4),
                 curl: 0.75,
-                elbow: v(-0.6, -0.4, 0.0),
+                elbow: v(-1.0, -0.3, 0.2),
                 ..default()
             };
             p.chest = v(0.0, 8.0, 3.0);
@@ -1070,18 +1059,33 @@ pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
     };
     let kiss = sign(0.0).with(|p| {
         p.hands[1] = Hand {
-            at: v(-0.02, 1.50, 0.22),
+            at: v(-0.04, 1.49, 0.29),
             palm: v(0.1, 0.3, -1.0),
             fingers: v(0.4, 0.9, 0.0),
             curl: 0.6,
-            elbow: v(-0.5, -0.1, 0.0),
+            elbow: v(-1.2, -0.2, 0.5),
             ..default()
         };
         p.look = v(0.0, 0.0, 1.0);
         p.face = face(&[(SMIRK, 0.3), (0, 0.7), (1, 0.7)]);
     });
+    // Out past the shoulder, the elbow first, and up from there.
+    let out = base.with(|p| {
+        p.hands[1] = Hand {
+            at: v(-0.44, 1.52, 0.24),
+            palm: v(0.3, 0.2, -1.0),
+            fingers: v(0.1, 1.0, 0.0),
+            curl: 0.6,
+            elbow: v(-1.2, 0.1, 0.0),
+            ..default()
+        };
+        p.chest = v(-6.0, 0.0, 2.0);
+        p.look = v(0.05, 0.0, 1.0);
+        p.face = face(&[(SMILE, 0.6), (0, 0.8), (1, 0.4)]);
+    });
     let toss = base.with(|p| {
-        p.hands[1] = open(v(-0.26, 1.78, -0.16), v(0.0, 0.3, -1.0), v(-0.1, 1.0, -0.3));
+        p.hands[1] = open(v(-0.42, 1.78, -0.10), v(0.0, 0.3, -1.0), v(-0.1, 1.0, -0.3));
+        p.hands[1].elbow = v(-1.2, 0.0, 0.0);
         p.chest = v(-10.0, -8.0, 3.0);
         p.look = v(0.12, 0.05, 1.0);
         p.face = face(&[(SMILE, 1.0), (0, 1.0)]);
@@ -1092,16 +1096,20 @@ pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
         keys.push((0.35 + 0.10 * i as f32, sign(i as f32 % 2.0 * 2.0 - 1.0)));
     }
     let (away, throw) = (1.68, 1.55);
-    keys.extend([(1.30, kiss), (1.42, kiss), (away, toss), (2.2, toss), (2.7, done), (9.0, done)]);
+    keys.extend([(1.30, kiss), (1.42, kiss), (1.58, out), (away, toss), (2.2, toss), (2.7, done), (9.0, done)]);
     let p = play(&keys, t);
+    // The body comes a little behind the pose it is told.
+    let late = t - 1.0 / 14.0;
     let at = if t < 1.12 {
         ball
-    } else if t < away {
-        let a = ball.lerp(v(-0.02, 1.52, 0.27), smooth((t - 1.12) / 0.2));
-        a.lerp(v(-0.26, 1.86, -0.14), smooth((t - throw + 0.08) / 0.2))
+    } else if late < away {
+        // The fingers carry it round to where it is let go.
+        let held =
+            play(&keys, late).hands[1].at + v(0.02, 0.02, 0.03).lerp(v(0.0, 0.08, 0.02), smooth((late - throw + 0.08) / 0.2));
+        ball.lerp(held, smooth((t - 1.12) / 0.2))
     } else {
-        let u = t - away;
-        v(-0.26 - 0.6 * u, 1.86 + 4.2 * u - 4.9 * u * u, -0.14 - 5.2 * u)
+        let u = late - away;
+        v(-0.42 - 0.4 * u, 1.86 + 4.2 * u - 4.9 * u * u, -0.08 - 5.2 * u)
     };
     (p, (t > 0.3 && at.y > 0.0).then_some(Spare::At(at)))
 }

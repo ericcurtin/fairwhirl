@@ -439,6 +439,35 @@ fn arms_stay_outside_in_a_swing() {
     assert!(list.is_empty(), "arms in the body:\n{}", list.join("\n"));
 }
 
+/// Free arms go round the body between two poses. ARMS=all measures every move.
+#[test]
+fn arms_go_round_the_body() {
+    let bad = Ledger::default();
+    let all = std::env::var("ARMS").is_ok();
+    everybody(|g, name, skel| {
+        let raw = raw(name).expect("a model");
+        let body = Body::new(&raw).expect("a body");
+        let st = stances(g, skel)[0];
+        for script in turns(&st, DT).iter().filter(|s| all || ROUNDED.contains(&s[0].0)) {
+            for left in [false, true] {
+                let mut now = None;
+                for frame in script.iter().take_while(|f| f.0 != "address") {
+                    let mut s = step(skel, &st, &mut now, frame, DT, left);
+                    let now = joints::solved(&raw, skel, &mut s);
+                    for (h, long) in body.buried(&now).into_iter().enumerate().filter(|x| x.1 > FLESH) {
+                        let arm = if (h == 1) == left { "lead" } else { "trail" };
+                        let when = if all { format!("{:.1}", frame.1) } else { String::new() };
+                        let note = || format!("mm, left {left}, {:.2}", frame.1);
+                        bad.add(format!("{name} {} {when}: {arm} arm", frame.0), long * 1000.0, note);
+                    }
+                }
+            }
+        }
+    });
+    let list = bad.list();
+    assert!(list.is_empty(), "arms in the body:\n{}", list.join("\n"));
+}
+
 /// The same on slow and fast computers.
 #[test]
 fn clubs_stay_outside_at_any_rate() {
@@ -715,6 +744,8 @@ const JUMP: f32 = 48.0;
 const TREMBLE: f32 = 1.5;
 /// Metres of the middle of an arm that may lie in a fold of cloth.
 const FLESH: f32 = 0.010;
+/// Moves in which the arms are known to go round the body.
+const ROUNDED: [&str; 4] = ["autograph", "juggle", "dribble", "wrestle"];
 /// ... and while he wrestles with the flagstick.
 const LEAP: f32 = 8.0;
 
