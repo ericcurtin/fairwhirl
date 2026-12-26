@@ -128,8 +128,8 @@ fn look(only: &str) -> Found {
 /// Nobody feels anything with an arm inside out, apart from what is known and still to be repaired.
 #[test]
 fn everybody_feels_like_a_person() {
-    if raw("juno").is_none() {
-        return missing("juno");
+    if raw("juno_v2").is_none() {
+        return missing("juno_v2");
     }
     let now = look("");
     let known: BTreeMap<&str, f32> = KNOWN
