@@ -1344,11 +1344,11 @@ fn despair(t: f32) -> Pose {
     let base = hold_club();
     let palm = base.with(|p| {
         p.hands[1] = Hand {
-            at: v(-0.03, 1.58, 0.17),
+            at: v(-0.04, 1.57, 0.23),
             palm: v(0.1, 0.0, -1.0),
             fingers: v(0.25, 1.0, 0.0),
             curl: 0.1,
-            elbow: v(-0.5, 0.0, 0.4),
+            elbow: v(-1.2, -0.1, 0.6),
             ..default()
         };
         p.chest = v(0.0, 14.0, 0.0);
@@ -1362,7 +1362,12 @@ fn despair(t: f32) -> Pose {
             Hand { at: v(-0.40, 1.16, 0.30), palm: v(0.1, 1.0, 0.1), fingers: v(-0.6, 0.1, 0.7), curl: 0.2, ..default() };
         p.face = face(&[(SAD, 0.8), (JAW, 0.6), (BROWS, 0.7)]);
     });
-    play(&[(0.0, base), (0.4, palm), (1.3, palm), (1.8, up), (2.5, up), (3.2, base), (9.0, base)], t)
+    // Down past the shoulder, not through the chest.
+    let past = palm.mix(&up, 0.5).with(|p| {
+        p.hands[1].at = v(-0.36, 1.38, 0.42);
+        p.hands[1].elbow = v(-1.2, 0.0, 0.2);
+    });
+    play(&[(0.0, base), (0.4, palm), (1.3, palm), (1.55, past), (1.8, up), (2.5, up), (3.2, base), (9.0, base)], t)
 }
 
 /// What people beside the course are doing.

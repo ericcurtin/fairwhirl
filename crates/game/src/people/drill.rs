@@ -439,7 +439,33 @@ fn arms_stay_outside_in_a_swing() {
     assert!(list.is_empty(), "arms in the body:\n{}", list.join("\n"));
 }
 
-/// Free arms go round the body between two poses. ARMS=all measures every move.
+/// Every mood after a wait at the ball, and the way to the ball.
+fn asides(st: &Stance) -> Vec<Script> {
+    use Feeling::*;
+    let names = |n: [&'static str; 3], f: Feeling| n.into_iter().enumerate().map(move |(n, name)| (name, f, n as u32));
+    let moods = names(["pleased0", "pleased1", "pleased2"], Pleased)
+        .chain(names(["thrilled0", "thrilled1", "thrilled2"], Thrilled))
+        .chain(names(["cross0", "cross1", "cross2"], Cross))
+        .chain(names(["furious0", "furious1", "furious2"], Furious));
+    let mut all: Vec<Script> = moods
+        .map(|(name, f, n)| {
+            let mut s = vec![];
+            add(&mut s, DT, "finish", 0.3, |t| swing_pose(st, st.style, Motion::Through(3.3 + t, 1.0), t));
+            add(&mut s, DT, name, 5.0, |t| (moves::feel(st.style, f, t, n), moves::settle(t)));
+            if moves::hurls(st.style, f, n) {
+                s.retain(|f| f.0 == "finish" || f.1 <= THROW.0);
+            }
+            s
+        })
+        .collect();
+    let mut way = vec![];
+    add(&mut way, DT, "to the ball", 0.5, |_| swing_pose(st, st.style, Motion::Wait, 0.0));
+    add(&mut way, DT, "to the ball", 1.0, |t| swing_pose(st, st.style, Motion::Address, t));
+    all.push(way);
+    all
+}
+
+/// Free arms go round the body between two poses. ARMS=all tells the time in a move too.
 #[test]
 fn arms_go_round_the_body() {
     let bad = Ledger::default();
@@ -448,10 +474,10 @@ fn arms_go_round_the_body() {
         let raw = raw(name).expect("a model");
         let body = Body::new(&raw).expect("a body");
         let st = stances(g, skel)[0];
-        for script in turns(&st, DT).iter().filter(|s| all || ROUNDED.contains(&s[0].0)) {
+        for script in turns(&st, DT).iter().chain(&asides(&st)) {
             for left in [false, true] {
                 let mut now = None;
-                for frame in script.iter().take_while(|f| f.0 != "address") {
+                for frame in script {
                     let mut s = step(skel, &st, &mut now, frame, DT, left);
                     let now = joints::solved(&raw, skel, &mut s);
                     for (h, long) in body.buried(&now).into_iter().enumerate().filter(|x| x.1 > FLESH) {
@@ -744,8 +770,6 @@ const JUMP: f32 = 48.0;
 const TREMBLE: f32 = 1.5;
 /// Metres of the middle of an arm that may lie in a fold of cloth.
 const FLESH: f32 = 0.010;
-/// Moves in which the arms are known to go round the body.
-const ROUNDED: [&str; 4] = ["autograph", "juggle", "dribble", "wrestle"];
 /// ... and while he wrestles with the flagstick.
 const LEAP: f32 = 8.0;
 
