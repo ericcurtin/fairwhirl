@@ -21,6 +21,8 @@ use std::collections::HashMap;
 pub enum Order {
     /// Their middle in the world.
     Middle(Vec3),
+    /// Their middle too, but behind everything that has none of these.
+    Wood(Vec3),
     /// They lie behind everything else, and behind smaller numbers.
     Behind(u8),
 }
@@ -62,6 +64,7 @@ fn sort<T: BinnedPhaseItem>(
         let away = |e: &MainEntity| match (known.0.get(&e.id()), meshes.get(e)) {
             (Some(Order::Behind(n)), _) => 1e12 * (*n as f32 + 1.0),
             (Some(Order::Middle(p)), _) => p.distance_squared(eye),
+            (Some(Order::Wood(p)), _) => 1e10 + p.distance_squared(eye),
             (None, Some(m)) => m.transforms.world_from_local.translation.distance_squared(eye),
             _ => 1e11,
         };

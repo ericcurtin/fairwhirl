@@ -142,7 +142,7 @@ impl Quality {
                 msaa: 2,
                 pixels: 0.5,
                 trees: 0.3,
-                models: 34.0,
+                models: 24.0,
                 crowd: 0.2,
                 aniso: 1,
                 soft: false,
