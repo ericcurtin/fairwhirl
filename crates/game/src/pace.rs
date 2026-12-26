@@ -228,7 +228,7 @@ impl Plugin for PacePlugin {
         app.add_systems(Last, waits).add_systems(Startup, skills);
         app.add_systems(
             Last,
-            move |screen: Res<State<Screen>>,
+            (move |screen: Res<State<Screen>>,
                   pipes: Res<Pipes>,
                   store: Res<DiagnosticsStore>,
                   card: Option<Res<RenderDevice>>| {
@@ -272,8 +272,9 @@ impl Plugin for PacePlugin {
                     let list: Vec<_> = work.iter().map(|(n, t)| format!("{n} {t:.0}")).collect();
                     let at = (now - born).as_secs_f32();
                     let [game, draw, picture] = beat::parts();
+                    let [spare, slept] = crate::display::rested();
                     info!(
-                        "{at:6.2} s {:?}: {ms:.0} ms (game {game:.0}, drawing {draw:.0}, waiting {:.0}, graphics {picture:.0}), \
+                        "{at:6.2} s {:?}: {ms:.0} ms (game {game:.0}, drawing {draw:.0}, waiting {:.0}, graphics {picture:.0}; {spare:.0} left, slept {slept:.0}), \
                          {} shaders waiting, {}",
                         screen.get(),
                         beat::waited(),
@@ -281,7 +282,8 @@ impl Plugin for PacePlugin {
                         list.join(", ")
                     );
                 }
-            },
+            })
+            .after(beat::Waits),
         );
     }
 }

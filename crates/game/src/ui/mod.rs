@@ -677,6 +677,7 @@ fn pages(
     if s == Screen::Play && !paused && !news {
         return;
     }
+    let _t = crate::pace::took("page");
     let other = last.2 != desk.tab;
     *last = (Some(s), paused, desk.tab);
     for e in &old {

@@ -105,6 +105,7 @@ pub fn open_hole(
     if *calm < 4 {
         return;
     }
+    let _t = crate::pace::took("open the hole");
     *calm = 0;
     let map = loaded.map.clone();
     let course = &book.courses[round.plan.course];
@@ -475,6 +476,7 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
         return;
     }
     g.reach_key = Some(key);
+    let _t = crate::pace::took("reach");
     let play = g.play(round.turn).clone();
     if g.club == Club::Putter {
         let d = play.to_pin();

@@ -21,7 +21,10 @@ use bevy::{
     window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
 use std::{
-    sync::atomic::Ordering,
+    sync::atomic::{
+        AtomicU32,
+        Ordering::{self, Relaxed},
+    },
     time::{Duration, Instant},
 };
 
@@ -78,13 +81,24 @@ struct Pace {
 const FAST: f32 = 60.0;
 const EVEN: f32 = 30.0;
 
+/// Microseconds the last frame had left, and how long it really slept for them.
+static SPARE: AtomicU32 = AtomicU32::new(0);
+static SLEPT: AtomicU32 = AtomicU32::new(0);
+
+pub fn rested() -> [f32; 2] {
+    [&SPARE, &SLEPT].map(|v| v.load(Relaxed) as f32 / 1000.0)
+}
+
 /// Waits until the next frame is due.
 fn rest(mut p: ResMut<Pace>) {
     let step = Duration::from_secs_f32(1.0 / p.most);
     let now = Instant::now();
     let due = p.next.filter(|t| *t + step > now).unwrap_or(now);
     // A little early, the screen waits for its own beat.
-    std::thread::sleep(due.saturating_duration_since(now).saturating_sub(Duration::from_millis(1)));
+    let wait = due.saturating_duration_since(now).saturating_sub(Duration::from_millis(1));
+    std::thread::sleep(wait);
+    SPARE.store(wait.as_micros() as u32, Relaxed);
+    SLEPT.store(now.elapsed().as_micros() as u32, Relaxed);
     p.next = Some(due + step);
 }
 

@@ -26,6 +26,7 @@ use bevy::{
     },
     ui::UiSystems,
 };
+use std::{sync::OnceLock, time::Instant};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
@@ -56,7 +57,6 @@ pub struct Opening {
     times: Vec<f32>,
     work: Vec<f32>,
 }
-use std::{sync::OnceLock, time::Instant};
 
 /// Real seconds since the system started the program, or since the first call where it does not tell.
 pub fn since() -> f32 {
