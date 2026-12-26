@@ -134,7 +134,7 @@ impl Quality {
                 shadow_reach: 34.0,
                 sky_small: true,
                 layer_size: 512,
-                grass: 34.0,
+                grass: 20.0,
                 grass_reach: 7.0,
                 ao: false,
                 bloom: false,

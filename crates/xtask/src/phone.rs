@@ -7,6 +7,7 @@ use crate::{
     util::{self, read, sha256, write},
 };
 use fairwhirl_texels::{Packed, halve, most};
+use meshopt::{SimplifyOptions, VertexDataAdapter, simplify};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -29,6 +30,21 @@ const GROUND: u32 = 512;
 /// Buildings that are only seen from far away, and how close their corners may lie in metres.
 const FAR: [&str; 4] = ["_lod1", "village_a", "village_b", "village_white"];
 const CELL: f32 = 0.25;
+
+/// The share of triangles that a part of a model keeps, and how far its surface may move, as a share
+/// of its size. A golfer is no more than 250 pixels tall on a phone. Loose leaves cannot be made fewer.
+fn share(name: &str, part: &str) -> (f32, f32) {
+    match name.split_once('/').map_or("", |n| n.0) {
+        "people" if name.contains("crowd") => (0.5, 0.01),
+        "people" if ["brows", "lashes", "eyes", "mouth", "moustache"].contains(&part) => (0.5, 0.02),
+        "people" if part == "skin" => (0.35, 0.004),
+        "people" => (0.25, 0.01),
+        "village" if FAR.iter().any(|f| name.contains(f)) => (0.3, 0.02),
+        "village" => (0.45, 0.006),
+        "props" => (0.5, 0.01),
+        _ => (1.0, 0.0),
+    }
+}
 
 fn plain(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
     let img = image::load_from_memory(bytes)?.into_rgba8();
@@ -127,29 +143,50 @@ impl Model {
             .collect()
     }
 
-    /// Puts the faces of every part in a good order.
-    fn sort(&mut self) {
-        let parts =
-            self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
-        let lists: BTreeSet<u64> =
-            parts.filter(|p| p["mode"].as_u64().unwrap_or(4) == 4).filter_map(|p| p["indices"].as_u64()).collect();
-        for i in lists {
-            let a = &self.json["accessors"][i as usize];
-            let v = &self.json["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
-            let from = (v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0)) as usize;
-            let wide = match a["componentType"].as_u64() {
-                Some(5123) => 2,
-                Some(5125) => 4,
+    /// Leaves out triangles that hardly change the shape, and puts the others in a good order.
+    fn sort(&mut self, share: impl Fn(&str) -> (f32, f32)) {
+        let place = |j: &Value, i: u64| -> Option<(usize, usize, u64)> {
+            let a = &j["accessors"][i as usize];
+            let v = &j["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
+            let from = v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0);
+            a.get("sparse").is_none().then_some((from as usize, a["count"].as_u64()? as usize, a["componentType"].as_u64()?))
+        };
+        let j = &self.json;
+        let parts = j["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
+        let lists: BTreeMap<u64, (Option<u64>, String)> = parts
+            .filter(|p| p["mode"].as_u64().unwrap_or(4) == 4)
+            .filter_map(|p| {
+                let paint = &j["materials"][p["material"].as_u64().unwrap_or(0) as usize]["name"];
+                Some((p["indices"].as_u64()?, (p["attributes"]["POSITION"].as_u64(), paint.as_str().unwrap_or("").to_string())))
+            })
+            .collect();
+        for (i, (at, paint)) in lists {
+            let Some((from, count, kind)) = place(&self.json, i) else { continue };
+            let wide = match kind {
+                5123 => 2,
+                5125 => 4,
                 _ => continue,
             };
-            let count = a["count"].as_u64().unwrap_or(0) as usize;
-            let Some(bytes) = self.bin.get_mut(from..from + count / 3 * 3 * wide).filter(|_| a.get("sparse").is_none()) else {
-                continue;
-            };
-            let index: Vec<u32> = bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
-            for (b, n) in bytes.chunks_exact_mut(wide).zip(order(&index)) {
+            let Some(bytes) = self.bin.get(from..from + count / 3 * 3 * wide) else { continue };
+            let mut index: Vec<u32> =
+                bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
+            let (keep, off) = share(&paint);
+            if keep < 1.0
+                && let Some((from, n, 5126)) = at.and_then(|a| place(&self.json, a))
+                && let Some(b) = self.bin.get(from..from + n * 12)
+                && let Ok(corners) = VertexDataAdapter::new(b, 12, 0)
+            {
+                let few =
+                    simplify(&index, &corners, (index.len() as f32 * keep) as usize / 3 * 3, off, SimplifyOptions::None, None);
+                if !few.is_empty() {
+                    index = few;
+                }
+            }
+            let index = order(&index);
+            for (b, n) in self.bin[from..].chunks_exact_mut(wide).zip(&index) {
                 b.copy_from_slice(&n.to_le_bytes()[..wide]);
             }
+            self.json["accessors"][i as usize]["count"] = json!(index.len());
         }
     }
 
@@ -349,7 +386,7 @@ fn model(keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>
     if name.starts_with("village/") && FAR.iter().any(|f| name.contains(f)) {
         m.thin(CELL)?;
     }
-    m.sort();
+    m.sort(|part| share(name, part));
     out.push((name.to_string(), m.write()?));
     Ok(out)
 }
