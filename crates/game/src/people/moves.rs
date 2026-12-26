@@ -1658,7 +1658,8 @@ pub fn bystander(w: Watch, t: f32, r: f32, habit: Habit, g: &Girth, look: Vec3) 
             for s in 0..2 {
                 let k = if s == 0 { 1.0 } else { -1.0 };
                 let wave = (t * 9.0 + s as f32 * 1.4).sin() * 0.08;
-                p.hands[s] = fist(v(k * 0.30 + wave, 1.78 + hop * 0.08, 0.12), v(k * 0.1, 1.0, 0.0));
+                // Up and away from the head.
+                p.hands[s] = fist(v(k * 0.38 + wave, 2.00 + hop * 0.06, 0.14), v(k * 0.2, 1.0, 0.0));
             }
             if kind == 1 {
                 p.hands[0] = stand().hands[0];

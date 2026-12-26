@@ -3,11 +3,12 @@
 
 use super::{Desk, gallery::Gallery};
 use crate::{
-    app::{Book, Profile, Round, Screen},
+    app::{Book, Mode, Profile, Round, Screen, Stage},
     camera::{Eye, FOV},
     director::{Director, View},
     opening::{Act, Opening},
     people::{Actor, Arriving, Leaving, Who},
+    play::Game,
     portraits::Sitting,
     world::{Loaded, Order, Ready, Soon, kit::Kit},
 };
@@ -44,6 +45,12 @@ fn place(s: Screen, act: Act) -> Option<(f32, f32)> {
     }
 }
 
+/// Whether the page after this is the one with the results. Whoever stands there gets ready now.
+fn nearly_over(stage: Stage, r: &Round) -> bool {
+    let done = r.players.first().is_some_and(|p| p.card.holes.len() >= r.plan.holes);
+    matches!(stage, Stage::HoleOver | Stage::Replay) && r.plan.mode == Mode::Stroke && done
+}
+
 fn scene(
     mut commands: Commands,
     screen: Res<State<Screen>>,
@@ -51,12 +58,15 @@ fn scene(
     order: Option<Res<Order>>,
     ready: Res<Ready>,
     (book, me, desk, kit): (Res<Book>, Res<Profile>, Res<Desk>, Res<Kit>),
-    (round, opening): (Option<Res<Round>>, Res<Opening>),
+    (game, round, opening): (Option<Res<Game>>, Option<Res<Round>>, Res<Opening>),
     (gltfs, server, soon): (Res<Assets<Gltf>>, Res<AssetServer>, Option<Res<Soon>>),
     mut shown: Local<Option<(Entity, String, Screen, Entity)>>,
     leaving: Query<Entity, With<Leaving>>,
 ) {
-    let s = *screen.get();
+    let mut s = *screen.get();
+    if s == Screen::Play && game.zip(round.as_ref()).is_some_and(|(g, r)| nearly_over(g.stage, r)) {
+        s = Screen::Results;
+    }
     // The land is worked out while the pictures are still being read.
     if order.is_none() && soon.is_none() && (ready.0 || s == Screen::Loading) && s != Screen::Play {
         commands.insert_resource(Order { course: 0, hole: VIEW_HOLE, pin: 1, wind: Vec2::new(1.5, -2.0) });
@@ -106,9 +116,10 @@ fn scene(
 /// Somebody new is drawn this far under the ground first.
 const DEEP: f32 = 200.0;
 
-/// Brings somebody new up once no part of them is missing.
+/// Brings somebody new up once no part of them is missing, and not while somebody still plays.
 fn arrive(
     mut commands: Commands,
+    screen: Res<State<Screen>>,
     pipes: Res<crate::pipes::Pipes>,
     mut all: Query<(Entity, &mut Arriving, &mut Actor, &mut Transform)>,
     mut frames: Local<u32>,
@@ -116,7 +127,7 @@ fn arrive(
     *frames = if all.is_empty() { 0 } else { *frames + 1 };
     for (e, mut n, mut a, mut t) in &mut all {
         n.0 = if a.stands() && pipes.waiting() == 0 { n.0 + 1 } else { 0 };
-        if n.0 > 4 || (a.stands() && *frames > 240) {
+        if *screen.get() != Screen::Play && (n.0 > 4 || (a.stands() && *frames > 240)) {
             t.translation.y += DEEP;
             a.afresh();
             commands.entity(e).try_remove::<Arriving>();

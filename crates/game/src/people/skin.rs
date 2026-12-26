@@ -47,11 +47,15 @@ const FACE: Vec4 = Vec4::new(0.0, 0.10, 0.0, 0.0);
 /// Spectators, clothes and all: against the sun they are no darker than the golfer beside them.
 const PERSON: Vec4 = Vec4::new(0.30, 0.24, 0.05, 0.0);
 
+/// The same on simple graphics cards, where every pixel counts: what they wear shines a little by itself.
+/// Candela per square metre, a share of the sun.
+const GLOW: LinearRgba = LinearRgba { red: 940.0, green: 880.0, blue: 850.0, alpha: 1.0 };
+
 /// Swaps the plain materials of new people, once for each picture.
 pub fn dress(
     mut commands: Commands,
     new: Query<(Entity, &MeshMaterial3d<StandardMaterial>, &GltfMaterialName), Added<GltfMaterialName>>,
-    plain: Res<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
     mut skins: ResMut<Assets<SkinMaterial>>,
     q: Res<Quality>,
     mut done: Local<HashMap<AssetId<StandardMaterial>, AssetId<SkinMaterial>>>,
@@ -62,14 +66,25 @@ pub fn dress(
             "hair" | "hairline" => HAIR,
             "eyes" => EYES,
             "brows" | "lashes" | "mouth" => FACE,
-            // On simple graphics cards every pixel counts.
             "person" if q.tier > Tier::Low => PERSON,
+            "person" => {
+                if plain.get(&m.0).is_some_and(|b| b.emissive == LinearRgba::BLACK)
+                    && let Some(mut b) = plain.get_mut(&m.0)
+                {
+                    (b.emissive, b.emissive_exposure_weight) = (GLOW, 1.0);
+                    b.emissive_texture = b.base_color_texture.clone();
+                }
+                continue;
+            }
             _ => continue,
         };
         let Some(base) = plain.get(&m.0) else { continue };
         let known = done.get(&m.0.id()).and_then(|s| skins.get_strong_handle(*s));
         let skin = known.unwrap_or_else(|| {
             let mut base = base.clone();
+            if look == PERSON {
+                (base.emissive, base.emissive_texture) = (LinearRgba::BLACK, None);
+            }
             if look == SKIN {
                 base.perceptual_roughness = base.perceptual_roughness.max(0.55);
                 // Little shine at flat angles, so that the sky does not turn cheeks grey.

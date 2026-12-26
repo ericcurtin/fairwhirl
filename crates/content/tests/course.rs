@@ -272,3 +272,23 @@ fn walls_change_no_other_shot() {
     println!("{same} the same, {met} met a wall");
     assert!(same > met * 10);
 }
+
+/// Larger galleries stand behind a rope.
+#[test]
+fn a_rope_is_in_front_of_every_large_gallery() {
+    let mut bare = vec![];
+    for (name, map) in maps() {
+        for (x, d, n) in map.hole.crowd.iter().filter(|c| c.2 >= 14) {
+            let at = fairwhirl_content::terrain::world((*x, *d));
+            let near = |p: DVec3, room: f64| DVec2::new(p.x, p.z).distance(at) < room;
+            let people = map.people.iter().filter(|p| near(p.pos, 9.0)).count();
+            // Not only two posts beside each other.
+            let posts: Vec<_> = map.ropes.iter().flatten().filter(|p| near(**p, 9.0)).collect();
+            let long = posts.iter().flat_map(|a| posts.iter().map(|b| a.distance(**b))).fold(0.0, f64::max);
+            if people >= 8 && long < 3.5 {
+                bare.push(format!("{name}: {n} people at ({x}, {d}), {people} there, rope {long:.1} m"));
+            }
+        }
+    }
+    assert!(bare.is_empty(), "{} galleries without a rope\n{}", bare.len(), bare.join("\n"));
+}

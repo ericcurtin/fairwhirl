@@ -924,12 +924,13 @@ impl HoleMap {
             }
             if n >= 14 && placed.len() >= 8 {
                 let half = row * 0.5 * BESIDE + 0.8;
-                let posts = libm::round(half * 2.0 / 3.6).max(1.0);
+                // Closer beside a tee, where the rope ends level with it.
+                let posts = libm::round(half * 2.0 / if tee { 1.8 } else { 3.6 }).max(1.0);
                 let mut rope: Vec<DVec3> = Vec::new();
                 for i in 0..=posts as i32 {
                     let a = base + (i as f64 / posts * 2.0 - 1.0) * half / radius;
-                    let q = focus + DVec2::from_angle(a) * (radius - 1.1);
-                    if self.stands(q) {
+                    let [q, behind] = [1.1, 0.0].map(|near| focus + DVec2::from_angle(a) * (radius - near));
+                    if self.takes_a_post(q) && !self.in_tee_lane(behind) {
                         rope.push(DVec3::new(q.x, self.height(q.x, q.y), q.y));
                     } else if rope.len() > 1 {
                         self.ropes.push(core::mem::take(&mut rope));
@@ -942,6 +943,21 @@ impl HoleMap {
                 }
             }
         }
+    }
+
+    /// Whether a post of a rope may stand here: nearer to play than people, but not in anybody's way.
+    fn takes_a_post(&self, q: DVec2) -> bool {
+        let s = self.spot(q.x, q.y);
+        let up = DVec3::new(q.x, self.height(q.x, q.y) + 0.6, q.y);
+        s.fairway > 1.0
+            && s.green > 3.0
+            && s.bunker > 0.4
+            && s.tee > 1.5
+            && s.shore > 2.0
+            && self.normal(q.x, q.y).y > 0.80
+            && self.water(q.x, q.y).is_none()
+            && self.post(up).is_none()
+            && !self.on_approach(q)
     }
 
     /// Whether a spectator may stand here.
