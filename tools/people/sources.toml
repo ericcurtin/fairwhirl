@@ -45,7 +45,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/bruno_v2.glb"
+path = "people/bruno_v3.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -227,7 +227,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/moss_v2.glb"
+path = "people/moss_v3.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [

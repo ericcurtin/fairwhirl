@@ -33,6 +33,10 @@ const SIDE: f32 = 5.0;
 const ROUND: f32 = 5.5;
 const BEHIND: f32 = 12.0;
 const WALK: f32 = 1.7;
+/// From one footprint to the next.
+const STEP: f32 = 0.66;
+/// Radians a second.
+const TURN: f32 = 3.6;
 /// Shoulder to shoulder.
 const APART: f32 = 0.85;
 
@@ -214,8 +218,8 @@ impl Spot {
     }
 
     #[cfg(test)]
-    pub fn now(&self) -> Vec3 {
-        self.now
+    pub fn now(&self) -> (Vec3, f32) {
+        (self.now, self.yaw)
     }
 
     pub fn arrived(&self) -> bool {
@@ -237,13 +241,21 @@ impl Spot {
         let d = (self.to - self.now).with_y(0.0);
         let walks = d.length() > 0.04;
         if walks {
-            let go = d.normalize() * (WALK * dt).min(d.length());
+            // Turns first, so that nobody walks sideways.
+            let turned = (Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos()).dot(d.normalize()) * 1.4 - 0.4).clamp(0.0, 1.0);
+            let go = d.normalize() * (WALK * turned * dt).min(d.length());
             self.now += go;
-            self.step += go.length() / 0.72;
+            self.step += go.length() / STEP;
             face = d.x.atan2(d.z);
         }
         let by = (face - self.yaw + PI).rem_euclid(TAU) - PI;
-        self.yaw += by * (1.0 - (-dt * if walks { 7.0 } else { 2.2 }).exp());
+        let by = by * (1.0 - (-dt * if walks { 7.0 } else { 2.2 }).exp());
+        let by = by.clamp(-TURN * dt, TURN * dt);
+        self.yaw += by;
+        // The feet go along with a turn.
+        if walks {
+            self.step += by.abs() * 0.45;
+        }
         walks.then_some(self.step)
     }
 
@@ -280,10 +292,13 @@ const LONG: f32 = 0.076;
 /// Legs of somebody walking, `s` in steps.
 pub fn walk(p: &mut Pose, s: f32) {
     for (i, foot) in p.feet.iter_mut().enumerate() {
-        let a = (s + i as f32) * PI;
-        foot.at.z += a.cos() * 0.24;
-        foot.at.y += (-a.sin()).max(0.0) * 0.09;
-        foot.heel += (-a.cos()).max(0.0) * 26.0;
+        let a = (s + i as f32).rem_euclid(2.0);
+        // On the ground it stays where it is while the body goes on. Then it swings past the other one.
+        let u = (a - 1.0).max(0.0);
+        let far = if a < 1.0 { 0.5 - a } else { u * u * (3.0 - 2.0 * u) - 0.5 };
+        foot.at.z += far * STEP;
+        foot.at.y += (u * PI).sin() * 0.05;
+        foot.heel += if a < 1.0 { ((a - 0.55) / 0.45).max(0.0) } else { (1.0 - u * 1.6).max(0.0) } * 28.0;
     }
     for (i, hand) in p.hands.iter_mut().enumerate() {
         hand.at.z += ((s + i as f32) * PI).cos() * -0.10;
@@ -295,6 +310,21 @@ pub fn walk(p: &mut Pose, s: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_foot_on_the_ground_does_not_slide() {
+        let at = |s: f32| {
+            let mut p = super::super::moves::stand();
+            walk(&mut p, s);
+            p.feet.map(|f| f.at + Vec3::Z * s * STEP)
+        };
+        for i in 0..400 {
+            let (a, b) = (at(i as f32 * 0.01), at(i as f32 * 0.01 + 0.01));
+            let still = (0..2).filter(|f| a[*f].distance(b[*f]) < 1e-3).count();
+            let jump = (0..2).map(|f| a[f].distance(b[f])).fold(0.0, f32::max);
+            assert!(still > 0 && jump < 0.03, "both feet move at {:.2}, {jump:.3} m", i as f32 * 0.01);
+        }
+    }
 
     #[test]
     fn everybody_steps_out_of_the_line() {

@@ -121,7 +121,7 @@ pub struct Golfer {
 }
 
 fn bruno() -> String {
-    "bruno_v2".into()
+    "bruno_v3".into()
 }
 
 pub const MAX_LEVEL: u32 = 20;

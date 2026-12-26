@@ -1576,6 +1576,10 @@ impl Habit {
             Habit::Shade => {
                 p.hands[1] =
                     hand(v(-0.085, g.brow + 0.04, g.brim + 0.055), v(0.1, -1.0, 0.1), v(0.9, 0.25, 0.25), v(-0.7, -0.1, 0.1));
+                // The hand goes with the head.
+                let turn = Quat::from_rotation_y(p.look.x.atan2(p.look.z).clamp(-0.5, 0.9));
+                let h = &mut p.hands[1];
+                (h.at, h.palm, h.fingers) = (turn * h.at, turn * h.palm, turn * h.fingers);
                 rest(p, k);
             }
             Habit::Lazy => {

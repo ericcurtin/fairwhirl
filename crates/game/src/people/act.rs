@@ -511,9 +511,17 @@ pub fn join(p: &mut Pose, m: Manner, w: Watch, foam: bool, g: &Girth, t: f32) {
             }
             // The free hand bangs on the boards.
             let bang = (t * beat).sin().max(0.0);
-            p.hands[0] = fist(v(0.24, 0.98 + 0.30 * bang, 0.46), v(0.0, 0.2, 1.0));
+            // Flat hands: they have no fingers that close.
+            let slap = |x: f32, up: f32| Hand {
+                at: v(x, 0.98 + 0.30 * up, 0.46),
+                palm: v(0.0, -1.0, 0.2),
+                fingers: v(-x * 0.6, 0.2, 1.0),
+                curl: 0.1,
+                ..default()
+            };
+            p.hands[0] = slap(0.24, bang);
             if !foam {
-                p.hands[1] = fist(v(-0.24, 0.98 + 0.30 * (-t * beat).sin().max(0.0), 0.46), v(0.0, 0.2, 1.0));
+                p.hands[1] = slap(-0.24, (-t * beat).sin().max(0.0));
             }
             p.chest.y += 10.0;
             p.root.y = if loud { (t * beat * 0.5).sin().max(0.0) * 0.10 } else { 0.0 };

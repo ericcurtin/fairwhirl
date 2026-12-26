@@ -316,7 +316,7 @@ fn cast(
             .id();
         // The slap shot keeps his own bag at hand, to kick.
         if who == Who::Caddie
-            && id != "moss_v2"
+            && id != "moss_v3"
             && let Some(bag) = kit.models.get("props/golf_bag").and_then(|h| gltfs.get(h)?.default_scene.clone())
         {
             let bag = commands.spawn((WorldAssetRoot(bag), BAG, Visibility::default(), ChildOf(e))).id();
@@ -924,7 +924,7 @@ fn act(
         };
         // The ground under the feet where they are now, not where they are going.
         let under = |f: &rig::Foot, off: Vec3| {
-            if !matches!(a.who, Who::Golfer(_)) {
+            if matches!(a.who, Who::Fan { .. } | Who::Model) {
                 return 0.0;
             }
             let p = (pose.root + Quat::from_rotation_y(pose.root_yaw.to_radians()) * f.at) * k;
@@ -1104,8 +1104,16 @@ fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool) -> Pose 
             p = p.mirror();
         }
         let (hand, k) = if left { (0, 1.0) } else { (1, -1.0) };
-        p.hands[hand].at = Vec3::new(0.2 * k, 1.38, 0.05) + ahead * 0.52;
-        p.hands[hand].fingers = ahead;
+        // A long arm, a little above level, and one finger.
+        let to = (ahead + Vec3::Y * 0.10).normalize();
+        p.hands[hand] = rig::Hand {
+            at: Vec3::new(0.19 * k, 1.40, 0.02) + to * 0.60,
+            palm: Vec3::new(-0.6 * k, -0.8, 0.0),
+            fingers: to,
+            curl: 1.0,
+            point: 1.0,
+            ..default()
+        };
         p.look = ahead.lerp(look, 0.3);
     }
     if watch == Watch::Idle && bag {

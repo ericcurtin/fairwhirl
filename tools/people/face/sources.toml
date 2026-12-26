@@ -16,7 +16,7 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/bruno_v2.png"
+path = "people/face/bruno_v3.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
@@ -205,7 +205,7 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/moss_v2.png"
+path = "people/face/moss_v3.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []

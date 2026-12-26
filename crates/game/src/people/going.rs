@@ -131,6 +131,7 @@ fn to_ball(from: &Pose, to: &Pose, u: f32) -> Pose {
             palm: a.palm.lerp(v(-side, 0.0, 0.0), ahead),
             fingers: a.fingers.lerp(v(0.0, -0.5, 0.85), ahead),
             curl: a.curl + (0.35 - a.curl) * ahead,
+            point: 0.0,
             lock: (a.lock * lets_go).max(b.lock * takes[s]),
             elbow: a.elbow.lerp(b.elbow, ahead) + v(side, 0.0, 0.0) * far * (ahead * PI).sin(),
         };

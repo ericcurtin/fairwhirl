@@ -97,7 +97,7 @@
                 "Three-time champion, meet one-time ME!",
             ],
         ),
-        caddie: "moss_v2",
+        caddie: "moss_v3",
         friends: [
             (name: "Gran", role: "His grandmother", model: "guest_gran", says: [
                 "I've got you on the kitchen radio, love. Mind the flowers.",
@@ -122,7 +122,7 @@
                 "A putt is a whisper. You're a brass band.",
                 "Let Vane talk. Hot air never filled a cup.",
             ]),
-            (name: "Moss", role: "His caddie, since Tuesday", model: "moss_v2", says: [
+            (name: "Moss", role: "His caddie, since Tuesday", model: "moss_v3", says: [
                 "I found the bag. Then I found your bag.",
                 "I'd say it's a seven. I'd also say it's Thursday.",
             ]),

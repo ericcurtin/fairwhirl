@@ -823,7 +823,7 @@ fn bodies_in_full() {
 /// The bag stands beside the caddie, whatever he does.
 #[test]
 fn bags_stand_beside_caddies() {
-    let mut caddies: Vec<String> = golfers().into_iter().map(|g| g.caddie).filter(|c| c != "moss_v2").collect();
+    let mut caddies: Vec<String> = golfers().into_iter().map(|g| g.caddie).filter(|c| c != "moss_v3").collect();
     caddies.sort();
     caddies.dedup();
     let moods = [Watch::Idle, Watch::Point, Watch::Track, Watch::Clap, Watch::Cheer, Watch::Groan];

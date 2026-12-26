@@ -823,10 +823,10 @@ def juno_v2():
     return h, D, H, dict(top=(g2, paint_t, 2048), bottom=(g, paint_b, 1024), shoes=sh, band=(g4, lambda P, N, i, A: (np.broadcast_to(must, P.shape) * (1 + .1 * noise(P * 300, 1))[..., None], .0006 * noise(P * 300, 1)), 128))
 
 
-def moss_v2(): return bruno_v2("moss")
+def moss_v3(): return bruno_v3("moss")
 
 
-def bruno_v2(kind="bruno"):
+def bruno_v3(kind="bruno"):
     """The caddies. Moss borrowed the overalls and never gave them back."""
     neat = kind == "bruno"; sp = people.BRUNO if neat else people.MOSS; h = body.Human(sp); h.bvh(); h.skull = hair.Skull(h)
     H = hair.shaggy(h, sp["hair"]); D = Dress(h); t = D.t; n = h.names; sk = h.skull
@@ -866,6 +866,9 @@ def bruno_v2(kind="bruno"):
     bd = geo.even_edges(outside(bd, d, s.F, .010, 9), X.F, 4)
     br, brr = seal(X, q.v, bd, .010, .004)
     g2 = Garment(h, "bib"); W2 = hem_weights(br.v, br.M @ h.W, d, s.F, W, hip + .32, hip + .20)
+    # Between the legs the hem goes with both of them, or it tears in the middle at every step.
+    y, x = br.v[:, 1], br.v[:, 0]; L = .85 * smooth(hip + .06, hip - .11, y); l = smooth(-.09, .09, x); T = np.zeros_like(W2); n = h.names.index
+    T[:, n("pelvis")] = 1 - L; T[:, n("thigh_l")] = L * l; T[:, n("thigh_r")] = L * (1 - l); k = smooth(hip + .12, hip + .02, y)[:, None]; W2 = W2 * (1 - k) + T * k
     c2 = np.array([brr[f].mean(0) for f in br.F]); g2.add(br.v, br.F, W2, brr, panel=(c2[:, 2] > h.J["l-shoulder"][2] - .005) * 1, id=0)
     be = [q.v[l] for l in geo.boundary(X.F)]; cad = marks.word("CADDIE")
     zc = h.J["l-shoulder"][2]; sh = h.J["l-shoulder"][1]

@@ -138,8 +138,9 @@ fn make_game(round: &Round, loaded: &Loaded, book: &Book, profile: &Profile, ros
             None => Bag::new(skill),
         });
         let mut game = Game::new(map, bags.collect(), &tees, air, rng);
-        if let Some(c) = conditions {
-            game.prepare(&c, wind);
+        match conditions {
+            Some(c) => game.prepare(&c, wind),
+            None => game.plan_ahead(),
         }
         game
     })
@@ -210,11 +211,21 @@ impl Game {
         self.set_up(round, pace, moments);
     }
 
+    /// The first shot is worked out before the hole opens, so that nothing turns once everybody stands there.
+    fn plan_ahead(&mut self) {
+        let Some(turn) = self.up_next() else { return };
+        let play = &self.plays[turn];
+        let p = bot::plan(&self.map, play.ball, play.lie, self.bag(turn), self.air, false);
+        (self.club, self.heading) = (p.club, p.heading);
+        self.advice = Some(p);
+    }
+
     /// Whoever's turn it is walks up to the ball.
     fn set_up(&mut self, round: &Round, pace: impl Fn(u64) -> Option<f64>, moments: &mut MessageWriter<Moment>) {
         let turn = round.turn;
         let play = &self.plays[turn];
         let (ball, lie) = (play.ball, play.lie);
+        let known = self.advice.take().filter(|_| self.stage == Stage::Flyover);
         self.live = None;
         self.line = None;
         self.cheer = None;
@@ -229,7 +240,10 @@ impl Game {
         (self.reach, self.reach_key, self.reaching) = (None, None, None);
         self.chosen = None;
         self.club = self.first_club(turn);
-        if self.club != Club::Putter {
+        if let Some(p) = known {
+            (self.club, self.heading) = (p.club, p.heading);
+            self.advice = Some(p);
+        } else if self.club != Club::Putter {
             let (map, bag, air, full) = (self.map.clone(), self.bag(turn).clone(), self.air, round.with_sensor);
             let pace = pace(round.players[turn].who).filter(|p| full && (p - bag.skill.strength).abs() > 0.015);
             let lies = self.lies;

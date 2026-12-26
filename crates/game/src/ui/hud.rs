@@ -1451,7 +1451,7 @@ fn follow(
     if let Some((who, _)) = &hud.speech {
         let id = book.golfers.iter().find(|g| g.name == *who).map(|g| me.settings.worn(g));
         let friend = || book.golfers.iter().flat_map(|g| &g.friends).find(|f| f.name == *who).map(|f| f.model.as_str());
-        let id = id.or_else(friend).unwrap_or("bruno_v2");
+        let id = id.or_else(friend).unwrap_or("bruno_v3");
         if let Some(face) = g.faces.get(id) {
             for mut i in &mut icons.p1() {
                 if i.image != *face {
