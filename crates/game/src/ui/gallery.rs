@@ -122,6 +122,8 @@ pub fn stock(
                 );
             }
         }
+        // Every shot changes the rings of today, and nobody looks at the old ones again.
+        g.rings.retain(|k, _| *k == [0; 3] || keys.contains(k) || seen.contains(k));
         *seen = keys;
     }
 }
