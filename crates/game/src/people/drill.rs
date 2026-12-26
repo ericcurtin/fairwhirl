@@ -454,6 +454,31 @@ fn a_held_club_is_steady() {
     assert!(list.is_empty(), "trembling:\n{}", list.join("\n"));
 }
 
+/// Before a putt he dreams with his eyes shut, and the putter stays behind the ball all the while.
+#[test]
+fn a_dreaming_golfer_keeps_the_club_down() {
+    everybody(|g, name, skel| {
+        if g.style != SwingStyle::SlapShot {
+            return;
+        }
+        let mut st = Stance::new(Club::Putter, &g.putter, skel.size, g.style);
+        st.suit(skel);
+        for left in [false, true] {
+            let mut now = None;
+            let mut at = None;
+            for i in 0..300 {
+                let t = i as f32 * DT;
+                let (want, rate) = swing_pose(&st, st.style, Motion::Address, 0.0);
+                let want = want.with(|p| moves::breathe(p, t));
+                let s = step(skel, &st, &mut now, &("dream", t, want, rate), DT, left);
+                let head = s.grip + s.club * Vec3::NEG_Y * st.make.len;
+                let off = head.distance(*at.get_or_insert(head)) * 1000.0;
+                assert!(off < 3.0, "{name}, left {left}: the putter is {off:.0} mm off at {t:.2}");
+            }
+        }
+    });
+}
+
 /// Both arms stay in front of or beside the clothed body at the ball, while they waggle, all the way through a swing and
 /// in the finish that is held: the middle of an arm keeps its flesh off the chest.
 #[test]

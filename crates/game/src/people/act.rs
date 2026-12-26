@@ -429,8 +429,13 @@ pub fn calm(putting: f64, g: &Game, round: &Round) -> f64 {
     if dreams && matters(g, round) { (putting + 0.12).min(1.0) } else { putting }
 }
 
-/// Seconds the calming-down takes. The player may putt at any time.
-const DREAM: f32 = 3.4;
+/// Eyes shut, a long breath, and a smile, on top of how he stands at the ball. Hands and club stay where they are.
+pub fn calms(style: SwingStyle, g: &Game, round: &Round, p: &mut Pose) {
+    let at_ball = g.stage == Stage::Aim && g.motion == Motion::Address && g.club == Club::Putter;
+    if style == SwingStyle::SlapShot && at_ball && !round.with_sensor && matters(g, round) {
+        breathe(p, g.clock);
+    }
+}
 
 /// Where a ball to play with is, in the golfer's own measure.
 #[derive(Clone, Copy, Debug)]
@@ -441,7 +446,7 @@ pub enum Spare {
 }
 
 /// What the body does before a shot, instead of only standing at the ball. A pull ends it at once.
-pub fn before(style: SwingStyle, g: &Game, round: &Round, ball: Vec3, p: Pose) -> Option<(Pose, Option<Spare>)> {
+pub fn before(style: SwingStyle, g: &Game, round: &Round, ball: Vec3) -> Option<(Pose, Option<Spare>)> {
     if g.stage != Stage::Aim || g.motion != Motion::Address || round.with_sensor {
         return None;
     }
@@ -449,22 +454,7 @@ pub fn before(style: SwingStyle, g: &Game, round: &Round, ball: Vec3, p: Pose) -
     let first = g.play(round.turn).strokes == 0;
     let lie = g.play(round.turn).lie;
     match style {
-        SwingStyle::SlapShot if g.club == Club::Putter => {
-            // Eyes shut, a long breath, and a smile.
-            let k = smooth(u / 0.4) * smooth((DREAM - u) / 0.5);
-            (matters(g, round) && k > 0.0).then(|| {
-                let p = p.with(|p| {
-                    let air = (u * 2.6).sin();
-                    p.chest.y -= (16.0 + 3.0 * air) * k;
-                    p.hips.y += 0.05 * k;
-                    p.look = p.look.lerp(Vec3::new(0.0, 0.25, 1.0), k);
-                    p.tilt += 8.0 * k;
-                    (p.face[0], p.face[1]) = (k, k);
-                    p.face[SMILE] = 0.9 * k;
-                });
-                (p, None)
-            })
-        }
+        SwingStyle::SlapShot if g.club == Club::Putter => None,
         SwingStyle::SlapShot => {
             // The ball gets a talking-to after a bad one.
             let cross = matches!(g.feeling, Feeling::Cross | Feeling::Furious) && !first;
@@ -839,7 +829,7 @@ fn dream(
         return;
     };
     let on = g.stage == Stage::Aim
-        && (0.25..DREAM).contains(&g.clock)
+        && (DREAM.0..DREAM.1).contains(&g.clock)
         && now.players[now.turn].golfer == "crappy"
         && !now.with_sensor
         && matters(&g, &now);
@@ -847,8 +837,8 @@ fn dream(
         shown.iter().for_each(|(e, _)| commands.entity(e).try_despawn());
         return;
     }
-    let u = g.clock - 0.25;
-    let k = smooth(u / 0.35) * smooth((DREAM - g.clock) / 0.3);
+    let u = g.clock - DREAM.0;
+    let k = smooth(u / 0.35) * smooth((DREAM.1 - g.clock) / 0.3);
     for (_, mut x) in &mut shown {
         let size = if t.small { 0.70 } else { 1.0 };
         x.scale = Vec2::splat(size * if t.calm { 1.0 } else { k.max(0.02) });

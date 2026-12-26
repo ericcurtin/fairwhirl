@@ -894,6 +894,23 @@ impl Stance {
     }
 }
 
+/// Seconds after he comes to the ball in which he calms down before a putt. The player may putt at any time.
+pub const DREAM: (f32, f32) = (0.8, 4.0);
+
+/// Eyes shut, a long breath, and a smile, on top of how he stands at the ball.
+pub fn breathe(p: &mut Pose, u: f32) {
+    let k = smooth((u - DREAM.0) / 0.5) * smooth((DREAM.1 - u) / 0.5);
+    if k <= 0.0 {
+        return;
+    }
+    // No higher than his arms reach, or the club comes off the ground.
+    p.chest.y -= (1.6 + 0.8 * (u * 2.6).sin()) * k;
+    p.look = p.look.lerp(Vec3::new(0.0, 0.25, 1.0), k);
+    p.tilt += 8.0 * k;
+    (p.face[0], p.face[1]) = (k, k);
+    p.face[SMILE] = 0.9 * k;
+}
+
 /// Cannot stand still while the club is up: the heels come up in turn, knees and hips give.
 /// Hands and club stay where they are.
 pub fn itch(p: &mut Pose, pull: f32, t: f32) {
