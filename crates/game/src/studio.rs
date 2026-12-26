@@ -90,6 +90,8 @@ pub struct Args {
     pub latency: Option<NonZeroU32>,
     /// Draw with systems side by side.
     pub many: bool,
+    /// Frames a second that a phone may draw, whatever it can hold.
+    pub most: Option<f32>,
     /// Log the memory in use.
     pub memory: bool,
     /// Log clubs in bodies, feet in the ground and words on words.
@@ -119,7 +121,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
   --pace        log every late frame and why, and the usual times every ten seconds
-  --present auto|fifo|mailbox|immediate, --latency 1..3, --threads one|many
+  --present auto|fifo|mailbox|immediate, --latency 1..3, --threads one|many, --most FRAMES
                 how pictures get to the screen, to find out why it is slow
   --memory      log the memory in use every ten seconds
   --watch       log what must never be seen, such as a club in somebody
@@ -155,6 +157,7 @@ impl Args {
             present: None,
             latency: None,
             many: false,
+            most: None,
             memory: false,
             watch: false,
             windowed: None,
@@ -199,6 +202,7 @@ impl Args {
                 "--present" => a.present = crate::beat::mode(&v()),
                 "--latency" => a.latency = v().parse().ok().and_then(|n: u32| NonZeroU32::new(n.min(3))),
                 "--threads" => a.many = v() == "many",
+                "--most" => a.most = v().parse().ok(),
                 "--memory" => a.memory = true,
                 "--watch" => a.watch = true,
                 "--windowed" => a.windowed = Some(true),

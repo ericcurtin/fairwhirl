@@ -166,6 +166,7 @@ impl Game {
             speech_left: 0.0,
             reach: None,
             reach_key: None,
+            reaching: None,
             undo: None,
             chosen: None,
             guess: None,
@@ -209,7 +210,7 @@ impl Game {
         self.grid = lie == Surface::Green;
         self.heading = bot::heading(ball, self.map.pin);
         self.advice = None;
-        self.reach_key = None;
+        (self.reach, self.reach_key, self.reaching) = (None, None, None);
         self.chosen = None;
         self.club = self.first_club(turn);
         if self.club != Club::Putter {
@@ -472,6 +473,10 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
     }
     let r = |v: f64, k: f64| (v * k).round() as i64;
     let key = (g.club, r(g.heading, 700.0), r(g.intent.shape, 20.0), r(g.intent.spin, 20.0));
+    if let Some(task) = &mut g.reaching {
+        let Some(r) = block_on(poll_once(task)) else { return };
+        (g.reach, g.reaching) = (Some(r), None);
+    }
     if g.reach_key == Some(key) {
         return;
     }
@@ -493,9 +498,18 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
     };
     let mut sim = Sim::new(play.ball, l, g.heading, g.air, None);
     sim.turf = g.turf;
-    sim.finish(&*g.map);
-    let land = sim.landed.unwrap_or(sim.ball.pos);
-    g.reach = Some(Reach { carry: sim.carry(), total: sim.total(), land, end: sim.ball.pos });
+    let map = g.map.clone();
+    let mut run = move || {
+        sim.finish(&*map);
+        let land = sim.landed.unwrap_or(sim.ball.pos);
+        Reach { carry: sim.carry(), total: sim.total(), land, end: sim.ball.pos }
+    };
+    // A whole flight is too long for one frame of a small processor.
+    if crate::bundle::lean() {
+        g.reaching = Some(AsyncComputeTaskPool::get().spawn(async move { run() }));
+    } else {
+        g.reach = Some(run());
+    }
 }
 
 /// Power that should reach the target with this club.

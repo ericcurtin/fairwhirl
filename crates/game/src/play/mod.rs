@@ -171,6 +171,7 @@ pub struct Game {
     /// Predicted run of the chosen club, for the landing mark.
     pub reach: Option<Reach>,
     reach_key: Option<(Club, i64, i64, i64)>,
+    reaching: Option<Task<Reach>>,
     undo: Option<Undo>,
     /// The club picked by hand for this shot. Without one the club is a suggestion.
     pub chosen: Option<Club>,

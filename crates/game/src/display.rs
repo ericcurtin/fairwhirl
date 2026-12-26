@@ -254,7 +254,9 @@ fn measure(
     let hardest = g.work.get(g.work.len() * 9 / 10).copied();
     g.times.clear();
     g.work.clear();
-    if PHONE && pace.most > EVEN {
+    if let Some(m) = args.most {
+        pace.most = m;
+    } else if PHONE && pace.most > EVEN {
         if typical > 1.0 / 55.0 {
             info!("{:.0} ms a frame, so 30 frames a second from here on", typical * 1000.0);
             pace.most = EVEN;
