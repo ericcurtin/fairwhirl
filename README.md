@@ -14,7 +14,7 @@ No accounts, no ads, no purchases.
 | Android 9 and later | [APK](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-android.apk) |
 | iPhone and iPad | [Unsigned app](https://github.com/ericcurtin/fairwhirl/releases/latest/download/fairwhirl-ios-unsigned.ipa), cannot be installed directly |
 
-![Saige Marinac on the 7th tee of Porto Velara](https://github.com/ericcurtin/fairwhirl/releases/download/progress/2026-12-25-1015-tee.jpg)
+![Saige Marinac on the 2nd tee of Porto Velara](https://github.com/ericcurtin/fairwhirl/releases/download/progress/2026-12-26-0230-tee.jpg)
 
 More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/progress).
 
