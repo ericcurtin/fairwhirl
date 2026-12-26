@@ -289,11 +289,7 @@ pub fn engine(app: &mut App, args: &mut Args) {
         title: "Fairwhirl".into(),
         name: Some("io.github.ericcurtin.fairwhirl".into()),
         resolution: crate::display::first_size().into(),
-        mode: if phone {
-            WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
-        } else {
-            crate::display::mode(windowed)
-        },
+        mode: if phone { WindowMode::BorderlessFullscreen(MonitorSelection::Primary) } else { crate::display::mode(windowed) },
         desired_maximum_frame_latency: args.latency,
         // See `display::show`. Not tried on macOS, so there it is visible at once.
         visible: phone || cfg!(target_os = "macos"),
