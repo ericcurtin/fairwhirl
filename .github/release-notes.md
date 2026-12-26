@@ -13,7 +13,7 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Known faults**
 
-- **Android:** 0.1.0 was slow and crashed on a Redmi 13. Newer versions need less memory, but have not run on a phone yet.
+- **Android:** far too slow still. The only phone tried, a Redmi 13, reached 6 to 10 frames a second with 0.1.1, and the world stayed black after the start. The cause of the black world is found and repaired, but the repair has only been tried on a computer so far.
 - **Golfers:** an arm can go through the body or the clothes in some moves.
 - **Launch monitor:** the game still counts the club you chose on the screen, so choose the one you hit.
 - **Windows laptops with two graphics chips:** the picture could run at half speed. The game now notices this and goes round it, but that has not been tried on such a laptop yet. If it still looks jerky, switch off "Wait for the screen" in the settings.

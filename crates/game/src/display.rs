@@ -295,13 +295,7 @@ fn resize(
     fit(w.physical_size(), &q, s, &mut images, &mut pictures);
 }
 
-pub fn fit(
-    screen: UVec2,
-    q: &Quality,
-    small: &Small,
-    images: &mut Assets<Image>,
-    pictures: &mut Assets<camera::Picture>,
-) {
+pub fn fit(screen: UVec2, q: &Quality, small: &Small, images: &mut Assets<Image>, pictures: &mut Assets<camera::Picture>) {
     let want = q.picture(screen);
     if images.get(&small.0).is_some_and(|i| i.size() != want)
         && let Some(mut i) = images.get_mut(&small.0)
