@@ -93,6 +93,7 @@ pub fn run(platform: impl Platform) -> AppExit {
     // A fault in one system is written down and does not end a round.
     app.set_error_handler(bevy::ecs::error::error);
     studio::engine(&mut app, &mut args);
+    opening::mark("engine");
     embedded_asset!(app, "shaders/ground.wesl");
     embedded_asset!(app, "shaders/ground_vertex.wesl");
     embedded_asset!(app, "shaders/sky.wesl");
@@ -143,5 +144,6 @@ pub fn run(platform: impl Platform) -> AppExit {
         passes::few(&mut app);
     }
     threads::calm(&mut app, many);
+    opening::mark("game");
     app.run()
 }

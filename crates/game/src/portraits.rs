@@ -78,7 +78,7 @@ pub fn take(
     mut images: ResMut<Assets<Image>>,
     props: Query<Entity, With<Prop>>,
     mut sun: Query<(&mut DirectionalLight, &mut Transform), (Without<Prop>, Without<Camera3d>)>,
-    eye: Query<(&Exposure, &EnvironmentMapLight), With<Eye>>,
+    eye: Query<(&Exposure, &EnvironmentMapLight), (With<Eye>, With<crate::world::sky::Lit>)>,
     bones: Query<(&Name, &GlobalTransform)>,
     mut camera: Query<(&mut Transform, &RenderTarget), (With<Prop>, With<Camera3d>)>,
 ) {

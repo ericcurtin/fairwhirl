@@ -194,6 +194,28 @@ pub fn follow(cam: Query<&GlobalTransform, With<crate::camera::Eye>>, mut dome: 
     }
 }
 
+/// Works out the light of the sky for the cameras.
+#[derive(Component)]
+pub struct Glow;
+
+/// A camera that sees by the light of this hole's sky.
+#[derive(Component)]
+pub struct Lit;
+
+/// No light, for a camera before the first hole. The shaders are the same with it as with a sky.
+pub fn dark(images: &mut Assets<Image>) -> EnvironmentMapLight {
+    let mut img = Image::new_fill(
+        Extent3d { width: 1, height: 1, depth_or_array_layers: 6 },
+        TextureDimension::D2,
+        &[0; 8],
+        TextureFormat::Rgba16Float,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..default() });
+    let img = images.add(img);
+    EnvironmentMapLight { diffuse_map: img.clone(), specular_map: img, ..default() }
+}
+
 /// Turns the small light panorama into the cube map the engine wants.
 pub fn light_cube(env: &Image, turn: f32) -> Option<Image> {
     const N: u32 = 64;

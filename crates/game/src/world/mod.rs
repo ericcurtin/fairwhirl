@@ -237,6 +237,7 @@ fn finish(
     server: Res<AssetServer>,
     mut s: Stores,
     eye: Query<Entity, Or<(With<Eye>, With<Mirror>)>>,
+    glow: Query<Entity, With<sky::Glow>>,
     mirror: Option<Res<crate::camera::MirrorPicture>>,
 ) {
     let (Some(mut making), Some(lights), Some(art), Some(nursery), Some(yard)) = (making, lights, art, nursery, yard) else {
@@ -286,11 +287,11 @@ fn finish(
             falloff: FogFalloff::Exponential { density: 1.0 / weather.mood.haze_reach },
             ..default()
         });
-        if let Some(c) = &cube {
-            // The engine works out new light only where there is none.
-            e.remove::<EnvironmentMapLight>();
-            e.insert(GeneratedEnvironmentMapLight { environment_map: c.clone(), intensity: weather.mood.fill, ..default() });
-        }
+        e.remove::<sky::Lit>();
+    }
+    glow.iter().for_each(|e| commands.entity(e).despawn());
+    if let Some(environment_map) = cube {
+        commands.spawn((sky::Glow, GeneratedEnvironmentMapLight { environment_map, intensity: weather.mood.fill, ..default() }));
     }
     commands.insert_resource(Loaded { order: made.order, map, root, weather, fields });
 }
@@ -299,22 +300,30 @@ fn finish(
 /// and not again for every frame.
 fn settle_light(
     mut commands: Commands,
-    loaded: Option<Res<Loaded>>,
-    fresh: Query<Entity, (With<GeneratedEnvironmentMapLight>, With<EnvironmentMapLight>)>,
+    glow: Query<(Entity, &EnvironmentMapLight), (With<sky::Glow>, With<GeneratedEnvironmentMapLight>)>,
+    eyes: Query<(Entity, Has<sky::Lit>), Or<(With<Eye>, With<Mirror>)>>,
     pipes: Res<crate::pipes::Pipes>,
     mut frames: Local<u32>,
 ) {
-    if loaded.is_none_or(|l| l.is_changed()) || fresh.is_empty() {
+    let Ok((e, light)) = glow.single() else {
         *frames = 0;
+        return;
+    };
+    // Its pictures are on the graphics card one frame after they were made. The light before
+    // stays until then: without any, all shaders would be made once more.
+    if eyes.iter().any(|(_, lit)| !lit) {
+        *frames += 1;
+        if *frames > 2 {
+            eyes.iter().for_each(|(e, _)| _ = commands.entity(e).insert((sky::Lit, light.clone())));
+            *frames = 0;
+        }
         return;
     }
     if pipes.waiting() == 0 {
         *frames += 1;
     }
     if *frames > 60 {
-        for e in &fresh {
-            commands.entity(e).remove::<GeneratedEnvironmentMapLight>();
-        }
+        commands.entity(e).remove::<GeneratedEnvironmentMapLight>();
     }
 }
 
