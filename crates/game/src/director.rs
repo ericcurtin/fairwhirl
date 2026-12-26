@@ -134,15 +134,42 @@ fn above(map: &HoleMap, p: Vec3, by: f32) -> Vec3 {
     Vec3::new(p.x, p.y.max(g.max(sea) + by), p.z)
 }
 
-/// Clear of leaves: comes closer to what it looks at until nothing is in the way.
+/// How much of leaves and walls is around the camera and on its way to what it looks at. Nothing is best.
+fn shut(map: &HoleMap, look: Vec3, eye: Vec3) -> f32 {
+    let far = eye.distance(look).max(0.1);
+    let leaves = |p: Vec3| map.twigs(p.as_dvec3()) as f32;
+    let steps = (far / 0.3).ceil() as usize;
+    // Whoever is looked at may stand in the leaves.
+    let way = (1..steps).filter(|i| *i as f32 * 0.3 > 0.7).map(|i| leaves(look.lerp(eye, i as f32 / steps as f32)));
+    let wall = map.wall(look.as_dvec3(), eye.as_dvec3()).is_some();
+    leaves(eye) * 4.0 + way.sum::<f32>() * 0.5 + if wall { 20.0 } else { 0.0 }
+}
+
+/// Clear of leaves and walls: the nearest free place to `eye`, lower, closer, a little round or higher.
+/// Deep in a thicket the one with the least before it.
 fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
-    for i in 0..8 {
-        let p = look.lerp(eye, 1.0 - i as f32 * 0.1);
-        if map.leaves(p.as_dvec3()) <= 0.0 {
-            return p;
+    let now = shut(map, look, eye);
+    if now <= 0.0 {
+        return eye;
+    }
+    let from = eye - look;
+    let mut best = (now + 2.0, eye);
+    for near in [1.0, 0.85, 0.7, 0.55] {
+        for turn in [0.0f32, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4] {
+            for up in [0.0f32, -0.3, -0.6, 0.5, 1.0] {
+                let cost = (1.0 - near) * 3.0 + turn.abs() * 1.5 + up.abs() * 0.5;
+                if cost >= best.0 {
+                    continue;
+                }
+                let p = above(map, look + Quat::from_rotation_y(turn) * from * near + Vec3::Y * up, 0.9);
+                let all = cost + shut(map, look, p);
+                if all < best.0 {
+                    best = (all, p);
+                }
+            }
         }
     }
-    eye
+    best.1
 }
 
 /// The camera behind the ball for a full shot and for a putt: metres back, to the side and up, and the angle of view.
@@ -174,7 +201,13 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool) -> Vie
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.
     let tilt = if putt { 0.0 } else { ((map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
-    let v = over_the_edge(map, ball, View { eye: clear(map, ball + Vec3::Y, eye), look: far + Vec3::Y * tilt, fov });
+    let mut v = View { eye: clear(map, ball - r * 0.4 + Vec3::Y * 1.1, eye), look: far + Vec3::Y * tilt, fov };
+    if v.eye != eye {
+        // Past a tree it looks from another side: whoever plays stays in the picture.
+        let way = |eye: Vec3| (ball - eye).x.atan2((ball - eye).z);
+        v.look = v.eye + Quat::from_rotation_y((way(v.eye) - way(eye)).sin() * 0.75) * (v.look - v.eye);
+    }
+    let v = over_the_edge(map, ball, v);
     // Feet stay above the panels at the bottom.
     let v = ball_in_picture(ball, v, if putt { LOW + 0.045 } else { LOW });
     let foot = ball - r * 0.75 - f * 0.15;
@@ -669,6 +702,7 @@ pub fn replay_index(l: &Live, t: f32) -> f32 {
 mod tests {
     use super::*;
     use fairwhirl_core::Rng;
+    use glam::Vec3Swizzles;
 
     /// Frames of any length show the ball at the same place on the screen.
     #[test]
@@ -771,6 +805,56 @@ mod tests {
                 c.name,
                 hidden.len(),
                 &hidden[..hidden.len().min(8)]
+            );
+        }
+    }
+
+    /// Beside and under trees with low branches the picture at address shows the golfer and the way, not leaves.
+    #[test]
+    fn the_camera_at_address_is_not_in_a_tree() {
+        for c in fairwhirl_content::courses() {
+            let (mut all, mut inside, mut dark, mut hidden) = (0, 0, 0, 0);
+            for (i, h) in c.holes.iter().enumerate() {
+                let map = HoleMap::new(h, fairwhirl_content::hole_seed(&c, i), 0);
+                let mut rng = Rng::new(i as u64 + 40);
+                let low = |p: &&fairwhirl_content::terrain::Plant| {
+                    let b = p.kind.build();
+                    b.leaves > 0.3 && b.trunk > 0.0 && b.base * p.scale < 3.5
+                };
+                let trees: Vec<_> = map.plants.iter().filter(low).collect();
+                for t in trees.iter().step_by(trees.len().div_ceil(80).max(1)) {
+                    let b = t.kind.build();
+                    for _ in 0..8 {
+                        let far = rng.range(b.trunk * t.scale + 0.3, b.crown * t.scale + 5.0);
+                        let p = t.pos.xz() + glam::DVec2::from_angle(rng.range(0.0, std::f64::consts::TAU)) * far;
+                        let dry = map.covers(p.x, p.y) && map.water(p.x, p.y).is_none() && !map.out_of_bounds(p.x, p.y);
+                        if !dry || !fairwhirl_core::round::has_room(p, &map) {
+                            continue;
+                        }
+                        let ball = Vec3::new(p.x as f32, map.height(p.x, p.y) as f32 + 0.02, p.y as f32);
+                        let f = Vec3::new(map.pin.x as f32 - ball.x, 0.0, map.pin.y as f32 - ball.z).normalize_or(Vec3::Z);
+                        let v = behind(&map, ball, f, false, false);
+                        let leaves = |p: Vec3| map.twigs(p.as_dvec3()) > 0.0;
+                        let turn = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y).rotation;
+                        let high = (v.fov * 0.5).tan();
+                        let rays = (0..45)
+                            .map(|i| Vec3::new(((i % 9) as f32 / 4.0 - 1.0) * 1.78, (i / 9) as f32 / 2.0 - 1.0, 0.0) * high);
+                        let near = |d: &Vec3| (1..7).any(|k| leaves(v.eye + turn * (*d - Vec3::Z) * (k as f32 * 0.25)));
+                        all += 1;
+                        inside += leaves(v.eye) as u32;
+                        dark += (rays.filter(near).count() > 11) as u32;
+                        hidden += !sees(&map, v.eye, ball) as u32;
+                    }
+                }
+            }
+            println!(
+                "{}: {all} lies, {inside} in leaves, {dark} with leaves close before a quarter, {hidden} without the ball",
+                c.name
+            );
+            assert!(
+                inside * 100 <= all && dark * 8 <= all && hidden * 50 <= all,
+                "{}: {inside} {dark} {hidden} of {all}",
+                c.name
             );
         }
     }
