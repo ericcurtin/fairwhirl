@@ -48,6 +48,26 @@ pub struct Hand {
     pub elbow: Vec3,
 }
 
+impl Hand {
+    /// Fingers and palm on the way to those of another hand, round and not straight across.
+    pub fn turned(&self, to: &Hand, k: f32) -> (Vec3, Vec3) {
+        match (self.lies(), to.lies()) {
+            (Some(a), Some(b)) => {
+                let q = a.slerp(b, k);
+                (q * Vec3::Z, q * Vec3::X)
+            }
+            _ => (self.fingers.lerp(to.fingers, k), self.palm.lerp(to.palm, k)),
+        }
+    }
+
+    /// How it is turned: fingers along Z, the palm looks along X. None where the pose does not say.
+    fn lies(&self) -> Option<Quat> {
+        let f = self.fingers.try_normalize()?;
+        let n = self.palm.reject_from(f).try_normalize()?;
+        Some(Quat::from_mat3(&Mat3::from_cols(n, f.cross(n), f)))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pose {
     /// Hips from where they rest.

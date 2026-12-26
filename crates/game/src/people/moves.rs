@@ -847,11 +847,14 @@ impl Stance {
                 p.face = face(&[(SURPRISE, 0.7), (JAW, 0.6)]);
             })
         };
-        // The hand that lets go swings out in front of him, not through him.
-        let lets_go = b.mix(&trip(0.62, 1, -14.0, 1.0), 0.5).with(|p| {
-            p.hands[1].at = v(-0.34, 1.34, 0.46);
-            p.hands[1].lock = 0.0;
-        });
+        // The hand opens beside the club, comes back in front of the chest and then goes out to its own side.
+        let front = |at: Vec3, k: f32| {
+            b.mix(&trip(0.62, 1, -14.0, 1.0), k).with(|p| {
+                p.hands[1] = Hand { at, palm: v(0.3, -0.5, -0.4), fingers: v(0.2, 0.3, 0.9), curl: 0.25, ..default() };
+            })
+        };
+        let lets_go = front(v(0.30, 1.40, 0.56), 0.35).with(|p| p.hands[1].lock = 0.40);
+        let passes = front(v(-0.14, 1.34, 0.62), 1.0);
         let c = hold_club().with(|p| {
             p.root.x = 1.02 * q;
             p.root_yaw = 66.0;
@@ -875,8 +878,8 @@ impl Stance {
             (0.0, hit),
             (0.10, a),
             (0.32, b),
-            (0.43, lets_go),
-            (0.56, trip(0.62, 1, -14.0, 1.0)),
+            (0.45, lets_go),
+            (0.60, passes),
             (0.78, trip(0.84, 0, 12.0, -0.6)),
             (0.98, trip(0.98, 1, -8.0, 0.7)),
             (1.32, c),

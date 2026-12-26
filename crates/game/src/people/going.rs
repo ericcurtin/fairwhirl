@@ -126,10 +126,15 @@ fn to_ball(from: &Pose, to: &Pose, u: f32) -> Pose {
         let far = ((a.at.distance(at) - 0.15) / 0.4).clamp(0.0, 1.0);
         let beside = v(side * 0.46, 1.08, 0.20);
         let lets_go = if s == 1 && other && !held { 1.0 - part(0.40, 0.60) } else { 1.0 - part(0.0, 0.25) };
+        let waits = Hand { palm: v(-side, 0.0, 0.0), fingers: v(0.0, -0.5, 0.85), ..default() };
+        // Out to the side and round to the front, never backwards.
+        let out = Hand { palm: v(-side, 0.0, 0.2), fingers: v(side * 0.3, 0.8, 0.5), ..default() };
+        let (fingers, palm) = a.turned(&out, part(0.0, 0.36) * far);
+        let (fingers, palm) = Hand { fingers, palm, ..default() }.turned(&waits, part(0.20 * far, 0.62));
         p.hands[s] = Hand {
             at: a.at.lerp(beside, part(0.0, 0.36) * far).lerp(at, part(0.26 * far, 0.62)),
-            palm: a.palm.lerp(v(-side, 0.0, 0.0), ahead),
-            fingers: a.fingers.lerp(v(0.0, -0.5, 0.85), ahead),
+            palm,
+            fingers,
             curl: a.curl + (0.35 - a.curl) * ahead,
             point: 0.0,
             lock: (a.lock * lets_go).max(b.lock * takes[s]),

@@ -315,7 +315,13 @@ pub fn hair_flick(t: f32) -> Pose {
     let (a, b) = (sweep(base, 0.0), sweep(base, 1.0));
     let start = hold_club();
     let up = rises(&start, &a);
-    play(&[(0.0, start), (0.24, up), (0.48, a), (0.62, a), (0.86, b), (1.3, b), (1.9, base), (9.0, base)], t)
+    // Down again beside her, round the outside.
+    let down = b.mix(&base, 0.5).with(|p| {
+        p.hands[1] =
+            Hand { at: v(-0.46, 1.26, 0.16), palm: v(0.5, -0.2, -0.8), fingers: v(-0.8, -0.5, 0.1), curl: 0.2, ..default() };
+    });
+    let keys = [(0.0, start), (0.24, up), (0.48, a), (0.62, a), (0.86, b), (1.3, b), (1.60, down), (1.9, base), (9.0, base)];
+    play(&keys, t)
 }
 
 /// A hand over the eyes, one look through the fingers, and the smile is back on.
