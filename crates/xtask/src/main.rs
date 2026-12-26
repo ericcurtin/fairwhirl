@@ -10,6 +10,7 @@ mod icon;
 #[path = "../../game/src/ui/ink.rs"]
 #[expect(dead_code, reason = "the game draws the rest while it runs")]
 mod ink;
+mod join;
 mod map;
 mod notices;
 mod package;

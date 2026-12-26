@@ -3,9 +3,10 @@
 //! smaller and are packed in the way phone graphics chips read them, so that a hole fits in memory.
 
 use crate::{
-    Result, drawn, shaders,
+    Result, drawn, join, shaders,
     util::{self, read, sha256, write},
 };
+use fairwhirl_content::course::file_name;
 use fairwhirl_texels::{Packed, halve, most};
 use meshopt::{SimplifyOptions, VertexDataAdapter, simplify};
 use serde_json::{Value, json};
@@ -30,6 +31,8 @@ const GROUND: u32 = 512;
 /// Buildings that are only seen from far away, and how close their corners may lie in metres.
 const FAR: [&str; 4] = ["_lod1", "village_a", "village_b", "village_white"];
 const CELL: f32 = 0.25;
+/// The same for copies of buildings and boats that are shown from 40 m on, where a dot of the picture is 7 cm wide.
+const AWAY: f32 = 0.12;
 
 /// The share of triangles that a part of a model keeps, and how far its surface may move, as a share
 /// of its size. A golfer is no more than 250 pixels tall on a phone. Loose leaves cannot be made fewer.
@@ -41,6 +44,7 @@ fn share(name: &str, part: &str) -> (f32, f32) {
         "people" => (0.25, 0.01),
         "village" if FAR.iter().any(|f| name.contains(f)) => (0.3, 0.02),
         "village" => (0.45, 0.006),
+        "props" if name.contains("_lod1") => (0.4, 0.02),
         "props" => (0.5, 0.01),
         _ => (1.0, 0.0),
     }
@@ -253,8 +257,8 @@ impl Model {
     }
 
     /// Joins corners that lie in the same cell and face the same way, and drops what that flattens.
-    /// Only for models without bones, once their pictures are out.
-    fn thin(&mut self, cell: f32) -> Result<()> {
+    /// Only for models without bones, once their pictures are out. With `colours` only those of one colour.
+    fn thin(&mut self, cell: f32, colours: bool) -> Result<()> {
         let old = self.json["accessors"].as_array().cloned().unwrap_or_default();
         let views = self.json["bufferViews"].as_array().cloned().unwrap_or_default();
         // The bytes of a list and the size of one entry.
@@ -301,11 +305,15 @@ impl Model {
                 let (at, _) = list(&p["attributes"]["POSITION"]).ok_or(odd)?;
                 let (up, _) = list(&p["attributes"]["NORMAL"]).ok_or(odd)?;
                 let (index, wide) = list(&p["indices"]).ok_or(odd)?;
+                let colour = list(&p["attributes"]["COLOR_0"]).filter(|_| colours);
                 let mut cells = BTreeMap::new();
                 let one: Vec<usize> = (at.chunks_exact(12).zip(up.chunks_exact(12)).enumerate())
                     .map(|(i, (p, n))| {
                         let (p, n) = (floats(p).map(|x| (x / cell).round() as i32), floats(n).map(|x| (x * 1.4).round() as i32));
-                        *cells.entry((p, n)).or_insert(i)
+                        // The upper half of each number is enough.
+                        let c: Option<Vec<u8>> =
+                            colour.map(|(c, size)| c[i * size..][..size].iter().skip(1).step_by(2).map(|c| c >> 5).collect());
+                        *cells.entry((p, n, c)).or_insert(i)
                     })
                     .collect();
                 let index: Vec<usize> =
@@ -343,6 +351,43 @@ impl Model {
         (self.json["meshes"], self.json["accessors"], self.json["bufferViews"]) = (meshes, json!(new), json!(left));
         self.bin = bin;
         Ok(())
+    }
+
+    /// Drops the numbers that nothing uses any more.
+    fn tidy(&mut self) {
+        let old = self.json["accessors"].as_array().cloned().unwrap_or_default();
+        let views = self.json["bufferViews"].as_array().cloned().unwrap_or_default();
+        let (mut place, mut lists) = (BTreeMap::<u64, usize>::new(), vec![]);
+        let mut moved = |a: &mut Value| {
+            if let Some(i) = a.as_u64() {
+                let n = *place.entry(i).or_insert_with(|| {
+                    lists.push(old[i as usize].clone());
+                    lists.len() - 1
+                });
+                *a = json!(n);
+            }
+        };
+        for p in self.json["meshes"].as_array_mut().into_iter().flatten().flat_map(|m| m["primitives"].as_array_mut()).flatten() {
+            moved(&mut p["indices"]);
+            p["attributes"].as_object_mut().into_iter().flatten().for_each(|(_, a)| moved(a));
+        }
+        let (mut bin, mut left, mut seen) = (vec![], vec![], BTreeMap::<u64, usize>::new());
+        for a in &mut lists {
+            let Some(v) = a["bufferView"].as_u64() else { continue };
+            let n = *seen.entry(v).or_insert_with(|| {
+                let mut v = views[v as usize].clone();
+                let from = v["byteOffset"].as_u64().unwrap_or(0) as usize;
+                bin.resize(usize::next_multiple_of(bin.len(), 4), 0);
+                let to = bin.len();
+                bin.extend_from_slice(&self.bin[from..from + v["byteLength"].as_u64().unwrap_or(0) as usize]);
+                v["byteOffset"] = json!(to);
+                left.push(v);
+                left.len() - 1
+            });
+            a["bufferView"] = json!(n);
+        }
+        self.json["buffers"] = json!([{ "byteLength": bin.len() }]);
+        (self.json["accessors"], self.json["bufferViews"], self.bin) = (json!(lists), json!(left), bin);
     }
 
     /// Takes out the pictures inside, and closes the gaps they leave.
@@ -432,25 +477,73 @@ fn order(index: &[u32]) -> Vec<u32> {
     out
 }
 
+/// Set pieces of the courses get a copy for far away, unless they have one or move.
+fn far_copy(from: &Path, name: &str, m: &Model) -> bool {
+    let own = name.trim_end_matches(".glb");
+    let site = own.rsplit('/').next().unwrap_or(own);
+    let moves =
+        |n: &Value| ["spin_", "ride", "fall", "steam"].iter().any(|w| n["name"].as_str().is_some_and(|n| n.starts_with(w)));
+    let pieces =
+        m.json["meshes"].as_array().into_iter().flatten().filter_map(|m| m["primitives"].as_array()).map(Vec::len).sum::<usize>();
+    let used = fairwhirl_content::courses().iter().flat_map(|c| &c.holes).flat_map(|h| &h.sites).any(|s| file_name(&s.0) == site);
+    (name.starts_with("village/") || name.starts_with("props/"))
+        && used
+        && pieces > 1
+        && !FAR.iter().any(|f| name.contains(f))
+        && !from.join(format!("{own}_lod1.glb")).exists()
+        && !m.json["nodes"].as_array().into_iter().flatten().any(moves)
+}
+
 /// A model without its pictures, and the pictures.
-fn model(keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
+fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
     let mut m = Model::read(bytes)?;
     let skin = m.skin();
     let folder = name.rsplit_once('/').map_or("", |n| n.0);
-    let mut out = vec![];
+    let (mut out, mut paints) = (vec![], BTreeMap::new());
+    let far = far_copy(from, name, &m);
     for (i, b) in m.pictures() {
+        if far {
+            let (px, w, h) = shrink(plain(&b)?, 64);
+            paints.insert(i as u64, join::Paint { px, w: w as usize, h: h as usize });
+        }
         let most = most(name, if skin.contains(&(i as u64)) { "skin" } else { "" });
         // Some people share a picture.
         let file = format!("tex/{}_{most}.jpg", &sha256(&b)[..12]);
         out.push((format!("{folder}/{file}"), pack(keep, &b, most)?));
         m.json["images"][i] = json!({ "uri": file });
     }
-    if name.starts_with("village/") && FAR.iter().any(|f| name.contains(f)) {
-        m.thin(CELL)?;
+    if far {
+        // Many share a picture beside them.
+        for (i, img) in m.json["images"].as_array().into_iter().flatten().enumerate() {
+            if let Some(file) = img["uri"].as_str().filter(|_| !paints.contains_key(&(i as u64))) {
+                let (px, w, h) = shrink(plain(&read(&from.join(folder).join(file))?)?, 64);
+                paints.insert(i as u64, join::Paint { px, w: w as usize, h: h as usize });
+            }
+        }
     }
-    m.sort(|part| share(name, part));
-    m.gather();
-    out.push((name.to_string(), m.write()?));
+    if name.starts_with("village/") && FAR.iter().any(|f| name.contains(f)) {
+        m.thin(CELL, false)?;
+    }
+    const SHINE: &str = "tex/shine.jpg";
+    let mut all = vec![];
+    if far {
+        let mut copy = join::whole(&m, &paints, SHINE)?;
+        copy.thin(AWAY, true)?;
+        all.push((name.replace(".glb", "_lod1.glb"), copy));
+    }
+    if (name.starts_with("village/") || name.starts_with("props/")) && join::colours(&mut m, SHINE)? {
+        m.tidy();
+    }
+    if !all.is_empty() || m.json["images"].as_array().into_iter().flatten().any(|i| i["uri"] == SHINE) {
+        let (px, w, h) = join::shine();
+        out.push((format!("{folder}/{SHINE}"), Packed::new(&px, w, h, true).ok_or("an odd size")?.write()));
+    }
+    all.push((name.to_string(), m));
+    for (name, mut m) in all {
+        m.sort(|part| share(&name, part));
+        m.gather();
+        out.push((name, m.write()?));
+    }
     Ok(out)
 }
 
@@ -462,7 +555,7 @@ fn convert(from: &Path, keep: &Path, name: &str) -> Result<Vec<(String, Vec<u8>)
     let sky = name.strip_prefix("sky/");
     let ground = name.strip_prefix("ground/").and_then(|n| n.strip_suffix(".jpg"));
     match () {
-        _ if name.ends_with(".glb") => model(keep, name, &bytes),
+        _ if name.ends_with(".glb") => model(from, keep, name, &bytes),
         // Pictures of the interface stay sharp, and these are read as numbers.
         _ if !picture || name.starts_with("cover/") || name.ends_with(".rgbe.png") => one(bytes),
         _ if name == "ground/noise.png" || name == "ground/waves_n.png" => one(bytes),
@@ -596,7 +689,7 @@ mod tests {
             "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1 }, "indices": 2 }] }],
         });
         let mut m = Model { json, bin };
-        m.thin(0.25).unwrap();
+        m.thin(0.25, false).unwrap();
         let p = m.json["meshes"][0]["primitives"][0].clone();
         let count = |i: &Value| m.json["accessors"][i.as_u64().unwrap() as usize]["count"].clone();
         assert_eq!((count(&p["attributes"]["POSITION"]), count(&p["indices"])), (json!(4), json!(6)));
