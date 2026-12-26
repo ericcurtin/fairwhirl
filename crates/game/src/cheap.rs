@@ -12,7 +12,7 @@ use bevy::{
         batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport},
         init_gpu_resource,
     },
-    shader::Shader,
+    shader::{Shader, ShaderDefVal},
 };
 
 pub struct CheapPlugin;
@@ -56,6 +56,12 @@ pub fn lean(app: &mut App, sort: bool) {
     }
 }
 
+/// Leaves glow against the sun from Medium on.
+fn leaves(path: &str, tier: Tier) -> Option<Vec<ShaderDefVal>> {
+    let ours = ["fairwhirl/shaders/foliage.wesl", "fairwhirl/shaders/woods.wesl"].iter().any(|f| path.ends_with(f));
+    ours.then(|| if tier >= Tier::Medium { vec![ShaderDefVal::Bool("GLOW".into(), true)] } else { vec![] })
+}
+
 /// Shaders arrive one after the other, and the quality can change later.
 fn swap(q: Res<Quality>, mut news: MessageReader<AssetEvent<Shader>>, mut shaders: ResMut<Assets<Shader>>) {
     let fresh = news.read().any(|e| matches!(e, AssetEvent::Added { .. }));
@@ -70,6 +76,13 @@ fn swap(q: Res<Quality>, mut news: MessageReader<AssetEvent<Shader>>, mut shader
     for (id, new) in texts {
         if let Some(mut s) = shaders.get_mut(id) {
             (s.source, s.imports) = (new.source, new.imports);
+        }
+    }
+    let flags: Vec<_> =
+        shaders.iter().filter_map(|(id, s)| Some((id, leaves(&s.path, q.tier).filter(|f| *f != s.shader_defs)?))).collect();
+    for (id, new) in flags {
+        if let Some(mut s) = shaders.get_mut(id) {
+            s.shader_defs = new;
         }
     }
 }

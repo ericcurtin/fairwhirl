@@ -9,11 +9,12 @@ use bevy::{
     camera::visibility::{RenderLayers, VisibilityRange},
     gltf::GltfMaterial,
     light::NotShadowCaster,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     platform::collections::HashMap,
     prelude::*,
     render::render_resource::*,
-    shader::ShaderRef,
+    shader::{ShaderDefVal, ShaderRef},
 };
 use fairwhirl_content::{Kind, terrain::Plant};
 
@@ -55,6 +56,24 @@ impl MaterialExtension for FoliageExt {
     /// Trees on the way to their simpler model stood as holes in the picture when their depth came first.
     fn enable_prepass() -> bool {
         false
+    }
+    fn specialize(
+        _: &MaterialExtensionPipeline,
+        d: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        unseen_early(d);
+        Ok(())
+    }
+}
+
+/// What is not drawn in the early pass must not read it: against the sky it held no normal at
+/// all, and trees were black there.
+pub fn unseen_early(d: &mut RenderPipelineDescriptor) {
+    let early = ["LOAD_PREPASS_NORMALS", "SCREEN_SPACE_AMBIENT_OCCLUSION"];
+    if let Some(f) = &mut d.fragment {
+        f.shader_defs.retain(|def| !matches!(def, ShaderDefVal::Bool(name, _) if early.contains(&&**name)));
     }
 }
 

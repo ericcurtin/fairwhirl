@@ -14,7 +14,7 @@ import bevy_pbr::render::{
 import bevy_pbr::prepass::io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex};
 @else
 import bevy_pbr::render::{
-    mesh_view_bindings::globals,
+    mesh_view_bindings::{globals, lights, view},
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
@@ -87,6 +87,18 @@ fn vertex(input: Vertex) -> VertexOutput {
     return out;
 }
 
+@if(!PREPASS_PIPELINE && GLOW)
+// Sun that comes through the leaves of a crown: most at its edge, and when looking into the light.
+fn glow(leaf: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    let sun = &lights.directional_lights[0];
+    let to = (*sun).direction_to_light.xyz;
+    let behind = clamp(0.35 - dot(n, to), 0.0, 1.0);
+    let into = pow(clamp(-dot(v, to), 0.0, 1.0), 3.0);
+    let edge = 1.0 - abs(dot(n, v));
+    let much = behind * (0.24 + 1.2 * into * edge * edge);
+    return leaf * vec3(1.35, 1.15, 0.45) * (*sun).color.rgb * (view.exposure * much / 3.14159);
+}
+
 @if(!PREPASS_PIPELINE)
 @fragment
 fn fragment(in_v: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
@@ -120,6 +132,11 @@ fn fragment(in_v: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragme
     }
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
+@if(GLOW) {
+    if leaf > 0.5 {
+        out.color += vec4(glow(pbr.material.base_color.rgb, pbr.N, pbr.V) * mix(0.4, 1.0, ao), 0.0);
+    }
+}
     out.color = main_pass_post_lighting_processing(pbr, out.color);
     return out;
 }

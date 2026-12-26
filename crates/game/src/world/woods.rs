@@ -2,13 +2,13 @@
 //! Trees far away: one mesh of cards that turn to the camera, with pictures
 //! of every tree from two sides. Close trees are real models.
 
-use super::{cards_n1, cards_n2};
+use super::{cards_n1, cards_n2, plants::unseen_early};
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     light::NotShadowCaster,
-    mesh::Indices,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    mesh::{Indices, MeshVertexBufferLayoutRef},
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     prelude::*,
     render::render_resource::*,
     shader::ShaderRef,
@@ -35,6 +35,15 @@ impl MaterialExtension for WoodsExt {
     }
     fn enable_prepass() -> bool {
         false
+    }
+    fn specialize(
+        _: &MaterialExtensionPipeline,
+        d: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        unseen_early(d);
+        Ok(())
     }
     fn enable_shadows() -> bool {
         false

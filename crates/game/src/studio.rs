@@ -933,6 +933,11 @@ fn run(
             });
             reel.settle = 3;
         }
+        // Metres from the camera where pictures replace tree models: `models 1` before `play`.
+        "models" => {
+            let far = num(1).unwrap_or(100.0) as f32;
+            commands.queue(move |w: &mut World| w.resource_mut::<Quality>().models = far);
+        }
         // Which models have the most corners on the screen.
         "census" => commands.queue(census),
         // Takes one kind of thing away, to see what it costs.

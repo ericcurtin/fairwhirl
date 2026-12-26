@@ -2,7 +2,7 @@
 // Cards for far trees. They turn about their trunk to face the camera and
 // show the side of the tree that is seen.
 import bevy_pbr::render::{
-    mesh_view_bindings::view,
+    mesh_view_bindings::{lights, view},
     pbr_bindings::base_color_sampler,
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     pbr_fragment::pbr_input_from_standard_material,
@@ -48,6 +48,24 @@ fn vertex(input: Vertex) -> VertexOutput {
     return out;
 }
 
+// Sun that comes through the leaves of a crown: most at its edge, and when looking into the light.
+@if(GLOW)
+fn glow(leaf: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    let sun = &lights.directional_lights[0];
+    let to = (*sun).direction_to_light.xyz;
+    let behind = clamp(0.35 - dot(n, to), 0.0, 1.0);
+    let into = pow(clamp(-dot(v, to), 0.0, 1.0), 3.0);
+    let edge = 1.0 - abs(dot(n, v));
+    let much = behind * (0.24 + 1.2 * into * edge * edge);
+    return leaf * vec3(1.35, 1.15, 0.45) * (*sun).color.rgb * (view.exposure * much / 3.14159);
+}
+
+// Redder than green leaves, duller than autumn leaves and flowers.
+@if(GLOW)
+fn is_bark(c: vec3<f32>) -> f32 {
+    return step(0.97 * c.g, c.r) * step(c.r, 2.6 * c.g) * step(c.b, 0.92 * c.g) * step(0.22 * c.r, c.b);
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> FragmentOutput {
     let dir = normalize(in.world_normal);
@@ -55,15 +73,29 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, true);
     pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
     let t = textureSample(normals, base_color_sampler, in.uv).xyz * 2.0 - 1.0;
-    let n = normalize(right * t.x * in.uv_b.y + vec3(0.0, t.y, 0.0) + dir * t.z);
+    // The pictures hold how far a leaf looks away. Where nothing shines through leaves, trees
+    // against the sun would be black with that.
+    @if(GLOW) let near = -t.z;
+    @if(!GLOW) let near = t.z;
+    let n = normalize(right * t.x * in.uv_b.y + vec3(0.0, t.y, 0.0) + dir * near);
     pbr.N = n;
     pbr.world_normal = n;
     pbr.material.base_color = vec4(pbr.material.base_color.rgb * in.uv_b.x, 1.0);
     pbr.material.diffuse_transmission = 0.32;
     pbr.material.reflectance = vec3(0.15);
     pbr.diffuse_occlusion *= 0.85;
+@if(GLOW)
+    let bark = is_bark(pbr.material.base_color.rgb);
+@if(GLOW) {
+    // As bright as the models, measured from all sides. Trunks stand in the shade of their crown.
+    pbr.material.base_color = vec4(pbr.material.base_color.rgb * mix(0.85, 0.68, bark), 1.0);
+    pbr.material.reflectance = vec3(0.28);
+    pbr.diffuse_occlusion *= 0.80;
+}
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
+@if(GLOW)
+    out.color += vec4(glow(pbr.material.base_color.rgb, n, pbr.V) * (1.0 - bark), 0.0);
     out.color = main_pass_post_lighting_processing(pbr, out.color);
     return out;
 }
