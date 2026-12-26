@@ -403,6 +403,42 @@ fn a_held_club_is_steady() {
     assert!(list.is_empty(), "trembling:\n{}", list.join("\n"));
 }
 
+/// Both arms stay in front of or beside the clothed body at the ball, while they waggle, all the way through a swing and
+/// in the finish that is held: the middle of an arm keeps its flesh off the chest.
+#[test]
+fn arms_stay_outside_in_a_swing() {
+    let bad = Ledger::default();
+    everybody(|g, name, skel| {
+        let raw = raw(name).expect("a model");
+        let body = Body::new(&raw).expect("a body");
+        for (i, st) in stances(g, skel).iter().enumerate() {
+            for left in [false, true] {
+                let mut now = None;
+                let mut script = vec![];
+                add(&mut script, DT, "address", 4.0, |t| swing_pose(st, st.style, Motion::Address, t));
+                script.extend(
+                    shot(st, DT, [1.0, 0.7][i % 2], Feeling::Calm, 0).into_iter().filter(|f| !["address", "wait"].contains(&f.0)),
+                );
+                for (n, frame) in script.iter().enumerate().take_while(|(_, f)| f.0 != "mood") {
+                    let s = step(skel, st, &mut now, frame, DT, left);
+                    if n == 0 || (frame.0 == "through" && frame.1 > 2.3) {
+                        continue;
+                    }
+                    let mut s = s;
+                    let now = joints::solved(&raw, skel, &mut s);
+                    for (h, long) in body.buried(&now).into_iter().enumerate().filter(|x| x.1 > FLESH) {
+                        let arm = if (h == 1) == left { "lead" } else { "trail" };
+                        let note = || format!("mm, {:?}, left {left}, {:.2}", st.club, frame.1);
+                        bad.add(format!("{name} {}: {arm} arm", frame.0), long * 1000.0, note);
+                    }
+                }
+            }
+        }
+    });
+    let list = bad.list();
+    assert!(list.is_empty(), "arms in the body:\n{}", list.join("\n"));
+}
+
 /// The same on slow and fast computers.
 #[test]
 fn clubs_stay_outside_at_any_rate() {
@@ -677,6 +713,8 @@ const DEEP: f32 = 0.012;
 const JUMP: f32 = 48.0;
 /// Millimetres a held club may be off a smooth path in one frame.
 const TREMBLE: f32 = 1.5;
+/// Metres of the middle of an arm that may lie in a fold of cloth.
+const FLESH: f32 = 0.010;
 /// ... and while he wrestles with the flagstick.
 const LEAP: f32 = 8.0;
 
@@ -840,10 +878,11 @@ fn arms_look_natural() {
                     }
                     if when == "address" {
                         assert!(l.flex < 45.0 && t.flex < 45.0, "{who}: arms do not hang, {l:?} {t:?}");
-                        assert!(wrist(&l) < 50.0 && wrist(&t) < 55.0, "{who}: wrists {l:?} {t:?}");
+                        assert!(wrist(&l) < if putt { 58.0 } else { 50.0 } && wrist(&t) < 55.0, "{who}: wrists {l:?} {t:?}");
+                        // Far enough out to pass in front of the chest.
                         let mid = s.shoulders[0].midpoint(s.shoulders[1]) - s.hands[0].midpoint(s.hands[1]);
                         let hang = (-mid.z).atan2(mid.y).to_degrees();
-                        assert!((0.0..18.0).contains(&hang), "{who}: arms reach out {hang:.0} degrees");
+                        assert!((0.0..34.0).contains(&hang), "{who}: arms reach out {hang:.0} degrees");
                     } else if when.starts_with("back") && !putt {
                         assert!(l.flex < 30.0, "{who}: lead arm folds, {l:?}");
                     }

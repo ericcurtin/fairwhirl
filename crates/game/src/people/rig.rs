@@ -67,6 +67,8 @@ pub struct Pose {
     pub spread: f32,
     /// 1 holds the club as for a putt, and 1 with the right hand above the left.
     pub putt: f32,
+    /// 1 in a swing, from the address to the finish.
+    pub swing: f32,
     pub left: f32,
     /// 1 keeps the lead arm stretched, wherever the club is.
     pub taut: f32,
@@ -115,6 +117,7 @@ impl Pose {
         self.club_face += o.club_face * w;
         self.spread += o.spread * w;
         self.putt += o.putt * w;
+        self.swing += o.swing * w;
         self.left += o.left * w;
         self.taut += o.taut * w;
         self.flat += o.flat * w;
@@ -181,6 +184,7 @@ impl Pose {
             club_face: x(self.club_face),
             spread: self.spread,
             putt: self.putt,
+            swing: self.swing,
             left: 1.0 - self.left,
             taut: self.taut,
             flat: self.flat,
@@ -519,6 +523,16 @@ impl Skeleton {
         ]
     }
 
+    /// Free space between the middle of each arm, from below the armpit to half way down the forearm, and the shirt, metres.
+    pub fn arms_free(&self, s: &Solved) -> [f32; 2] {
+        [0, 1].map(|h| {
+            let (elbow, wrist) = (self.limb(s, h).elbow, s.hands[h]);
+            let upper = (4..=10).map(|i| s.shoulders[h].lerp(elbow, i as f32 * 0.1));
+            let line = upper.chain((1..=5).map(|i| elbow.lerp(wrist, i as f32 * 0.1)));
+            body::air(&self.body, &s.placed, &["chest", "waist"], line.map(|p| (p, 0.0)))
+        })
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn tubes(&self) -> &[Tube] {
         &self.body
@@ -718,6 +732,12 @@ impl Skeleton {
             d[ib] = Some(front);
         }
 
+        // Two hands on a club.
+        let both = smooth(pose.hands[0].lock.min(pose.hands[1].lock).clamp(0.0, 1.0)) * (1.0 - pose.over.clamp(0.0, 1.0));
+
+        // The shoulders give way again where the hands go up over them.
+        let round = both * (1.0 - (pose.spread / 0.10).min(1.0)) * (1.0 - smooth(((pose.grip.y - HIGH) / 0.30).clamp(0.0, 1.0)));
+
         // Shoulders first, so the club can be brought within reach of both arms.
         let mut shoulder = [Vec3::ZERO; 2];
         let mut blade = [chest; 2];
@@ -731,6 +751,8 @@ impl Skeleton {
             let lift = Quat::from_rotation_arc(rest.normalize(), want);
             let (axis, angle) = lift.to_axis_angle();
             let q = Quat::from_axis_angle(axis, (angle * 0.20).min(0.42));
+            // With both hands on a club the shoulders come round to the front, and the arms in front of the chest.
+            let q = Quat::from_rotation_y(-side(s) * ROUND * round) * q;
             blade[s] = chest * q;
             d[c] = Some(blade[s]);
             shoulder[s] = at[c] + chest * q * rest;
@@ -896,6 +918,23 @@ impl Skeleton {
                 body::clear(&self.body, &placed, &mut line, holds[lead].map_or(0.06, |h| h.down));
                 push = (line.turn * club.inverse() * push.0, push.1 + line.grip - grip);
                 (grip, club) = (line.grip, line.turn);
+                // High hands keep the forearms in front of the chest.
+                let high = both * pose.swing.clamp(0.0, 1.0) * smooth(((grip.y / k - 0.86) / 0.14).clamp(0.0, 1.0));
+                for s in 0..2 {
+                    let Some(hold) = holds[s].filter(|_| locked(s) && high > 0.0) else { continue };
+                    let (elbow, wrist, _) = self.arm_to(s, shoulder[s], grip + club * hold.wrist, chest, &pose.hands[s]);
+                    let points = [
+                        shoulder[s].lerp(elbow, 0.75),
+                        elbow,
+                        elbow.lerp(wrist, 0.3),
+                        elbow.lerp(wrist, 0.6),
+                        elbow.lerp(wrist, 0.85),
+                    ];
+                    if let Some((deep, out)) = body::deepest(&self.body, &placed, &["chest", "waist"], &points, 0.045) {
+                        let way = out * deep * high;
+                        (grip, push.1) = (grip + way, push.1 + way);
+                    }
+                }
             }
         }
 
@@ -1072,6 +1111,10 @@ impl Skeleton {
 const BEND: (f32, f32) = (0.0, 0.42);
 const COCK: (f32, f32) = (-0.62, 0.90);
 const LOOSE: f32 = 0.35;
+
+/// How far the shoulders come forward round a club, radians.
+const ROUND: f32 = 0.60;
+const HIGH: f32 = 1.20;
 
 /// The fastest turn of a club that is only carried, radians a second.
 const TURN: f32 = 10.0;
