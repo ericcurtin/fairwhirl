@@ -57,8 +57,13 @@ fn scene(
     leaving: Query<Entity, With<Leaving>>,
 ) {
     let s = *screen.get();
-    if order.is_none() && soon.is_none() && ready.0 && s != Screen::Play {
+    // The land is worked out while the pictures are still being read.
+    if order.is_none() && soon.is_none() && (ready.0 || s == Screen::Loading) && s != Screen::Play {
         commands.insert_resource(Order { course: 0, hole: VIEW_HOLE, pin: 1, wind: Vec2::new(1.5, -2.0) });
+    }
+    if loaded.is_none() && soon.is_none() && s == Screen::Loading {
+        // Asked for now, needed when the hole stands.
+        _ = kit.person(&server, &gltfs, me.settings.worn(book.golfer(&me.golfer)));
     }
     let Some(l) = loaded else { return };
     let want = place(s, opening.act).map(|(x, _)| {

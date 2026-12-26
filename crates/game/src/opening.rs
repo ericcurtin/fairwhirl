@@ -79,7 +79,8 @@ pub fn mark(what: &str) {
 
 impl Opening {
     fn turn(&mut self, act: Act, card: Option<&RenderDevice>) {
-        info!("{act:?} after {:?} took {:.1} s, {:.1} s since the start", self.act, self.time, since());
+        let shaders = bevy::shader::cost::told();
+        info!("{act:?} after {:?} took {:.1} s, {:.1} s since the start; shaders: {shaders}", self.act, self.time, since());
         memory::note(&format!("{act:?}"), card);
         (self.act, self.time, self.quiet, self.most) = (act, 0.0, 0, 0);
         self.times.clear();
@@ -215,9 +216,13 @@ fn open(
         }
         Act::Settle => {
             o.times.push(dt);
-            let even = o.times.len() > 5 && o.times.iter().rev().take(5).all(|t| *t < 0.04);
+            // A phone shows a picture for two, three or four beats of its screen.
+            let most = (display::slow() * 1.35).max(0.04);
+            let even = o.times.len() > 5 && o.times.iter().rev().take(5).all(|t| *t < most);
             if (even && o.time > 0.3) || o.time > 1.5 {
                 limit.max_bytes = Some(bytes(false));
+                let last: Vec<_> = o.times.iter().rev().take(5).rev().map(|t| (t * 1000.0).round()).collect();
+                info!("title after {:.1} s, the last frames took {last:?} ms", since());
                 next.set(Screen::Title);
             }
             1.0

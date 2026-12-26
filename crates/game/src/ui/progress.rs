@@ -3,8 +3,7 @@
 
 use super::{
     Ctx, Tap,
-    draw::Icon,
-    gallery::metric_icon,
+    draw::{Icon, metric_icon},
     kit::*,
     menus::{challenge, face, ring_list, section, shade, sheet, tabs, top},
     players::hole_line,

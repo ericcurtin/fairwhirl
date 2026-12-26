@@ -3,7 +3,7 @@
 //! smaller and are packed in the way phone graphics chips read them, so that a hole fits in memory.
 
 use crate::{
-    Result, shaders,
+    Result, drawn, shaders,
     util::{self, read, sha256, write},
 };
 use fairwhirl_texels::{Packed, halve, most};
@@ -507,6 +507,7 @@ pub fn make(from: &Path, to: &Path, names: &[String]) -> Result<Vec<String>> {
     let mut files: Vec<String> = done.into_inner()?.into_iter().collect();
     files.push(MARK.into());
     files.push(shaders::put(to)?);
+    files.extend(drawn::put(to)?);
     Ok(files)
 }
 

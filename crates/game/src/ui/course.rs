@@ -3,8 +3,7 @@
 
 use super::{
     Begin, Ctx, Enter, LENGTHS, Scroll, Style, Tap,
-    draw::Icon,
-    gallery::metric_icon,
+    draw::{Icon, metric_icon},
     kit::*,
     menus::{level_chip, shade, top},
     players::{badge, name_line},

@@ -100,22 +100,27 @@ const BLOCKS: TextureFormat = TextureFormat::Astc { block: AstcBlock::B4x4, chan
 const BLOCKS_PLAIN: TextureFormat = TextureFormat::Astc { block: AstcBlock::B4x4, channel: AstcChannel::Unorm };
 
 /// A picture of the bundle for phones. It has all its levels already.
-fn ready_made(p: Packed, how: &ImageLoaderSettings, file: &Path, blocks: bool) -> Image {
+pub fn ready_made(p: Packed, blocks: bool, clamp: bool) -> Image {
     let size = Extent3d { width: p.width, height: p.height, depth_or_array_layers: 1 };
-    let (format, data) = match (blocks, how.is_srgb) {
-        (true, true) => (BLOCKS, p.blocks),
-        (true, false) => (BLOCKS_PLAIN, p.blocks),
-        (false, true) => (TextureFormat::Rgba8UnormSrgb, p.plain()),
-        (false, false) => (TextureFormat::Rgba8Unorm, p.plain()),
-    };
-    // The parts of the ground are put together first.
-    let part = file.starts_with("ground") && file.extension().is_some_and(|e| e == "jpg");
-    let usage = if part { RenderAssetUsages::MAIN_WORLD } else { RenderAssetUsages::RENDER_WORLD };
-    let mut img = Image::new_uninit(size, TextureDimension::D2, format, usage);
+    let (format, data) = if blocks { (BLOCKS, p.blocks) } else { (TextureFormat::Rgba8UnormSrgb, p.plain()) };
+    let mut img = Image::new_uninit(size, TextureDimension::D2, format, RenderAssetUsages::RENDER_WORLD);
     img.data = Some(data);
     img.texture_descriptor.mip_level_count = p.levels;
-    let clamp = matches!(&how.sampler, ImageSampler::Descriptor(s) if s.address_mode_u == ImageAddressMode::ClampToEdge);
     img.sampler = smooth_sampler(clamp, 2);
+    img
+}
+
+/// The same for a file and how it is asked for.
+fn from_file(p: Packed, how: &ImageLoaderSettings, file: &Path, blocks: bool) -> Image {
+    let clamp = matches!(&how.sampler, ImageSampler::Descriptor(s) if s.address_mode_u == ImageAddressMode::ClampToEdge);
+    let mut img = ready_made(p, blocks, clamp);
+    if !how.is_srgb {
+        img.texture_descriptor.format = if blocks { BLOCKS_PLAIN } else { TextureFormat::Rgba8Unorm };
+    }
+    // The parts of the ground are put together first.
+    if file.starts_with("ground") && file.extension().is_some_and(|e| e == "jpg") {
+        img.asset_usage = RenderAssetUsages::MAIN_WORLD;
+    }
     img
 }
 
@@ -141,7 +146,7 @@ impl AssetLoader for Pictures {
         let mut file = vec![];
         reader.read_to_end(&mut file).await?;
         if let Some(p) = Packed::read(&file) {
-            return Ok(ready_made(p, how, at.path().path(), self.blocks));
+            return Ok(from_file(p, how, at.path().path(), self.blocks));
         }
         let mut img = self.plain.load(&mut VecReader::new(file), how, at).await?;
         complete(&mut img, at.path().path());
@@ -187,6 +192,11 @@ impl GltfExtensionHandler for Inside {
     }
 }
 
+/// Whether the graphics card reads the pictures of phones.
+pub fn blocks(can: Option<&CompressedImageFormatSupport>) -> bool {
+    can.is_some_and(|c| c.0.contains(CompressedImageFormats::ASTC_LDR))
+}
+
 pub struct MipsPlugin;
 
 impl Plugin for MipsPlugin {
@@ -195,8 +205,7 @@ impl Plugin for MipsPlugin {
         hooks.write_blocking().push(Box::new(Inside::default()));
     }
     fn finish(&self, app: &mut App) {
-        let can = app.world().get_resource::<CompressedImageFormatSupport>().map_or(CompressedImageFormats::NONE, |c| c.0);
-        let blocks = can.contains(CompressedImageFormats::ASTC_LDR);
+        let blocks = blocks(app.world().get_resource());
         app.register_asset_loader(Pictures { plain: ImageLoader::new(CompressedImageFormats::NONE), blocks });
     }
 }

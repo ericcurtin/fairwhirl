@@ -5,8 +5,10 @@ mod android;
 mod assets;
 mod capture;
 mod check;
+mod drawn;
 mod icon;
 #[path = "../../game/src/ui/ink.rs"]
+#[expect(dead_code, reason = "the game draws the rest while it runs")]
 mod ink;
 mod map;
 mod notices;

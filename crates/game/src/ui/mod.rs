@@ -19,6 +19,7 @@ mod progress;
 pub mod stage;
 
 use crate::display::PHONE;
+use crate::world::mips::blocks;
 use crate::{
     app::{
         Act, Book, CREW, Colours, Hud, Mode, Monitor, Plan, Play, Profile, Round, Screen, Seat, SensorKind, Stage, Toast,
@@ -33,6 +34,7 @@ use crate::{
     store::{Folder, Line},
 };
 use bevy::{
+    image::CompressedImageFormatSupport,
     input::{
         keyboard::{Key, KeyboardInput},
         mouse::MouseWheel,
@@ -272,7 +274,8 @@ impl Plugin for UiPlugin {
             .init_resource::<Gallery>()
             .insert_resource(ClearColor(hue(INK)))
             .add_plugins((stage::StagePlugin, hud::HudPlugin))
-            .add_systems(Startup, theme)
+            // Before all others: the loading picture needs the letters, and files come in the order they are asked for.
+            .add_systems(PreStartup, theme)
             .init_resource::<Pads>()
             .add_systems(
                 PreUpdate,
@@ -292,28 +295,20 @@ pub fn cover(a: f32) -> impl Bundle {
     (pinned(Node { width: percent(100), height: percent(100), ..default() }), BackgroundColor(fade(crate::splash::BLUE, a)))
 }
 
-fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
-    use Icon::*;
-    let all = [
-        Flag, Play, Left, Right, Up, Down, Menu, Close, Check, Gear, Person, Trophy, Chart, Radar, Eye, Grid, Bulb, Star, Flame,
-        Snow, Lock, Arrow, Replay, Wood, Iron, Wedge, Putter, Hybrid, Lesson, Bolt, Target, Drop, Swap, Minus, Plus, Home, Ruler,
-        Swing, Clock, Bell, Heart,
-    ];
+fn theme(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
+    can: Option<Res<CompressedImageFormatSupport>>,
+) {
     let font = |n: &str| server.load(format!("fonts/Aileron-{n}.otf"));
-    // Drawn side by side, because the window stays empty until they are done.
-    let mut marks = gallery::spread(all.len() + 4, |i| match i {
-        0 => draw::emblem(512).image(),
-        1 => draw::spin_ball(),
-        2 => draw::dial(),
-        3 => draw::needle(),
-        i => draw::icon(all[i - 4]),
-    })
-    .into_iter()
-    .map(|i| images.add(i));
+    // The window stays empty until they are done.
+    let made = draw::pictures("drawn/first.bin", &draw::first(), &fairwhirl_content::courses()[0], blocks(can.as_deref()));
+    let mut marks = made.into_iter().map(|i| images.add(i));
     let [emblem, ball, dial, needle] = std::array::from_fn(|_| marks.next().unwrap_or_default());
     commands.insert_resource(Theme {
         fonts: ["Regular", "SemiBold", "Bold", "Heavy", "BlackItalic"].map(font),
-        icons: all.into_iter().zip(marks).collect(),
+        icons: draw::ICONS.into_iter().zip(marks).collect(),
         emblem,
         dial,
         needle,

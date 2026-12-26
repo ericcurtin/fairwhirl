@@ -3,16 +3,19 @@
 
 use super::{
     Desk,
-    draw::{self, Icon},
+    draw::{self, Icon, Piece},
     kit::*,
 };
-use crate::app::{Book, Profile, today};
+use crate::{
+    app::{Book, Profile, today},
+    world::mips::blocks,
+};
 use bevy::{
+    image::CompressedImageFormatSupport,
     platform::collections::HashMap,
     prelude::*,
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
 };
-use fairwhirl_core::progress::Metric;
 
 #[derive(Resource, Default)]
 pub struct Gallery {
@@ -38,32 +41,7 @@ fn key(s: [f32; 3]) -> [u8; 3] {
     s.map(|v| (v.clamp(0.0, 1.0) * 100.0).round() as u8)
 }
 
-pub fn metric_icon(m: Metric) -> Icon {
-    use Metric::*;
-    match m {
-        Rounds | CoursesPlayed | BogeyFreeRounds | BestUnderPar | RoundsUnderPar => Icon::Flag,
-        Holes | Pars | ParsInARow | Comebacks => Icon::Check,
-        Swings | RangeBalls => Icon::Swing,
-        GoodStrikes | PureStrikes | PureInARow => Icon::Bolt,
-        Birdies | Eagles | Albatrosses | BirdiesInARow => Icon::Star,
-        Aces | LongestHoleOut | ChipIns | ClosestPin | PinsHit => Icon::Target,
-        FairwaysHit | GreensHit | GreensInARow => Icon::Arrow,
-        LongestDrive | TotalDistance => Icon::Ruler,
-        SandSaves | HoleOutsFromSand => Icon::Wedge,
-        DryRounds => Icon::Drop,
-        ActiveMinutes => Icon::Clock,
-        RingsClosed | PerfectWeeks | WeekStreak => Icon::Flame,
-        ChallengesDone | DailyEvents | TourWins | MatchWins | Level => Icon::Trophy,
-        GolfersUsed => Icon::Person,
-        SensorSwings | SensorRounds => Icon::Radar,
-        ClubsUsed => Icon::Iron,
-        WindyRounds => Icon::Arrow,
-        Photos => Icon::Eye,
-        PuttsHoled | LongestPutt | OnePuttsInARow => Icon::Putter,
-    }
-}
-
-type Drawn = (Vec<((Icon, usize), Image)>, Vec<(Image, [f64; 3])>);
+type Drawn = (Vec<(Piece, Image)>, Vec<[f64; 3]>);
 
 /// Does `n` pieces of work on half of the cores.
 pub fn spread<T: Send>(n: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
@@ -84,6 +62,7 @@ pub fn stock(
     book: Res<Book>,
     me: Res<Profile>,
     desk: Res<Desk>,
+    can: Option<Res<CompressedImageFormatSupport>>,
     mut g: ResMut<Gallery>,
     mut images: ResMut<Assets<Image>>,
     mut work: Local<Option<Task<Drawn>>>,
@@ -94,29 +73,25 @@ pub fn stock(
     let _t = crate::pace::took("gallery");
     if !*begun {
         *begun = true;
-        let mut icons: Vec<Icon> = book.awards.iter().map(|a| metric_icon(a.metric)).collect();
-        icons.sort_by_key(|i| *i as u8);
-        icons.dedup();
-        let course = book.courses[0].clone();
+        let (course, blocks) = (book.courses[0].clone(), blocks(can.as_deref()));
         *work = Some(AsyncComputeTaskPool::get().spawn(async move {
-            let band = [draw::hex(CORAL), draw::hex(TEAL), draw::hex(SKY), draw::hex(0x7B5CD6)];
-            let kinds: Vec<_> = icons.iter().flat_map(|i| (0..5).map(move |t| (*i, t))).collect();
-            let medals = spread(kinds.len(), |i| {
-                let k = kinds[i];
-                (k, draw::medal(k.0, k.1, band[k.0 as usize % band.len()]))
-            });
-            let plans =
-                spread(course.holes.len(), |i| draw::plan(&course.holes[i], fairwhirl_content::hole_seed(&course, i), 224, 388));
-            (medals, plans)
+            let all = draw::later(&course);
+            let made = draw::pictures("drawn/later.bin", &all, &course, blocks);
+            let lengths = (0..course.holes.len()).map(|i| draw::lengths(&course, i)).collect();
+            (all.into_iter().zip(made).collect(), lengths)
         }));
     }
     if let Some(task) = work.as_mut()
-        && let Some((medals, plans)) = block_on(poll_once(task))
+        && let Some((made, lengths)) = block_on(poll_once(task))
     {
         *work = None;
-        g.medals = medals.into_iter().map(|(k, i)| (k, images.add(i))).collect();
-        g.lengths = plans.iter().map(|p| p.1).collect();
-        g.plans = plans.into_iter().map(|p| images.add(p.0)).collect();
+        g.lengths = lengths;
+        for (piece, img) in made {
+            match piece {
+                Piece::Medal(i, tier) => _ = g.medals.insert((i, tier), images.add(img)),
+                _ => g.plans.push(images.add(img)),
+            }
+        }
     }
     coming.retain_mut(|task| {
         let Some(done) = block_on(poll_once(task)) else { return true };
@@ -141,8 +116,9 @@ pub fn stock(
                 let [big, small] = [(); 2].map(|_| images.add(Image::transparent()));
                 g.rings.insert(*k, (big.clone(), small.clone()));
                 coming.push(
-                    AsyncComputeTaskPool::get()
-                        .spawn(async move { [(big, draw::rings(s, inks, 320)), (small, draw::rings(s, inks, 96))] }),
+                    AsyncComputeTaskPool::get().spawn(async move {
+                        [(big, 320), (small, 96)].map(|(h, px)| (h, draw::image(&draw::rings(s, inks, px))))
+                    }),
                 );
             }
         }

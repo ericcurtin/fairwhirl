@@ -29,6 +29,7 @@ impl Pipes {
     pub fn waiting(&self) -> usize {
         self.0.load(Ordering::Relaxed)
     }
+
     /// Whether all of the loading page can be drawn.
     pub fn page(&self) -> bool {
         self.1.load(Ordering::Relaxed)
@@ -74,24 +75,22 @@ fn there(nodes: &ExtractedUiNodes, images: &RenderAssets<GpuImage>) -> bool {
 fn count(
     (cache, pipes): (Res<PipelineCache>, Res<Pipes>),
     (nodes, images): (Option<Res<ExtractedUiNodes>>, Res<RenderAssets<GpuImage>>),
-    (mut told, mut ready, mut seen): (Local<usize>, Local<bool>, Local<usize>),
+    (mut told, mut quiet, mut seen): (Local<usize>, Local<u32>, Local<usize>),
 ) {
+    let still: BTreeSet<_> = cache.waiting_pipelines().collect();
+    let waiting = still.len();
+    pipes.0.store(waiting, Ordering::Relaxed);
     if !pipes.page() {
-        // They are drawn in the frame after the one that found them ready.
-        pipes.1.store(*ready, Ordering::Relaxed);
-        let mut own = cache.pipelines().filter(|p| match &p.descriptor {
-            PipelineDescriptor::RenderPipelineDescriptor(d) => d.label.as_ref().is_some_and(|l| l.starts_with("ui_")),
-            _ => false,
-        });
-        *ready = nodes.is_none_or(|n| there(&n, &images))
-            && own
-                .next()
-                .is_some_and(|first| [first].into_iter().chain(own).all(|p| matches!(p.state, CachedPipelineState::Ok(_))));
+        let whole = cache.interface_is_ready() && nodes.is_none_or(|n| there(&n, &images));
+        pipes.1.store(whole, Ordering::Relaxed);
     }
-    let waiting: BTreeSet<_> = cache.waiting_pipelines().collect();
-    pipes.0.store(waiting.len(), Ordering::Relaxed);
+    *quiet = if waiting == 0 { quiet.saturating_add(1) } else { 0 };
+    // The next start takes them from the disk.
+    if *quiet == 60 {
+        cache.keep();
+    }
     // What still waits may lack a file that comes later.
-    let bad = |p: &(usize, _)| !waiting.contains(&p.0);
+    let bad = |p: &(usize, _)| !still.contains(&p.0);
     let failed: Vec<_> = cache
         .pipelines()
         .enumerate()

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Drawing with shapes, and the mark of the game. `cargo xtask package android` uses this file, too.
+//! Icons, medals, rings and hole plans, made of shapes. `cargo xtask phone` uses this file, too.
 
+use fairwhirl_content::{course::Course, terrain::Land};
+use fairwhirl_core::progress::Metric;
 use glam::{Quat, Vec2, Vec3};
 
 /// sRGB colour with alpha, 0 to 1.
@@ -42,7 +44,7 @@ impl Canvas {
         }
         b[3] = a;
     }
-    /// Straight RGBA, 8 bits a channel.
+    /// RGBA8 without smaller levels.
     pub fn bytes(&self) -> Vec<u8> {
         self.px.iter().flat_map(|c| c.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect()
     }
@@ -56,11 +58,349 @@ pub fn blend(a: Ink, b: Ink, t: f32) -> Ink {
     std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t.clamp(0.0, 1.0))
 }
 
-pub fn v(x: f32, y: f32) -> Vec2 {
+fn v(x: f32, y: f32) -> Vec2 {
     Vec2::new(x, y)
 }
-pub fn disc(p: Vec2, at: Vec2, r: f32) -> f32 {
+fn disc(p: Vec2, at: Vec2, r: f32) -> f32 {
     p.distance(at) - r
+}
+fn boxy(p: Vec2, at: Vec2, half: Vec2, r: f32) -> f32 {
+    let q = (p - at).abs() - half + r;
+    q.max(Vec2::ZERO).length() + q.x.max(q.y).min(0.0) - r
+}
+fn line(p: Vec2, a: Vec2, b: Vec2, w: f32) -> f32 {
+    let (q, d) = (p - a, b - a);
+    let t = (q.dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+    (q - d * t).length() - w
+}
+fn path(p: Vec2, pts: &[(f32, f32)], w: f32) -> f32 {
+    pts.windows(2).map(|s| line(p, s[0].into(), s[1].into(), w)).fold(f32::MAX, f32::min)
+}
+fn poly(p: Vec2, pts: &[(f32, f32)]) -> f32 {
+    let (mut d, mut s) = (f32::MAX, 1.0);
+    let n = pts.len();
+    for i in 0..n {
+        let (a, b): (Vec2, Vec2) = (pts[i].into(), pts[(i + n - 1) % n].into());
+        let (e, w) = (b - a, p - a);
+        let q = w - e * (w.dot(e) / e.length_squared().max(1e-9)).clamp(0.0, 1.0);
+        d = d.min(q.length_squared());
+        let c = [p.y >= a.y, p.y < b.y, e.x * w.y > e.y * w.x];
+        if c.iter().all(|x| *x) || c.iter().all(|x| !*x) {
+            s = -s;
+        }
+    }
+    s * d.sqrt()
+}
+/// Part of a ring: from `a` over `sweep` radians, clockwise from the top.
+fn arc(p: Vec2, at: Vec2, r: f32, a: f32, sweep: f32, w: f32) -> f32 {
+    let q = p - at;
+    let turn = (q.x.atan2(-q.y) - a).rem_euclid(std::f32::consts::TAU);
+    if turn <= sweep {
+        (q.length() - r).abs() - w
+    } else {
+        let end = |t: f32| at + v(t.sin(), -t.cos()) * r;
+        p.distance(end(a)).min(p.distance(end(a + sweep))) - w
+    }
+}
+fn star(p: Vec2, at: Vec2, r: f32, inner: f32, n: usize) -> f32 {
+    let pts: Vec<(f32, f32)> = (0..n * 2)
+        .map(|i| {
+            let a = i as f32 * std::f32::consts::PI / n as f32;
+            let k = if i % 2 == 0 { r } else { r * inner };
+            (at.x + a.sin() * k, at.y - a.cos() * k)
+        })
+        .collect();
+    poly(p, &pts)
+}
+fn cut(a: f32, b: f32) -> f32 {
+    a.max(-b)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Icon {
+    Flag,
+    Play,
+    Left,
+    Right,
+    Up,
+    Down,
+    Menu,
+    Close,
+    Check,
+    Gear,
+    Person,
+    Trophy,
+    Chart,
+    Radar,
+    Eye,
+    Grid,
+    Bulb,
+    Star,
+    Flame,
+    Snow,
+    Lock,
+    Arrow,
+    Replay,
+    Wood,
+    Iron,
+    Wedge,
+    Putter,
+    Hybrid,
+    Lesson,
+    Bolt,
+    Target,
+    Drop,
+    Swap,
+    Minus,
+    Plus,
+    Home,
+    Ruler,
+    Swing,
+    Clock,
+    Bell,
+    Heart,
+}
+
+/// Every icon, in the order above.
+pub const ICONS: [Icon; 41] = {
+    use Icon::*;
+    [
+        Flag, Play, Left, Right, Up, Down, Menu, Close, Check, Gear, Person, Trophy, Chart, Radar, Eye, Grid, Bulb, Star, Flame,
+        Snow, Lock, Arrow, Replay, Wood, Iron, Wedge, Putter, Hybrid, Lesson, Bolt, Target, Drop, Swap, Minus, Plus, Home, Ruler,
+        Swing, Clock, Bell, Heart,
+    ]
+};
+
+pub fn metric_icon(m: Metric) -> Icon {
+    use Metric::*;
+    match m {
+        Rounds | CoursesPlayed | BogeyFreeRounds | BestUnderPar | RoundsUnderPar => Icon::Flag,
+        Holes | Pars | ParsInARow | Comebacks => Icon::Check,
+        Swings | RangeBalls => Icon::Swing,
+        GoodStrikes | PureStrikes | PureInARow => Icon::Bolt,
+        Birdies | Eagles | Albatrosses | BirdiesInARow => Icon::Star,
+        Aces | LongestHoleOut | ChipIns | ClosestPin | PinsHit => Icon::Target,
+        FairwaysHit | GreensHit | GreensInARow => Icon::Arrow,
+        LongestDrive | TotalDistance => Icon::Ruler,
+        SandSaves | HoleOutsFromSand => Icon::Wedge,
+        DryRounds => Icon::Drop,
+        ActiveMinutes => Icon::Clock,
+        RingsClosed | PerfectWeeks | WeekStreak => Icon::Flame,
+        ChallengesDone | DailyEvents | TourWins | MatchWins | Level => Icon::Trophy,
+        GolfersUsed => Icon::Person,
+        SensorSwings | SensorRounds => Icon::Radar,
+        ClubsUsed => Icon::Iron,
+        WindyRounds => Icon::Arrow,
+        Photos => Icon::Eye,
+        PuttsHoled | LongestPutt | OnePuttsInARow => Icon::Putter,
+    }
+}
+
+/// A picture that is always the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Piece {
+    Emblem,
+    Ball,
+    Dial,
+    Needle,
+    Icon(Icon),
+    /// What for, and how good. The worst is still to be won.
+    Medal(Icon, usize),
+    /// A hole from above.
+    Plan(usize),
+}
+
+/// What the first picture needs.
+pub fn first() -> Vec<Piece> {
+    [Piece::Emblem, Piece::Ball, Piece::Dial, Piece::Needle].into_iter().chain(ICONS.map(Piece::Icon)).collect()
+}
+
+/// What only later pages show.
+pub fn later(course: &Course) -> Vec<Piece> {
+    let mut icons: Vec<Icon> = fairwhirl_content::awards::achievements().iter().map(|a| metric_icon(a.metric)).collect();
+    icons.sort_by_key(|i| *i as u8);
+    icons.dedup();
+    let medals = icons.into_iter().flat_map(|i| (0..5).map(move |t| Piece::Medal(i, t)));
+    medals.chain((0..course.holes.len()).map(Piece::Plan)).collect()
+}
+
+/// Colours of the ribbons.
+const RIBBONS: [u32; 4] = [0xFF5A4E, 0x12B5A6, 0x2E8BFF, 0x7B5CD6];
+
+impl Piece {
+    pub fn draw(self, course: &Course) -> Canvas {
+        match self {
+            Self::Emblem => emblem(512),
+            Self::Ball => spin_ball(),
+            Self::Dial => dial(),
+            Self::Needle => needle(),
+            Self::Icon(i) => icon(i),
+            Self::Medal(i, tier) => medal(i, tier, hex(RIBBONS[i as usize % RIBBONS.len()])),
+            Self::Plan(hole) => plan(course, hole, 224, 388),
+        }
+    }
+}
+
+/// Distance to the shape of an icon. White; the interface tints it.
+fn shape(i: Icon, p: Vec2) -> f32 {
+    use Icon::*;
+    let c = Vec2::ZERO;
+    match i {
+        Flag => {
+            let pole = line(p, v(-0.42, -0.78), v(-0.42, 0.78), 0.075);
+            let cloth = poly(p, &[(-0.36, -0.78), (0.70, -0.40), (-0.36, 0.0)]) - 0.04;
+            pole.min(cloth).min(boxy(p, v(-0.42, 0.78), v(0.34, 0.07), 0.07))
+        }
+        Play => poly(p, &[(-0.42, -0.62), (0.66, 0.0), (-0.42, 0.62)]) - 0.10,
+        Left => path(p, &[(0.28, -0.60), (-0.34, 0.0), (0.28, 0.60)], 0.14),
+        Right => path(p, &[(-0.28, -0.60), (0.34, 0.0), (-0.28, 0.60)], 0.14),
+        Up => path(p, &[(-0.60, 0.28), (0.0, -0.34), (0.60, 0.28)], 0.14),
+        Down => path(p, &[(-0.60, -0.28), (0.0, 0.34), (0.60, -0.28)], 0.14),
+        Menu => [-0.48, 0.0, 0.48].map(|y| line(p, v(-0.62, y), v(0.62, y), 0.11)).into_iter().fold(9.0, f32::min),
+        Close => line(p, v(-0.50, -0.50), v(0.50, 0.50), 0.13).min(line(p, v(0.50, -0.50), v(-0.50, 0.50), 0.13)),
+        Check => path(p, &[(-0.58, 0.04), (-0.16, 0.46), (0.60, -0.44)], 0.14),
+        Gear => {
+            let a = p.y.atan2(p.x);
+            let teeth = (p.length() - 0.62 - 0.14 * ((a * 8.0).cos() * 3.0).clamp(-1.0, 1.0)).max(-1.0);
+            cut(teeth * 0.8, disc(p, c, 0.28))
+        }
+        Person => disc(p, v(0.0, -0.36), 0.34)
+            .min(cut(boxy(p, v(0.0, 0.66), v(0.62, 0.52), 0.5), boxy(p, v(0.0, 1.2), v(2.0, 0.42), 0.0))),
+        Trophy => {
+            let cup = cut(boxy(p, v(0.0, -0.38), v(0.44, 0.62), 0.42), boxy(p, v(0.0, -1.2), v(2.0, 0.46), 0.0));
+            let ears = (disc(p, v(0.0, -0.44), 0.62).abs() - 0.075).max(-p.y - 0.70).max(p.y + 0.10).max(0.40 - p.x.abs());
+            cup.min(ears).min(line(p, v(0.0, 0.1), v(0.0, 0.52), 0.10)).min(boxy(p, v(0.0, 0.66), v(0.42, 0.12), 0.06))
+        }
+        Chart => [(-0.52, 0.10), (0.0, -0.28), (0.52, -0.66)]
+            .map(|(x, top)| boxy(p, v(x, (top + 0.70) * 0.5), v(0.17, (0.70 - top) * 0.5), 0.08))
+            .into_iter()
+            .fold(9.0, f32::min),
+        Radar => {
+            let w = |r: f32| arc(p, v(0.0, 0.42), r, -0.80, 1.60, 0.085);
+            disc(p, v(0.0, 0.42), 0.17).min(w(0.50)).min(w(0.82)).min(w(1.12))
+        }
+        Eye => {
+            let lens = disc(p, v(0.0, 0.56), 0.98).max(disc(p, v(0.0, -0.56), 0.98));
+            cut(lens, disc(p, c, 0.33)).min(disc(p, c, 0.18))
+        }
+        Grid => {
+            let g = |q: f32| [-0.56, 0.0, 0.56].map(|x| (q - x).abs()).into_iter().fold(9.0, f32::min) - 0.06;
+            g(p.x).min(g(p.y)).max(boxy(p, c, v(0.72, 0.72), 0.12))
+        }
+        Bulb => {
+            let glass = disc(p, v(0.0, -0.26), 0.50).min(boxy(p, v(0.0, 0.22), v(0.24, 0.20), 0.06));
+            glass.min(boxy(p, v(0.0, 0.56), v(0.24, 0.07), 0.06)).min(boxy(p, v(0.0, 0.78), v(0.14, 0.06), 0.06))
+        }
+        Star => star(p, v(0.0, 0.05), 0.80, 0.46, 5) - 0.05,
+        Flame => {
+            let out = poly(
+                p,
+                &[
+                    (0.05, -0.86),
+                    (0.34, -0.42),
+                    (0.56, 0.06),
+                    (0.52, 0.50),
+                    (0.24, 0.80),
+                    (-0.24, 0.80),
+                    (-0.54, 0.48),
+                    (-0.52, 0.04),
+                    (-0.32, -0.20),
+                    (-0.18, 0.02),
+                    (-0.10, -0.40),
+                ],
+            );
+            let hot = poly(p, &[(0.04, 0.02), (0.24, 0.36), (0.12, 0.64), (-0.14, 0.64), (-0.24, 0.38)]);
+            cut(out - 0.05, hot - 0.03)
+        }
+        Snow => (0..3)
+            .map(|k| {
+                let q = Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_3).rotate(p);
+                let q = v(q.x, q.y.abs());
+                line(q, c, v(0.0, 0.78), 0.07).min(line(v(q.x.abs(), q.y), v(0.0, 0.42), v(0.22, 0.64), 0.06))
+            })
+            .fold(9.0, f32::min),
+        Lock => boxy(p, v(0.0, 0.26), v(0.52, 0.44), 0.12)
+            .min((boxy(p, v(0.0, -0.26), v(0.31, 0.46), 0.31).abs() - 0.085).max(p.y - 0.0)),
+        Arrow => line(p, v(0.0, 0.70), v(0.0, -0.30), 0.13).min(poly(p, &[(0.0, -0.84), (0.46, -0.16), (-0.46, -0.16)]) - 0.04),
+        Replay => arc(p, c, 0.56, 0.9, 5.0, 0.11).min(poly(p, &[(0.18, -0.94), (0.74, -0.48), (0.10, -0.16)]) - 0.02),
+        Wood | Hybrid => {
+            let fat = if i == Wood { 1.0 } else { 0.78 };
+            let head = boxy(p, v(0.10, 0.46), v(0.62, 0.32 * fat), 0.30 * fat);
+            head.min(line(p, v(-0.40, 0.36), v(-0.62, -0.80), 0.08))
+        }
+        Iron => {
+            poly(p, &[(-0.46, 0.44), (0.50, -0.06), (0.66, 0.10), (0.56, 0.68), (-0.40, 0.70)]).min(line(
+                p,
+                v(-0.44, 0.54),
+                v(-0.60, -0.80),
+                0.08,
+            )) - 0.03
+        }
+        Wedge => {
+            poly(p, &[(-0.46, 0.40), (0.34, -0.28), (0.66, -0.06), (0.62, 0.66), (-0.36, 0.74)]).min(line(
+                p,
+                v(-0.44, 0.54),
+                v(-0.60, -0.80),
+                0.08,
+            )) - 0.04
+        }
+        Putter => boxy(p, v(0.02, 0.58), v(0.66, 0.17), 0.07).min(path(
+            p,
+            &[(-0.34, 0.50), (-0.34, 0.24), (-0.52, 0.0), (-0.52, -0.82)],
+            0.075,
+        )),
+        Lesson => {
+            let cap = poly(p, &[(0.0, -0.60), (0.86, -0.20), (0.0, 0.20), (-0.86, -0.20)]);
+            let band = poly(p, &[(-0.46, 0.10), (0.0, 0.32), (0.46, 0.10), (0.46, 0.44), (0.0, 0.64), (-0.46, 0.44)]);
+            cap.min(band).min(line(p, v(0.74, -0.14), v(0.74, 0.40), 0.05)) - 0.02
+        }
+        Bolt => poly(p, &[(0.16, -0.86), (-0.50, 0.12), (-0.04, 0.12), (-0.16, 0.86), (0.50, -0.14), (0.04, -0.14)]) - 0.03,
+        Target => (disc(p, c, 0.66).abs() - 0.09).min(disc(p, c, 0.36).abs() - 0.08).min(disc(p, c, 0.12)),
+        Drop => {
+            let round = disc(p, v(0.0, 0.24), 0.52);
+            round.min(poly(p, &[(0.0, -0.80), (0.46, 0.02), (-0.46, 0.02)]) - 0.02)
+        }
+        Swap => path(p, &[(-0.62, -0.32), (0.56, -0.32)], 0.10)
+            .min(poly(p, &[(0.40, -0.66), (0.80, -0.32), (0.40, 0.02)]))
+            .min(path(p, &[(0.62, 0.36), (-0.56, 0.36)], 0.10))
+            .min(poly(p, &[(-0.40, 0.02), (-0.80, 0.36), (-0.40, 0.70)])),
+        Minus => line(p, v(-0.50, 0.0), v(0.50, 0.0), 0.13),
+        Plus => line(p, v(-0.50, 0.0), v(0.50, 0.0), 0.13).min(line(p, v(0.0, -0.50), v(0.0, 0.50), 0.13)),
+        Home => {
+            let roof = poly(p, &[(0.0, -0.76), (0.84, 0.0), (-0.84, 0.0)]) - 0.03;
+            cut(roof.min(boxy(p, v(0.0, 0.36), v(0.58, 0.42), 0.05)), boxy(p, v(0.0, 0.52), v(0.16, 0.30), 0.04))
+        }
+        Ruler => {
+            let bar = boxy(p, c, v(0.86, 0.34), 0.08);
+            let ticks =
+                [-0.56, -0.28, 0.0, 0.28, 0.56].map(|x| line(p, v(x, -0.40), v(x, -0.06), 0.045)).into_iter().fold(9.0, f32::min);
+            cut(bar, ticks)
+        }
+        Swing => {
+            let trail = arc(p, v(0.10, -0.06), 0.66, 2.6, 3.3, 0.09);
+            trail.min(disc(p, v(0.36, 0.60), 0.19))
+        }
+        Clock => (disc(p, c, 0.68).abs() - 0.09).min(path(p, &[(0.0, -0.40), (0.0, 0.04), (0.28, 0.22)], 0.08)),
+        Bell => {
+            let body = disc(p, v(0.0, -0.18), 0.46).min(boxy(p, v(0.0, 0.16), v(0.46, 0.32), 0.04)).min(boxy(
+                p,
+                v(0.0, 0.46),
+                v(0.66, 0.08),
+                0.08,
+            ));
+            body.min(disc(p, v(0.0, 0.70), 0.15))
+        }
+        Heart => {
+            let q = v(p.x.abs(), p.y);
+            disc(q, v(0.34, -0.26), 0.38).min(poly(p, &[(-0.66, -0.06), (0.0, 0.74), (0.66, -0.06), (0.0, -0.30)]))
+        }
+    }
+}
+
+fn icon(i: Icon) -> Canvas {
+    let mut c = Canvas::new(96, 96);
+    c.fill(|p| shape(i, p), |_| [1.0; 4]);
+    c
 }
 
 /// The mark of the game: a dimpled ball that spins.
@@ -115,4 +455,198 @@ fn whirl(c: &mut Canvas) {
         },
         |_| [0.45, 0.54, 0.68, 0.38],
     );
+}
+
+const METALS: [(u32, u32, u32); 5] = [
+    (0xC9D1DE, 0xAAB4C6, 0x8C98AE),
+    (0xF0B27A, 0xC9783C, 0x8E4B1E),
+    (0xF4F8FF, 0xB9C5D8, 0x78879F),
+    (0xFFE48A, 0xF2B01E, 0xB37406),
+    (0xD9FFFB, 0x4FD8CE, 0x137F80),
+];
+
+/// A medal. Tier 0 is still to be won.
+fn medal(i: Icon, tier: usize, band: Ink) -> Canvas {
+    let mut c = Canvas::new(192, 192);
+    let (light, mid, dark) = METALS[tier.min(4)];
+    let (light, mid, dark) = (hex(light), hex(mid), hex(dark));
+    let band = if tier == 0 { hex(0xDDE3EC) } else { band };
+    for s in [-1.0f32, 1.0] {
+        c.fill(
+            |p| poly(v(p.x * s, p.y), &[(0.02, -0.98), (0.42, -0.98), (0.20, -0.10), (-0.18, -0.10)]),
+            |p| {
+                blend(
+                    band,
+                    [band[0] * 0.72, band[1] * 0.72, band[2] * 0.72, 1.0],
+                    if s > 0.0 { 0.0 } else { 0.8 } + (p.x * 9.0).sin() * 0.0,
+                )
+            },
+        );
+        c.fill(|p| line(v(p.x * s, p.y), v(0.22, -0.98), v(0.01, -0.10), 0.035), |_| [1.0, 1.0, 1.0, 0.55]);
+    }
+    let at = v(0.0, 0.26);
+    c.fill(|p| star(p, at + v(0.0, 0.03), 0.74, 0.90, 16), |_| [0.05, 0.10, 0.20, 0.18]);
+    c.fill(|p| star(p, at, 0.72, 0.92, 16) - 0.01, |p| blend(light, dark, p.y * 0.75 + 0.20));
+    c.fill(|p| disc(p, at, 0.60), |p| blend(dark, light, p.y * 0.75 + 0.25));
+    c.fill(|p| disc(p, at, 0.555), |p| blend(light, mid, (p.y - p.x * 0.4) * 0.8 + 0.25));
+    let g = move |p: Vec2| (p - at) / 0.36;
+    if tier > 0 {
+        c.fill(|p| shape(i, g(p - v(0.0, 0.022))) * 0.36, |_| [1.0, 1.0, 1.0, 0.65]);
+    }
+    c.fill(
+        |p| shape(i, g(p)) * 0.36,
+        |p| if tier == 0 { hex(0x8C98AE) } else { blend(dark, [dark[0] * 0.6, dark[1] * 0.6, dark[2] * 0.6, 1.0], p.y) },
+    );
+    if tier > 0 {
+        // A gleam across the metal.
+        c.fill(|p| disc(p, at, 0.555).max(((p.x + p.y * 0.5) + 0.22).abs() - 0.07), |_| [1.0, 1.0, 1.0, 0.20]);
+    }
+    c
+}
+
+/// Three rings, outer first, each a share of its goal.
+pub fn rings(share: [f32; 3], inks: [Ink; 3], px: usize) -> Canvas {
+    let mut c = Canvas::new(px, px);
+    for i in 0..3 {
+        let (r, w) = (0.86 - i as f32 * 0.255, 0.108);
+        let ink = inks[i];
+        c.fill(|p| (p.length() - r).abs() - w, |_| [ink[0], ink[1], ink[2], 0.20]);
+        let s = share[i].clamp(0.0, 1.0);
+        if s > 0.004 {
+            let sweep = s * std::f32::consts::TAU * 0.9999;
+            c.fill(
+                |p| arc(p, Vec2::ZERO, r, 0.0, sweep, w),
+                |p| {
+                    let t = p.x.atan2(-p.y).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
+                    let t = if t > s + 0.06 { 0.0 } else { t };
+                    let bright = [ink[0] * 0.55 + 0.45, ink[1] * 0.55 + 0.45, ink[2] * 0.55 + 0.45, 1.0];
+                    blend(ink, bright, t * 0.55)
+                },
+            );
+        }
+    }
+    c
+}
+
+/// Round dial with ticks, for the wind.
+fn dial() -> Canvas {
+    let mut c = Canvas::new(192, 192);
+    c.fill(|p| p.length() - 0.97, |_| [0.055, 0.106, 0.20, 0.82]);
+    c.fill(|p| (p.length() - 0.94).abs() - 0.025, |_| [1.0, 1.0, 1.0, 0.35]);
+    for k in 0..24 {
+        let a = k as f32 * std::f32::consts::TAU / 24.0;
+        let d = v(a.sin(), -a.cos());
+        let long = if k % 6 == 0 { 0.72 } else { 0.80 };
+        c.fill(|p| line(p, d * long, d * 0.86, if k % 6 == 0 { 0.022 } else { 0.012 }), |_| [1.0, 1.0, 1.0, 0.55]);
+    }
+    c
+}
+
+/// Arrow for the dial, pointing up.
+fn needle() -> Canvas {
+    let mut c = Canvas::new(192, 192);
+    c.fill(
+        |p| {
+            poly(p, &[(0.0, -0.66), (0.34, 0.12), (0.12, 0.06), (0.12, 0.56), (-0.12, 0.56), (-0.12, 0.06), (-0.34, 0.12)]) - 0.03
+        },
+        |_| [1.0; 4],
+    );
+    c
+}
+
+/// A shaded ball for choosing shape and spin.
+fn spin_ball() -> Canvas {
+    let mut c = Canvas::new(256, 256);
+    c.fill(
+        |p| p.length() - 0.96,
+        |p| {
+            let z = (1.0 - p.length_squared()).max(0.0).sqrt();
+            let l = Vec3::new(p.x, p.y, z).dot(Vec3::new(-0.45, -0.62, 0.64)).max(0.0);
+            blend(hex(0x9FB0CC), hex(0xFFFFFF), 0.25 + l * 0.85)
+        },
+    );
+    c.fill(
+        |p| {
+            let z = (1.0 - p.length_squared()).max(0.0).sqrt();
+            let q = Quat::from_rotation_x(0.35) * Vec3::new(p.x, p.y, z);
+            let mut d = 9.0f32;
+            for row in -4i32..=4 {
+                let lat = row as f32 * 0.32;
+                let n = (19.0 * lat.cos()).max(1.0) as i32;
+                for k in 0..n {
+                    let lon = (k as f32 + 0.5 * (row & 1) as f32) / n as f32 * std::f32::consts::TAU;
+                    d = d.min(q.distance(Vec3::new(lat.cos() * lon.sin(), lat.sin(), lat.cos() * lon.cos())) - 0.085);
+                }
+            }
+            d.max(p.length() - 0.94)
+        },
+        |_| [0.42, 0.51, 0.67, 0.30],
+    );
+    for a in [0.0f32, 1.0] {
+        let d = v(a, 1.0 - a);
+        c.fill(|p| line(p, d * -0.80, d * 0.80, 0.008), |_| [0.055, 0.106, 0.20, 0.35]);
+    }
+    c
+}
+
+/// Metres from each tee to the green.
+pub fn lengths(course: &Course, hole: usize) -> [f64; 3] {
+    let land = Land::new(&course.holes[hole], fairwhirl_content::hole_seed(course, hole));
+    let axis = land.axis();
+    std::array::from_fn(|i| axis.length() - axis.near(land.tees()[i].at).along)
+}
+
+/// The hole from above, tee at the bottom.
+fn plan(course: &Course, hole: usize, w: usize, h: usize) -> Canvas {
+    let (hole, seed) = (&course.holes[hole], fairwhirl_content::hole_seed(course, hole));
+    let land = Land::new(hole, seed);
+    let axis = land.axis();
+    let len = axis.length();
+    let ends = [axis.at(0.0), axis.at(len * 0.5), axis.at(len)];
+    let lo = ends.iter().fold(glam::DVec2::MAX, |a, b| a.min(*b));
+    let hi = ends.iter().fold(glam::DVec2::MIN, |a, b| a.max(*b));
+    let mid = (lo + hi) * 0.5;
+    let scale = ((hi.y - lo.y + 70.0) / h as f64).max((hi.x - lo.x + 70.0) / w as f64);
+    let mut c = Canvas::new(w, h);
+    let e = |d: f32| (0.5 - d / scale as f32).clamp(0.0, 1.0);
+    for y in 0..h {
+        for x in 0..w {
+            let p = mid + glam::DVec2::new(x as f64 + 0.5 - w as f64 * 0.5, y as f64 + 0.5 - h as f64 * 0.5) * scale;
+            let s = land.spot(p);
+            let shade = ((s.height - land.spot(p + glam::DVec2::new(3.0, 3.0)).height) * 0.05).clamp(-0.12, 0.12);
+            let mut o = blend(hex(0x4F9A3C), hex(0x2F7A34), (s.fairway - 8.0) / 40.0);
+            o = blend(o, hex(0x8ED04B), e(s.fairway));
+            o = blend(o, hex(0xE8DFC6), e(s.path) * 0.8);
+            o = blend(o, hex(0xA6E05A), e(s.tee));
+            o = blend(o, hex(0xC4F07A), e(s.green));
+            o = blend(o, hex(0xF6E7BE), e(s.bunker));
+            o = [o[0] + shade, o[1] + shade, o[2] + shade, 1.0];
+            o = blend(o, blend(hex(0x4FC3DD), hex(0x1D7FB8), -s.shore / 60.0), e(s.shore));
+            c.px[y * w + x] = [o[0], o[1], o[2], 1.0];
+        }
+    }
+    let half = w.min(h) as f32 * 0.5;
+    let on = |p: glam::DVec2| {
+        let q = (p - mid) / scale;
+        v(q.x as f32, q.y as f32) / half
+    };
+    let (g, t) = (on(land.green_at()), on(axis.at(0.0)));
+    let k = 1.0 / half;
+    c.fill(|p| line(p, g, g - v(0.0, 13.0 * k), 0.9 * k), |_| [1.0; 4]);
+    c.fill(|p| poly(p, &[(g.x, g.y - 13.0 * k), (g.x + 9.0 * k, g.y - 10.0 * k), (g.x, g.y - 7.0 * k)]), |_| hex(0xFF5A4E));
+    c.fill(|p| disc(p, t, 3.0 * k), |_| [1.0; 4]);
+    c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shapes_have_the_right_side() {
+        assert!(poly(v(0.0, 0.0), &[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]) < 0.0);
+        assert!(poly(v(2.0, 0.0), &[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]) > 0.0);
+        assert!(arc(v(0.5, 0.0), Vec2::ZERO, 0.5, 0.0, 3.0, 0.1) < 0.0);
+        assert!(arc(v(-0.5, 0.0), Vec2::ZERO, 0.5, 0.0, 3.0, 0.1) > 0.0);
+    }
 }

@@ -111,6 +111,33 @@ impl Packed {
     }
 }
 
+/// Many pictures with their names in one file.
+pub fn join(all: &[(String, Packed)]) -> Vec<u8> {
+    let mut out = vec![];
+    for (name, p) in all {
+        let p = p.write();
+        out.extend((name.len() as u32).to_le_bytes());
+        out.extend((p.len() as u32).to_le_bytes());
+        out.extend(name.bytes());
+        out.extend(p);
+    }
+    out
+}
+
+/// What [`join`] wrote, if it is whole.
+pub fn split(mut file: &[u8]) -> Option<Vec<(String, Packed)>> {
+    let mut out = vec![];
+    while !file.is_empty() {
+        let num = |at: usize| Some(u32::from_le_bytes(file.get(at..at + 4)?.try_into().ok()?) as usize);
+        let (name, len) = (num(0)?, num(4)?);
+        let rest = file.get(8..)?;
+        let picture = rest.get(name..)?.get(..len)?;
+        out.push((String::from_utf8(rest[..name].to_vec()).ok()?, Packed::read(picture)?));
+        file = &rest[name + len..];
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
