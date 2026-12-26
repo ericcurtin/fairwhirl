@@ -2,6 +2,7 @@
 //! Counts shaders that are still being prepared, so a hole is only shown
 //! once it can be drawn whole.
 
+use crate::app::{Screen, Toast, ToastKind};
 use bevy::{
     prelude::*,
     render::{
@@ -9,14 +10,17 @@ use bevy::{
         render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor},
     },
 };
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+use std::{
+    collections::BTreeSet,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 
-/// How many are waiting, and whether text and buttons have been drawn.
+/// How many are waiting, whether text and buttons have been drawn, and the names of those that failed.
 #[derive(Resource, Clone, Default)]
-pub struct Pipes(Arc<AtomicUsize>, Arc<AtomicBool>);
+pub struct Pipes(Arc<AtomicUsize>, Arc<AtomicBool>, Arc<Mutex<BTreeSet<String>>>);
 
 impl Pipes {
     pub fn waiting(&self) -> usize {
@@ -32,14 +36,31 @@ pub struct PipesPlugin;
 impl Plugin for PipesPlugin {
     fn build(&self, app: &mut App) {
         let p = Pipes::default();
-        app.insert_resource(p.clone());
+        app.insert_resource(p.clone()).add_systems(Update, confess.run_if(not(in_state(Screen::Loading))));
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             r.insert_resource(p).add_systems(Render, count.in_set(RenderSystems::Cleanup));
         }
     }
 }
 
-fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>, mut told: Local<usize>, mut ready: Local<bool>) {
+/// Without one of its shaders a part of the world is not there. Then the player should know why.
+fn confess(pipes: Res<Pipes>, mut told: Local<bool>, mut toasts: MessageWriter<Toast>) {
+    if *told {
+        return;
+    }
+    let Ok(failed) = pipes.2.lock() else { return };
+    if !failed.is_empty() {
+        *told = true;
+        let names: Vec<_> = failed.iter().map(String::as_str).collect();
+        toasts.write(Toast {
+            kind: ToastKind::Note,
+            title: "Part of the picture is missing".into(),
+            text: format!("The graphics driver refused: {}. Fairwhirl {}", names.join(", "), crate::VERSION),
+        });
+    }
+}
+
+fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>, mut told: Local<usize>, mut ready: Local<bool>, mut seen: Local<usize>) {
     if !pipes.page() {
         // They are drawn in the frame after the one that found them ready.
         pipes.1.store(*ready, Ordering::Relaxed);
@@ -50,7 +71,27 @@ fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>, mut told: Local<usize>, m
         *ready =
             own.next().is_some_and(|first| [first].into_iter().chain(own).all(|p| matches!(p.state, CachedPipelineState::Ok(_))));
     }
-    pipes.0.store(cache.waiting_pipelines().count(), Ordering::Relaxed);
+    let waiting: BTreeSet<_> = cache.waiting_pipelines().collect();
+    pipes.0.store(waiting.len(), Ordering::Relaxed);
+    // What still waits may lack a file that comes later.
+    let bad = |p: &(usize, _)| !waiting.contains(&p.0);
+    let failed: Vec<_> = cache
+        .pipelines()
+        .enumerate()
+        .filter(|(_, p)| matches!(p.state, CachedPipelineState::Err(_)))
+        .filter(bad)
+        .map(|(_, p)| match &p.descriptor {
+            PipelineDescriptor::RenderPipelineDescriptor(d) => d.label.clone(),
+            PipelineDescriptor::ComputePipelineDescriptor(d) => d.label.clone(),
+            PipelineDescriptor::MeshPipelineDescriptor(d) => d.label.clone(),
+        })
+        .collect();
+    if failed.len() > *seen
+        && let Ok(mut all) = pipes.2.lock()
+    {
+        all.extend(failed.iter().map(|n| n.as_deref().unwrap_or("a shader without a name").to_string()));
+    }
+    *seen = failed.len();
     if crate::pace::on() {
         tell(&cache, &mut told);
     }
