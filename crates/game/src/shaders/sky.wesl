@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import bevy_pbr::render::{forward_io::VertexOutput, mesh_view_bindings::{view, globals}};
+@if(TONEMAP_IN_SHADER) import bevy_core_pipeline::tonemapping::tone_mapping;
 
 struct Sky {
     haze: vec4<f32>,
@@ -22,5 +23,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let up = asin(clamp(v.y, -1.0, 1.0)) / (PI * 0.5);
     let c = textureSampleLevel(pano, pano_s, vec2(u, clamp(1.0 - up, 0.002, 0.997)), 0.0).rgb;
     let low = smoothstep(0.05, -0.01, up);
-    return vec4(mix(c, s.haze.rgb, low) * s.look.y, 1.0);
+    let colour = vec4(mix(c, s.haze.rgb, low) * s.look.y, 1.0);
+@if(TONEMAP_IN_SHADER)
+    return tone_mapping(colour, view.color_grading);
+@else
+    return colour;
 }

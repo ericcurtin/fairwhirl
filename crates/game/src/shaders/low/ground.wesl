@@ -12,6 +12,7 @@ import bevy_pbr::render::{
     forward_io::{Vertex, decompress_vertex},
     shadows::fetch_directional_shadow,
 };
+@if(TONEMAP_IN_SHADER && !PREPASS_PIPELINE) import bevy_core_pipeline::tonemapping::tone_mapping;
 
 struct Ground {
     origin: vec2<f32>,
@@ -298,6 +299,10 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     var out = (colour * ((*sun).color.rgb * lit + sky) + sky * 0.03) * (view.exposure * grassy);
     out += glow * (out.g * 2.0 + 0.2);
     let clear = exp(-away * fog.be.x);
-    return vec4(mix(fog.base_color.rgb, out, clear), 1.0);
+    let seen = vec4(mix(fog.base_color.rgb, out, clear), 1.0);
+@if(TONEMAP_IN_SHADER)
+    return tone_mapping(seen, view.color_grading);
+@else
+    return seen;
 }
 }
