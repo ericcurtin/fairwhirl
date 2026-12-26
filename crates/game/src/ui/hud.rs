@@ -387,7 +387,21 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         one(p, Icon::Eye, "View", Tap::Act(Act::View), |_| true);
         one(p, Icon::Replay, "Mulligan", Tap::Act(Act::Mulligan), |s| s.h.again && s.real());
         one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green);
+        drops(p, t, Stage::Aim);
     });
+}
+
+/// After a ball in the water there are two places to go on from.
+fn drops(p: &mut Kids, t: &Theme, at: Stage) {
+    let on: [fn(&See) -> bool; 2] = match at {
+        Stage::Aim => [|s| s.h.drop == Some(true), |s| s.h.drop == Some(false)],
+        _ => [|s| s.h.stage == Stage::Rest && s.h.drop == Some(true), |s| s.h.stage == Stage::Rest && s.h.drop == Some(false)],
+    };
+    for (label, on) in ["Drop past the water", "Drop before the water"].into_iter().zip(on) {
+        p.spawn((Node { ..row(0.0) }, When(on))).with_children(|p| {
+            button(p, t, Style::Light, None, label, Tap::Act(Act::Drop));
+        });
+    }
 }
 
 fn lie_ink(s: Surface) -> u32 {
@@ -1187,6 +1201,7 @@ fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.again && s.real()))).with_children(|p| {
             button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan));
         });
+        drops(p, t, Stage::Rest);
         button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
     });
     p.spawn((pinned(Node { left: px(edge), top: px(low), ..row(0.0) }), When(|s| s.h.stage == Stage::Replay))).with_children(

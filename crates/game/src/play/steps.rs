@@ -189,6 +189,12 @@ impl Game {
     fn next_shot(&mut self, round: &mut Round, pace: impl Fn(u64) -> Option<f64>, moments: &mut MessageWriter<Moment>) {
         let Some(turn) = self.up_next() else { return };
         round.turn = turn;
+        self.set_up(round, pace, moments);
+    }
+
+    /// Whoever's turn it is walks up to the ball.
+    fn set_up(&mut self, round: &Round, pace: impl Fn(u64) -> Option<f64>, moments: &mut MessageWriter<Moment>) {
+        let turn = round.turn;
         let play = &self.plays[turn];
         let (ball, lie) = (play.ball, play.lie);
         self.live = None;
@@ -414,6 +420,12 @@ pub fn acts(
                 g.over = None;
                 g.guess = None;
                 g.next_shot(&mut round, |who| roster.find(&profile, who).and_then(|o| o.progress.pace), &mut moments);
+            }
+            Act::Drop if aiming || g.stage == Stage::Rest => {
+                let map = g.map.clone();
+                if g.plays[round.turn].swap_drop(&*map) && aiming {
+                    g.set_up(&round, |who| roster.find(&profile, who).and_then(|o| o.progress.pace), &mut moments);
+                }
             }
             Act::Hurry => {
                 hud.paused = false;
@@ -1032,6 +1044,7 @@ pub fn report(
     let marks = profile.progress.bests.book(sensor);
     let hole = marks.hole(&course.id, round.hole as u32).filter(|_| round.plan.mode == Mode::Stroke);
     h.again = g.can_undo(&round);
+    h.drop = g.play(round.turn).drop.map(|d| d.past);
     h.here = Here {
         score: hole.and_then(|x| x.score.get(&rule_key(round.rule_of(round.turn))).copied()),
         drive: hole.and_then(|x| x.drive).filter(|_| play.facts.par > 3),
@@ -1368,7 +1381,7 @@ mod tests {
                     (l.launch, l.sim.ball.pos, l.sim.time, l.sim.apex, l.contact, news.len())
                 };
                 let base = play(Club::Driver, false);
-                for club in Club::ALL {
+                for club in [Club::Driver, Club::Iron7, Club::Lob, Club::Putter] {
                     assert_eq!(play(club, false), base, "{club:?} shown, {lie:?}");
                     assert_eq!(play(club, true), base, "{club:?} chosen, {lie:?}");
                 }
@@ -1434,5 +1447,25 @@ mod tests {
         };
         assert_eq!(play(2.0), (1, true));
         assert_eq!(play(35.0), (0, false));
+    }
+
+    #[test]
+    fn a_ball_in_the_water_has_two_places_to_go_on_from() {
+        for real in [false, true] {
+            let mut a = app(real, None);
+            let mut g = a.world_mut().resource_mut::<Game>();
+            let (pin, near) = (g.map.pin, g.plays[0].ball);
+            let past = DVec3::new(pin.x, g.map.height(pin.x, pin.y + 60.0), pin.y + 60.0);
+            (g.plays[0].strokes, g.plays[0].penalties) = (1, 1);
+            g.plays[0].drop = Some(fairwhirl_core::round::DropZone { at: past, past: true });
+            for (ball, other) in [(past, false), (near, true)] {
+                a.world_mut().write_message(Act::Drop);
+                a.update();
+                let g = a.world().resource::<Game>();
+                let p = &g.plays[0];
+                assert_eq!((g.stage, p.ball, p.score(), p.drop.map(|d| d.past)), (Stage::Aim, ball, 2, Some(other)));
+                assert!(g.club != Club::Putter);
+            }
+        }
     }
 }

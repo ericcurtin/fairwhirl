@@ -697,6 +697,7 @@ fn run(
         "pause" => _ = acts.write(Act::Pause),
         "resume" => _ = acts.write(Act::Resume),
         "club" => _ = acts.write(Act::Club(num(1).unwrap_or(1.0) as i32)),
+        "dropzone" => _ = acts.write(Act::Drop),
         "hitwith" => _ = acts.write(Act::HitWith(num(1).unwrap_or(0.0) as i32)),
         "aim" => _ = acts.write(Act::Aim(num(1).unwrap_or(0.0))),
         "shape" => _ = acts.write(Act::Shape(num(1).unwrap_or(0.0), num(2).unwrap_or(0.0))),
@@ -869,6 +870,8 @@ fn run(
                 let p = &mut profile.progress;
                 p.counts.insert(fairwhirl_core::progress::Metric::SensorSwings, 34.0);
                 p.bests.sensor.carry.insert(fairwhirl_core::Club::Iron6, 100.0);
+                let shot = fairwhirl_core::progress::ClubShot { day: 0, carry: 128.0, offline: 0.0, good: true, real: true };
+                p.loose.extend([shot; 10]);
             }
             let s = &mut profile.settings;
             if let Some(t) = knum("text") {

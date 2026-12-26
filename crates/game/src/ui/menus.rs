@@ -301,7 +301,7 @@ pub const RING_NAMES: [&str; 3] = ["Swings", "Good strikes", "Active minutes"];
 /// Asked once, of whoever hit real balls with a version that did not know the club.
 fn clubs_card(p: &mut Kids, t: &Theme) {
     text(p, t, "Your clubs", HEAD, Face::Slant, hue(INK));
-    let why = "Until now a measured shot was kept under the club on the screen, even if you hit another one. \
+    let why = "Measured shots were kept under the club on the screen, even if you hit another. \
         Clear the numbers for each club? Scores, records and your longest carry stay.";
     text(p, t, why, BODY, Face::Regular, hue(INK));
     button(p, t, Style::Main, None, "Clear them", Tap::Clubs(true));

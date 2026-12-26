@@ -425,6 +425,8 @@ pub struct Hud {
     pub here: Here,
     /// The last shot may be taken again.
     pub again: bool,
+    /// After a ball in the water: whether the other place to drop is the one past the water.
+    pub drop: Option<bool>,
     /// The longest drive so far, drawn across the fairway: where on screen, how long,
     /// and how far this drive has gone.
     pub best_line: Option<(Vec2, f64, Option<f64>)>,
@@ -510,6 +512,8 @@ pub enum Act {
     /// Pick up and take the stroke limit.
     PickUp,
     Mulligan,
+    /// Take the other place to drop after a ball in the water.
+    Drop,
     /// The last measured shot was hit with the club shown (0), a longer (-1) or a shorter (1) one.
     HitWith(i32),
     /// A real ball is waiting: get to the next shot at once.

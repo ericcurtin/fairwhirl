@@ -133,6 +133,9 @@ pub fn read(
         if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) || pad(GamepadButton::LeftTrigger) {
             acts.write(Act::Club(1));
         }
+        if keys.just_pressed(KeyCode::KeyX) {
+            acts.write(Act::Drop);
+        }
         if keys.just_pressed(KeyCode::KeyM) {
             acts.write(Act::Mulligan);
         }

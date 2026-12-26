@@ -173,6 +173,7 @@ fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
         over: Some(HoleEnd { score: 4, par: 5, name: "Birdie", given: Some(2), gain: Gain { xp: 60, ..default() } }),
         here: Here { score: Some(4), drive: Some(240.0) },
         again: true,
+        drop: Some(true),
         advice: sensor,
         guess: sensor.then_some((Club::Pitching, false)),
         ..default()

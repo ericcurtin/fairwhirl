@@ -78,6 +78,10 @@ Checked against published averages from driver to pitching wedge, for tour playe
 
 After each shot the screen shows carry, total, offline, ball speed, launch angle, direction, height, spin, spin axis and landing angle, and club speed, smash, path and face when the monitor sends them. Estimated values are marked ≈. **Mulligan** (or the M key) takes a shot back.
 
+After a ball in the water you play on from where it crossed. **Drop past the water** (or the X key) takes you to the far side instead, for the same penalty, and a second press brings you back.
+
+Once the game has seen a few of your shots, the course page says which tees suit your carries. You choose.
+
 ## Which club
 
 A monitor sees the ball, not the club, and nothing about the shot depends on the club on the screen. The game suggests one, as advice only.
