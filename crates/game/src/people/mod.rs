@@ -40,6 +40,7 @@ use bevy::{
     mesh::{VertexAttributeValues, morph::MorphWeights, skinning::SkinnedMesh},
     platform::collections::HashMap,
     prelude::*,
+    tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future::yield_now, poll_once},
 };
 use fairwhirl_content::golfers::SwingStyle;
 use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
@@ -96,6 +97,10 @@ pub struct Actor {
     without: bool,
     phone: Option<Entity>,
     stance: Option<Stance>,
+    /// How they stand with every club.
+    stances: Vec<Stance>,
+    /// The same, still being worked out.
+    suits: Option<Task<Vec<Stance>>>,
     hair: [(Vec2, Vec2); 2],
     cloth: cloth::Cloth,
     /// Stands on the ground beside the caddie.
@@ -122,6 +127,34 @@ impl Actor {
     pub fn stands(&self) -> bool {
         self.skel.is_some()
     }
+    /// The stance that suits them with a club. To find it takes a phone more than a frame, so with the
+    /// first club all the others are worked out beside the game.
+    fn stand_with(&mut self, club: Club, putter: &str, skel: &Skeleton) -> Stance {
+        let suited = |club: Club, putter: &str, style: SwingStyle, skel: &Skeleton| {
+            let mut s = Stance::new(club, putter, skel.size, style);
+            s.suit(skel);
+            s
+        };
+        if let Some(all) = self.suits.as_mut().and_then(|task| block_on(poll_once(task))) {
+            (self.stances, self.suits) = (all, None);
+        }
+        if let Some(s) = self.stances.iter().find(|s| s.club == club) {
+            return *s;
+        }
+        if self.suits.is_none() {
+            let (putter, style, skel) = (putter.to_string(), self.style, skel.clone());
+            self.suits = Some(AsyncComputeTaskPool::get().spawn(async move {
+                let mut all = vec![];
+                for club in Club::ALL {
+                    all.push(suited(club, &putter, style, &skel));
+                    // Other work may come between.
+                    yield_now().await;
+                }
+                all
+            }));
+        }
+        suited(club, putter, self.style, skel)
+    }
     /// Starts from a calm stance at a new place.
     pub fn afresh(&mut self) {
         (self.pose, self.since, self.cloth) = (None, None, default());
@@ -139,6 +172,8 @@ impl Actor {
             without: false,
             phone: None,
             stance: None,
+            stances: vec![],
+            suits: None,
             hair: default(),
             cloth: default(),
             bag: None,
@@ -560,8 +595,8 @@ fn act(
                 let mut st = match a.stance {
                     Some(s) if s.club == c => s,
                     _ => {
-                        let mut s = Stance::new(c, &book.golfer(&a.id).putter, k, a.style);
-                        s.suit(&skel);
+                        let putter = &book.golfer(&a.id).putter;
+                        let s = a.stand_with(c, putter, &skel);
                         a.stance = Some(s);
                         s
                     }

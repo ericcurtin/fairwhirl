@@ -102,7 +102,7 @@ pub fn card(name: &str) -> Option<Card> {
 pub struct Woods(BTreeMap<(usize, [i32; 2]), Sheet>);
 
 /// Side of such a square in metres.
-const SQUARE: f32 = 64.0;
+const SQUARE: f32 = 256.0;
 
 /// Materials of the picture files that the course needs.
 pub type Papers = [Option<Handle<WoodsMaterial>>; SHEETS.len()];
