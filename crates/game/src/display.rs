@@ -18,7 +18,7 @@ use bevy::{
         render_resource::{Extent3d, TextureFormat},
         renderer::{RenderAdapter, RenderAdapterInfo},
     },
-    window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
+    window::{Monitor, MonitorSelection, PresentMode, PrimaryMonitor, PrimaryWindow, WindowMode},
 };
 use std::{
     sync::atomic::{
@@ -123,11 +123,27 @@ fn look_again(s: &mut Settings, first: Tier) {
 }
 
 /// The window comes with the first picture, not black before it.
-fn show(pipes: Res<Pipes>, time: Res<Time<Real>>, mut w: Query<&mut Window, With<PrimaryWindow>>) {
-    if let Ok(mut w) = w.single_mut()
-        && !w.visible
-        && (pipes.page() || time.elapsed_secs() > 10.0)
+fn show(
+    pipes: Res<Pipes>,
+    time: Res<Time<Real>>,
+    mut w: Query<&mut Window, With<PrimaryWindow>>,
+    screens: Query<(&Monitor, Has<PrimaryMonitor>)>,
+) {
+    let Ok(mut w) = w.single_mut() else { return };
+    if w.visible {
+        return;
+    }
+    // On X11 a hidden window fills the screen only once it is shown. Some drivers (NVIDIA) draw
+    // nothing until its size is right, and that cost two seconds.
+    if cfg!(target_os = "linux")
+        && std::env::var_os("WAYLAND_DISPLAY").is_none()
+        && w.mode != WindowMode::Windowed
+        && let Some((m, _)) = screens.iter().max_by_key(|s| s.1)
+        && w.physical_size() != m.physical_size()
     {
+        w.resolution.set_physical_resolution(m.physical_width, m.physical_height);
+    }
+    if pipes.page() || time.elapsed_secs() > 10.0 {
         w.visible = true;
     }
 }
