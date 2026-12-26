@@ -454,9 +454,11 @@ fn arms_go_round_the_body() {
                 for frame in script.iter().take_while(|f| f.0 != "address") {
                     let mut s = step(skel, &st, &mut now, frame, DT, left);
                     let now = joints::solved(&raw, skel, &mut s);
-                    let worst = body.buried(&now).into_iter().fold(0.0, f32::max);
-                    if worst > FLESH {
-                        bad.add(format!("{name} {}", frame.0), worst * 1000.0, || format!("mm, left {left}, {:.2}", frame.1));
+                    for (h, long) in body.buried(&now).into_iter().enumerate().filter(|x| x.1 > FLESH) {
+                        let arm = if (h == 1) == left { "lead" } else { "trail" };
+                        let when = if all { format!("{:.1}", frame.1) } else { String::new() };
+                        let note = || format!("mm, left {left}, {:.2}", frame.1);
+                        bad.add(format!("{name} {} {when}: {arm} arm", frame.0), long * 1000.0, note);
                     }
                 }
             }
@@ -743,7 +745,7 @@ const TREMBLE: f32 = 1.5;
 /// Metres of the middle of an arm that may lie in a fold of cloth.
 const FLESH: f32 = 0.010;
 /// Moves in which the arms are known to go round the body.
-const ROUNDED: [&str; 1] = ["autograph"];
+const ROUNDED: [&str; 4] = ["autograph", "juggle", "dribble", "wrestle"];
 /// ... and while he wrestles with the flagstick.
 const LEAP: f32 = 8.0;
 
