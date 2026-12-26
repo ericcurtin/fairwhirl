@@ -56,8 +56,8 @@ fn kept(keep: &Path, parts: &[&[u8]], size: u32, make: impl FnOnce() -> Result<O
         return Ok(Some(b));
     }
     let Some(b) = make()?.map(|p| p.write()) else { return Ok(None) };
-    // Another program may write the same file at this moment.
-    let part = file.with_extension(std::process::id().to_string());
+    // Another program or thread may write the same file at this moment.
+    let part = file.with_extension(format!("{}-{:?}", std::process::id(), std::thread::current().id()));
     fs::write(&part, &b)?;
     fs::rename(&part, &file)?;
     Ok(Some(b))
@@ -419,6 +419,20 @@ pub fn run(from: &Path, to: &Path) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn many_threads_may_pack_the_same_picture() {
+        let keep = std::env::temp_dir().join(format!("fairwhirl-kept-{}", std::process::id()));
+        fs::create_dir_all(&keep).unwrap();
+        for round in 0..40u8 {
+            std::thread::scope(|s| {
+                for _ in 0..8 {
+                    s.spawn(|| kept(&keep, &[&[round]], 4, || Ok(Packed::new(&[9; 64], 4, 4))).unwrap());
+                }
+            });
+        }
+        fs::remove_dir_all(keep).unwrap();
+    }
 
     #[test]
     fn ordered_faces_stay_the_same_faces() {
