@@ -16,6 +16,7 @@ fairwhirl-core.workspace = true
 fairwhirl-texels.workspace = true
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+meshopt = "0.7"
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true, features = ["std"] }
 sha2.workspace = true

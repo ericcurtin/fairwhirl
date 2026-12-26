@@ -40,7 +40,7 @@ impl Plugin for DisplayPlugin {
             .add_systems(Update, shade.run_if(resource_changed::<Quality>))
             .add_systems(Update, (window, choose, measure, apply, resize).chain());
         if PHONE {
-            app.add_systems(Last, rest);
+            app.add_systems(Last, rest.in_set(beat::Waits));
         }
     }
 }
@@ -143,7 +143,7 @@ fn guess(kind: &str) -> Tier {
 
 /// Below Medium the shadows are drawn in less detail.
 fn shade(q: Res<Quality>, mut map: ResMut<DirectionalLightShadowMap>) {
-    map.size = q.shadow_size.min(2048);
+    map.size = q.shadow_size.clamp(16, 2048);
 }
 
 /// Before the cameras are made and anything is read.

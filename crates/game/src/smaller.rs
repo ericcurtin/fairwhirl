@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+//! On the simplest quality an Android phone gets a smaller picture than its screen has, and the
+//! screen itself stretches it, which costs nothing. The interface keeps its size: the scale goes
+//! down with the pixels. The window system still speaks in pixels of the screen, so what it says
+//! about fingers and camera holes is brought down too.
+
+use crate::quality::{Quality, Tier};
+use bevy::{
+    app::MainScheduleOrder,
+    ecs::schedule::ScheduleLabel,
+    input::touch::TouchInput,
+    prelude::*,
+    window::{PrimaryWindow, WindowEvent, WindowResized},
+};
+
+/// Lines of the picture.
+const LINES: f32 = 720.0;
+
+/// Size of the picture as a share of the screen.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct Share(pub f32);
+
+#[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
+struct AfterLast;
+
+pub struct SmallerPlugin;
+
+impl Plugin for SmallerPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(Share(1.0));
+        if !cfg!(target_os = "android") {
+            return;
+        }
+        app.init_schedule(AfterLast).add_systems(First, touches).add_systems(AfterLast, shrink);
+        // The engine puts the size of the screen back at the end of a frame, whenever the window has changed.
+        app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, AfterLast);
+    }
+}
+
+fn wanted(screen: UVec2, tier: Tier) -> f32 {
+    if tier > Tier::Lowest { 1.0 } else { (LINES / screen.min_element().max(1) as f32).min(1.0) }
+}
+
+fn shrink(
+    q: Res<Quality>,
+    mut windows: Query<(Entity, &mut Window), With<PrimaryWindow>>,
+    mut share: ResMut<Share>,
+    mut screen: Local<UVec2>,
+    mut news: MessageWriter<WindowResized>,
+) {
+    let Ok((window, mut w)) = windows.single_mut() else { return };
+    let now = w.physical_size();
+    if now != (screen.as_vec2() * share.0).round().as_uvec2() {
+        // The window system has spoken.
+        *screen = now;
+    }
+    let k = wanted(*screen, q.tier);
+    let size = (screen.as_vec2() * k).round().as_uvec2();
+    share.set_if_neq(Share(k));
+    if now == size {
+        return;
+    }
+    // Quietly, or the engine would ask the window system about it.
+    let w = w.bypass_change_detection();
+    let scale = w.resolution.base_scale_factor() * k;
+    w.resolution.set_scale_factor_override((k < 1.0).then_some(scale));
+    w.resolution.set_physical_resolution(size.x, size.y);
+    news.write(WindowResized { window, width: w.width(), height: w.height() });
+}
+
+fn touches(share: Res<Share>, mut one: MessageMutator<TouchInput>, mut all: MessageMutator<WindowEvent>) {
+    one.read().for_each(|t| t.position *= share.0);
+    for e in all.read() {
+        if let WindowEvent::TouchInput(t) = e {
+            t.position *= share.0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_picture_shrinks_once_and_comes_back() {
+        let mut app = App::new();
+        app.insert_resource(Share(1.0)).insert_resource(Quality::new(Tier::Lowest)).add_message::<WindowResized>();
+        app.add_systems(Update, shrink);
+        let mut w = Window { resolution: (2460, 1080).into(), ..default() };
+        w.resolution.set_scale_factor(2.75);
+        let id = app.world_mut().spawn((w, PrimaryWindow)).id();
+        let seen = |app: &App| {
+            let w = app.world().get::<Window>(id).unwrap();
+            (w.physical_size(), w.size().round())
+        };
+        let whole = seen(&app).1;
+        for _ in 0..3 {
+            app.update();
+            assert_eq!(seen(&app), (UVec2::new(1640, 720), whole));
+        }
+        // The engine puts the old size back.
+        app.world_mut().get_mut::<Window>(id).unwrap().resolution.set_physical_resolution(2460, 1080);
+        app.update();
+        assert_eq!(seen(&app), (UVec2::new(1640, 720), whole));
+        app.insert_resource(Quality::new(Tier::Low));
+        app.update();
+        assert_eq!(seen(&app), (UVec2::new(2460, 1080), whole));
+    }
+}

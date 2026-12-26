@@ -74,6 +74,8 @@ fn manifest(version: &str) -> String {
   <uses-feature android:name="android.hardware.gamepad" android:required="false" />
   <application android:label="Fairwhirl" android:icon="@mipmap/icon" android:theme="@style/Game"
       android:hasCode="false" android:extractNativeLibs="false" android:appCategory="game" android:allowBackup="true">
+    <!-- Lets the tools of a developer see where the time goes. -->
+    <profileable android:shell="true" />
     <activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask"
         android:screenOrientation="sensorLandscape" android:resizeableActivity="false"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|locale|mcc|mnc|touchscreen|colorMode|fontWeightAdjustment">

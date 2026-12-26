@@ -98,15 +98,19 @@ pub struct BeatPlugin;
 impl Plugin for BeatPlugin {
     fn build(&self, app: &mut App) {
         let Some(args) = app.world().get_resource::<Args>().cloned() else { return };
-        // Phones keep to a pace of their own.
-        if args.headless || cfg!(any(target_os = "android", target_os = "ios")) {
+        // Phones keep to a pace of their own, and only the times are of interest.
+        let phone = cfg!(any(target_os = "android", target_os = "ios"));
+        if args.headless || (phone && !args.pace) {
             return;
         }
         app.init_resource::<Beat>()
             .add_systems(First, |mut t: ResMut<Started>| t.0 = Some(Instant::now()))
-            .add_systems(PostUpdate, (screen, watch, force).chain())
-            .add_systems(Last, (|t: Res<Started>| PLAY.store(since(t.0), Relaxed), keep).chain())
+            .add_systems(PostUpdate, screen)
+            .add_systems(Last, (|t: Res<Started>| PLAY.store(since(t.0), Relaxed)).before(Waits))
             .init_resource::<Started>();
+        if !phone {
+            app.add_systems(PostUpdate, (watch, force).chain().after(screen)).add_systems(Last, keep.in_set(Waits));
+        }
         if args.pace {
             app.add_systems(Last, tell);
         }
@@ -119,6 +123,10 @@ impl Plugin for BeatPlugin {
         r.add_systems(RenderGraph, (clock_on.in_set(RenderGraphSystems::Begin), clock_off.in_set(RenderGraphSystems::Finish)));
     }
 }
+
+/// Systems that hold a frame back until it is due.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Waits;
 
 #[derive(Resource, Default)]
 struct Started(Option<Instant>);

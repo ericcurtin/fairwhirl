@@ -48,10 +48,18 @@ mod android {
     static SEEN: Mutex<Option<Insets>> = Mutex::new(None);
 
     /// Turning the phone from one landscape to the other sends no event, so this asks again and again.
-    pub fn read(mut insets: ResMut<Insets>, time: Res<Time<Real>>, mut wait: Local<f32>) {
-        if let Some(new) = SEEN.lock().ok().and_then(|mut s| s.take())
-            && *insets != new
-        {
+    pub fn read(
+        mut insets: ResMut<Insets>,
+        share: Res<crate::smaller::Share>,
+        time: Res<Time<Real>>,
+        mut wait: Local<f32>,
+        mut last: Local<Insets>,
+    ) {
+        if let Some(new) = SEEN.lock().ok().and_then(|mut s| s.take()) {
+            *last = new;
+        }
+        let new = last.scaled(share.0);
+        if *insets != new {
             info!("free of holes and bars: {new:?}");
             *insets = new;
         }

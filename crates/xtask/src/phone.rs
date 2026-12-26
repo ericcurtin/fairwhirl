@@ -7,6 +7,7 @@ use crate::{
     util::{self, read, sha256, write},
 };
 use fairwhirl_texels::{Packed, halve, most};
+use meshopt::{SimplifyOptions, VertexDataAdapter, simplify};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -29,6 +30,21 @@ const GROUND: u32 = 512;
 /// Buildings that are only seen from far away, and how close their corners may lie in metres.
 const FAR: [&str; 4] = ["_lod1", "village_a", "village_b", "village_white"];
 const CELL: f32 = 0.25;
+
+/// The share of triangles that a part of a model keeps, and how far its surface may move, as a share
+/// of its size. A golfer is no more than 250 pixels tall on a phone. Loose leaves cannot be made fewer.
+fn share(name: &str, part: &str) -> (f32, f32) {
+    match name.split_once('/').map_or("", |n| n.0) {
+        "people" if name.contains("crowd") => (0.5, 0.01),
+        "people" if ["brows", "lashes", "eyes", "mouth", "moustache"].contains(&part) => (0.5, 0.02),
+        "people" if part == "skin" => (0.35, 0.004),
+        "people" => (0.25, 0.01),
+        "village" if FAR.iter().any(|f| name.contains(f)) => (0.3, 0.02),
+        "village" => (0.45, 0.006),
+        "props" => (0.5, 0.01),
+        _ => (1.0, 0.0),
+    }
+}
 
 fn plain(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
     let img = image::load_from_memory(bytes)?.into_rgba8();
@@ -127,28 +143,111 @@ impl Model {
             .collect()
     }
 
-    /// Puts the faces of every part in a good order.
-    fn sort(&mut self) {
-        let parts =
-            self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
-        let lists: BTreeSet<u64> =
-            parts.filter(|p| p["mode"].as_u64().unwrap_or(4) == 4).filter_map(|p| p["indices"].as_u64()).collect();
-        for i in lists {
-            let a = &self.json["accessors"][i as usize];
-            let v = &self.json["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
-            let from = (v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0)) as usize;
-            let wide = match a["componentType"].as_u64() {
-                Some(5123) => 2,
-                Some(5125) => 4,
+    /// Leaves out triangles that hardly change the shape, and puts the others in a good order.
+    fn sort(&mut self, share: impl Fn(&str) -> (f32, f32)) {
+        let place = |j: &Value, i: u64| -> Option<(usize, usize, u64)> {
+            let a = &j["accessors"][i as usize];
+            let v = &j["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
+            let from = v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0);
+            a.get("sparse").is_none().then_some((from as usize, a["count"].as_u64()? as usize, a["componentType"].as_u64()?))
+        };
+        let j = &self.json;
+        let parts = j["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
+        let lists: BTreeMap<u64, (Option<u64>, String)> = parts
+            .filter(|p| p["mode"].as_u64().unwrap_or(4) == 4)
+            .filter_map(|p| {
+                let paint = &j["materials"][p["material"].as_u64().unwrap_or(0) as usize]["name"];
+                Some((p["indices"].as_u64()?, (p["attributes"]["POSITION"].as_u64(), paint.as_str().unwrap_or("").to_string())))
+            })
+            .collect();
+        for (i, (at, paint)) in lists {
+            let Some((from, count, kind)) = place(&self.json, i) else { continue };
+            let wide = match kind {
+                5123 => 2,
+                5125 => 4,
                 _ => continue,
             };
-            let count = a["count"].as_u64().unwrap_or(0) as usize;
-            let Some(bytes) = self.bin.get_mut(from..from + count / 3 * 3 * wide).filter(|_| a.get("sparse").is_none()) else {
-                continue;
-            };
-            let index: Vec<u32> = bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
-            for (b, n) in bytes.chunks_exact_mut(wide).zip(order(&index)) {
+            let Some(bytes) = self.bin.get(from..from + count / 3 * 3 * wide) else { continue };
+            let mut index: Vec<u32> =
+                bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
+            let (keep, off) = share(&paint);
+            if keep < 1.0
+                && let Some((from, n, 5126)) = at.and_then(|a| place(&self.json, a))
+                && let Some(b) = self.bin.get(from..from + n * 12)
+                && let Ok(corners) = VertexDataAdapter::new(b, 12, 0)
+            {
+                let few =
+                    simplify(&index, &corners, (index.len() as f32 * keep) as usize / 3 * 3, off, SimplifyOptions::None, None);
+                if !few.is_empty() {
+                    index = few;
+                }
+            }
+            let index = order(&index);
+            for (b, n) in self.bin[from..].chunks_exact_mut(wide).zip(&index) {
                 b.copy_from_slice(&n.to_le_bytes()[..wide]);
+            }
+            self.json["accessors"][i as usize]["count"] = json!(index.len());
+        }
+    }
+
+    /// Puts the corners in the order in which the faces ask for them and drops those that no face
+    /// needs any more, so that a graphics card reads as little memory as possible.
+    fn gather(&mut self) {
+        let mut parts = vec![];
+        for p in self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array()).flatten() {
+            let more = p["targets"].as_array().into_iter().flatten();
+            let lists = more.chain([&p["attributes"]]).filter_map(Value::as_object).flat_map(|o| o.values());
+            parts.push((p["indices"].as_u64(), lists.filter_map(Value::as_u64).collect::<BTreeSet<_>>()));
+        }
+        let mut users = BTreeMap::<u64, usize>::new();
+        parts.iter().flat_map(|(i, lists)| i.iter().chain(lists)).for_each(|a| *users.entry(*a).or_default() += 1);
+        // Where a list begins, its length, the size of one entry and how far apart they are.
+        let list = |i: u64| -> Option<[usize; 4]> {
+            let a = &self.json["accessors"][i as usize];
+            let v = &self.json["bufferViews"][a["bufferView"].as_u64()? as usize];
+            let one = match a["componentType"].as_u64()? {
+                5120 | 5121 => 1,
+                5122 | 5123 => 2,
+                5125 | 5126 => 4,
+                _ => return None,
+            };
+            let many = ["SCALAR", "VEC2", "VEC3", "VEC4"].iter().position(|t| a["type"] == *t)? + 1;
+            let from = v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0);
+            let (from, count, size) = (from as usize, a["count"].as_u64()? as usize, one * many);
+            let step = v["byteStride"].as_u64().map_or(size, |s| s as usize);
+            let whole = count > 0 && from + (count - 1) * step + size <= self.bin.len();
+            (whole && a.get("sparse").is_none()).then_some([from, count, size, step])
+        };
+        let mut jobs = vec![];
+        for (index, lists) in &parts {
+            let alone = index.iter().chain(lists).all(|a| users[a] == 1);
+            let Some(index) = index.filter(|_| alone).and_then(list) else { continue };
+            let Some(places) = lists.iter().map(|a| list(*a)).collect::<Option<Vec<_>>>() else { continue };
+            jobs.push((index, lists.iter().copied().zip(places).collect::<Vec<_>>()));
+        }
+        for ([from, count, wide, step], lists) in jobs {
+            if step != wide {
+                continue;
+            }
+            let (mut place, mut kept) = (BTreeMap::new(), vec![]);
+            for b in self.bin[from..from + count * wide].chunks_exact_mut(wide) {
+                let old = b.iter().rev().fold(0, |n, b| n << 8 | *b as usize);
+                let new = *place.entry(old).or_insert_with(|| {
+                    kept.push(old);
+                    kept.len() - 1
+                });
+                b.copy_from_slice(&(new as u32).to_le_bytes()[..wide]);
+            }
+            for (a, [from, count, size, step]) in lists {
+                let old: Vec<u8> = (0..count).flat_map(|i| &self.bin[from + i * step..][..size]).copied().collect();
+                for i in 0..count {
+                    let to = &mut self.bin[from + i * step..][..size];
+                    match kept.get(i) {
+                        Some(k) => to.copy_from_slice(&old[k * size..(k + 1) * size]),
+                        None => to.fill(0),
+                    }
+                }
+                self.json["accessors"][a as usize]["count"] = json!(kept.len());
             }
         }
     }
@@ -349,7 +448,8 @@ fn model(keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>
     if name.starts_with("village/") && FAR.iter().any(|f| name.contains(f)) {
         m.thin(CELL)?;
     }
-    m.sort();
+    m.sort(|part| share(name, part));
+    m.gather();
     out.push((name.to_string(), m.write()?));
     Ok(out)
 }
@@ -457,6 +557,26 @@ mod tests {
         let set = |index: &[u32]| index.chunks(3).map(<[u32]>::to_vec).collect::<BTreeSet<_>>();
         assert_eq!((made.len(), set(&made)), (2400, set(&index)));
         assert!(shaded(&index) > 1800 && shaded(&made) < 700, "{} {}", shaded(&index), shaded(&made));
+    }
+
+    #[test]
+    fn corners_follow_the_faces() {
+        // Five corners, of which the faces use three; side by side with a second list of another size.
+        let (mut bin, spots) = (vec![], [0.0f32, 1.0, 2.0, 3.0, 4.0]);
+        spots.iter().for_each(|x| [*x, x * 2.0, 0.5, x * 10.0].iter().for_each(|f| bin.extend(f.to_le_bytes())));
+        [4u16, 1, 3].iter().for_each(|i| bin.extend(i.to_le_bytes()));
+        let list = |from: u32, kind: &str| json!({ "bufferView": 0, "byteOffset": from, "componentType": 5126, "count": 5, "type": kind });
+        let json = json!({
+            "bufferViews": [{ "byteLength": 80, "byteStride": 16 }, { "byteOffset": 80, "byteLength": 6 }],
+            "accessors": [list(0, "VEC3"), list(12, "SCALAR"), { "bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR" }],
+            "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0, "_X": 1 }, "indices": 2 }] }],
+        });
+        let mut m = Model { json, bin };
+        m.gather();
+        assert_eq!((&m.json["accessors"][0]["count"], &m.json["accessors"][1]["count"]), (&json!(3), &json!(3)));
+        assert_eq!(m.bin[80..], [0, 0, 1, 0, 2, 0]);
+        let floats: Vec<f32> = m.bin[..48].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        assert_eq!(floats, [4.0, 8.0, 0.5, 40.0, 1.0, 2.0, 0.5, 10.0, 3.0, 6.0, 0.5, 30.0]);
     }
 
     #[test]
