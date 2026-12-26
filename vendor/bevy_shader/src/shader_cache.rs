@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-use crate::shader::*;
+use crate::{cost, finished, shader::*};
 use alloc::borrow::Cow;
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use bevy_asset::AssetId;
 use bevy_platform::collections::{hash_map::EntryRef, HashMap, HashSet};
 use core::hash::Hash;
-use thiserror::Error;
 use std::{
     path::PathBuf,
     sync::{mpsc, Mutex, OnceLock},
 };
+use thiserror::Error;
 use tracing::debug;
 use tracing::warn;
 
@@ -67,6 +68,8 @@ pub enum ShaderCacheSource<'a> {
     SpirV(&'a [u8]),
     /// WGSL module as a string slice.
     Wgsl(String),
+    /// The function in a stage from a [`finished::Pack`], and its SPIR-V.
+    Finished(&'a str, &'a [u8]),
 }
 
 /// An id of a pipeline, typically in the [`PipelineCache`](https://docs.rs/bevy/latest/bevy/render/render_resource/struct.PipelineCache.html)
@@ -111,6 +114,65 @@ pub struct ShaderCache<ShaderModule, RenderDevice> {
     jobs: HashMap<(AssetId<Shader>, Box<[ShaderDefVal]>), Slot>,
     import_path_shaders: HashMap<ShaderImport, AssetId<Shader>>,
     waiting_on_import: HashMap<ShaderImport, Vec<AssetId<Shader>>>,
+    finished: HashMap<finished::Key, (Arc<ShaderModule>, String)>,
+    words: HashMap<AssetId<Shader>, Words>,
+}
+
+/// What stands in a source.
+struct Words {
+    /// Path and text as one number.
+    digest: u128,
+    /// Words that can be a definition.
+    names: HashSet<String>,
+    /// Modules that are used by their full path, without an import.
+    paths: Vec<ShaderImport>,
+}
+
+impl Words {
+    fn new(shader: &Shader) -> Self {
+        let text = match &shader.source {
+            Source::Wesl(text) => text.as_ref(),
+            _ => "",
+        };
+        let (mut names, mut paths) = (HashSet::new(), Vec::new());
+        let own = match &shader.import_path {
+            ShaderImport::Custom(path) => path.split("::").next().unwrap_or_default(),
+            ShaderImport::AssetPath(_) => "package",
+        };
+        let code = text
+            .lines()
+            .map(|l| l.split_once("//").map_or(l, |(code, _)| code));
+        for word in
+            code.flat_map(|l| l.split(|c: char| !c.is_alphanumeric() && c != '_' && c != ':'))
+        {
+            // `a::b::c` may be the module `a::b::c` or something in `a::b`.
+            let ends = word.match_indices("::").map(|(i, _)| i);
+            for end in ends
+                .skip(1)
+                .chain([word.len()])
+                .filter(|_| word.contains("::"))
+            {
+                let path = match word[..end].strip_prefix("package::") {
+                    Some(path) => alloc::format!("{own}::{path}"),
+                    None => word[..end].to_string(),
+                };
+                let path = ShaderImport::Custom(path);
+                if !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+            names.extend(
+                word.split(':')
+                    .filter(|w| w.starts_with(|c: char| c.is_ascii_uppercase()))
+                    .map(str::to_string),
+            );
+        }
+        Self {
+            digest: finished::digest(&(&shader.path, text)),
+            names,
+            paths,
+        }
+    }
 }
 
 /// A compile time shader value definition to be inlined into the shader source.
@@ -159,6 +221,11 @@ static COMPOSED: OnceLock<PathBuf> = OnceLock::new();
 pub fn keep_composed_in(folder: PathBuf) {
     let _ = std::fs::create_dir_all(&folder);
     let _ = COMPOSED.set(folder);
+}
+
+/// The folder given to [`keep_composed_in`].
+pub fn kept_in() -> Option<&'static PathBuf> {
+    COMPOSED.get()
 }
 
 /// Sources up to this many bytes, imports included, are composed at once instead of on another
@@ -233,7 +300,9 @@ impl Recipe {
 
     fn compose(&self) -> Result<Composed, ShaderCacheError> {
         let file = COMPOSED.get().map(|f| f.join(self.key() + ".wgsl"));
-        if let Some(text) = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()) {
+        let kept = file.as_ref().filter(|f| f.exists());
+        if let Some(text) = kept.and_then(|f| cost::KEPT.count(|| std::fs::read_to_string(f).ok()))
+        {
             // Written to the end?
             if text.ends_with(END) {
                 return Ok((text, Vec::new()));
@@ -244,8 +313,9 @@ impl Recipe {
             &self.shaders,
             &self.constants,
         );
-        let compiled =
-            wesl::compile(&self.module_path, &self.options, &resolver).map_err(|error| {
+        let compiled = cost::COMPOSED
+            .count(|| wesl::compile(&self.module_path, &self.options, &resolver))
+            .map_err(|error| {
                 // We use render_plain to avoid rendering ANSI codes
                 // Workaround for: https://github.com/tokio-rs/tracing/issues/3378
                 if is_module_not_found(&error) {
@@ -303,7 +373,115 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
             jobs: Default::default(),
             import_path_shaders: Default::default(),
             waiting_on_import: Default::default(),
+            finished: Default::default(),
+            words: Default::default(),
         }
+    }
+
+    /// Looks for a stage that came finished with the program, see [`finished`]. Gives the
+    /// module and the name of its function.
+    pub fn finished(
+        &mut self,
+        pipeline: CachedPipelineId,
+        id: AssetId<Shader>,
+        shader_defs: &[ShaderDefVal],
+        stage: finished::Stage,
+        entry: Option<&str>,
+        bindings: &[[u32; 3]],
+        zero: bool,
+    ) -> Option<(Arc<ShaderModule>, String)> {
+        let pack = finished::pack();
+        if pack.is_none() && !finished::listing() {
+            return None;
+        }
+        let shader = self.shaders.get(&id)?.clone();
+        if !matches!(shader.source, Source::Wesl(_)) {
+            return None;
+        }
+        let (flags, constants) = self.settings(id, &shader, shader_defs);
+        let wish = finished::Wish {
+            shader: shader.path.clone(),
+            stage,
+            entry: entry.map(Into::into),
+            flags: flags.into_iter().filter(|f| f.1).map(|f| f.0).collect(),
+            constants,
+            bindings: bindings.into(),
+            zero,
+        };
+        let (wish, key) = self.name(id, wish);
+        if finished::listing() {
+            finished::list(wish.to_string());
+        }
+        let data = self.data.entry(id).or_default();
+        if let Some(found) = self.finished.get(&key) {
+            data.pipelines.insert(pipeline);
+            return Some(found.clone());
+        }
+        let Some((entry, code)) = pack?.find(key) else {
+            // The list in the repository is too old, or this device wants something else.
+            tracing::info!("not finished while packing: {wish}");
+            return None;
+        };
+        let source = ShaderCacheSource::Finished(entry, code);
+        let load = || (self.load_module)(&self.device, source, &ValidateShader::Disabled);
+        let module = Arc::new(cost::FINISHED.count(load).ok()?);
+        data.pipelines.insert(pipeline);
+        let found = (module, entry.to_string());
+        self.finished.insert(key, found.clone());
+        for dep in self.closure(id).into_iter().filter(|d| *d != id) {
+            self.data.entry(dep).or_default().dependents.insert(id);
+        }
+        Some(found)
+    }
+
+    /// Takes from the wish what the sources never mention, and finds what it is known by.
+    fn name(
+        &self,
+        id: AssetId<Shader>,
+        mut wish: finished::Wish,
+    ) -> (finished::Wish, finished::Key) {
+        let closure = self.closure(id);
+        let all: Vec<_> = closure.iter().filter_map(|id| self.words.get(id)).collect();
+        let used = |name: &String| all.iter().any(|w| w.names.contains(name));
+        wish.flags.retain(used);
+        wish.constants.retain(|name, _| used(name));
+        wish.flags.retain(|name| !wish.constants.contains_key(name));
+        let key = finished::key(&wish, all.iter().map(|w| w.digest).collect());
+        (wish, key)
+    }
+
+    /// Composes a wish from a list. All its shaders must be here.
+    pub(crate) fn forge(
+        &mut self,
+        wish: &finished::Wish,
+    ) -> Result<finished::Forged, ShaderCacheError> {
+        let wrong = |what: &str| {
+            ShaderCacheError::ProcessShaderError(alloc::format!("{what} in the wish `{wish}`"))
+        };
+        let found = self.shaders.iter().find(|s| s.1.path == wish.shader);
+        let (id, shader) = found
+            .map(|(id, s)| (*id, s.clone()))
+            .ok_or_else(|| wrong("unknown shader"))?;
+        let mut defs: Vec<ShaderDefVal> = wish.flags.iter().cloned().map(Into::into).collect();
+        for (name, value) in &wish.constants {
+            defs.push(match (value.parse(), value.parse()) {
+                (Ok(v), _) => ShaderDefVal::UInt(name.clone().into(), v),
+                (_, Ok(v)) => ShaderDefVal::Int(name.clone().into(), v),
+                _ => return Err(wrong("odd value")),
+            });
+        }
+        let (_, key) = self.name(id, wish.clone());
+        let (source, others) = self.recipe(id, &shader, &defs)?.compose()?;
+        if !others.is_empty() {
+            // The key would not change with them.
+            let paths = others.iter().filter_map(|id| self.shaders.get(id));
+            let paths: Vec<_> = paths.map(|s| s.path.as_str()).collect();
+            return Err(wrong(&alloc::format!(
+                "{} used but not imported",
+                paths.join(", ")
+            )));
+        }
+        Ok(finished::Forged { key, source })
     }
 
     /// Attempts to retrieve or create a compiled shader module for the given
@@ -322,6 +500,11 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
         id: AssetId<Shader>,
         shader_defs: &[ShaderDefVal],
     ) -> Result<Arc<ShaderModule>, ShaderCacheError> {
+        let load = |source: ShaderCacheSource, check: &ValidateShader| {
+            cost::MODULES
+                .count(|| (self.load_module)(&self.device, source, check))
+                .map(Arc::new)
+        };
         let shader = self
             .shaders
             .get(&id)
@@ -356,11 +539,11 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
         let module = match &shader.source {
             Source::SpirV(source) => {
                 let source = ShaderCacheSource::SpirV(source.as_ref());
-                Arc::new((self.load_module)(&self.device, source, &shader.validate_shader)?)
+                load(source, &shader.validate_shader)?
             }
             Source::Wgsl(source) => {
                 let source = ShaderCacheSource::Wgsl(source.to_string());
-                Arc::new((self.load_module)(&self.device, source, &shader.validate_shader)?)
+                load(source, &shader.validate_shader)?
             }
             Source::Wesl(_) => {
                 let job = (id, Box::<[ShaderDefVal]>::from(shader_defs));
@@ -398,7 +581,7 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
                 dependencies.extend(others);
                 // Not on the other thread: the device keeps errors per scope, not per thread.
                 let source = ShaderCacheSource::Wgsl(composed);
-                Arc::new((self.load_module)(&self.device, source, &shader.validate_shader)?)
+                load(source, &shader.validate_shader)?
             }
         };
         let data = self.data.entry(id).or_default();
@@ -424,14 +607,50 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
                 continue;
             };
             found.push(id);
+            let paths = self.words.get(&id).map_or(&[][..], |w| &w.paths);
             to_visit.extend(
                 shader
                     .imports
                     .iter()
+                    .chain(paths)
                     .filter_map(|i| self.import_path_shaders.get(i)),
             );
         }
         found
+    }
+
+    /// Definitions that are on or off, and those with a value.
+    fn settings(
+        &self,
+        id: AssetId<Shader>,
+        shader: &Shader,
+        shader_defs: &[ShaderDefVal],
+    ) -> (HashMap<String, bool>, BTreeMap<String, String>) {
+        let closure = self.closure(id);
+        let (mut flags, mut constants) = (HashMap::default(), BTreeMap::new());
+        let inherited = closure
+            .iter()
+            .filter(|dep| **dep != id)
+            .filter_map(|dep| self.shaders.get(dep))
+            .flat_map(|dep| dep.shader_defs.iter());
+        for shader_def in inherited
+            .chain(shader_defs.iter())
+            .chain(shader.shader_defs.iter())
+        {
+            let (key, on) = match shader_def {
+                ShaderDefVal::Bool(key, value) => (key, *value),
+                ShaderDefVal::Int(key, value) => {
+                    constants.insert(key.to_string(), value.to_string());
+                    (key, true)
+                }
+                ShaderDefVal::UInt(key, value) => {
+                    constants.insert(key.to_string(), value.to_string());
+                    (key, true)
+                }
+            };
+            flags.insert(key.to_string(), on);
+        }
+        (flags, constants)
     }
 
     fn recipe(
@@ -447,36 +666,14 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
                 shader.import_path
             )));
         };
+        let (flags, constants) = self.settings(id, shader, shader_defs);
         let mut options = wesl::CompileOptions {
             imports: true,
             condcomp: true,
             visibility: false,
             ..Default::default()
         };
-        let closure = self.closure(id);
-        let mut constants = alloc::collections::BTreeMap::new();
-        let inherited = closure
-            .iter()
-            .filter(|dep| **dep != id)
-            .filter_map(|dep| self.shaders.get(dep))
-            .flat_map(|dep| dep.shader_defs.iter());
-        for shader_def in inherited
-            .chain(shader_defs.iter())
-            .chain(shader.shader_defs.iter())
-        {
-            let (key, on) = match shader_def {
-                ShaderDefVal::Bool(key, value) => (key, *value),
-                ShaderDefVal::Int(key, value) => {
-                    constants.insert(key.as_ref(), value.to_string());
-                    (key, true)
-                }
-                ShaderDefVal::UInt(key, value) => {
-                    constants.insert(key.as_ref(), value.to_string());
-                    (key, true)
-                }
-            };
-            options.features.flags.insert(key.to_string(), on.into());
-        }
+        options.features.flags = flags.into_iter().map(|(k, v)| (k, v.into())).collect();
         let constants = constants
             .iter()
             .map(|(name, value)| alloc::format!("const {name} = {value};\n"))
@@ -486,7 +683,7 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
             module_path,
             options,
             constants,
-            closure,
+            closure: self.closure(id),
             module_path_to_asset_id: self.module_path_to_asset_id.clone(),
             shaders: self.shaders.clone(),
         })
@@ -565,6 +762,10 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
                 ),
             }
         }
+        if finished::listing() {
+            finished::list(alloc::format!("shader {}", shader.path));
+        }
+        self.words.insert(id, Words::new(&shader));
         self.shaders.insert(id, Arc::new(shader));
         pipelines_to_queue
     }
@@ -575,6 +776,7 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
     /// (directly or indirectly via a shader import) and thus must be recompiled.
     pub fn remove(&mut self, id: AssetId<Shader>) -> Vec<CachedPipelineId> {
         let pipelines_to_queue = self.clear(id);
+        self.words.remove(&id);
         if let Some(shader) = self.shaders.remove(&id) {
             if self.import_path_shaders.get(&shader.import_path) == Some(&id) {
                 self.import_path_shaders.remove(&shader.import_path);

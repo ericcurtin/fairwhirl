@@ -42,6 +42,13 @@ cargo xtask phone assets assets-small
 cargo run --release -- --handheld
 ```
 
+That bundle also holds the shaders of the lowest quality, finished as SPIR-V, because composing them takes a phone ten seconds. `crates/game/shaders.txt` lists them. After a change to materials, cameras or anything else that makes new variants, write the list again; the log says `not finished while packing` for each one that is missing. The game makes those itself, only later.
+
+```sh
+fairwhirl --headless --quality lowest --split --shaders list.txt --script "screen title; wait 3; quit"
+cargo xtask shaders list.txt
+```
+
 Add `--pace` for a line every ten seconds with the time of a frame, the draws, the triangles and the memory.
 
 ### Without desktop parts

@@ -46,6 +46,20 @@ pub fn lean() -> bool {
     phone() || handheld::on()
 }
 
+/// A file that is needed before the engine runs.
+pub fn read(name: &str) -> Option<Vec<u8>> {
+    #[cfg(target_os = "android")]
+    {
+        use std::io::Read;
+        let mut all = Vec::new();
+        let name = std::ffi::CString::new(name).ok()?;
+        bevy::android::ANDROID_APP.get()?.asset_manager().open(&name)?.read_to_end(&mut all).ok()?;
+        Some(all)
+    }
+    #[cfg(not(target_os = "android"))]
+    std::fs::read(PathBuf::from(folder()).join(name)).ok()
+}
+
 /// Files of one kind in a folder of the bundle, as asset paths.
 pub fn list(dir: &str, ext: &str) -> Vec<String> {
     if let Ok(read) = std::fs::read_dir(PathBuf::from(folder()).join(dir)) {

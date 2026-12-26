@@ -12,6 +12,9 @@ mod map;
 mod notices;
 mod package;
 mod phone;
+mod shaders;
+#[path = "../../game/src/short.rs"]
+mod short;
 mod solids;
 #[path = "../../game/src/splash.rs"]
 #[expect(dead_code, reason = "only the look counts here")]
@@ -39,6 +42,9 @@ const HELP: &str = "cargo xtask <task>
            Pack new and changed files into the next archive and note its sha256 in assets.toml
   phone FOLDER OUT
            Make the bundle for phones: smaller pictures, packed for their graphics chips
+  shaders [--out BUNDLE] [LIST..]
+           Finish the shaders in crates/game/shaders.txt for phones, to see that all of them
+           still fit. Lists written by `fairwhirl --shaders FILE` replace it first
   solids FOLDER
            Work out what stops a ball from the models of a bundle folder
   package TARGET [--no-assets] [--profile dist] [--out DIR] [--assets DIR]
@@ -71,6 +77,7 @@ fn main() -> ExitCode {
             [dir, out] => phone::run(Path::new(dir), Path::new(out)),
             _ => Err("usage: cargo xtask phone FOLDER OUT".into()),
         },
+        Some("shaders") => shaders::run(&args[1..]),
         Some("solids") => match args.get(1) {
             Some(dir) => solids::run(Path::new(dir)),
             None => Err("usage: cargo xtask solids FOLDER".into()),

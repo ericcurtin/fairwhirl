@@ -389,6 +389,10 @@ impl<A: RenderAsset> Default for PrepareNextFrameAssets<A> {
     }
 }
 
+/// Fairwhirl: an asset of up to so many bytes never waits for a later frame. The letters of the
+/// interface are such a picture, and new ones would take all others away until it is their turn.
+const SMALL: usize = 1 << 20;
+
 /// This system prepares all assets of the corresponding [`RenderAsset::SourceAsset`] type
 /// which where extracted this frame for the GPU.
 pub fn prepare_assets<A: RenderAsset>(
@@ -413,7 +417,7 @@ pub fn prepare_assets<A: RenderAsset>(
             // forward progress even if the asset is larger than the max bytes per frame.
             // this way we always write at least one (sized) asset per frame.
             // in future we could also consider partial asset uploads.
-            if bpf.exhausted() {
+            if bpf.exhausted() && size > SMALL {
                 prepare_next_frame.assets.push((id, extracted_asset));
                 continue;
             }
@@ -453,7 +457,7 @@ pub fn prepare_assets<A: RenderAsset>(
         let previous_asset = render_assets.remove(id);
 
         let write_bytes = if let Some(size) = A::byte_len(&extracted_asset) {
-            if bpf.exhausted() {
+            if bpf.exhausted() && size > SMALL {
                 prepare_next_frame.assets.push((id, extracted_asset));
                 continue;
             }

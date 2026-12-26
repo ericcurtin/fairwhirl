@@ -8,6 +8,7 @@ mod bindless;
 mod buffer;
 mod buffer_vec;
 mod gpu_array_buffer;
+mod kept;
 mod pipeline;
 mod pipeline_cache;
 mod pipeline_specializer;

@@ -94,6 +94,8 @@ pub struct Args {
     pub most: Option<f32>,
     /// Log the memory in use.
     pub memory: bool,
+    /// Write every shader asked for into this file, for `cargo xtask shaders`.
+    pub shaders: Option<String>,
     /// Log clubs in bodies, feet in the ground and words on words.
     pub watch: bool,
     /// Says no matter what the settings say: in a window, or not.
@@ -124,6 +126,8 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --present auto|fifo|mailbox|immediate, --latency 1..3, --threads one|many, --most FRAMES
                 how pictures get to the screen, to find out why it is slow
   --memory      log the memory in use every ten seconds
+  --shaders FILE
+                list the shaders that were needed, for `cargo xtask shaders`
   --watch       log what must never be seen, such as a club in somebody
 Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
 
@@ -159,6 +163,7 @@ impl Args {
             many: false,
             most: None,
             memory: false,
+            shaders: None,
             watch: false,
             windowed: None,
             sort: false,
@@ -204,6 +209,7 @@ impl Args {
                 "--threads" => a.many = v() == "many",
                 "--most" => a.most = v().parse().ok(),
                 "--memory" => a.memory = true,
+                "--shaders" => a.shaders = Some(v()),
                 "--watch" => a.watch = true,
                 "--windowed" => a.windowed = Some(true),
                 "--fullscreen" => a.windowed = Some(false),
@@ -260,7 +266,11 @@ pub fn engine(app: &mut App, args: &mut Args) {
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
         // computer that shows the bundle for phones should do the same.
         let mut without = WgpuFeatures::DEPTH_CLIP_CONTROL;
-        without.set(WgpuFeatures::PARTIALLY_BOUND_BINDING_ARRAY, args.split);
+        let arrays = WgpuFeatures::PARTIALLY_BOUND_BINDING_ARRAY
+            | WgpuFeatures::TEXTURE_BINDING_ARRAY
+            | WgpuFeatures::BUFFER_BINDING_ARRAY
+            | WgpuFeatures::STORAGE_RESOURCE_BINDING_ARRAY;
+        without.set(arrays, args.split);
         card.disabled_features = Some(without);
         // Much of the time goes into carrying corners through slow memory.
         let small = [

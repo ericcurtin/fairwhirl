@@ -2,11 +2,16 @@
 
 Both are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2.0, licence texts inside). Every file has a licence line on top. They go when Bevy does these things itself.
 
-`bevy_shader`, with one file changed, `src/shader_cache.rs`:
+`bevy_shader`, changed in `src/shader_cache.rs`, new `src/finished.rs` and `src/cost.rs`:
 
 - shader variants are composed on several threads instead of one after another, which was most of the time it took to start;
-- composed variants are kept in a folder for the next start (`keep_composed_in`).
+- composed variants are kept in a folder for the next start (`keep_composed_in`);
+- stages that were turned into SPIR-V while packing are taken from there (`finished`, see `crates/game/shaders.txt` and `cargo xtask shaders`). Their key covers every source and setting that goes into a stage, so a wrong one is never used, only a missing one made as before;
+- counts what preparing shaders costs (`cost`).
 
-`bevy_render`, not changed yet.
+`bevy_render`, changed in `src/render_resource/pipeline_cache.rs`, new `src/render_resource/kept.rs`:
+
+- what the driver makes of the shaders is kept in a file for the next start, one for each graphics card and driver, with a checksum, and thrown away when a start with it did not get through;
+- finished stages go to Vulkan as they are.
 
 Tests: `cargo test --manifest-path vendor/bevy_shader/Cargo.toml`.

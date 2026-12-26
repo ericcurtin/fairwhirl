@@ -228,7 +228,7 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
         zip.raw_copy_file(from.by_index_raw(i)?)?;
     }
     let mut put = |name: &str, bytes: &[u8]| -> Result {
-        let packed = [".glb", ".json", ".txt", ".md", ".toml"].iter().any(|e| name.ends_with(e));
+        let packed = [".glb", ".json", ".txt", ".md", ".toml", ".bin"].iter().any(|e| name.ends_with(e));
         let how = if packed { CompressionMethod::Deflated } else { CompressionMethod::Stored };
         zip.start_file(name, SimpleFileOptions::default().compression_method(how))?;
         Ok(std::io::Write::write_all(&mut zip, bytes)?)
@@ -236,7 +236,8 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
     put("lib/arm64-v8a/libfairwhirl.so", &read(&lib)?)?;
     if let Some(dir) = assets {
         let small = work.join("assets");
-        for f in phone::make(dir, &small, &shipped(dir)?)? {
+        let files = phone::make(dir, &small, &shipped(dir)?)?;
+        for f in files {
             put(&format!("assets/{f}"), &read(&small.join(&f))?)?;
         }
     }

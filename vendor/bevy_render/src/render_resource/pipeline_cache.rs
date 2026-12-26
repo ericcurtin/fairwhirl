@@ -6,7 +6,7 @@ use bevy_material::descriptor::{
 use smallvec::SmallVec;
 
 use crate::{
-    render_resource::*,
+    render_resource::{kept::Kept, *},
     renderer::{wgpu_wrapper, RenderDevice},
     Extract,
 };
@@ -20,12 +20,16 @@ use bevy_ecs::{
 use bevy_log::error;
 use bevy_platform::collections::{hash_map::RawEntryMut, HashMap, HashSet};
 use bevy_shader::{
-    CachedPipelineId, Shader, ShaderCache, ShaderCacheError, ShaderCacheSource, ShaderDefVal,
-    ValidateShader,
+    cost, finished::Stage, CachedPipelineId, Shader, ShaderCache, ShaderCacheError,
+    ShaderCacheSource, ShaderDefVal, ValidateShader,
 };
 use bevy_tasks::Task;
 use bevy_utils::default;
-use core::{future::Future, mem};
+use core::{
+    future::Future,
+    mem,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use std::sync::{Mutex, PoisonError};
 use wgpu::{PipelineCompilationOptions, VertexBufferLayout as RawVertexBufferLayout};
 
@@ -42,6 +46,14 @@ pub enum Pipeline {
 pub struct CachedPipeline {
     pub descriptor: PipelineDescriptor,
     pub state: CachedPipelineState,
+    /// Somebody looked for it. A compute pipeline is only made then.
+    asked: AtomicBool,
+}
+
+/// Whether it draws text, buttons and what is behind them.
+fn is_interface(descriptor: &PipelineDescriptor) -> bool {
+    matches!(descriptor, PipelineDescriptor::RenderPipelineDescriptor(d)
+        if d.label.as_ref().is_some_and(|l| l.starts_with("ui_")))
 }
 
 /// State of a cached pipeline inserted into a [`PipelineCache`].
@@ -131,6 +143,27 @@ impl LayoutCache {
     }
 }
 
+/// Whether this card takes finished shaders as they are.
+fn ready_for_finished(device: &RenderDevice) -> bool {
+    let device = device.wgpu_device();
+    let vulkan = device.adapter_info().backend == wgpu::Backend::Vulkan;
+    vulkan
+        && device
+            .features()
+            .contains(wgpu::Features::PASSTHROUGH_SHADERS)
+}
+
+/// Group, number and array length of every binding, as in [`bevy_shader::finished::Wish`].
+fn bindings(layout: &[BindGroupLayoutDescriptor]) -> Vec<[u32; 3]> {
+    let mut all: Vec<_> = (0..)
+        .zip(layout)
+        .flat_map(|(group, l)| l.entries.iter().map(move |e| (group, e)))
+        .map(|(group, e)| [group, e.binding, e.count.map_or(0, core::num::NonZero::get)])
+        .collect();
+    all.sort_unstable();
+    all
+}
+
 fn load_module(
     render_device: &RenderDevice,
     shader_source: ShaderCacheSource,
@@ -144,6 +177,20 @@ fn load_module(
             unimplemented!("Enable feature \"shader_format_spirv\" to use SPIR-V shaders")
         }
         ShaderCacheSource::Wgsl(src) => ShaderSource::Wgsl(Cow::Owned(src)),
+        ShaderCacheSource::Finished(name, data) => {
+            let descriptor = wgpu::ShaderModuleDescriptorPassthrough {
+                entry_points: Cow::Borrowed(&[wgpu::PassthroughShaderEntryPoint {
+                    name: name.into(),
+                    workgroup_size: (0, 0, 0),
+                }]),
+                spirv: Some(wgpu::util::make_spirv_raw(data)),
+                ..default()
+            };
+            let device = render_device.wgpu_device();
+            // SAFETY: naga wrote it from the same source and with the same settings as here.
+            let module = unsafe { device.create_shader_module_passthrough(descriptor) };
+            return Ok(WgpuShaderModule::new(module));
+        }
     };
     let module_descriptor = ShaderModuleDescriptor {
         label: None,
@@ -224,6 +271,10 @@ pub struct PipelineCache {
     device: RenderDevice,
     pipelines: Vec<CachedPipeline>,
     waiting_pipelines: HashSet<CachedPipelineId>,
+    /// Compute pipelines nobody has looked for yet. The engine lists many that a game never uses.
+    unasked: Vec<CachedPipelineId>,
+    /// The interface was drawn once, from here on its pipelines are made beside the picture as all others.
+    interface_shown: bool,
     new_pipelines: Mutex<Vec<CachedPipeline>>,
     global_shader_defs: Vec<ShaderDefVal>,
     /// If `true`, disables asynchronous pipeline compilation.
@@ -231,6 +282,10 @@ pub struct PipelineCache {
     pub(crate) synchronous_pipeline_compilation: bool,
     /// If `true`, the shader cache needs to be repopulated from the main world's `Assets<Shader>`.
     needs_shader_reload: bool,
+    /// What the driver made at the last start.
+    kept: Option<Arc<Kept>>,
+    /// Whether finished shaders can be used here.
+    finish: bool,
 }
 
 impl PipelineCache {
@@ -242,6 +297,25 @@ impl PipelineCache {
     /// Returns a iterator of the IDs of all currently waiting pipelines.
     pub fn waiting_pipelines(&self) -> impl Iterator<Item = CachedPipelineId> + '_ {
         self.waiting_pipelines.iter().copied()
+    }
+
+    /// Whether the interface asked for its pipelines and has all of them.
+    pub fn interface_is_ready(&self) -> bool {
+        let done = |p: &CachedPipeline| matches!(p.state, CachedPipelineState::Ok(_));
+        let mut own = self
+            .pipelines
+            .iter()
+            .filter(|p| is_interface(&p.descriptor))
+            .peekable();
+        own.peek().is_some() && own.all(done)
+    }
+
+    /// Writes down what the driver made since the last time, if there is a folder for it, see
+    /// [`bevy_shader::keep_composed_in`]. A good moment is when nothing is waiting.
+    pub fn keep(&self) {
+        if let Some(kept) = &self.kept {
+            kept.keep();
+        }
     }
 
     /// Create a new pipeline cache associated with the given render device.
@@ -257,6 +331,8 @@ impl PipelineCache {
         if cfg!(target_abi = "sim") {
             global_shader_defs.push("NO_CUBE_ARRAY_TEXTURES_SUPPORT".into());
         }
+
+        bevy_shader::finished::note(|| alloc::format!("features {:?}", device.features()));
 
         let available_storage_buffer_bindings =
             device.limits().max_storage_buffers_per_shader_stage;
@@ -275,11 +351,15 @@ impl PipelineCache {
         ));
 
         Self {
+            kept: Kept::new(&device).map(Arc::new),
+            finish: ready_for_finished(&device),
             shader_cache: Arc::new(Mutex::new(ShaderCache::new(device.clone(), load_module))),
             device,
             layout_cache: default(),
             bindgroup_layout_cache: default(),
             waiting_pipelines: default(),
+            unasked: Vec::new(),
+            interface_shown: false,
             new_pipelines: default(),
             pipelines: default(),
             global_shader_defs,
@@ -305,9 +385,15 @@ impl PipelineCache {
     #[inline]
     pub fn get_compute_pipeline_state(&self, id: CachedComputePipelineId) -> &CachedPipelineState {
         // If the pipeline id isn't in `pipelines`, it's queued in `new_pipelines`
-        self.pipelines
-            .get(id.id())
+        self.ask(id.id())
             .map_or(&CachedPipelineState::Queued, |pipeline| &pipeline.state)
+    }
+
+    /// Finds a pipeline and remembers that it is needed.
+    fn ask(&self, id: CachedPipelineId) -> Option<&CachedPipeline> {
+        let pipeline = self.pipelines.get(id)?;
+        pipeline.asked.store(true, Ordering::Relaxed);
+        Some(pipeline)
     }
 
     /// Get the render pipeline descriptor a cached render pipeline was inserted from.
@@ -409,7 +495,7 @@ impl PipelineCache {
     #[inline]
     pub fn get_compute_pipeline(&self, id: CachedComputePipelineId) -> Option<&ComputePipeline> {
         if let CachedPipelineState::Ok(Pipeline::ComputePipeline(pipeline)) =
-            &self.pipelines.get(id.id())?.state
+            &self.ask(id.id())?.state
         {
             Some(pipeline)
         } else {
@@ -442,6 +528,7 @@ impl PipelineCache {
         new_pipelines.push(CachedPipeline {
             descriptor: PipelineDescriptor::RenderPipelineDescriptor(Box::new(descriptor)),
             state: CachedPipelineState::Queued,
+            asked: default(),
         });
         id
     }
@@ -471,6 +558,7 @@ impl PipelineCache {
         new_pipelines.push(CachedPipeline {
             descriptor: PipelineDescriptor::ComputePipelineDescriptor(Box::new(descriptor)),
             state: CachedPipelineState::Queued,
+            asked: default(),
         });
         id
     }
@@ -500,6 +588,7 @@ impl PipelineCache {
         new_pipelines.push(CachedPipeline {
             descriptor: PipelineDescriptor::MeshPipelineDescriptor(Box::new(descriptor)),
             state: CachedPipelineState::Queued,
+            asked: default(),
         });
         id
     }
@@ -542,6 +631,8 @@ impl PipelineCache {
         let device = self.device.clone();
         let shader_cache = self.shader_cache.clone();
         let layout_cache = self.layout_cache.clone();
+        let kept = self.kept.clone();
+        let finish = self.finish;
         let mut bindgroup_layout_cache = self.bindgroup_layout_cache.lock().unwrap();
         let bind_group_layout = descriptor
             .layout
@@ -556,26 +647,65 @@ impl PipelineCache {
                 let mut shader_cache = shader_cache.lock().unwrap();
                 let mut layout_cache = layout_cache.lock().unwrap();
 
-                let vertex_module = match shader_cache.get(
-                    id,
-                    descriptor.vertex.shader.id(),
-                    &descriptor.vertex.shader_defs,
-                ) {
-                    Ok(module) => module,
-                    Err(err) => return Err(err),
-                };
+                let mut finished = None;
+                let fragment = descriptor.fragment.as_ref();
+                if finish
+                    && descriptor.vertex.constants.is_empty()
+                    && fragment.is_none_or(|f| f.constants.is_empty())
+                {
+                    let (bindings, zero) = (
+                        bindings(&descriptor.layout),
+                        descriptor.zero_initialize_workgroup_memory,
+                    );
+                    let v = &descriptor.vertex;
+                    let vertex = shader_cache.finished(
+                        id,
+                        v.shader.id(),
+                        &v.shader_defs,
+                        Stage::Vertex,
+                        v.entry_point.as_deref(),
+                        &bindings,
+                        zero,
+                    );
+                    let fragment = fragment.map(|f| {
+                        shader_cache.finished(
+                            id,
+                            f.shader.id(),
+                            &f.shader_defs,
+                            Stage::Fragment,
+                            f.entry_point.as_deref(),
+                            &bindings,
+                            zero,
+                        )
+                    });
+                    // The renderer compares one stage with the other, so it is both or none.
+                    finished = match (vertex, fragment) {
+                        (Some(v), None) => Some((v, None)),
+                        (Some(v), Some(Some(f))) => Some((v, Some(f))),
+                        _ => None,
+                    };
+                }
+                let explicit = finished.is_some();
 
-                let fragment_module = match &descriptor.fragment {
-                    Some(fragment) => {
-                        match shader_cache.get(id, fragment.shader.id(), &fragment.shader_defs) {
-                            Ok(module) => Some(module),
-                            Err(err) => return Err(err),
-                        }
+                let own = |(module, name)| (module, Some(Cow::Owned(name)));
+                let ((vertex_module, vertex_entry), fragment_module) = match finished {
+                    Some((v, f)) => (own(v), f.map(own)),
+                    None => {
+                        let v = &descriptor.vertex;
+                        let vertex = shader_cache.get(id, v.shader.id(), &v.shader_defs)?;
+                        let mut get = |f: &FragmentState| {
+                            let module = shader_cache.get(id, f.shader.id(), &f.shader_defs)?;
+                            Ok::<_, ShaderCacheError>((module, f.entry_point.clone()))
+                        };
+                        let fragment = fragment.map(&mut get).transpose()?;
+                        ((vertex, v.entry_point.clone()), fragment)
                     }
-                    None => None,
                 };
 
-                let layout = if descriptor.layout.is_empty() && descriptor.immediate_size == 0 {
+                let layout = if descriptor.layout.is_empty()
+                    && descriptor.immediate_size == 0
+                    && !explicit
+                {
                     None
                 } else {
                     Some(layout_cache.get(&device, &bind_group_layout, descriptor.immediate_size))
@@ -596,10 +726,10 @@ impl PipelineCache {
                     })
                     .collect::<Vec<_>>();
 
-                let fragment_data = descriptor.fragment.as_ref().map(|fragment| {
+                let fragment_data = fragment.zip(fragment_module).map(|(fragment, module)| {
                     (
-                        fragment_module.unwrap(),
-                        fragment.entry_point.as_deref(),
+                        module.0,
+                        module.1,
                         fragment.targets.as_slice(),
                         fragment
                             .constants
@@ -625,7 +755,7 @@ impl PipelineCache {
                     primitive: descriptor.primitive,
                     vertex: RawVertexState {
                         buffers: &vertex_buffer_layouts,
-                        entry_point: descriptor.vertex.entry_point.as_deref(),
+                        entry_point: vertex_entry.as_deref(),
                         module: &vertex_module,
                         compilation_options: PipelineCompilationOptions {
                             constants: &vertex_constants,
@@ -645,12 +775,14 @@ impl PipelineCache {
                             },
                         },
                     ),
-                    cache: None,
+                    cache: kept.as_ref().map(|k| &k.cache),
                 };
 
-                Ok(Pipeline::RenderPipeline(
-                    device.create_render_pipeline(&descriptor),
-                ))
+                let made = cost::PIPELINES.count(|| device.create_render_pipeline(&descriptor));
+                if let Some(kept) = &kept {
+                    kept.made();
+                }
+                Ok(Pipeline::RenderPipeline(made))
             },
             self.synchronous_pipeline_compilation,
         )
@@ -664,6 +796,8 @@ impl PipelineCache {
         let device = self.device.clone();
         let shader_cache = self.shader_cache.clone();
         let layout_cache = self.layout_cache.clone();
+        let kept = self.kept.clone();
+        let finish = self.finish;
         let mut bindgroup_layout_cache = self.bindgroup_layout_cache.lock().unwrap();
         let bind_group_layout = descriptor
             .layout
@@ -678,13 +812,31 @@ impl PipelineCache {
                 let mut shader_cache = shader_cache.lock().unwrap();
                 let mut layout_cache = layout_cache.lock().unwrap();
 
-                let compute_module =
-                    match shader_cache.get(id, descriptor.shader.id(), &descriptor.shader_defs) {
-                        Ok(module) => module,
-                        Err(err) => return Err(err),
-                    };
+                let mut finished = None;
+                if finish && descriptor.constants.is_empty() {
+                    finished = shader_cache.finished(
+                        id,
+                        descriptor.shader.id(),
+                        &descriptor.shader_defs,
+                        Stage::Compute,
+                        descriptor.entry_point.as_deref(),
+                        &bindings(&descriptor.layout),
+                        descriptor.zero_initialize_workgroup_memory,
+                    );
+                }
+                let explicit = finished.is_some();
+                let (compute_module, entry_point) = match finished {
+                    Some((module, name)) => (module, Some(Cow::Owned(name))),
+                    None => (
+                        shader_cache.get(id, descriptor.shader.id(), &descriptor.shader_defs)?,
+                        descriptor.entry_point.clone(),
+                    ),
+                };
 
-                let layout = if descriptor.layout.is_empty() && descriptor.immediate_size == 0 {
+                let layout = if descriptor.layout.is_empty()
+                    && descriptor.immediate_size == 0
+                    && !explicit
+                {
                     None
                 } else {
                     Some(layout_cache.get(&device, &bind_group_layout, descriptor.immediate_size))
@@ -701,18 +853,20 @@ impl PipelineCache {
                     label: descriptor.label.as_deref(),
                     layout: layout.as_ref().map(|layout| -> &PipelineLayout { layout }),
                     module: &compute_module,
-                    entry_point: descriptor.entry_point.as_deref(),
+                    entry_point: entry_point.as_deref(),
                     compilation_options: PipelineCompilationOptions {
                         constants: &constants,
                         zero_initialize_workgroup_memory: descriptor
                             .zero_initialize_workgroup_memory,
                     },
-                    cache: None,
+                    cache: kept.as_ref().map(|k| &k.cache),
                 };
 
-                Ok(Pipeline::ComputePipeline(
-                    device.create_compute_pipeline(&descriptor),
-                ))
+                let made = cost::PIPELINES.count(|| device.create_compute_pipeline(&descriptor));
+                if let Some(kept) = &kept {
+                    kept.made();
+                }
+                Ok(Pipeline::ComputePipeline(made))
             },
             self.synchronous_pipeline_compilation,
         )
@@ -726,6 +880,7 @@ impl PipelineCache {
         let device = self.device.clone();
         let shader_cache = self.shader_cache.clone();
         let layout_cache = self.layout_cache.clone();
+        let kept = self.kept.clone();
         let mut bindgroup_layout_cache = self.bindgroup_layout_cache.lock().unwrap();
         let bind_group_layout = descriptor
             .layout
@@ -845,12 +1000,14 @@ impl PipelineCache {
                             },
                         },
                     ),
-                    cache: None,
+                    cache: kept.as_ref().map(|k| &k.cache),
                 };
 
-                Ok(Pipeline::MeshPipeline(
-                    device.create_mesh_pipeline(&descriptor),
-                ))
+                let made = cost::PIPELINES.count(|| device.create_mesh_pipeline(&descriptor));
+                if let Some(kept) = &kept {
+                    kept.made();
+                }
+                Ok(Pipeline::MeshPipeline(made))
             },
             self.synchronous_pipeline_compilation,
         )
@@ -872,16 +1029,36 @@ impl PipelineCache {
                 .unwrap_or_else(PoisonError::into_inner);
             for new_pipeline in new_pipelines.drain(..) {
                 let id = pipelines.len();
+                match new_pipeline.descriptor {
+                    PipelineDescriptor::ComputePipelineDescriptor(_) => self.unasked.push(id),
+                    _ => _ = waiting_pipelines.insert(id),
+                }
                 pipelines.push(new_pipeline);
-                waiting_pipelines.insert(id);
             }
         }
 
-        for id in waiting_pipelines {
+        self.unasked.retain(|id| {
+            let asked = pipelines[*id].asked.load(Ordering::Relaxed);
+            if asked {
+                waiting_pipelines.insert(*id);
+            }
+            !asked
+        });
+
+        // The interface shows that something is going on, so it comes before all others.
+        let mut order: Vec<_> = waiting_pipelines.into_iter().collect();
+        order.sort_unstable_by_key(|id| (!is_interface(&pipelines[*id].descriptor), *id));
+        let later = self.synchronous_pipeline_compilation;
+        for id in order {
+            // The first picture does not wait behind other work.
+            let first = !self.interface_shown && is_interface(&pipelines[id].descriptor);
+            self.synchronous_pipeline_compilation = later || first;
             self.process_pipeline(&mut pipelines[id], id);
         }
+        self.synchronous_pipeline_compilation = later;
 
         self.pipelines = pipelines;
+        self.interface_shown = self.interface_shown || self.interface_is_ready();
     }
 
     fn process_pipeline(&mut self, cached_pipeline: &mut CachedPipeline, id: usize) {

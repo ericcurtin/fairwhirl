@@ -33,6 +33,7 @@ mod quality;
 mod roster;
 mod save;
 mod sensor;
+mod short;
 mod smaller;
 #[cfg(feature = "desktop")]
 mod speaker;
@@ -49,7 +50,7 @@ pub use bevy;
 pub use insets::Insets;
 pub use platform::{Desktop, Platform};
 
-use bevy::{asset::embedded_asset, prelude::*};
+use bevy::{asset::embedded_asset, prelude::*, shader::finished};
 
 /// Published builds get their own number, see `.github/version.sh`.
 pub const VERSION: &str = match option_env!("FAIRWHIRL_VERSION") {
@@ -91,6 +92,12 @@ pub fn run(platform: impl Platform) -> AppExit {
     let (pace, watch, sort, many) = (args.pace, args.watch, args.sort, args.many);
     if let Some(dir) = store::cache() {
         bevy::shader::keep_composed_in(dir);
+    }
+    if let Some(pack) = bundle::read("shaders.bin").and_then(finished::Pack::read) {
+        finished::ship(pack);
+    }
+    if let Some(e) = args.shaders.as_ref().and_then(|f| finished::list_in(f.as_ref()).err()) {
+        eprintln!("no list of shaders: {e}");
     }
     let mut app = App::new();
     // A fault in one system is written down and does not end a round.
