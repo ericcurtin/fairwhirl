@@ -80,16 +80,9 @@ struct Slopes {
 
 // Bumps are only looked up where they can be seen.
 var<private> bumpy: bool = true;
-// The level of a layer that repeats every metre.
-@if(LOW)
-var<private> fine: f32 = 0.0;
 
 fn layer(i: i32, uv: vec2<f32>, scale: f32, d: Slopes) -> Layer {
     let q = uv / scale;
-    // Without extra care for slanted looks both ways give the same picture, and this one is quicker.
-@if(LOW)
-    let c = textureSampleLevel(colours, layer_s, q, i, fine - log2(scale));
-@if(!LOW)
     let c = textureSampleGrad(colours, layer_s, q, i, d.dx / scale, d.dy / scale);
     var r = vec4(0.5, 0.5, 0.92, 0.92);
     if bumpy {
@@ -147,15 +140,12 @@ fn rock_at(p: vec3<f32>, k: vec3<f32>, s: f32, dpx: vec3<f32>, dpy: vec3<f32>) -
 }
 
 fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32, away: f32) -> Layer {
-    // Mostly from one side, and in one size, when it must be cheap.
-    @if(LOW) let w = pow(abs(n), vec3(14.0));
-    @if(!LOW) let w = max(pow(abs(n), vec3(4.0)) - 0.02, vec3(0.0));
+    let w = max(pow(abs(n), vec3(4.0)) - 0.02, vec3(0.0));
     let k = w / (w.x + w.y + w.z);
     let dpx = dpdx(p);
     let dpy = dpdy(p);
     // Seen from far the picture is larger, or a cliff would show its repeats.
-    @if(LOW) let wide = step(110.0, away);
-    @if(!LOW) let wide = smoothstep(60.0, 170.0, away);
+    let wide = smoothstep(60.0, 170.0, away);
     var o = Layer(vec3(0.0), vec2(0.0), 0.0, 0.0);
     if wide < 1.0 {
         o = rock_at(p, k, 9.0, dpx, dpy);
@@ -198,8 +188,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let mirrored = view.world_position.y < 0.0;
 
     let cup = distance(xz, g.cup);
-    // Phones only skip hidden land when no pixel can drop out.
-@if(!LOW) {
     // The mirror view is below the sea, so it must not see the seabed.
     if mirrored && p.y < 0.02 {
         discard;
@@ -207,7 +195,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if cup < g.cup_radius {
         discard;
     }
-}
 
     let a = textureSampleLevel(field_a, field_s, uv, 0.0);
     let b = textureSampleLevel(field_b, field_s, uv, 0.0);
@@ -231,31 +218,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 }
     }
 
-@if(LOW)
-    fine = log2(px * f32(textureDimensions(colours).x));
-@if(LOW)
-    let grain = log2(px * f32(textureDimensions(noise_t).x));
-@if(LOW)
-    let n1 = textureSampleLevel(noise_t, layer_s, xz / 61.0, grain - 5.93);
-@if(LOW)
-    let n2 = textureSampleLevel(noise_t, layer_s, xz.yx / 13.0, grain - 3.70);
-@if(!LOW)
     let n1 = textureSampleGrad(noise_t, layer_s, xz / 61.0, d.dx / 61.0, d.dy / 61.0);
-@if(!LOW)
     let n2 = textureSampleGrad(noise_t, layer_s, xz.yx / 13.0, d.dx.yx / 13.0, d.dy.yx / 13.0);
-@if(!LOW)
     let n3 = textureSampleGrad(noise_t, layer_s, xz / 190.0, d.dx / 190.0, d.dy / 190.0);
-@if(LOW)
-    let n3 = n1.zxyw;
     let soft = max(0.05, px * 0.75);
     let frayed = (n2.x - 0.5) * 0.35;
     let normal = normalize(in.world_normal);
 
     // How much of each cover there is. What lies fully under another is skipped.
-@if(!LOW)
     bumpy = away < 45.0;
-@if(LOW)
-    bumpy = false;
     let level = smoothstep(0.76, 0.86, normal.y);
     let cut = edge(fairway - 2.2 + frayed, soft + 0.08) * level;
     let mown = edge(fairway + frayed * 0.3, soft) * level;
@@ -273,10 +244,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Rough first, everything else on top.
     var o = turf;
     if max(max(cut, on_tee), max(top, fringe)) < 1.0 {
-@if(!LOW)
         let far_mix = smoothstep(14.0, 60.0, away);
-@if(LOW)
-        let far_mix = step(30.0, away);
         if far_mix < 1.0 {
             o = layer(ROUGH, xz, 2.0, d);
         }
@@ -292,8 +260,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let dry = deep * g.reach.z * mix(1.0, spots, g.reach.w);
         if dry > 0.01 {
             var bare = layer(SCRUB, xz, 4.0, d);
-            @if(LOW) let wide = 0.0;
-            @if(!LOW) let wide = smoothstep(10.0, 60.0, away) * 0.62;
+            let wide = smoothstep(10.0, 60.0, away) * 0.62;
             if wide > 0.0 {
                 bare = blend(bare, layer(SCRUB, xz.yx, 17.0, Slopes(d.dx.yx, d.dy.yx)), wide);
             }
@@ -393,11 +360,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             o = blend(o, s, on_green);
         }
     }
-
-@if(LOW) {
-    // The cup is painted, because nothing can drop out here.
-    o.colour *= smoothstep(g.cup_radius - 0.012, g.cup_radius, cup);
-}
 
     // Bunkers: raked sand, darker under the lip.
     if in_sand > 0.0 {

@@ -90,6 +90,7 @@ pub fn run(platform: impl Platform) -> AppExit {
     app.set_error_handler(bevy::ecs::error::error);
     studio::engine(&mut app, &mut args);
     embedded_asset!(app, "shaders/ground.wesl");
+    embedded_asset!(app, "shaders/ground_vertex.wesl");
     embedded_asset!(app, "shaders/sky.wesl");
     embedded_asset!(app, "shaders/water.wesl");
     embedded_asset!(app, "shaders/grass.wesl");
