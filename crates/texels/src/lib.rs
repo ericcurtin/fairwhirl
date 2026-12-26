@@ -25,7 +25,7 @@ pub fn most(file: &str, use_: &str) -> u32 {
     let folder = file.split('/').next().unwrap_or_default();
     match (folder, use_) {
         ("sky", _) => 4096,
-        ("people", _) if file.contains("/crowd_") || file.contains("/extra_") => 512,
+        ("people", _) if file.contains("/fan_") || file.contains("/guest_") => 512,
         ("people", "skin") => 1024,
         ("plants", "loose") => 1024,
         ("rocks", _) => 1024,

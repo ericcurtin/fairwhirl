@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Skin and hair have a material of their own.
 
+use crate::quality::{Quality, Tier};
 use bevy::{
     gltf::GltfMaterialName,
     pbr::{ExtendedMaterial, MaterialExtension},
@@ -43,12 +44,16 @@ const EYES: Vec4 = Vec4::new(0.0, 0.16, 0.0, 0.0);
 /// Teeth, brows and lashes only get some fill.
 const FACE: Vec4 = Vec4::new(0.0, 0.10, 0.0, 0.0);
 
+/// Spectators, clothes and all: against the sun they are no darker than the golfer beside them.
+const PERSON: Vec4 = Vec4::new(0.30, 0.24, 0.05, 0.0);
+
 /// Swaps the plain materials of new people, once for each picture.
 pub fn dress(
     mut commands: Commands,
     new: Query<(Entity, &MeshMaterial3d<StandardMaterial>, &GltfMaterialName), Added<GltfMaterialName>>,
     plain: Res<Assets<StandardMaterial>>,
     mut skins: ResMut<Assets<SkinMaterial>>,
+    q: Res<Quality>,
     mut done: Local<HashMap<AssetId<StandardMaterial>, AssetId<SkinMaterial>>>,
 ) {
     for (e, m, name) in &new {
@@ -57,6 +62,8 @@ pub fn dress(
             "hair" | "hairline" => HAIR,
             "eyes" => EYES,
             "brows" | "lashes" | "mouth" => FACE,
+            // On simple graphics cards every pixel counts.
+            "person" if q.tier > Tier::Low => PERSON,
             _ => continue,
         };
         let Some(base) = plain.get(&m.0) else { continue };
@@ -75,7 +82,7 @@ pub fn dress(
             } else if look == EYES {
                 // The light in the eye is painted, a second one would veil the pupil.
                 base.reflectance = 0.12;
-            } else if name.0 != "mouth" {
+            } else if look == FACE && name.0 != "mouth" {
                 base.alpha_mode = AlphaMode::Blend;
             }
             skins.add(SkinMaterial { base, extension: SkinExt { look } })

@@ -115,6 +115,15 @@ fn hole(c: &Course, i: usize, h: &Hole) -> Found {
         if let Some(w) = wall(&m) {
             bad(w);
         }
+        // One piece by itself looks like a parcel, and nobody builds in a bunker.
+        for (n, s) in m.sites.iter().enumerate().filter(|(_, s)| s.0 == "wall") {
+            let joins = |o: DVec3| flat(o).distance(flat(s.1)) < 4.2 && (o.y - s.1.y).abs() < 0.6;
+            let next = m.sites.iter().enumerate().any(|(k, o)| k != n && o.0 == "wall" && joins(o.1));
+            let on = m.surface(s.1.x, s.1.z);
+            if !next || !matches!(on, Surface::Rough | Surface::DeepRough) {
+                bad(format!("a piece of wall at ({:.0}, {:.0}) on {on:?}, with others beside it: {next}", s.1.x, -s.1.z));
+            }
+        }
         let near = |c: DVec2, r: f64| m.people.iter().filter(|p| flat(p.pos).distance(c) < r).count();
         let (at_tee, at_green) = (near(DVec2::ZERO, 32.0), near(m.pin, 75.0));
         if at_tee < 6 || at_green < 12 {

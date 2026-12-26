@@ -330,8 +330,7 @@ fn cast(
         }
     }
     let crowd: Vec<String> = {
-        let mut v: Vec<_> =
-            kit.models.keys().filter_map(|k| k.strip_prefix("people/crowd_")).map(|s| format!("crowd_{s}")).collect();
+        let mut v: Vec<_> = kit.models.keys().filter_map(|k| k.strip_prefix("people/fan_")).map(|s| format!("fan_{s}")).collect();
         v.sort();
         v
     };
@@ -345,10 +344,11 @@ fn cast(
                 .with_rotation(Quat::from_rotation_y(std::f32::consts::PI - p.turn as f32 + (p.seed % 97) as f32 * 0.008 - 0.4))
                 .with_scale(Vec3::splat(0.96 + (p.seed % 13) as f32 * 0.007));
             // Neighbours never look the same, nor stand alike.
-            let near: Vec<_> = there.iter().filter(|o| o.0.distance(p.pos) < 2.6).collect();
-            let looks = (0..crowd.len()).map(|n| (i * 5 + n) % crowd.len());
-            let looks = looks.clone().find(|l| near.iter().all(|o| o.1 != *l)).unwrap_or(i % crowd.len());
-            let habit = Habit::of(i, p.seed, |h| near.iter().all(|o| o.2 != h));
+            let near: Vec<_> = there.iter().filter(|o| o.0.distance(p.pos) < 4.0).collect();
+            let twin = |l: &usize| near.iter().filter(|o| o.1 == *l).map(|o| o.0.distance(p.pos)).fold(f64::MAX, f64::min);
+            let looks = (0..crowd.len()).map(|n| (i * 5 + n) % crowd.len()).rev().max_by(|a, b| twin(a).total_cmp(&twin(b)));
+            let looks = looks.unwrap_or(0);
+            let habit = Habit::of(i, p.seed, |h| near.iter().all(|o| o.2 != h || o.0.distance(p.pos) > 2.6));
             there.push((p.pos, looks, habit));
             let id = &crowd[looks];
             put(Who::Fan { seed: p.seed }, id, id, SwingStyle::Smooth, at, habit);
@@ -420,7 +420,6 @@ fn wake(
                     });
                     let dense: Vec<_> = dense.flatten().collect();
                     skel.wear(&dense);
-                    skel.closed = 0.8;
                     let g = girth::Girth::new(&skel, &dense, &list);
                     (skel.clone(), g)
                 });
@@ -1010,26 +1009,19 @@ fn act(
             }
             if let Some(e) = a.phone {
                 if let Ok(mut b) = parts.get_mut(e) {
-                    let held = |s: &Solved, i: usize| {
-                        let (f, n, long) = skel.palm_rest(i);
-                        let hand = s.palms[i];
-                        (hand.transform_vector3(f), hand.transform_vector3(n), hand.translation.into(), long)
-                    };
                     let fan = matches!(a.who, Who::Fan { .. });
-                    let (f, n, wrist, long): (Vec3, Vec3, Vec3, f32) = held(&s, if left && !fan { 0 } else { 1 });
-                    let (p, up, out) = if a.habit.films() {
-                        // Between the hands, or in one. The screen is on their side.
-                        let mine = wrist + f * long * 0.95;
-                        let (f2, _, wrist2, long2) = held(&s, 0);
-                        match a.habit {
-                            Habit::Phones => ((mine + wrist2 + f2 * long2 * 0.95) * 0.5, Vec3::X, Vec3::NEG_Z),
-                            _ => (mine + n * 0.045 + Vec3::Y * 0.02, Vec3::Y, Vec3::NEG_Z),
-                        }
-                    } else {
-                        (wrist + f * (long * 0.95 - 0.07) + n * 0.035, f, -n)
-                    };
-                    let q = Quat::from_mat3(&Mat3::from_cols(up.cross(out).normalize_or(Vec3::X), up, out));
-                    *b = base * Transform { translation: p, rotation: q, ..default() };
+                    *b = base
+                        * if a.habit.films() {
+                            gallery::phone(a.habit, [0, 1].map(|i| skel.held(&s, i)))
+                        } else {
+                            let (f, n, wrist, long) = skel.held(&s, if left && !fan { 0 } else { 1 });
+                            let turn = Mat3::from_cols(f.cross(-n).normalize_or(Vec3::X), f, -n);
+                            Transform {
+                                translation: wrist + f * (long * 0.95 - 0.07) + n * if fan { 0.045 } else { 0.035 },
+                                rotation: Quat::from_mat3(&turn),
+                                ..default()
+                            }
+                        };
                 }
                 if shown.get(&e) != Some(&show_phone) {
                     shown.insert(e, show_phone);

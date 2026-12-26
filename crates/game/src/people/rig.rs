@@ -264,8 +264,6 @@ pub struct Skeleton {
     body: Vec<Tube>,
     /// The underside of each shoe from the ball of the foot, and what goes with the toes.
     soles: [Vec<(Vec3, bool)>; 2],
-    /// How far open fingers close up side by side, 0 to 1.
-    pub closed: f32,
 }
 
 /// Both hands at rest, and on the club: lead and trail hand for right and left
@@ -416,7 +414,7 @@ impl Skeleton {
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
         let fit = (1.0 - (0.885 - (bones[ids.upper[0]].pos.y - arm)) / 0.35).clamp(0.86, 1.05);
-        let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![], soles: default(), closed: 0.0 };
+        let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![], soles: default() };
         me.hands = me.ids.fingers.map(|all| {
             Hands::new([0, 1].map(|s| {
                 let (f, a, n, long) = me.palm(s);
@@ -618,8 +616,9 @@ impl Skeleton {
 
     /// A hand no further from its forearm than a wrist bends and a forearm turns. A wrist is `straight` behind a fist.
     fn eased(&self, s: usize, upper: Vec3, fore: Vec3, hand: Quat, straight: f32) -> Quat {
-        let Some(shape) = self.shape(s) else { return hand };
-        let [f, a, n] = shape.axes.map(|x| hand * x);
+        let (f, a, n, _) = self.palm(s);
+        let axes = self.shape(s).map_or([f, a, n], |shape| shape.axes);
+        let [f, a, n] = axes.map(|x| hand * x);
         let all = fore.angle_between(f);
         let (bend, cock) = (fore.dot(n), -fore.dot(a));
         let k = all / bend.hypot(cock).max(1e-5);
@@ -632,7 +631,7 @@ impl Skeleton {
         let hand = Quat::from_rotation_arc(to.normalize_or(fore), fore) * hand;
         // With the thumb towards the shoulder a forearm is not turned at all. A hand quite the wrong way round comes back
         // to that from either side, so it never flips from one end to the other.
-        let (zero, thumb) = ((-upper).reject_from(fore), (hand * shape.axes[1]).reject_from(fore));
+        let (zero, thumb) = ((-upper).reject_from(fore), (hand * axes[1]).reject_from(fore));
         let turned = zero.cross(thumb).dot(fore).atan2(zero.dot(thumb));
         let most = turned.signum() * turned.abs().min(ROLL).min(ROLL * (PI - turned.abs()) / 0.6);
         let sure =
@@ -1100,11 +1099,6 @@ impl Skeleton {
                         Quat::from_axis_angle(f0.cross(n0), [1.02, 1.42, 0.86][j] * h.curl * if fi == 1 { 0.86 } else { 1.0 })
                     };
                     q *= step;
-                    if self.closed > 0.0 && fi > 0 && j == 0 {
-                        let now = (b[joints[2]].pos - b[*bone].pos).reject_from(n0).normalize_or(f0);
-                        let to = f0.reject_from(n0).normalize_or(f0);
-                        q *= Quat::from_rotation_arc(now, now.lerp(to, self.closed).normalize_or(now));
-                    }
                     let own = fist.map_or(q, |f| q.slerp(dh * f[fi][j], tight));
                     d[*bone] = Some(holds[s].map_or(own, |hold| own.slerp(club * hold.fingers[fi][j], lock)));
                 }
@@ -1229,9 +1223,11 @@ impl Skeleton {
         (self.ids.head, self.bones[self.ids.head].rot.inverse() * Vec3::Y)
     }
 
-    pub fn palm_rest(&self, s: usize) -> (Vec3, Vec3, f32) {
-        let (f, _, n, l) = self.palm(s);
-        (f, n, l)
+    /// Where a hand is now: along the fingers, out of the palm, the wrist, and how far the knuckles are from it.
+    pub fn held(&self, now: &Solved, s: usize) -> (Vec3, Vec3, Vec3, f32) {
+        let (f, _, n, long) = self.palm(s);
+        let hand = now.palms[s];
+        (hand.transform_vector3(f), hand.transform_vector3(n), hand.translation.into(), long)
     }
 }
 

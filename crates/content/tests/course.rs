@@ -137,7 +137,7 @@ fn nothing_solid_lets_a_ball_through() {
         }
         for s in map.solids.iter().filter(|s| map.covers(s.at.x, s.at.z)) {
             // The middle of a ball, seen from the model.
-            let within = |p: DVec3| {
+            let within_of = |s: &solids::Solid, p: DVec3| {
                 let p = p + DVec3::Y * 0.021;
                 s.blocks.iter().any(|b| {
                     let [x, y, z] = [DVec3::X, DVec3::Y, DVec3::Z].map(|a| (s.place(a) - s.at).normalize());
@@ -146,6 +146,7 @@ fn nothing_solid_lets_a_ball_through() {
                     q.cmpgt(b.lo + 0.002).all() && q.cmplt(b.hi - 0.002).all()
                 })
             };
+            let within = |p: DVec3| within_of(s, p);
             let ends = |b: &solids::Block| b.lo.xz().abs().max(b.hi.xz().abs()).length() * 1.2;
             let wide = s.blocks.iter().map(ends).fold(0.0, f64::max);
             // There is no rolling on the sea.
@@ -167,7 +168,8 @@ fn nothing_solid_lets_a_ball_through() {
                     let mut sim =
                         Sim::new(start + DVec3::Y * if wet { 0.4 + high } else { high }, launch, heading, Air::default(), None);
                     let mut met = false;
-                    if within(sim.ball.pos) {
+                    // Nor in the next piece of a wall.
+                    if map.solids.iter().any(|s| within_of(s, sim.ball.pos)) {
                         continue;
                     }
                     let (mut inside, mut near) = (None, 0.0);

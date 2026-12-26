@@ -7,7 +7,7 @@ use super::{
     water::mirrored,
 };
 use crate::quality::{Quality, Tier};
-use bevy::{camera::visibility::VisibilityRange, platform::collections::HashMap, prelude::*};
+use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, platform::collections::HashMap, prelude::*};
 use fairwhirl_content::{HoleMap, course::file_name};
 
 pub type Made = Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>;
@@ -53,11 +53,20 @@ impl Yard {
     }
 
     pub fn put(&self, commands: &mut Commands, parent: Entity, name: &str, at: Transform) -> Option<Entity> {
-        self.set(commands, parent, name, at, false)
+        self.set(commands, parent, name, at, false, false)
     }
 
-    /// With `shows` the water mirrors it.
-    fn set(&self, commands: &mut Commands, parent: Entity, name: &str, at: Transform, shows: bool) -> Option<Entity> {
+    /// With `shows` the water mirrors it. What `floats` has no shadow: in clear water that would lie on the bottom,
+    /// far below, as if the boat hung in the air.
+    fn set(
+        &self,
+        commands: &mut Commands,
+        parent: Entity,
+        name: &str,
+        at: Transform,
+        shows: bool,
+        floats: bool,
+    ) -> Option<Entity> {
         let made = self.models.get(name)?;
         let plain = format!("{name}_lod1");
         let far = self.models.get(&plain);
@@ -69,6 +78,9 @@ impl Yard {
                 let mut part = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
                 if shows {
                     part.insert(mirrored());
+                }
+                if floats {
+                    part.insert(NotShadowCaster);
                 }
                 if let Some(r) = &range {
                     part.insert(r.clone());
@@ -89,11 +101,13 @@ impl Yard {
                 rotation: Quat::from_rotation_y(std::f32::consts::PI - *turn as f32),
                 scale: Vec3::splat(*scale as f32),
             };
-            let Some(e) = self.set(commands, root, file_name(name), place, true) else {
+            let moves = super::life::afloat(name, place, map);
+            let floats = moves.as_ref().is_some_and(|a| a.floats());
+            let Some(e) = self.set(commands, root, file_name(name), place, true, floats) else {
                 debug!("no model for {name}");
                 continue;
             };
-            if let Some(a) = super::life::afloat(name, place, map) {
+            if let Some(a) = moves {
                 commands.entity(e).try_insert(a);
             }
         }

@@ -99,17 +99,17 @@
         ),
         caddie: "moss",
         friends: [
-            (name: "Gran", role: "His grandmother", model: "extra_gran", says: [
+            (name: "Gran", role: "His grandmother", model: "guest_gran", says: [
                 "I've got you on the kitchen radio, love. Mind the flowers.",
                 "Mr. Lapp was here again. I gave him soup. He measured the soup.",
                 "Shoulders back, boy. And say thank you to the caddie.",
                 "That Mr. Vane waved at me. I couldn't wave back. I had a pie in each hand.",
             ]),
-            (name: "Mr. Lapp", role: "Collects debts, and doors", model: "extra_lapp", says: [
+            (name: "Mr. Lapp", role: "Collects debts, and doors", model: "guest_lapp", says: [
                 "Nice boots. I've written them down.",
                 "Take your time, Mr. Gilmoor. The interest does.",
             ]),
-            (name: "Sterling Vane", role: "Three-time champion. Ironed.", model: "extra_vane", says: [
+            (name: "Sterling Vane", role: "Three-time champion. Ironed.", model: "guest_vane", says: [
                 "Oh, you're still here. How brave.",
                 "I don't sweat, Gilmoor. I have a man for that.",
                 "I had your ball valued. I'm so sorry.",
@@ -117,7 +117,7 @@
                 "I polished the trophy this morning. Force of habit.",
                 "Do keep running. It is the closest you will get to a chase.",
             ]),
-            (name: "Old Duffy", role: "Teaching pro, mostly in one piece", model: "extra_duffy", says: [
+            (name: "Old Duffy", role: "Teaching pro, mostly in one piece", model: "guest_duffy", says: [
                 "I had two good knees when I met this game. Slow down, son.",
                 "A putt is a whisper. You're a brass band.",
                 "Let Vane talk. Hot air never filled a cup.",
@@ -220,17 +220,17 @@
             ],
         ),
         friends: [
-            (name: "Priya", role: "Films it all, sees it all", model: "crowd_11", says: [
+            (name: "Priya", role: "Films it all, sees it all", model: "fan_11", says: [
                 "We're live. Forty thousand watching. One of them is the dress code.",
                 "Battery's at nine percent. So win quickly.",
                 "The comments are mostly hearts. The rest want to know which wedge that was.",
             ]),
-            (name: "Mr. Pomfret", role: "Dress code, Tour office", model: "extra_pomfret", says: [
+            (name: "Mr. Pomfret", role: "Dress code, Tour office", model: "guest_pomfret", says: [
                 "Miss Marinac, the skirt is one inch too short. I have measured the rulebook.",
                 "The committee finds the shoes loud.",
                 "I have written you a new rule, Miss Marinac. This morning. In ink.",
             ]),
-            (name: "Coach Odile", role: "Taught her the wedge", model: "crowd_04", says: [
+            (name: "Coach Odile", role: "Taught her the wedge", model: "fan_04", says: [
                 "They can look at what they like, chérie. The card has only numbers.",
                 "Good. Again, but as if you were bored.",
             ]),

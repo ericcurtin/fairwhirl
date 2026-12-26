@@ -883,6 +883,9 @@ impl HoleMap {
             };
             let out = (start - focus).normalize_or(DVec2::Y);
             let base = libm::atan2(out.y, out.x);
+            // Metres from one to the next, and from row to row: elbows need room.
+            const BESIDE: f64 = 1.05;
+            const BEHIND: f64 = 1.25;
             let row = libm::ceil(n as f64 / 2.4).clamp(4.0, 16.0);
             // Step back until the middle and both ends of the front row are clear.
             let mut radius = start.distance(focus);
@@ -897,13 +900,13 @@ impl HoleMap {
             }
             let mut placed: Vec<DVec2> = Vec::new();
             for line in 0..6 {
-                let far = radius + line as f64 * 0.95;
+                let far = radius + line as f64 * BEHIND;
                 for i in 0..row as i32 {
                     if placed.len() >= n as usize {
                         break;
                     }
                     let step = i as f64 - (row - 1.0) * 0.5 + (line % 2) as f64 * 0.5;
-                    let at = focus + DVec2::from_angle(base + step * 0.84 / radius) * far;
+                    let at = focus + DVec2::from_angle(base + step * BESIDE / radius) * far;
                     let q = at + DVec2::new(r.normal(), r.normal()) * 0.10;
                     // Gaps look natural.
                     if r.unit() < 0.10 || !self.stands(q) {
@@ -919,7 +922,7 @@ impl HoleMap {
                 }
             }
             if n >= 14 && placed.len() >= 8 {
-                let half = row * 0.5 * 0.84 + 0.8;
+                let half = row * 0.5 * BESIDE + 0.8;
                 let posts = libm::round(half * 2.0 / 3.6).max(1.0);
                 let mut rope: Vec<DVec3> = Vec::new();
                 for i in 0..=posts as i32 {

@@ -377,8 +377,8 @@ mod tests {
 
     #[test]
     fn finds_names_in_code() {
-        let code = r#"["fairway"] "sky/{n}.jpg" load("ground/noise.png") "people/crowd_""#;
-        assert!(named(code, "ground/fairway_c.jpg") && named(code, "ground/noise.png") && named(code, "people/crowd_07.glb"));
+        let code = r#"["fairway"] "sky/{n}.jpg" load("ground/noise.png") "people/fan_""#;
+        assert!(named(code, "ground/fairway_c.jpg") && named(code, "ground/noise.png") && named(code, "people/fan_07.glb"));
         assert!(!named(code, "ground/pebbles_c.jpg"));
     }
 }

@@ -70,7 +70,7 @@ if __name__ == "__main__":
     a = sys.argv[sys.argv.index("--") + 1:]
     os.makedirs(a[0], exist_ok=True)
     for n in a[1:]:
-        if n.startswith("crowd_"):
+        if n.startswith("fan_"):
             import crowd
-            crowd.build(int(n[6:]), a[0], TMP)
+            crowd.build(int(n[4:]), a[0], TMP)
         else: build(n, a[0])

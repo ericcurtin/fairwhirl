@@ -59,7 +59,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_01.glb"
+path = "people/fan_01.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -73,7 +73,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_02.glb"
+path = "people/fan_02.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -87,7 +87,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_03.glb"
+path = "people/fan_04.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -101,7 +101,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_04.glb"
+path = "people/fan_05.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -115,7 +115,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_05.glb"
+path = "people/fan_07.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -129,7 +129,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_06.glb"
+path = "people/fan_08.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -143,7 +143,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_07.glb"
+path = "people/fan_10.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -157,7 +157,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_08.glb"
+path = "people/fan_11.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -171,49 +171,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/crowd_09.glb"
-author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
-licence = "CC0-1.0"
-source = [
-  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
-  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
-  "https://files.makehumancommunity.org/functional/faceunits01.zip",
-  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
-  "http://www.makehumancommunity.org/node/1129",
-  "http://www.makehumancommunity.org/node/1133",
-]
-made_by = "tools/people/build.sh"
-
-[[file]]
-path = "people/crowd_10.glb"
-author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
-licence = "CC0-1.0"
-source = [
-  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
-  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
-  "https://files.makehumancommunity.org/functional/faceunits01.zip",
-  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
-  "http://www.makehumancommunity.org/node/1129",
-  "http://www.makehumancommunity.org/node/1133",
-]
-made_by = "tools/people/build.sh"
-
-[[file]]
-path = "people/crowd_11.glb"
-author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
-licence = "CC0-1.0"
-source = [
-  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
-  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
-  "https://files.makehumancommunity.org/functional/faceunits01.zip",
-  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
-  "http://www.makehumancommunity.org/node/1129",
-  "http://www.makehumancommunity.org/node/1133",
-]
-made_by = "tools/people/build.sh"
-
-[[file]]
-path = "people/crowd_12.glb"
+path = "people/fan_12.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -283,7 +241,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/extra_fan1.glb"
+path = "people/guest_fan1.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -297,7 +255,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/extra_fan2.glb"
+path = "people/guest_fan3.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -311,7 +269,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/extra_fan3.glb"
+path = "people/guest_gran.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -325,7 +283,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/extra_gran.glb"
+path = "people/guest_lapp.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -339,7 +297,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/extra_lapp.glb"
+path = "people/guest_vane.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -353,7 +311,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/extra_vane.glb"
+path = "people/guest_duffy.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [
@@ -367,21 +325,7 @@ source = [
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/extra_duffy.glb"
-author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
-licence = "CC0-1.0"
-source = [
-  "https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip",
-  "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
-  "https://files.makehumancommunity.org/functional/faceunits01.zip",
-  "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip",
-  "http://www.makehumancommunity.org/node/1129",
-  "http://www.makehumancommunity.org/node/1133",
-]
-made_by = "tools/people/build.sh"
-
-[[file]]
-path = "people/extra_pomfret.glb"
+path = "people/guest_pomfret.glb"
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = [

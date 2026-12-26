@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Twelve light spectators: the same body and clothes tools, thinned out, on one mesh with one texture."""
+"""Light spectators, all grown up: the same body and clothes tools, thinned out, on one mesh with one texture."""
 import json, os, time
 import numpy as np
 from PIL import Image
@@ -27,19 +27,15 @@ W, M = 0, 1
 PEOPLE = {
     1: P_(W, .55, .5, .55, .5, "caucasian", LIGHT, "green", "bob", "brown", ("dress", "dots", "f7c93e", WHITE), ("skirt", .30), WHITE, ("sun", "ecd9a4", "e2584a"), happy=.6),
     2: P_(M, .76, .95, .5, .5, "caucasian", TAN, "blue", "short", "white", ("shirt", "flowers", "2a8fbd", "fff3d6"), ("shorts", "d9c49a"), "8d6b45", ("panama", "f3ead2", "2b4a66"), happy=.8, belly=.03),
-    3: P_(M, .20, .45, .5, .5, "caucasian", LIGHT, "brown", "short", "blond", ("tee", "stripes", "f4f1e8", "2f7fc1"), ("shorts", "3f5f8a"), "e2584a", ("cap", "e2483d", "ffffff"), happy=1.0, open=1),
     4: P_(W, .86, .62, .38, .4, "caucasian", LIGHT, "grey", "bun", "white", ("polo", "plain", "b79be0", WHITE), ("trousers", "f1ede2"), "c9b8e6", None, happy=.7),
-    5: P_(M, .56, .55, .68, .75, "african", DARK, "brown", "crop", "black", ("polo", "hoops", "f28a2e", "fff1da"), ("shorts", "22355c"), WHITE, None, happy=.9, open=1, scale=.92),
-    6: P_(W, .50, .40, .42, .5, "asian", dict(LIGHT, tone="ecbb8f", light="f6cda4"), "brown", "bob", "black", ("tee", "plain", "8fd8bd", WHITE), ("skirt2", .24, WHITE), "f0a8b8", ("visor", "ffffff", "3fae8c"), happy=.7),
+    5: P_(M, .56, .55, .68, .75, "african", DARK, "brown", "crop", "black", ("polo", "hoops", "f28a2e", "fff1da"), ("shorts", "22355c"), WHITE, None, happy=.9, open=1),
     7: P_(M, .64, .68, .5, .5, "asian", BROWN, "brown", "short", "black", ("shirt", "check", "e8f0dc", "3f8f5c"), ("trousers", "d8c7a0"), "6b4a30", None, happy=.6, stubble=.75, stubble_col="1d1614"),
     8: P_(W, .70, .82, .48, .5, "african", DARK, "brown", "puff", "black", ("dress", "leaves", "ff6f61", "ffd98a"), ("skirt", .22), "e8b23c", None, happy=.9, open=1),
-    9: P_(W, .19, .42, .45, .5, "caucasian", LIGHT, "blue", "tails", "ginger", ("dress", "stripes", "7cc4ea", WHITE), ("skirt", .22), "e2584a", None, happy=1.0, freckles=.8),
     10: P_(M, .90, .35, .55, .4, "caucasian", LIGHT, "blue", "short", "white", ("vest", "argyle", "8c2f3c", "e8c98a"), ("trousers", "8b8d93"), "5a3a26", ("flat", "6f6a5c", "a39a82"), happy=.5),
     11: P_(W, .47, .48, .62, .6, "caucasian", TAN, "brown", "long", "dark", ("tank", "stripes", "fff6ee", "f07fa0"), ("shorts", "5f86b5"), WHITE, None, happy=.8, shades=1),
     12: P_(M, .58, .85, .6, .7, "caucasian", LIGHT, "green", "short", "ginger", ("tee", "sun", "1f9a96", "ffd257"), ("shorts", "8a8f7a"), "4a5a66", ("bucket", "f0c04a", "d99a24"), happy=.9, stubble=.95, stubble_col="8a3d16", belly=.015),
     # Crappy's own fans
     21: P_(M, .60, .90, .60, .7, "caucasian", LIGHT, "blue", "short", "ginger", ("tee", "team", "0f6a72", "f27a21"), ("trousers", "4a5a78"), "8d6b45", None, happy=1.0, open=1, belly=.05, stubble=1.0, stubble_col="8a4a20", paint=("0f6a72", "f7edd6")),
-    22: P_(W, .54, .70, .52, .6, "caucasian", LIGHT, "green", "tails", "dark", ("tee", "team", "0f6a72", "f27a21"), ("shorts", "3f5f8a"), "e2584a", None, happy=1.0, open=1, paint=("f27a21", "0f6a72")),
     23: P_(M, .50, .45, .66, .6, "african", DARK, "brown", "crop", "black", ("tee", "team", "0f6a72", "f27a21"), ("trousers", "3a3f4a"), WHITE, ("cap", "f27a21", "f7edd6"), happy=1.0, open=1, paint=("f7edd6", "f27a21")),
     # and the people in the golfers' stories
     24: P_(W, .92, .72, .30, .4, "caucasian", LIGHT, "blue", "bun", "white", ("dress", "flowers", "8fb7e6", "fff3d6"), ("skirt", .18), "7a5a3a", None, happy=1.0, name="gran"),
@@ -51,7 +47,7 @@ PEOPLE = {
 
 
 def spec(i):
-    p = PEOPLE[i]; g = p["gender"]; kid = p["age"] < .3; r = np.random.default_rng(i * 7)
+    p = PEOPLE[i]; g = p["gender"]; r = np.random.default_rng(i * 7)
     hp = p["happy"]
     mood = {"mouthSmileLeft": .35 + .35 * hp, "mouthSmileRight": .35 + .35 * hp, "cheekSquintLeft": .3 * hp, "cheekSquintRight": .3 * hp, "browInnerUp": .4, "browOuterUpLeft": .3 * hp, "browOuterUpRight": .3 * hp}
     if p.get("open"): mood.update(jawOpen=.42, mouthUpperUpLeft=.35, mouthUpperUpRight=.35)
@@ -70,7 +66,7 @@ def spec(i):
     if p["age"] > .8 and not g: look["src"] = "old_caucasian_female/old_lightskinned_female_diffuse.png"
     if p["age"] > .8 and g: look["src"] = "old_caucasian_male/old_lightskinned_male_diffuse.png"
     return dict(macro=dict(gender=g, age=p["age"], muscle=p["muscle"], weight=p["weight"], height=p["height"], proportions=.6, cup=.35, firm=.6, race={p["race"]: 1.0}),
-                detail=d, style=dict(head=1.18 if kid else 1.27, eye=1.40, hand=1.14, foot=1.12, eye_open=.0), mood=mood, look=look, seed=i)
+                detail=d, style=dict(head=1.27, eye=1.40, hand=1.04, foot=1.12, eye_open=.0), mood=mood, look=look, seed=i)
 
 
 def face_paint(c1, c2, nxt):
@@ -294,7 +290,7 @@ def dress_up(h, p):
         def fb(P, N, i, A):
             c = f2(P, N, i, A); y = P[..., 1]; a = np.arctan2(P[..., 0], P[..., 2]); c = mix(c, trim if not own else rgb(c1) * .8, smooth(.002, .0, np.abs(y - y1 - .02) - .005)); c = mix(c, trim * .9 if not own else c, (y > y0 - .028) * (not own))
             return c * (1 + .10 * np.sin(a * 10 + 1.8) * smooth(y0, y1, y))[..., None], .006 * np.sin(a * 10) * smooth(y0, y1, y)
-    g.add(d, s.F, W_, rest, panel=top_panels(h, Sheet(s.F, s.M, rest), rest), id=0); D.hide(fld(h.v, D.base_w(*ARM)), .026 if slv > 0 else .010, arms=True)
+    g.add(d, s.F, W_, rest, panel=top_panels(h, Sheet(s.F, s.M, rest), rest), id=0); D.hide(fld(h.v, D.base_w(*ARM)), .026 if slv > 0 else .010, arms=True); D.under = fld
     nl = [rest[neck_loop(rest, s.F, h)]]; arms = [rest[l] for l in geo.boundary(s.F) if abs(rest[l][:, 0].mean()) > .08]; yn = nl[0][:, 1].min(); collar_ = kind in ("polo", "shirt", "vest")
 
     def ft(P, N, i, A):
@@ -313,6 +309,41 @@ def dress_up(h, p):
 
 
 def cloth_folds2(P): return .006 * fbm(np.stack([P[..., 0] * 12, P[..., 1] * 7, P[..., 2] * 12], -1), 3, 4)
+
+
+# hands
+
+CURL = dict(index=(16, 30, 16), middle=(22, 36, 20), ring=(28, 40, 22), pinky=(32, 42, 24))    # degrees at each joint
+
+
+def ease_hands(p, bones, names):
+    """Fingers of a hand at ease: side by side and half closed, so that it can hold something. They have no bones in the game."""
+    import cast
+    A = np.repeat(np.eye(4)[None], len(names), 0)
+    for f in [k for k in names if k.split("_")[0] in CURL]:    # few corners are left of them, and gaps between: thicker
+        h, d = bones[f]["head"], bones[f]["tail"] - bones[f]["head"]; d = d / np.linalg.norm(d); o = p.v - h
+        p.v = p.v + p.W[:, names.index(f)][:, None] * .35 * (o - np.outer(o @ d, d))
+    def about(M, at, axis, deg):
+        R = body.rot(axis, np.radians(deg)); T = np.eye(4); T[:3, :3] = R; T[:3, 3] = at - R @ at
+        return T @ M
+    for sd in "lr":
+        b = lambda f, i: bones[f"{f}_0{i}_{sd}"]; way = lambda f, i: b(f, i)["tail"] - b(f, i)["head"]
+        a, c = b("index", 1)["head"] - bones["hand_" + sd]["head"], b("pinky", 1)["head"] - bones["hand_" + sd]["head"]
+        mid = b("middle", 1)["head"] - bones["hand_" + sd]["head"]; n = np.cross(a, c); n *= -np.sign(n[1]) / np.linalg.norm(n); mid -= n * (mid @ n); mid /= np.linalg.norm(mid)
+        for f, deg in CURL.items():
+            M = np.eye(4); d = way(f, 1); d = d - n * (d @ n); off = np.degrees(np.arctan2(np.cross(d, mid) @ n, d @ mid))
+            for i in (1, 2, 3):
+                h = M[:3, :3] @ b(f, i)["head"] + M[:3, 3]
+                if i == 1: M = about(M, h, n, 1.1 * off)
+                M = about(M, h, np.cross(mid, n), deg[i - 1]); A[names.index(f"{f}_0{i}_{sd}")] = M
+        M = np.eye(4); u = way("thumb", 1); u = u - n * (u @ n) - mid * (u @ mid); u /= np.linalg.norm(u)
+        for i, (over, bend) in enumerate(((30, 12), (0, 16), (0, 20)), 1):    # the thumb comes round to face the first finger
+            h = M[:3, :3] @ b("thumb", i)["head"] + M[:3, 3]
+            M = about(M, h, np.cross(u, n), over) if over else M
+            M = about(M, h, np.cross(u, mid + .5 * n), bend); A[names.index(f"thumb_0{i}_{sd}")] = M
+    B = np.einsum("vb,bij->vij", p.W, A)
+    p.v = np.einsum("vij,vj->vi", B[:, :3, :3], p.v) + B[:, :3, 3]
+    N = np.einsum("vij,vj->vi", B[:, :3, :3], p.n); p.n = N / np.linalg.norm(N, axis=1, keepdims=True)
 
 
 # one mesh, one picture
@@ -382,6 +413,11 @@ def build(i, out, tmp):
     if not p.get("open"):  # the inside of a closed mouth is never seen
         b = mh.base(); ft_ = [t for g_, f, t in zip(b["g"], b["f"], b["ft"]) if g_ == "body" and not all(D.hidden[a] for a in f)]; c = [b["vt"][t].mean(0) for t in ft_]
         k = [not ((y[0] < .16 and .54 < y[1] < .65) or (.25 < y[0] < .45 and .16 < y[1] < .37) or (y[0] > .75 and y[1] < .15)) for y in c]; s.F = [f for f, z in zip(s.F, k) if z]; s.uv = [f for f, z in zip(s.uv, k) if z]
+    # Few corners are left of an arm: under a sleeve it is thinner, so that none comes through the cloth.
+    aw = sum(s.W[:, j] for j, b in enumerate(h.names) if b.startswith(ARM)); f = smooth(.0, .02, D.under(s.v, aw)) * (aw > .3)
+    for sd in "lr":
+        a, u = h.J[sd + "-shoulder"], h.J[sd + "-elbow"] - h.J[sd + "-shoulder"]; m = s.v[:, 0] * u[0] > 0; c = a + np.clip((s.v - a) @ u / (u @ u), 0, 1)[:, None] * u
+        s.v = s.v + (c - s.v) * (.18 * f * m)[:, None]
     parts = [fit(s, LIMIT["skin"], np.clip(np.maximum.reduce([.45 * fr, .82 * smooth(1.9, 1.2, e) * fr, .86 * mo, .22 * hand]), 0, .95), True), fit(skin.eyes(h, look, 12, 512), LIMIT["eyes"])]
     if p.get("open"): parts.append(fit(skin.mouth(h), LIMIT["mouth"]))
     for k, q, fn, size in cl: parts.append(fit(q.finish(size, fn, occlusion(*geoms[k], [(h.v[ids], kf)] + [z for w, z in geoms.items() if w != k], rays=20, dist=.10), name=k), LIMIT[k]))
@@ -390,7 +426,8 @@ def build(i, out, tmp):
     if count(hp) > left: hq = fit(hp, left)
     hq.name = "hair"; parts.append(hq); o = merge(parts, h); lo = o.v[:, 1].min(); o.v = o.v - [0, lo, 0]
     B = {k: dict(b, head=b["head"] - [0, lo, 0], tail=b["tail"] - [0, lo, 0]) for k, b in h.bones.items()}
-    k = p.get("scale", 1); o.v = o.v * k; B = {n: dict(b, head=b["head"] * k, tail=b["tail"] * k) for n, b in B.items()}
-    B = merge_bones(o, B, h.names); name = "extra_" + p.get("name", f"fan{i - 20}") if i > 20 else f"crowd_{i:02d}"; path = f"{out}/{name}.glb"; export.write([o], B, path, f"{tmp}/{name}")
+    # Grown-ups differ in height, but by a hand and not by two heads.
+    top = h.v[:13380, 1].max() - lo; k = (.45 * top + .55 * (1.88 if p["gender"] else 1.76)) / top; o.v = o.v * k; B = {n: dict(b, head=b["head"] * k, tail=b["tail"] * k) for n, b in B.items()}
+    ease_hands(o, B, h.names); B = merge_bones(o, B, h.names); name = "guest_" + p.get("name", f"fan{i - 20}") if i > 20 else f"fan_{i:02d}"; path = f"{out}/{name}.glb"; export.write([o], B, path, f"{tmp}/{name}")
     tri = {q.name: count(q) for q in parts}; print("BUILT", name, count(o), tri, f"{os.path.getsize(path) / 1e6:.2f} MB", len(B), "bones", f"{time.time() - t0:.0f} s")
     os.makedirs(f"{tmp}/info", exist_ok=True); json.dump(dict(tri=tri, height=float(o.v[:, 1].max()), joints={k: [round(float(x), 4) for x in b["head"]] for k, b in B.items()}), open(f"{tmp}/info/{name}.json", "w"), indent=1)

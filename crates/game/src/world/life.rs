@@ -21,6 +21,12 @@ pub struct Afloat {
     rolls: f32,
 }
 
+impl Afloat {
+    pub fn floats(&self) -> bool {
+        !self.sky
+    }
+}
+
 #[derive(Component)]
 pub struct Gull {
     centre: Vec3,
@@ -33,7 +39,11 @@ pub struct Gull {
 pub struct Wing(f32, Transform);
 
 /// How a set piece moves, if it does.
-pub fn afloat(name: &str, home: Transform, map: &HoleMap) -> Option<Afloat> {
+pub fn afloat(name: &str, mut home: Transform, map: &HoleMap) -> Option<Afloat> {
+    if name == "fishing_boat" {
+        // Deep enough that the water covers the red of its bottom.
+        home.translation.y -= 0.26 * home.scale.y;
+    }
     // Size of the round, speed, and the room it keeps to the land.
     let (sails, speed, room) = match name {
         "sailboat_a" => (30.0, 1.9, 14.0),

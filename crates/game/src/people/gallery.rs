@@ -2,7 +2,7 @@
 //! Where spectators stand while somebody plays: out of the line, out of the swing,
 //! never right behind the golfer in the picture, and never on top of each other.
 
-use super::{Actor, Who, rig::Pose};
+use super::{Actor, Who, moves::Habit, rig::Pose};
 use crate::{
     app::{Profile, Round, Stage},
     director::{ADDRESS, Director, REPLAY, lens, turned},
@@ -34,7 +34,7 @@ const ROUND: f32 = 5.5;
 const BEHIND: f32 = 12.0;
 const WALK: f32 = 1.7;
 /// Shoulder to shoulder.
-const APART: f32 = 0.72;
+const APART: f32 = 0.85;
 
 /// A shot, for those who watch it.
 #[derive(Clone, Copy, Debug)]
@@ -71,14 +71,23 @@ impl Shot {
         let q = self.side_and_ahead(p);
         let golfer = Vec2::new(if self.putt { -0.5 } else { -0.7 }, 0.0);
         let (back, side, ..) = ADDRESS[self.putt as usize];
-        let after = (0..7).map(|i| Vec2::from_angle(turned(self.putt, i as f32 - 1.0)).yx() * 3.4 + Vec2::NEG_X * 0.75);
+        let shown = (0..7).map(|i| after(self.putt, i as f32 - 1.0));
         let replay = Vec2::new(if self.left { -REPLAY.0 } else { REPLAY.0 }, REPLAY.1);
-        after.chain([Vec2::new(side, -back), replay]).any(|eye| {
+        shown.chain([Vec2::new(side, -back), replay]).any(|eye| {
             let (g, d) = (golfer - eye, q - eye);
             let (near, far) = (g.length(), d.length());
             far > near + 0.8 && far < 60.0 && g.angle_to(d).abs() < 0.40 / near + 0.28 / far
         })
     }
+}
+
+/// Where the camera is `t` seconds after a shot: to the side the golfer looks to, and ahead.
+fn after(putt: bool, t: f32) -> Vec2 {
+    Vec2::from_angle(turned(putt, t)).yx() * 3.4 + Vec2::NEG_X * 0.75
+}
+
+pub fn after_shot(t: f32) -> Vec2 {
+    after(false, t)
 }
 
 /// Where somebody would like to stand.
@@ -246,6 +255,27 @@ impl Spot {
         }
     }
 }
+
+/// The phone of somebody who films, from the hands: fingers, out of the palm, wrist, and wrist to knuckles. It stands up
+/// in one hand, or lies between two.
+pub fn phone(habit: Habit, hands: [(Vec3, Vec3, Vec3, f32); 2]) -> Transform {
+    let [(f1, n1, a1, l1), (f, n, a, l)] = hands;
+    let (up, out, middle) = if habit == Habit::Phones {
+        let ends = [a1 + f1 * l1, a + f * l];
+        let up = (ends[0] - ends[1]).normalize_or(Vec3::X);
+        (up, (n1 + n).reject_from(up), (ends[0] + ends[1]) * 0.5)
+    } else {
+        (Vec3::Y.reject_from(n), n, a + f * l * 1.05 + n * 0.024)
+    };
+    let (up, out) = (up.normalize_or(Vec3::Y), out.normalize_or(Vec3::NEG_Z));
+    let rotation = Quat::from_mat3(&Mat3::from_cols(up.cross(out).normalize_or(Vec3::X), up, out));
+    // The model begins at its lower end.
+    let low = if habit == Habit::Phones { LONG } else { LONG - 0.03 };
+    Transform { translation: middle - up * low, rotation, ..default() }
+}
+
+/// Half as long as a phone is.
+const LONG: f32 = 0.076;
 
 /// Legs of somebody walking, `s` in steps.
 pub fn walk(p: &mut Pose, s: f32) {

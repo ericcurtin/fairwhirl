@@ -3,6 +3,7 @@
 
 use super::{
     act::{self, Manner},
+    gallery,
     girth::{Girth, fill},
     moves::{self, Habit, Watch},
     rig::{Pose, Skeleton},
@@ -60,7 +61,6 @@ pub fn load(name: &str) -> Option<Model> {
     }
     let mut skel = Skeleton::new(&list)?;
     skel.wear(&fill(&worn, faces.iter().copied()));
-    skel.closed = 0.8;
     let girth = Girth::new(&skel, &worn, &list);
     let (names, parents) = list.into_iter().map(|(n, p, _)| (n, p)).unzip();
     Some(Model { skel, girth, parents, names, skin, bone, faces })
@@ -130,19 +130,20 @@ fn deepest(m: &Model, pose: &Pose) -> (f32, String) {
     worst
 }
 
+/// The models of all spectators.
+fn everybody() -> Vec<String> {
+    let all: Vec<_> =
+        crate::world::kit::spectators().iter().map(|f| f["people/".len()..f.len() - ".glb".len()].to_string()).collect();
+    assert!(all.len() > 10, "only {} spectators in the bundle", all.len());
+    all
+}
+
 /// Metres a hand may press into cloth or hair.
 const PRESS: f32 = 0.012;
 
 #[test]
 fn spectators_keep_their_arms_out_of_themselves() {
-    let folder = std::path::Path::new(&crate::bundle::folder()).join("people");
-    let mut names: Vec<String> = std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .filter_map(|f| Some(f.ok()?.file_name().to_str()?.strip_suffix(".glb")?.to_string()))
-        .filter(|n| (n.starts_with("crowd_") || n.starts_with("extra_")) && !crate::world::kit::YOUNG.contains(&n.as_str()))
-        .collect();
-    names.sort();
+    let names = everybody();
     use Watch::*;
     let habits: Vec<Habit> = Habit::HANDS_FREE.into_iter().chain([Habit::Phone, Habit::Phones]).collect();
     let look = Vec3::new(0.1, -0.1, 1.0).normalize();
@@ -194,4 +195,63 @@ fn spectators_keep_their_arms_out_of_themselves() {
     bad.retain(|_, b| b.0 > PRESS);
     let list: Vec<_> = bad.iter().map(|(k, (deep, how))| format!("{k}: {:.0} mm, {how}", deep * 1000.0)).collect();
     assert!(list.is_empty(), "{} places\n{}", list.len(), list.join("\n"));
+}
+
+/// How wide the thinnest place of a forearm is against the same place at rest: a twisted one is a stump.
+fn wrist(m: &Model, at: &[Vec3], rest: &[Vec3], side: &str) -> f32 {
+    let bone = |n: &str| m.names.iter().position(|b| *b == format!("{n}_{side}")).unwrap_or(0);
+    let (fore, hand) = (bone("lowerarm"), bone("hand"));
+    let near: Vec<usize> = (0..at.len())
+        .filter(|i| {
+            m.skin[*i].iter().any(|(b, p, w)| *b == hand && *w > 0.05 && p.length() < 0.045)
+                && (m.bone[*i] == fore || m.bone[*i] == hand)
+        })
+        .collect();
+    let wide = |all: &[Vec3]| {
+        let mid = near.iter().map(|i| all[*i]).sum::<Vec3>() / near.len().max(1) as f32;
+        near.iter().map(|i| all[*i].distance(mid)).sum::<f32>()
+    };
+    wide(at) / wide(rest)
+}
+
+/// Half of the phone.
+const PHONE: Vec3 = Vec3::new(0.0357, 0.075, 0.0042);
+
+#[test]
+fn whoever_films_holds_the_phone() {
+    let mut bad = vec![];
+    for name in everybody() {
+        let m = load(&name).expect("no such spectator");
+        let rest = posed(&m, &moves::stand());
+        for habit in [Habit::Phone, Habit::Phones] {
+            for look in [Vec3::new(0.1, -0.1, 1.0), Vec3::new(-0.6, 0.1, 1.0)] {
+                let want = moves::bystander(Watch::Idle, 1.0, 0.47, habit, &m.girth, look.normalize());
+                let pose = m.girth.step(&m.skel, None, &want, 7.0, 0.1);
+                let at = posed(&m, &pose);
+                let s = m.skel.solve(&pose, [0.0; 2], default());
+                let phone = gallery::phone(habit, [0, 1].map(|i| m.skel.held(&s, i)));
+                let back = phone.to_matrix().inverse();
+                for side in if habit == Habit::Phone { &["r"][..] } else { &["l", "r"] } {
+                    let points = (0..at.len()).filter(|i| m.names[m.bone[*i]] == format!("hand_{side}"));
+                    let points: Vec<Vec3> = points.map(|i| back.transform_point3(at[i]) - Vec3::Y * 0.076).collect();
+                    let out = |p: &Vec3| (p.abs() - PHONE).max(Vec3::ZERO).length();
+                    let deep = |p: &Vec3| (PHONE - p.abs()).min_element();
+                    let near = points.iter().map(out).fold(f32::MAX, f32::min);
+                    let inside = points.iter().map(deep).fold(0.0, f32::max);
+                    let round = [1.0, -1.0].map(|k| points.iter().filter(|p| p.z * k > 0.0 && out(p) < 0.03).count());
+                    let thin = wrist(&m, &at, &rest, side);
+                    let what = format!("{name} {habit:?} {side}");
+                    println!(
+                        "{what}: {:.0} mm away, {:.0} mm in it, {round:?} points round it, wrist {thin:.2}",
+                        near * 1000.0,
+                        inside * 1000.0
+                    );
+                    if near > 0.012 || round.contains(&0) || thin < 0.8 {
+                        bad.push(format!("{what}: {:.0} mm away, {round:?} points round it, wrist {thin:.2}", near * 1000.0));
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} hands\n{}", bad.len(), bad.join("\n"));
 }

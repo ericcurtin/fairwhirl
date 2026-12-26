@@ -4,6 +4,7 @@
 
 use super::{
     Actor, Who,
+    gallery::after_shot,
     girth::Girth,
     moves::*,
     rig::{Hand, Pose},
@@ -65,25 +66,23 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
     match g.style {
         SwingStyle::SlapShot => {
             v.push((Boards, -6.7, -1.3));
-            for (i, id) in ["extra_fan3", "extra_fan1", "crowd_12", "crowd_05"].into_iter().enumerate() {
-                v.push((Fan(id, Rowdy), -7.3 - (i % 2) as f32 * 0.8, -0.1 - i as f32 * 0.8));
+            for (i, id) in ["guest_fan3", "guest_fan1", "fan_12", "fan_05"].into_iter().enumerate() {
+                let (side, back) = seat(i, -7.3, 13.5, 4.2);
+                v.push((Fan(id, Rowdy), side, back));
             }
-            let guest = ["extra_gran", "extra_lapp", "extra_duffy", "extra_vane"][hole % 4];
-            v.push((
-                Fan(guest, if guest == "extra_gran" { Rowdy } else { Shocked }),
-                if hole.is_multiple_of(4) { -5.9 } else { 6.4 },
-                if hole.is_multiple_of(4) { -0.5 } else { -4.9 },
-            ));
-            v.push((Fan("crowd_10", Shocked), 6.9, -3.2));
-            v.push((Fan("crowd_04", Shocked), 7.6, -4.1));
+            let guest = ["guest_gran", "guest_lapp", "guest_duffy", "guest_vane"][hole % 4];
+            v.push((Fan(guest, if guest == "guest_gran" { Rowdy } else { Shocked }), 6.4, -4.9));
+            v.push((Fan("fan_10", Shocked), 6.9, -3.2));
+            v.push((Fan("fan_04", Shocked), 7.6, -4.1));
             v.push((Bag, -2.25, -0.45));
         }
         SwingStyle::Elegant => {
-            for (i, id) in ["crowd_05", "crowd_11", "crowd_12", "crowd_08", "crowd_07"].into_iter().enumerate() {
-                v.push((Fan(id, Polite), -6.2 - (i % 2) as f32 * 0.9, -0.1 - i as f32 * 0.52));
+            for (i, id) in ["fan_05", "fan_11", "fan_12", "fan_08", "fan_07"].into_iter().enumerate() {
+                let (side, back) = seat(i, -6.2, 14.7, 3.3);
+                v.push((Fan(id, Polite), side, back));
             }
             if hole % 3 == 1 {
-                v.push((Fan("extra_pomfret", Shocked), 6.3, -3.0));
+                v.push((Fan("guest_pomfret", Shocked), 6.3, -3.0));
             }
             // Behind the camera at the ball, however wide the picture.
             v.push((Light, 3.2, -3.0));
@@ -91,6 +90,14 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
         SwingStyle::Smooth => {}
     }
     v
+}
+
+/// A place in two rows, so that whoever sees the golfer from in front after a shot sees every face: `first` and `step`
+/// are degrees as that camera sees them.
+fn seat(i: usize, side: f32, first: f32, step: f32) -> (f32, f32) {
+    let eye = after_shot(0.0);
+    let side = side - (i % 2) as f32 * 0.8;
+    (side, eye.y - (eye.x - side) * (first + step * i as f32).to_radians().tan())
 }
 
 /// Whether somebody at `q` stands before the eyes of whoever plays from the tee at `ball`, or could be hit.
@@ -262,7 +269,10 @@ fn foam_hand(
     meshes: &mut Assets<Mesh>,
     mats: &mut Assets<StandardMaterial>,
 ) -> Entity {
-    let mat = mats.add(paint([0xF27A21, 0x0F8A90][i / 2 % 2], 0.9));
+    let mut mat = paint([0xF27A21, 0x0F8A90][i / 2 % 2], 0.9);
+    // Light goes through foam.
+    mat.emissive = mat.base_color.to_linear() * 0.35;
+    let mat = mats.add(mat);
     let part = |r: f32, long: f32| meshes.add(Capsule3d::new(r, long).mesh().latitudes(6).longitudes(10));
     let [finger, knuckle, palm] = [(0.050, 0.26), (0.055, 0.09), (0.075, 0.10)].map(|(r, l)| (r, l)).map({
         let mut part = part;
@@ -272,7 +282,7 @@ fn foam_hand(
     commands.entity(e).with_children(|p| {
         let mut put = |m: &Handle<Mesh>, x: f32, y: f32, turn: f32| {
             let at =
-                Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_z(turn)).with_scale(Vec3::new(1.0, 1.0, 0.75));
+                Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_z(turn)).with_scale(Vec3::new(1.0, 1.0, 1.1));
             p.spawn((Mesh3d(m.clone()), MeshMaterial3d(mat.clone()), at));
         };
         // The first finger stands at the edge, the others are folded beside it.
@@ -936,6 +946,37 @@ mod tests {
                     // People keep the room everybody keeps; a prop only leaves the swing alone.
                     let room = if matches!(what, Thing::Fan(..) | Thing::Boards) { ROOM } else { 2.0 };
                     assert!(side.abs() >= room, "{what:?} is {side} m from the line");
+                }
+            }
+        }
+    }
+
+    /// Nobody's face is behind the head of somebody else when the camera comes round to the golfer.
+    #[test]
+    fn own_people_show_their_faces() {
+        for g in &fairwhirl_content::golfers::golfers() {
+            for hole in 0..18 {
+                let all: Vec<(Thing, Vec2)> = layout(g, hole).into_iter().map(|(t, x, y)| (t, Vec2::new(x, y))).collect();
+                let people: Vec<_> = all.iter().filter(|a| matches!(a.0, Thing::Fan(..))).collect();
+                for t in [0.0, 1.5, 3.0] {
+                    let eye = after_shot(t);
+                    for (i, a) in people.iter().enumerate() {
+                        for b in &people[..i] {
+                            let (p, q) = (a.1 - eye, b.1 - eye);
+                            let apart = p.angle_to(q).abs() * p.length().min(q.length());
+                            // On the other side they are never in that picture.
+                            let seen = a.1.x < 0.0 && b.1.x < 0.0;
+                            assert!(
+                                !seen || apart > 0.4,
+                                "{} hole {hole} at {t}: {apart:.2} m between {:?} and {:?}",
+                                g.id,
+                                a.0,
+                                b.0
+                            );
+                            let near = a.1.distance(b.1);
+                            assert!(near > 0.8, "{} hole {hole}: {:?} is {near:.2} m from {:?}", g.id, a.0, b.0);
+                        }
+                    }
                 }
             }
         }

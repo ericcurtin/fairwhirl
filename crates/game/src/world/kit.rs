@@ -45,8 +45,10 @@ pub struct Piece {
     pub place: Mat4,
 }
 
-/// Models that look too young: only grown-ups come to watch.
-pub const YOUNG: [&str; 4] = ["crowd_03", "crowd_06", "crowd_09", "extra_fan2"];
+/// Everybody who comes to watch.
+pub fn spectators() -> Vec<String> {
+    crate::bundle::list("people", ".glb").into_iter().filter(|f| f.contains("/fan_") || f.contains("/guest_")).collect()
+}
 
 impl Kit {
     /// The model of a person, loaded on the first call.
@@ -72,10 +74,7 @@ impl Kit {
         self.guests.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
     }
     pub fn load_crowd(&mut self, server: &AssetServer) {
-        for f in crate::bundle::list("people", ".glb").into_iter().filter(|f| f.contains("/crowd_") || f.contains("/extra_")) {
-            if YOUNG.iter().any(|y| f.contains(y)) {
-                continue;
-            }
+        for f in spectators() {
             let name = f.trim_end_matches(".glb").to_string();
             self.models.entry(name).or_insert_with(|| server.load(f));
         }
