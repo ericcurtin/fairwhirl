@@ -736,7 +736,9 @@ impl Skeleton {
         let both = smooth(pose.hands[0].lock.min(pose.hands[1].lock).clamp(0.0, 1.0)) * (1.0 - pose.over.clamp(0.0, 1.0));
 
         // The shoulders give way again where the hands go up over them.
-        let round = both * (1.0 - (pose.spread / 0.10).min(1.0)) * (1.0 - smooth(((pose.grip.y - HIGH) / 0.30).clamp(0.0, 1.0)));
+        let round = both.max(pose.swing.clamp(0.0, 1.0))
+            * (1.0 - (pose.spread / 0.10).min(1.0))
+            * (1.0 - smooth(((pose.grip.y - HIGH) / 0.30).clamp(0.0, 1.0)));
 
         // Shoulders first, so the club can be brought within reach of both arms.
         let mut shoulder = [Vec3::ZERO; 2];
@@ -759,7 +761,9 @@ impl Skeleton {
         }
         let shaft = pose.shaft.normalize_or(Vec3::NEG_Y);
         let club_face = pose.club_face.reject_from(shaft).normalize_or(shaft.any_orthonormal_vector());
-        let mut grip = pose.grip * k;
+        // Between standing and a swing the club comes round the front too.
+        let swing = pose.swing.clamp(0.0, 1.0);
+        let mut grip = (pose.grip + Vec3::Z * AHEAD * 4.0 * swing * (1.0 - swing)) * k;
         let palm = [self.palm(0), self.palm(1)];
         let mut club = turn((Vec3::NEG_Y, Vec3::X), (shaft, club_face));
         let holds = [0, 1].map(|s| if pose.hands[s].lock > 0.0 { self.hold(pose, s) } else { None });
@@ -953,6 +957,10 @@ impl Skeleton {
                 wrist = wrist.lerp(grip + club * hold.wrist, lock);
                 dh = dh.slerp(club * hold.turn, lock);
             }
+            // A hand on its way to the club or off it goes round the body, with the elbow outside.
+            let bow = 4.0 * lock * (1.0 - lock) * (1.0 - pose.over.clamp(0.0, 1.0));
+            wrist += chest * Vec3::new(side * BOW.x, BOW.y, BOW.z) * bow * k;
+            let h = &Hand { elbow: h.elbow + chest * Vec3::X * side * OUT * bow.max(10.0 * swing * (1.0 - swing)), ..*h };
             let (elbow, wrist, pole) = self.arm_to(s, shoulder[s], wrist, chest, h);
             let u = (elbow - shoulder[s]).normalize_or(Vec3::NEG_Y);
             let l = (wrist - elbow).normalize_or(u);
@@ -1111,6 +1119,11 @@ impl Skeleton {
 const BEND: (f32, f32) = (0.0, 0.42);
 const COCK: (f32, f32) = (-0.62, 0.90);
 const LOOSE: f32 = 0.35;
+
+/// The way round for a hand that is half on a club, outwards, up and forward, metres, and its elbow outwards.
+const BOW: Vec3 = Vec3::new(0.20, 0.0, 0.22);
+const OUT: f32 = 0.9;
+const AHEAD: f32 = 0.04;
 
 /// How far the shoulders come forward round a club, radians.
 const ROUND: f32 = 0.60;

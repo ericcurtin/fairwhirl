@@ -212,7 +212,7 @@ pub fn snap(t: f32) -> Pose {
         base.with(|p| {
             p.hands[1].lock = 1.0;
             p.spread = 0.52;
-            p.grip = v(0.40, y, 0.36);
+            p.grip = v(0.40, y, 0.40);
             p.shaft = v(-1.0, 0.02, 0.0);
             p.club_face = v(0.0, 0.71, -0.71);
             p.feet[1] = Foot { at: v(-0.10, knee, 0.24), yaw: 0.0, heel: 26.0 };
@@ -358,11 +358,11 @@ pub fn kiss(t: f32) -> Pose {
     let base = cover(1.0);
     let lips = base.with(|p| {
         p.hands[1] = Hand {
-            at: v(-0.05, 1.45, 0.22),
+            at: v(-0.05, 1.45, 0.28),
             palm: v(0.1, 0.35, -1.0),
             fingers: v(0.45, 0.9, 0.0),
             curl: 0.1,
-            elbow: v(-0.5, -0.1, 0.0),
+            elbow: v(-1.2, -0.2, 0.5),
             ..default()
         };
         p.face = face(&[(SMIRK, 0.4), (0, 0.6), (1, 0.6)]);
