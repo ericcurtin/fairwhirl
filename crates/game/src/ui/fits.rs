@@ -489,6 +489,18 @@ fn tags_and_numbers_do_not_share_a_place() {
                         bad.push(format!("{size} flag {flag}: {:?} on {:?}, {}", a.1, b.1, a.0.intersect(b.0).size()));
                     }
                 }
+                // The wind shows an arrow, which has no words.
+                let mut arrows = w.query_filtered::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<hud::Turn>>();
+                let mut panels = w.query_filtered::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<hud::Firm>>();
+                for (n, g, _) in arrows.iter(w).filter(|a| a.2.get()) {
+                    let arrow = Rect::from_center_size(g.translation, n.size);
+                    let over =
+                        panels.iter(w).filter(|a| a.2.get()).map(|(n, g, _)| Rect::from_center_size(g.translation, n.size));
+                    for r in over.filter(|r| !r.intersect(arrow).is_empty() && !(r.contains(arrow.min) && r.contains(arrow.max)))
+                    {
+                        bad.push(format!("{size}: {r:?} on the wind at {arrow:?}"));
+                    }
+                }
             }
         }
         // After the shot: the numbers and the buttons beside them.
