@@ -1045,15 +1045,25 @@ impl Skeleton {
             debug_assert!((own * n0).dot(palm_n) > 0.5);
             // A hand on its way to the club or off it goes round the body, with the elbow outside.
             let bow = 4.0 * lock * (1.0 - lock) * (1.0 - pose.over.clamp(0.0, 1.0));
-            let round = chest * Vec3::new(side * BOW.x, BOW.y, BOW.z) * bow * k;
             let h = &Hand { elbow: h.elbow + chest * Vec3::X * side * OUT * bow.max(10.0 * swing * (1.0 - swing)), ..*h };
             let free = h.at * k - fingers * long * 0.74;
             let wrist = holds[s].as_ref().map_or(free, |hold| free.lerp(grip + club * hold.wrist, lock));
+            // A little more room before the chest itself.
+            let high = wrist.y / k;
+            let high = smooth(((high - 1.05) / 0.15).clamp(0.0, 1.0)) * smooth(((1.56 - high) / 0.10).clamp(0.0, 1.0));
+            let round = chest * Vec3::new(side * BOW.x, BOW.y, BOW.z + CHEST * high) * bow * k;
             let (elbow, wrist, pole) = self.arm_to(s, shoulder[s], wrist + round, chest, h, tied);
             // A free hand bends no further than a wrist does. The arm stays where it is, or it would run after the hand.
             let upper = (elbow - shoulder[s]).normalize_or(Vec3::NEG_Y);
             let own = self.eased(s, upper, (wrist - elbow).normalize_or(upper), own, tight);
-            let dh = holds[s].as_ref().map_or(own, |hold| own.slerp(club * hold.turn, lock));
+            let dh = holds[s].as_ref().map_or(own, |hold| {
+                // Half on the club it is still a hand: as it lets go its wrist comes back to what a wrist does.
+                let half = own.slerp(club * hold.turn, lock);
+                half.slerp(
+                    self.eased(s, upper, (wrist - elbow).normalize_or(upper), half, 0.0),
+                    smooth(((1.0 - lock) / 0.3).clamp(0.0, 1.0)),
+                )
+            });
             let u = (elbow - shoulder[s]).normalize_or(Vec3::NEG_Y);
             let l = (wrist - elbow).normalize_or(u);
             let (iu, il, ih) = (id.upper[s], id.lower[s], id.hand[s]);
@@ -1254,6 +1264,7 @@ const ALONG: f32 = 0.9;
 
 /// The way round for a hand that is half on a club, outwards, up and forward, metres, and its elbow outwards.
 const BOW: Vec3 = Vec3::new(0.20, 0.0, 0.22);
+const CHEST: f32 = 0.05;
 const OUT: f32 = 0.9;
 const AHEAD: f32 = 0.04;
 
