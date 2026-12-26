@@ -109,7 +109,7 @@ pub fn slide(t: f32) -> Pose {
         p.chest.y = -8.0;
         p.feet[0].heel = 40.0;
         p.feet[1] = Foot { at: v(-0.16, 0.10, -0.30), yaw: 0.0, heel: 70.0 };
-        p.hands[1] = fist(v(-0.46, 1.55, 0.15), v(-0.2, 1.0, 0.0));
+        p.hands[1] = fist(v(-0.42, 1.40, 0.27), v(-0.2, 1.0, 0.0));
         p.grip = v(0.48, 1.20, 0.15);
         p.shaft = v(0.4, 0.9, 0.0);
     });
@@ -121,7 +121,8 @@ pub fn slide(t: f32) -> Pose {
     });
     play(
         &[
-            (0.0, at(base, -0.35, 0.0)),
+            // The hand is up already, from shading his eyes.
+            (0.0, at(base.with(|p| p.hands[1] = leap.hands[1]), -0.35, 0.0)),
             (0.22, at(leap, -0.20, 0.0)),
             (0.48, at(down, 0.10, 4.0)),
             (1.05, at(down, 0.62, -5.0)),

@@ -145,19 +145,65 @@ impl Pose {
     /// at an even pace, also right round.
     pub fn follow(&self, to: &Pose, rate: f32, dt: f32) -> Pose {
         let t = 1.0 - (-dt * rate).exp();
-        let mut p = self.mix(to, t);
+        // Only for a club that one hand carries.
+        let alone = rate < 50.0 && to.hands[0].lock.min(to.hands[1].lock) < 0.5;
+        let to = &if alone { self.over_shoulder(to) } else { *to };
+        // As the chest turns home from a swing the arms go round with it.
+        let way = to.chest.x - self.chest.x;
+        let home = if alone { way * t * smooth(((way.abs() - 3.0) / 12.0).clamp(0.0, 1.0)) } else { 0.0 };
+        let old = self.carried(home);
+        let mut p = old.mix(to, t);
         let most = if rate < 50.0 { TURN * dt } else { 9.0 };
-        let from = self.shaft.normalize_or(to.shaft);
+        let from = old.shaft.normalize_or(to.shaft);
         let next = from.lerp(to.shaft.normalize_or(from), t).normalize_or(to.shaft);
         p.shaft = from.slerp_to(next, (most / from.angle_between(next).max(1e-4)).min(1.0));
         // The face goes along with the shaft and rolls about it, also at an even pace.
         let flat = |v: Vec3| v.reject_from(p.shaft).normalize_or(p.shaft.any_orthonormal_vector());
-        let now = flat(Quat::from_rotation_arc(self.shaft.normalize_or(p.shaft), p.shaft) * self.club_face);
+        let now = flat(Quat::from_rotation_arc(old.shaft.normalize_or(p.shaft), p.shaft) * old.club_face);
         let goal = flat(Quat::from_rotation_arc(to.shaft.normalize_or(p.shaft), p.shaft) * to.club_face);
         let roll = now.cross(goal).dot(p.shaft).atan2(now.dot(goal));
         p.club_face = Quat::from_axis_angle(p.shaft, (roll * t).clamp(-most, most)) * now;
         (p.off, p.roll) = (self.off, self.roll);
         p
+    }
+    /// Arms and club turned about the hips.
+    fn carried(&self, degrees: f32) -> Pose {
+        let q = Quat::from_rotation_y(degrees.to_radians());
+        let hub = self.hips.with_y(0.0);
+        self.with(|p| {
+            for h in &mut p.hands {
+                h.at = hub + q * (h.at - hub);
+                (h.palm, h.fingers, h.elbow) = (q * h.palm, q * h.fingers, q * h.elbow);
+            }
+            p.grip = hub + q * (p.grip - hub);
+            (p.shaft, p.club_face) = (q * p.shaft, q * p.club_face);
+        })
+    }
+    /// Where to go first with a club that lies over a shoulder: up, the hands staying before the chest as it turns back. A
+    /// straight way down leads through the neck.
+    fn over_shoulder(&self, to: &Pose) -> Pose {
+        let (chest, goal) = (Quat::from_rotation_y(self.chest.x.to_radians()), Quat::from_rotation_y(to.chest.x.to_radians()));
+        let (now, then) = (chest.inverse() * self.shaft.normalize_or(Vec3::Y), goal.inverse() * to.shaft.normalize_or(Vec3::Y));
+        let back = smooth(((OVER.0 - now.z) / OVER.1).clamp(0.0, 1.0))
+            * smooth(((self.grip.y - 1.1) / 0.2).clamp(0.0, 1.0))
+            * smooth((then.z / 0.3).clamp(0.0, 1.0));
+        if back <= 0.0 {
+            return *to;
+        }
+        let hub = self.hips.with_y(0.0);
+        let side = if self.left > 0.5 { -1.0 } else { 1.0 };
+        let up = chest * Vec3::new(UP.x * side, UP.y, UP.z);
+        to.with(|p| {
+            p.grip = p.grip.lerp(hub + chest * Vec3::new(FRONT.x * side, FRONT.y, FRONT.z), back);
+            p.shaft = p.shaft.normalize_or(up).lerp(up, back);
+            // The other hand lets go, in front of the chest.
+            for (i, h) in p.hands.iter_mut().enumerate() {
+                if self.hands[i].lock > h.lock {
+                    let out = if i == 0 { 1.0 } else { -1.0 };
+                    h.at = h.at.lerp(hub + chest * Vec3::new(out * ASIDE.x, ASIDE.y, ASIDE.z), back);
+                }
+            }
+        })
     }
     pub fn with(mut self, f: impl FnOnce(&mut Pose)) -> Pose {
         f(&mut self);
@@ -861,15 +907,71 @@ impl Skeleton {
         if let (Some(hold), Some(hands), true) = (&holds[lead], &self.hands, locked(lead) && !pole) {
             let alone = 1.0 - smooth(pose.hands[1 - lead].lock.clamp(0.0, 1.0));
             let down = club * Vec3::NEG_Y;
-            let middle = grip + down * hold.down;
-            let elbow = self.arm_to(lead, shoulder[lead], middle, chest, &pose.hands[lead], tied).0;
-            // Along an arm in line with the club any side is as good: then the fingers point ahead.
-            let fore = (middle - elbow).normalize_or(Vec3::Z) + chest * Vec3::Z * 0.25;
-            let hand = (club * hold.turn * hands.rest[lead].axes[0]).reject_from(down);
-            let roll = hand.cross(fore).dot(down).atan2(hand.dot(fore));
+            let [f, a, _] = hands.rest[lead].axes.map(|x| club * hold.turn * x);
+            let over = {
+                let middle = grip + down * hold.down;
+                let elbow = self.arm_to(lead, shoulder[lead], middle, chest, &pose.hands[lead], tied).0;
+                let fore = (middle - elbow).normalize_or(Vec3::Z) + chest * Vec3::Z * 0.25;
+                let hand = f.reject_from(down);
+                hand.cross(fore).dot(down).atan2(hand.dot(fore))
+            };
+            let mut roll = 0.0;
+            // The wrist goes along with the hand, and the arm with it.
+            for _ in 0..3 {
+                let wrist = grip + Quat::from_axis_angle(down, roll) * (club * hold.wrist);
+                let (elbow, wrist, _) = self.arm_to(lead, shoulder[lead], wrist, chest, &pose.hands[lead], tied);
+                let fore = (wrist - elbow).normalize_or(Vec3::Z);
+                // Fingers along the forearm, thumb towards the shoulder: the one turn that comes nearest to both.
+                let thumb = (shoulder[lead] - elbow).normalize_or(Vec3::Y).reject_from(fore);
+                let pairs = [(f, fore, 1.0), (a, thumb, THUMB)];
+                let (x, y) = pairs.iter().fold((0.0, 0.0), |(x, y), (is, want, w)| {
+                    let (is, want) = (is.reject_from(down), want.reject_from(down));
+                    (x + is.dot(want) * w, y + is.cross(want).dot(down) * w)
+                });
+                roll = y.atan2(x);
+            }
+            // From there downhill to where both are most at ease, in even steps.
+            let axes = hands.rest[lead].axes.map(|x| club * hold.turn * x);
+            let strain = |roll: f32| {
+                let q = Quat::from_axis_angle(down, roll);
+                let wrist = grip + q * (club * hold.wrist);
+                let (elbow, wrist, _) = self.arm_to(lead, shoulder[lead], wrist, chest, &pose.hands[lead], tied);
+                let way = |from: Vec3, to: Vec3| (to - from).normalize_or(Vec3::NEG_Y);
+                strain(way(shoulder[lead], elbow), way(elbow, wrist), axes.map(|x| q * x))
+            };
+            let settle = |mut roll: f32| {
+                for i in 0..EASE {
+                    let slope = (strain(roll + 0.02) - strain(roll - 0.02)) / 0.04;
+                    let most = 0.16 * (1.0 - i as f32 / EASE as f32);
+                    roll -= (slope * 0.06).clamp(-most, most);
+                }
+                // A valley may be sharp: close in on its lowest place from both sides.
+                let (mut lo, mut hi) = (roll - 0.12, roll + 0.12);
+                for _ in 0..16 {
+                    let third = (hi - lo) / 3.0;
+                    if strain(lo + third) < strain(hi - third) { hi -= third } else { lo += third }
+                }
+                (lo + hi) * 0.5
+            };
+            roll = settle(roll);
+            // The hand stays as it is unless another way is much better.
+            if let Some((old, _)) = last.filter(|_| alone > 0.99) {
+                let old = settle(old);
+                roll = if strain(old) < strain(roll) + 0.5 { old } else { roll };
+            }
+            // A club over the shoulder lies in the hand with the fingers along the forearm.
+            let back = smooth(((-0.15 - (chest.inverse() * down).z) / 0.35).clamp(0.0, 1.0));
+            let roll = roll + ((over - roll + PI).rem_euclid(TAU) - PI) * back;
+            let roll = (roll + PI).rem_euclid(TAU) - PI;
             rolled = roll * alone;
+        }
+        if !pole {
+            let down = club * Vec3::NEG_Y;
             if let Some((old, most)) = last {
                 let way = (rolled - old + PI).rem_euclid(TAU) - PI;
+                // Softly, or the head of a held club jerks when the hand shifts its hold.
+                let soft = SHIFTS.0 + SHIFTS.1 * smooth(((way.abs() - 0.6) / 0.8).clamp(0.0, 1.0));
+                let way = way * (1.0 - (-most * soft).exp());
                 rolled = (old + way.clamp(-most, most) + PI).rem_euclid(TAU) - PI;
             }
             club = (Quat::from_axis_angle(down, rolled) * club).normalize();
@@ -1257,10 +1359,37 @@ const FOLD: f32 = 2.30;
 /// How near its shoulder a hand comes on the way up, in arms.
 const WIDE: f32 = 0.70;
 
+/// A club lies over the shoulder while it points further back than this, all of it so much further, and the way up.
+const OVER: (f32, f32) = (0.15, 0.40);
+const UP: Vec3 = Vec3::new(0.35, 0.90, 0.30);
+/// Where the hands go meanwhile, from between the feet: with the club, and the other one.
+const FRONT: Vec3 = Vec3::new(0.32, 1.64, 0.32);
+const ASIDE: Vec3 = Vec3::new(0.22, 1.20, 0.50);
+
 /// The most a move shifts an elbow: 42 degrees.
 const HINT: f32 = 0.9;
 /// How much of that comes from the way the fingers point.
 const ALONG: f32 = 0.9;
+
+/// How far a hand is from being at ease, in shares of what its wrist and its forearm can do.
+fn strain(upper: Vec3, fore: Vec3, [f, a, n]: [Vec3; 3]) -> f32 {
+    let (bend, cock) = (fore.dot(n), -fore.dot(a));
+    let k = fore.angle_between(f) / bend.hypot(cock).max(1e-5);
+    let (bend, cock) = (bend * k, cock * k);
+    let wrist = (bend / if bend > 0.0 { WRIST.0 } else { WRIST.1 }).hypot(cock / if cock > 0.0 { WRIST.2 } else { WRIST.3 });
+    // With the thumb towards the shoulder a forearm is not turned at all. A straight arm turns in the shoulder too.
+    let (zero, thumb) = ((-upper).reject_from(fore), a.reject_from(fore));
+    let turned = zero.cross(thumb).dot(fore).atan2(zero.dot(thumb)).abs() / ROLL;
+    let sure = smooth((zero.length() / 0.35).clamp(0.0, 1.0)) * smooth((thumb.length() / 0.35).clamp(0.0, 1.0));
+    wrist * wrist + turned * turned * (0.3 + 0.7 * sure)
+}
+
+/// How much the turn of the forearm counts against the bend of the wrist when a hand takes hold of a club.
+const THUMB: f32 = 0.6;
+/// How quickly a hand shifts its hold on a club, for each radian it might turn it at most, and how much quicker when it is far off.
+const SHIFTS: (f32, f32) = (0.55, 8.0);
+/// Steps from there to where wrist and forearm are most at ease.
+const EASE: usize = 12;
 
 /// The way round for a hand that is half on a club, outwards, up and forward, metres, and its elbow outwards.
 const BOW: Vec3 = Vec3::new(0.20, 0.0, 0.22);

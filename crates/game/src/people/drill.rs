@@ -2,7 +2,9 @@
 //! Every golfer in every outfit goes through every move, frame by frame, with the real models.
 
 use super::{
-    BAG, POLE, beside_bag,
+    BAG, POLE,
+    act::HUSH,
+    beside_bag,
     body::{Part, air},
     going::Going,
     grip,
@@ -200,7 +202,7 @@ pub(super) fn step(
     step_on(skel, st, now, frame, dt, left, |_| [0.0; 2])
 }
 
-fn step_on(
+pub(super) fn step_on(
     skel: &Skeleton,
     st: &Stance,
     now: &mut Option<Pose>,
@@ -528,10 +530,13 @@ pub(super) fn asides(st: &Stance) -> Vec<Script> {
         .map(|(name, f, n)| {
             let mut s = vec![];
             add(&mut s, DT, "finish", 0.3, |t| swing_pose(st, st.style, Motion::Through(3.3 + t, 1.0), t));
-            add(&mut s, DT, name, 5.0, |t| (moves::feel(st.style, f, t, n), moves::settle(t)));
+            add(&mut s, DT, name, 5.0 + HUSH, |t| {
+                let t = (t - HUSH).max(0.0);
+                (moves::feel(st.style, f, t, n), moves::settle(t))
+            });
             if moves::hurls(st.style, f, n) {
                 // From here the club flies by itself.
-                for f in s.iter_mut().filter(|f| f.0 == name && f.1 > THROW.0) {
+                for f in s.iter_mut().filter(|f| f.0 == name && f.1 > HUSH + THROW.0) {
                     f.0 = "hurled";
                 }
             }

@@ -391,13 +391,16 @@ pub fn count(g: &Game, round: &Round) -> u32 {
     g.play(round.turn).strokes + round.hole as u32
 }
 
+/// Seconds between the end of a shot and the mood: the club comes down first.
+pub const HUSH: f32 = 0.75;
+
 /// Seconds into a feeling. It waits until the camera has come back to the golfer.
 pub fn felt(g: &Game, round: &Round, s: f32) -> f32 {
     if g.cheer.is_some() || g.feeling == Feeling::Record {
         return s;
     }
     let putt = g.live.as_ref().is_none_or(|l| l.club == Club::Putter);
-    (s - if putt && g.play(round.turn).finished.is_some() { 2.2 } else { 0.75 }).max(0.0)
+    (s - if putt && g.play(round.turn).finished.is_some() { 2.2 } else { HUSH }).max(0.0)
 }
 
 /// Whether he has taken the flagstick out of the hole to wrestle with it. His hands change from the putter to it, and the

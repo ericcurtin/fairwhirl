@@ -845,7 +845,7 @@ impl Stance {
             p.look = v(0.30, 0.20, 0.95);
             // Hand above the eyes.
             p.hands[1] = Hand {
-                at: v(-0.10, 1.63, 0.23),
+                at: v(-0.10, 1.65, 0.27),
                 palm: v(0.0, -1.0, 0.1),
                 fingers: v(0.9, 0.05, 0.35),
                 curl: 0.1,
@@ -1068,12 +1068,6 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
         (_, Feeling::Furious) => despair(t),
         (_, Feeling::Calm) => nod(t),
     };
-    if style != SwingStyle::SlapShot {
-        // From the finish the hands go out to the side first, clear of neck and hair.
-        p.grip += v(0.08, 0.26, -0.30) * (1.0 - smooth(t / 0.30));
-        // The free hand goes round the front.
-        p.hands[1].at += v(-0.12, 0.10, 0.30) * (1.0 - smooth(t / 0.55)) * (1.0 - p.hands[1].lock.clamp(0.0, 1.0));
-    }
     manner(style, &mut p);
     p
 }
@@ -1402,7 +1396,7 @@ fn jump(t: f32) -> Pose {
     let crouch = base.with(|p| {
         p.hips.y = -0.14;
         p.chest = v(0.0, 18.0, 0.0);
-        p.hands[1] = fist(v(-0.30, 0.92, 0.16), v(0.0, 0.6, 0.5));
+        p.hands[1] = fist(v(-0.34, 0.94, 0.20), v(0.0, 0.6, 0.5));
     });
     let air = base.with(|p| {
         p.root.y = 0.24;
