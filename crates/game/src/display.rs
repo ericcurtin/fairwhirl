@@ -61,6 +61,8 @@ struct Gauge {
     work: Vec<f32>,
     /// Seconds to wait before measuring again.
     rest: f32,
+    /// How often in a row it was too slow.
+    slow: u32,
 }
 
 /// Seconds for a frame. Slower than this and the picture gets simpler. Phones are held at 30
@@ -335,7 +337,11 @@ fn measure(
     } else {
         beat::slow(typical, work, kept(beat.as_deref(), &me), slow())
     } && !fixed;
-    if let (true, Some(l)) = (slow, lower) {
+    g.slow = if slow { g.slow + 1 } else { 0 };
+    // Another program that starts may take a few seconds. The last step stays for good, so that is no reason for it.
+    let enough = if lower.as_ref().is_some_and(|l| l.plain) { 2 } else { 1 };
+    if let (true, Some(l)) = (g.slow >= enough, lower) {
+        g.slow = 0;
         info!("this computer is slow at {}, trying {}", q.label(), l.label());
         (me.settings.measured, me.settings.plain) = (Some(l.tier), l.plain);
         g.pick = Some(l);
