@@ -5,8 +5,15 @@
 //! Windows a thread reads the pointer a thousand times a second. Elsewhere the
 //! moves that arrived since the last frame are spread over that frame.
 
-use super::{Game, Motion, pointer::Fast};
-use crate::app::{Act, Book, Hud, Monitor, Profile, Round, SensorKind, Stage};
+use super::{
+    Game, Motion,
+    pointer::Fast,
+    stick::{Pull, Stick},
+};
+use crate::{
+    app::{Act, Book, Hud, Monitor, Profile, Round, SensorKind, Stage},
+    pad::Pads,
+};
 use bevy::{
     input::{
         gamepad::{GamepadRumbleIntensity, GamepadRumbleRequest},
@@ -17,7 +24,7 @@ use bevy::{
 };
 use fairwhirl_core::{
     Club,
-    swing::{Sample, timed_strike},
+    swing::{Sample, Strike, timed_strike},
 };
 use std::time::Duration;
 
@@ -28,18 +35,36 @@ pub struct Pointer {
     from: Vec2,
     last: Vec2,
     down: bool,
-    stick: bool,
 }
 
-/// State of the keyboard swing: hold to load, release, tap at the ball.
+/// State of the swing with a button: hold to load, release, press again at the ball.
 #[derive(Resource, Default)]
 pub struct Keys {
     load: Option<f32>,
     fall: Option<(f32, f32)>,
+    stick: Stick,
 }
 
-/// Seconds from release to the ball in the keyboard swing.
-const FALL: f32 = 0.55;
+impl Keys {
+    pub fn loading(&self) -> bool {
+        self.load.is_some()
+    }
+    pub fn falling(&self) -> bool {
+        self.fall.is_some()
+    }
+}
+
+/// The longest pull of a stick or a button. The mark for the shot is at two thirds of it, so a
+/// short putt has as much room for the thumb as a long drive.
+pub fn reach(guide: f64) -> f32 {
+    (guide as f32 * 1.6).clamp(0.2, 1.03)
+}
+
+/// Seconds from release to the ball in the swing with a button.
+pub const FALL: f32 = 0.55;
+
+/// Share of the longest pull that a held button of a controller adds in a second.
+pub const LOAD: f32 = 0.8;
 
 /// Set by the screens: the pointer is on a button, and the keys belong to a menu.
 #[derive(Resource, Default)]
@@ -56,7 +81,7 @@ pub fn read(
     time: Res<Time<Real>>,
     window: Query<&Window, With<PrimaryWindow>>,
     (mouse, keys): (Res<ButtonInput<MouseButton>>, Res<ButtonInput<KeyCode>>),
-    pads: Query<(Entity, &Gamepad)>,
+    pads: Res<Pads>,
     (mut moved, mut touched): (MessageReader<CursorMoved>, MessageReader<TouchInput>),
     mut k: ResMut<Keys>,
     mut acts: MessageWriter<Act>,
@@ -70,6 +95,11 @@ pub fn read(
     if hud.paused {
         g.gesture.cancel();
         g.pointer = default();
+        if g.stage == Stage::Swing && !matches!(g.motion, Motion::Down(..)) {
+            g.motion = Motion::Address;
+            g.go(Stage::Aim);
+        }
+        *k = default();
         return;
     }
     let dt = time.delta_secs();
@@ -79,15 +109,15 @@ pub fn read(
     if keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyP]) {
         acts.write(Act::Pause);
     }
-    let pad = |b: GamepadButton| pads.iter().any(|(_, p)| p.just_pressed(b));
-    if pad(GamepadButton::Start) {
+    let pad = |b: GamepadButton| pads.just(b);
+    let menu = busy.as_ref().is_some_and(|b| b.1);
+    if !menu && (pad(GamepadButton::Start) || pad(GamepadButton::Select)) {
         acts.write(Act::Pause);
     }
     let tapped = mouse.just_released(MouseButton::Left) || touches.iter().any(|t| t.phase == TouchPhase::Ended);
     let onward = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || pad(GamepadButton::South);
     if matches!(g.stage, Stage::Flyover | Stage::Flight | Stage::Rest | Stage::HoleOver | Stage::Replay) {
         let free = busy.as_ref().is_none_or(|b| !b.0);
-        let menu = busy.as_ref().is_some_and(|b| b.1);
         if (onward && !menu) || (tapped && free && g.stage != Stage::HoleOver && g.clock > 0.6) {
             acts.write(Act::Next);
         }
@@ -100,27 +130,36 @@ pub fn read(
                 acts.write(Act::HitWith(1));
             }
         }
+        if g.stage == Stage::Rest && pad(GamepadButton::West) {
+            acts.write(Act::Replay);
+        }
+        if g.stage == Stage::Rest && pad(GamepadButton::North) {
+            acts.write(Act::Mulligan);
+        }
         g.gesture.cancel();
         g.pointer = default();
-        (k.load, k.fall) = (None, None);
+        *k = default();
         return;
     }
 
+    // With a launch monitor the real club swings, except for putts on screen.
+    let real = monitor.kind != SensorKind::Off
+        && !(g.club == Club::Putter && round.rule.putting != fairwhirl_core::round::Putting::Real);
+
     // Aim, club and views.
-    if g.stage == Stage::Aim && !g.gesture.active() && k.load.is_none() {
+    if g.stage == Stage::Aim && !g.gesture.active() && k.load.is_none() && !k.stick.on() {
         let press = |c: [KeyCode; 2]| keys.any_pressed(c);
-        let stick = pads.iter().map(|(_, p)| p.left_stick().x).fold(0.0f32, |a, b| if b.abs() > a.abs() { b } else { a });
-        let dpad = |b| pads.iter().any(|(_, p)| p.pressed(b));
+        // The directional buttons turn when there is no shape to choose.
+        let cross = if real || g.club == Club::Putter { pads.cross().x } else { 0.0 };
         let mut turn = 0.0f32;
-        if press([KeyCode::ArrowLeft, KeyCode::KeyA]) || dpad(GamepadButton::DPadLeft) {
+        if press([KeyCode::ArrowLeft, KeyCode::KeyA]) {
             turn -= 1.0;
         }
-        if press([KeyCode::ArrowRight, KeyCode::KeyD]) || dpad(GamepadButton::DPadRight) {
+        if press([KeyCode::ArrowRight, KeyCode::KeyD]) {
             turn += 1.0;
         }
-        if stick.abs() > 0.2 {
-            turn += stick;
-        }
+        // A little on a stick is a little on the course.
+        turn += cross + pads.left.x * pads.left.x.abs();
         // Starts fine, then speeds up.
         *held = if turn != 0.0 { *held + dt } else { 0.0 };
         if turn != 0.0 {
@@ -150,6 +189,14 @@ pub fn read(
         }
         let step = |a, b| keys.just_pressed(b) as i32 as f64 - keys.just_pressed(a) as i32 as f64;
         let (dx, dy) = (step(KeyCode::KeyQ, KeyCode::KeyE), step(KeyCode::KeyF, KeyCode::KeyR));
+        let push = |a, b| pad(b) as i32 as f64 - pad(a) as i32 as f64;
+        let (dx, dy) = if cross == 0.0 && !real && g.club != Club::Putter {
+            let (x, y) =
+                (push(GamepadButton::DPadLeft, GamepadButton::DPadRight), push(GamepadButton::DPadDown, GamepadButton::DPadUp));
+            (dx + x, dy + y)
+        } else {
+            (dx, dy)
+        };
         if dx != 0.0 || dy != 0.0 {
             acts.write(Act::Shape(g.intent.shape + dx * 0.25, g.intent.spin + dy * 0.25));
         }
@@ -157,9 +204,6 @@ pub fn read(
     if matches!(g.motion, Motion::Down(..)) || !matches!(g.stage, Stage::Aim | Stage::Swing) {
         return;
     }
-    // With a launch monitor the real club swings, except for putts on screen.
-    let real = monitor.kind != SensorKind::Off
-        && !(g.club == Club::Putter && round.rule.putting != fairwhirl_core::round::Putting::Real);
     if real {
         return;
     }
@@ -197,7 +241,7 @@ pub fn read(
     }
     if let Some(p) = began {
         let finger = g.pointer.finger;
-        g.pointer = Pointer { finger, from: p, last: p, down: true, stick: false };
+        g.pointer = Pointer { finger, from: p, last: p, down: true };
         g.gesture.begin(Sample { t: now - dt as f64, x: 0.0, y: 0.0 });
     }
     if let (true, None, Some(spots)) = (g.pointer.down, g.pointer.finger, fast) {
@@ -217,32 +261,56 @@ pub fn read(
     }
 
     // Controller: the right stick is the club.
-    let stick = pads.iter().map(|(e, p)| (e, p.right_stick())).max_by(|a, b| a.1.length().total_cmp(&b.1.length()));
-    if let Some((_, s)) = stick
-        && !g.pointer.down
-    {
-        if !g.pointer.stick && s.y < -0.15 {
-            g.pointer.stick = true;
-            g.gesture.begin(Sample { t: now - dt as f64, x: 0.0, y: 0.0 });
-        }
-        if g.pointer.stick {
-            samples.push(Sample { t: now, x: s.x as f64 * 0.6, y: -s.y as f64 * 1.02 });
-            if s.length() < 0.08 && g.gesture.power() > 0.0 {
-                ended = true;
+    let full = reach(g.guide(round.turn));
+    if !g.pointer.down && k.load.is_none() && k.fall.is_none() {
+        let n = pads.path.len();
+        for (i, v) in pads.path.iter().enumerate() {
+            let t = now - dt as f64 * (1.0 - (i + 1) as f64 / n as f64);
+            match k.stick.feed(t, *v) {
+                Pull::Idle => {}
+                Pull::At(pull, most) if most > 0.0 => {
+                    let (pull, most) = (pull * full, most * full);
+                    g.stage = Stage::Swing;
+                    g.motion =
+                        if pull > most - 0.08 * full { Motion::Back(pull) } else { Motion::Flick(1.0 - pull / most, most) };
+                }
+                Pull::At(..) => {}
+                Pull::Off => {
+                    g.motion = Motion::Address;
+                    g.go(Stage::Aim);
+                }
+                Pull::Hit(s) => {
+                    g.commit(Strike { power: s.power * full as f64, ..s }, None, style);
+                    return;
+                }
             }
+        }
+        if k.stick.on() {
+            return;
         }
     }
 
-    // Keyboard.
-    if keys.just_pressed(KeyCode::Space) && k.fall.is_none() && k.load.is_none() && !g.gesture.active() {
+    // One button, of the keyboard or a controller.
+    let hold = keys.pressed(KeyCode::Space) || pads.pressed(GamepadButton::South);
+    let push = keys.just_pressed(KeyCode::Space) || pad(GamepadButton::South);
+    if push && !k.stick.on() && k.fall.is_none() && k.load.is_none() && !g.gesture.active() {
         k.load = Some(0.0);
     }
     if let Some(p) = &mut k.load {
-        *p = (*p + dt * if g.club == Club::Putter { 0.6 } else { 0.85 }).min(1.06);
+        let by_pad = pads.pressed(GamepadButton::South);
+        *p = (*p
+            + dt * if by_pad {
+                LOAD * full
+            } else if g.club == Club::Putter {
+                0.6
+            } else {
+                0.85
+            })
+        .min(1.06);
         let p = *p;
         g.motion = Motion::Back(p);
         g.stage = Stage::Swing;
-        if !keys.pressed(KeyCode::Space) {
+        if !hold {
             k.fall = Some((0.0, p));
             k.load = None;
         }
@@ -252,7 +320,7 @@ pub fn read(
         let t = t + dt;
         k.fall = Some((t, p));
         g.motion = Motion::Flick((t / FALL * 0.9).min(0.92), p);
-        if keys.just_pressed(KeyCode::Space) || t > FALL + 0.35 {
+        if push || t > FALL + 0.35 {
             let late = (t - FALL) as f64;
             k.fall = None;
             g.commit(timed_strike(p as f64, late), None, style);

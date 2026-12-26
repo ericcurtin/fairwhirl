@@ -5,7 +5,11 @@ mod course;
 pub mod draw;
 #[cfg(test)]
 mod fits;
+pub mod focus;
 pub mod gallery;
+#[cfg(test)]
+mod graph;
+mod hints;
 mod hud;
 pub mod kit;
 mod menus;
@@ -20,6 +24,7 @@ use crate::{
     },
     camera::Front,
     insets::Insets,
+    pad::{self, Pads},
     play::{Game, input::Busy},
     quality::Tier,
     roster::Roster,
@@ -43,6 +48,7 @@ use fairwhirl_core::{
     swing::Assist,
     units::Units,
 };
+use focus::Focus;
 use gallery::Gallery;
 use kit::*;
 
@@ -229,14 +235,6 @@ pub struct Ctx<'a> {
 #[derive(Component)]
 struct Page;
 
-/// Selection by keyboard or controller.
-#[derive(Resource, Default)]
-pub struct Focus {
-    pub on: bool,
-    pub tap: Option<Tap>,
-    repeat: f32,
-}
-
 #[derive(Resource, Default)]
 struct Finger {
     id: Option<u64>,
@@ -249,7 +247,7 @@ struct Finger {
 
 /// How far each list was scrolled.
 #[derive(Resource, Default)]
-struct Places(std::collections::HashMap<&'static str, f32>);
+pub struct Places(std::collections::HashMap<&'static str, f32>);
 
 pub struct UiPlugin;
 
@@ -266,8 +264,17 @@ impl Plugin for UiPlugin {
             .insert_resource(ClearColor(hue(INK)))
             .add_plugins((stage::StagePlugin, hud::HudPlugin))
             .add_systems(Startup, theme)
-            .add_systems(PreUpdate, (fit, point, crate::display::switch, typing, nav).chain().after(bevy::input::InputSystems))
-            .add_systems(Update, (dropped, serve, gallery::stock, pages, enter, feel, toasts, players::blink).chain());
+            .init_resource::<Pads>()
+            .add_systems(
+                PreUpdate,
+                (pad::read, fit, point, crate::display::switch, typing, focus::nav).chain().after(bevy::input::InputSystems),
+            )
+            .add_systems(
+                Update,
+                (dropped, unplugged, serve, gallery::stock, pages, enter, feel, toasts, hints::show, players::blink, pad::arrow)
+                    .chain(),
+            );
+        focus::follow(app);
     }
 }
 
@@ -310,6 +317,7 @@ fn theme(mut commands: Commands, server: Res<AssetServer>, mut images: ResMut<As
         rim: default(),
         edge: 24.0,
         text: 1.0,
+        foot: 0.0,
         calm: false,
         safe: false,
     });
@@ -322,18 +330,29 @@ fn fit(
     eye: Query<&Camera, With<Front>>,
     profile: Res<Profile>,
     insets: Res<Insets>,
+    (pads, finger, screen): (Res<Pads>, Res<Finger>, Res<State<Screen>>),
 ) {
     let Some(c) = eye.single().ok() else { return };
     let (Some(full), Some(dense)) = (c.logical_target_size(), c.target_scaling_factor()) else { return };
     let rim = insets.scaled(1.0 / dense);
     let size = rim.inside(full);
-    let small = size.y < 560.0;
+    // On 720 lines everything has to be large, on a small screen in the hands as well as on a far one.
+    let small = size.y < 560.0 || full.y * dense < 721.0;
     let unit =
         if small { (size.x / 1000.0).min(size.y / 470.0).max(0.55) } else { (size.x / 1280.0).min(size.y / 780.0).max(0.62) };
     let s = &profile.settings;
-    let new = (size / unit, unit, rim.scaled(1.0 / unit), small, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
-    if (t.size, t.unit, t.rim, t.small, t.text, t.calm, t.safe) != new {
-        (t.size, t.unit, t.rim, t.small, t.text, t.calm, t.safe) = new;
+    // Room for the buttons of a controller. Nothing moves away from under a finger.
+    let foot = match pads.used && *screen.get() != Screen::Loading {
+        now if (now != (t.foot > 0.0)) && finger.held.is_some() => t.foot,
+        true => hints::FOOT,
+        false => 0.0,
+    };
+    let mut rim = rim.scaled(1.0 / unit);
+    rim.bottom += foot;
+    let size = size / unit - Vec2::Y * foot;
+    let new = (size, unit, rim, small, foot, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
+    if (t.size, t.unit, t.rim, t.small, t.foot, t.text, t.calm, t.safe) != new {
+        (t.size, t.unit, t.rim, t.small, t.foot, t.text, t.calm, t.safe) = new;
         scale.0 = unit;
     }
 }
@@ -371,7 +390,7 @@ fn point(
     mut out: MessageWriter<Tapped>,
     mut acts: MessageWriter<Act>,
     mut places: ResMut<Places>,
-    t: Res<Theme>,
+    (t, pads): (Res<Theme>, Res<Pads>),
 ) {
     let Ok(w) = window.single() else { return };
     let (mut pressed, mut released) = (false, false);
@@ -397,7 +416,7 @@ fn point(
         pressed = mouse.just_pressed(MouseButton::Left);
         released = mouse.just_released(MouseButton::Left);
     }
-    if at != f.at && at.is_some() && !touching {
+    if at != f.at && at.is_some() && !touching && !pads.used {
         focus.on = false;
     }
     let moved = at.zip(f.at).map_or(Vec2::ZERO, |(a, b)| a - b);
@@ -465,127 +484,6 @@ fn point(
     }
 }
 
-/// Keyboard and controller. During play the arrows belong to the aim.
-fn nav(
-    screen: Res<State<Screen>>,
-    hud: Res<Hud>,
-    keys: Res<ButtonInput<KeyCode>>,
-    pads: Query<&Gamepad>,
-    time: Res<Time<Real>>,
-    spots: Spots<Press>,
-    first: Query<&Press, With<Begin>>,
-    mut lists: Query<(&Scroll, &ComputedNode, &UiGlobalTransform, &mut ScrollPosition)>,
-    mut places: ResMut<Places>,
-    mut focus: ResMut<Focus>,
-    mut busy: ResMut<Busy>,
-    mut out: MessageWriter<Tapped>,
-) {
-    // Letters belong to the name while one is typed.
-    let name = *screen.get() == Screen::Name;
-    let menu = *screen.get() != Screen::Play || hud.paused || hud.stage == Stage::HoleOver;
-    busy.1 = menu && *screen.get() == Screen::Play;
-    if !menu {
-        focus.on = false;
-        return;
-    }
-    let pad = |b| pads.iter().any(|p| p.just_pressed(b));
-    if keys.just_pressed(KeyCode::Escape) || pad(GamepadButton::East) {
-        if *screen.get() != Screen::Play {
-            out.write(Tapped(Tap::Back));
-        } else if hud.paused {
-            out.write(Tapped(Tap::Act(Act::Resume)));
-        }
-        return;
-    }
-    let stick = pads.iter().map(|p| p.left_stick()).fold(Vec2::ZERO, |a, b| if b.length() > a.length() { b } else { a });
-    let down = |k: &[KeyCode], b| {
-        keys.any_pressed(k.iter().copied().take(if name { 1 } else { 2 })) || pads.iter().any(|p| p.pressed(b))
-    };
-    let mut d = Vec2::ZERO;
-    if down(&[KeyCode::ArrowLeft, KeyCode::KeyA], GamepadButton::DPadLeft) || stick.x < -0.6 {
-        d.x = -1.0;
-    } else if down(&[KeyCode::ArrowRight, KeyCode::KeyD], GamepadButton::DPadRight) || stick.x > 0.6 {
-        d.x = 1.0;
-    } else if down(&[KeyCode::ArrowUp, KeyCode::KeyW], GamepadButton::DPadUp) || stick.y > 0.6 {
-        d.y = -1.0;
-    } else if down(&[KeyCode::ArrowDown, KeyCode::KeyS], GamepadButton::DPadDown) || stick.y < -0.6 {
-        d.y = 1.0;
-    }
-    let seen: Vec<_> = spots.iter().filter(|x| x.5.get() && x.2.size.x > 1.0 && x.1.tap != Tap::Spin).collect();
-    let start = || {
-        first.iter().next().map(|p| p.tap).or_else(|| {
-            seen.iter()
-                .filter(|x| x.1.tap != Tap::Quit)
-                .min_by(|a, b| (a.3.translation.y).total_cmp(&b.3.translation.y))
-                .map(|x| x.1.tap)
-        })
-    };
-    let space = !name && keys.just_pressed(KeyCode::Space);
-    if space || keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) || pad(GamepadButton::South) {
-        let found = focus.tap.filter(|t| focus.on && seen.iter().any(|x| x.1.tap == *t)).or_else(start);
-        if let Some(t) = found {
-            focus.tap = Some(t);
-            out.write(Tapped(t));
-        }
-        return;
-    }
-    if d == Vec2::ZERO {
-        focus.repeat = 0.0;
-        return;
-    }
-    let fresh = focus.repeat == 0.0;
-    focus.repeat += time.delta_secs();
-    if !fresh && focus.repeat < 0.42 {
-        return;
-    }
-    if !fresh {
-        focus.repeat = 0.30;
-    } else {
-        focus.repeat = 1e-3;
-    }
-    let now = seen.iter().find(|x| Some(x.1.tap) == focus.tap);
-    let Some(now) = now.filter(|_| focus.on) else {
-        focus.on = true;
-        focus.tap = now.map(|x| x.1.tap).or_else(start);
-        return;
-    };
-    let (c, half) = (now.3.translation, now.2.size * 0.5);
-    let next = seen
-        .iter()
-        .filter(|x| x.0 != now.0)
-        .filter_map(|x| {
-            let (v, h) = (x.3.translation - c, x.2.size * 0.5);
-            let ahead = v.dot(d);
-            // Distance between edges, so wide buttons are neighbours too.
-            let side = d.perp().abs();
-            let off = (v.dot(side).abs() - (half + h).dot(side)).max(0.0) + v.dot(side).abs() * 0.12;
-            (ahead > 4.0 && v.dot(d) > (half.dot(d.abs()) - 6.0) * 0.6).then_some((x, ahead + off * 2.6))
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    if let Some((x, _)) = next {
-        focus.tap = Some(x.1.tap);
-        // Bring it into view.
-        for (name, n, g, mut s) in &mut lists {
-            let (mid, half) = (g.translation.y, n.size.y * 0.5);
-            let (lo, hi) = (x.3.translation.y - x.2.size.y * 0.5, x.3.translation.y + x.2.size.y * 0.5);
-            let inside = (x.3.translation.x - g.translation.x).abs() < n.size.x * 0.5;
-            if !inside {
-                continue;
-            }
-            let by = if lo < mid - half + 14.0 {
-                lo - (mid - half) - 24.0
-            } else if hi > mid + half - 14.0 {
-                hi - (mid + half) + 24.0
-            } else {
-                0.0
-            };
-            let most = ((n.content_size.y - n.size.y) * n.inverse_scale_factor).max(0.0);
-            s.y = (s.y + by * n.inverse_scale_factor).clamp(0.0, most);
-            places.0.insert(name.0, s.y);
-        }
-    }
-}
-
 /// Typing a name: any keyboard, and whatever a system input method puts together.
 fn typing(
     screen: Res<State<Screen>>,
@@ -648,28 +546,53 @@ fn dropped(
     }
 }
 
+/// A controller that goes away in the middle of a round stops the round.
+fn unplugged(
+    mut pads: ResMut<Pads>,
+    all: Query<(), With<Gamepad>>,
+    (screen, hud): (Res<State<Screen>>, Res<Hud>),
+    mut acts: MessageWriter<Act>,
+    mut toasts: MessageWriter<Toast>,
+) {
+    let mut tell = |title: &str, text: &str| {
+        toasts.write(Toast { kind: ToastKind::Note, title: title.into(), text: text.into() });
+    };
+    if pads.lost {
+        if *screen.get() == Screen::Play && !hud.paused {
+            // The hole may still be loading.
+            acts.write(Act::Pause);
+            return;
+        }
+        pads.lost = false;
+        tell("Controller gone", "Connect it again, or play on with something else.");
+    } else if pads.gone && !all.is_empty() {
+        pads.gone = false;
+        tell("Controller connected", "Press a button to carry on.");
+    }
+}
+
 /// Buttons answer to the pointer and show the selection.
 fn feel(
     mut presses: Query<(
         Entity,
         &Press,
         &mut UiTransform,
-        &mut Outline,
         &ComputedNode,
         &UiGlobalTransform,
         &InheritedVisibility,
         Option<&CalculatedClip>,
     )>,
     f: Res<Finger>,
-    focus: Res<Focus>,
+    mut focus: ResMut<Focus>,
     t: Res<Theme>,
     time: Res<Time<Real>>,
 ) {
+    focus.push -= time.delta_secs();
     let k = 1.0 - (-time.delta_secs() * 22.0).exp();
-    for (e, press, mut tr, mut line, n, g, seen, clip) in &mut presses {
+    for (e, press, mut tr, n, g, seen, clip) in &mut presses {
         let over = f.at.is_some_and(|p| hit(p, n, g, seen, clip));
-        let chosen = focus.on && focus.tap == Some(press.tap);
-        let want = match (f.held == Some(e) && over, over || chosen) {
+        let chosen = focus.on && focus.button == Some(e);
+        let want = match (f.held == Some(e) && over || chosen && focus.push > 0.0, over || chosen) {
             _ if t.calm || press.tap == Tap::Spin => 1.0,
             (true, _) => 0.96,
             (_, true) => press.grow,
@@ -678,10 +601,6 @@ fn feel(
         let s = tr.scale.x + (want - tr.scale.x) * k;
         if (s - tr.scale.x).abs() > 1e-4 {
             tr.scale = Vec2::splat(s);
-        }
-        let w = if chosen { px(4) } else { px(0) };
-        if line.width != w {
-            line.width = w;
         }
     }
 }
@@ -723,7 +642,7 @@ fn pages(
     round: Option<Res<Round>>,
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
-    mut last: Local<(Option<Screen>, bool)>,
+    mut last: Local<(Option<Screen>, bool, u8)>,
 ) {
     let s = *screen.get();
     let paused = s == Screen::Play && hud.paused;
@@ -744,7 +663,8 @@ fn pages(
     if s == Screen::Play && !paused && !news {
         return;
     }
-    *last = (Some(s), paused);
+    let other = last.2 != desk.tab;
+    *last = (Some(s), paused, desk.tab);
     for e in &old {
         commands.entity(e).despawn();
     }
@@ -775,8 +695,8 @@ fn pages(
         Screen::Play if paused => course::pause,
         Screen::Play => return,
     };
-    let page = commands.spawn((Page, GlobalZIndex(10), t.area())).with_children(|p| build(p, &c)).id();
-    let kept: std::collections::HashMap<&'static str, f32> = if news { default() } else { places.0.clone() };
+    let page = commands.spawn((Page, Top, GlobalZIndex(10), t.area())).with_children(|p| build(p, &c)).id();
+    let kept: std::collections::HashMap<&'static str, f32> = if news || other { default() } else { places.0.clone() };
     commands.queue(move |w: &mut World| {
         // Lists stay where they were; panels only slide in on a new screen.
         let mut todo = vec![page];
@@ -815,13 +735,10 @@ fn serve(
     mut sounds: MessageWriter<Play>,
     mut exit: MessageWriter<AppExit>,
     mut fire: MessageWriter<crate::sensor::Fire>,
-    mut focus: ResMut<Focus>,
+    (mut focus, pads): (ResMut<Focus>, Res<Pads>),
 ) {
     for Tapped(tap) in taps.read().copied() {
-        let mut go = |s: Screen, focus: &mut Focus| {
-            next.set(s);
-            focus.tap = None;
-        };
+        let mut go = |s: Screen| next.set(s);
         let home = |id: &str| book.golfers.iter().position(|g| g.id == id).unwrap_or(0);
         let mut sound = "ui_select";
         match tap {
@@ -848,18 +765,23 @@ fn serve(
                     desk.tab = 0;
                 }
                 desk.from = *screen.get();
-                go(s, &mut focus);
+                go(s);
             }
             Tap::Back => {
                 sound = "ui_back";
+                focus.back = true;
                 match *screen.get() {
-                    Screen::Home => go(Screen::Title, &mut focus),
+                    Screen::Home => go(Screen::Title),
                     Screen::Title | Screen::Loading | Screen::Play => {}
-                    Screen::Courses => go(Screen::Who, &mut focus),
-                    Screen::Name if me.name.is_empty() => go(Screen::Title, &mut focus),
-                    Screen::Name => go(desk.from, &mut focus),
-                    Screen::Players if desk.look.is_some() => (desk.look, desk.versus, desk.sure) = (None, None, None),
-                    _ => go(Screen::Home, &mut focus),
+                    Screen::Courses => go(Screen::Who),
+                    Screen::Name if me.name.is_empty() => go(Screen::Title),
+                    Screen::Name => go(desk.from),
+                    Screen::Players if desk.sure.is_some() => desk.sure = None,
+                    Screen::Players if desk.look.is_some() => {
+                        focus.tap = desk.look.map(Tap::Look);
+                        (desk.look, desk.versus, desk.sure) = (None, None, None);
+                    }
+                    _ => go(Screen::Home),
                 }
             }
             Tap::Quit => _ = exit.write(AppExit::Success),
@@ -879,7 +801,7 @@ fn serve(
                     s.golfer = golfer;
                 }
                 sound = "ui_go";
-                go(Screen::Home, &mut focus);
+                go(Screen::Home);
             }
             Tap::Seat(id) => {
                 sound = "ui_move";
@@ -914,14 +836,14 @@ fn serve(
                 (desk.edit, desk.typed, desk.wrong) = (None, String::new(), None);
                 (desk.colour, desk.golfer) = ((n % CREW.len()) as u8, n % book.golfers.len());
                 desk.from = *screen.get();
-                go(Screen::Name, &mut focus);
+                go(Screen::Name);
             }
             Tap::Edit(id) => {
                 if let Some(p) = crew.find(&me, id) {
                     (desk.edit, desk.typed, desk.wrong) = (Some(id), p.name.clone(), None);
                     (desk.colour, desk.golfer) = (p.colour, home(&p.golfer));
                     desk.from = *screen.get();
-                    go(Screen::Name, &mut focus);
+                    go(Screen::Name);
                 }
             }
             Tap::Letter(c) => {
@@ -980,7 +902,7 @@ fn serve(
                             }
                         }
                         let back = if first || desk.from == Screen::Name { Screen::Home } else { desk.from };
-                        go(back, &mut focus);
+                        go(back);
                     }
                 }
             }
@@ -991,7 +913,7 @@ fn serve(
                 let who = crew.guest(&me, &golfer);
                 crew.turn_to(&mut me, who);
                 desk.line.clear();
-                go(Screen::Home, &mut focus);
+                go(Screen::Home);
             }
             Tap::Look(id) => {
                 sound = "ui_move";
@@ -1007,7 +929,7 @@ fn serve(
                 if crew.turn_to(&mut me, id) {
                     desk.line.clear();
                 }
-                go(Screen::Home, &mut focus);
+                go(Screen::Home);
             }
             Tap::Delete(id) => desk.sure = if desk.sure == Some(id) { None } else { Some(id) },
             Tap::ReallyDelete(id) => {
@@ -1103,7 +1025,7 @@ fn serve(
                     players,
                     seed: me.rounds.wrapping_mul(7919) ^ crate::app::today() as u64,
                 });
-                go(Screen::Play, &mut focus);
+                go(Screen::Play);
             }
             Tap::Lesson => {
                 sound = "ui_go";
@@ -1115,13 +1037,13 @@ fn serve(
                     players: vec![Seat { who: me.id, golfer: me.golfer.clone() }],
                     seed: 3,
                 });
-                go(Screen::Play, &mut focus);
+                go(Screen::Play);
             }
             Tap::Again => {
                 sound = "ui_go";
                 if let Some(r) = &round {
                     commands.insert_resource(Plan { seed: me.rounds.wrapping_mul(7919) ^ 0x51, ..r.plan.clone() });
-                    go(Screen::Play, &mut focus);
+                    go(Screen::Play);
                 }
             }
             Tap::Set(o, by) => {
@@ -1148,6 +1070,9 @@ fn serve(
                 }
             }
             Tap::Spin => {}
+        }
+        if matches!(tap, Tap::Go(_) | Tap::NewPlayer | Tap::Edit(_)) {
+            desk.keys |= pads.used;
         }
         sounds.write(Play(sound));
     }

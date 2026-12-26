@@ -5,6 +5,7 @@ pub mod input;
 pub mod lesson;
 pub mod pointer;
 mod steps;
+pub mod stick;
 
 use crate::{
     app::{
@@ -147,7 +148,7 @@ pub struct Game {
     pub intent: Intent,
     pub advice: Option<bot::Plan>,
     /// Advice, and the clubs again if the player hits further or shorter than was thought.
-    thinking: Option<Task<(bot::Plan, Option<Bag>)>>,
+    pub thinking: Option<Task<(bot::Plan, Option<Bag>)>>,
     pub gesture: Gesture,
     pending: Option<(Strike, Option<Reading>)>,
     pub motion: Motion,

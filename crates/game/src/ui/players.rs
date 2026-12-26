@@ -335,7 +335,6 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                                 BorderColor::all(if on { hue(INK) } else { Color::NONE }),
                                 Press { tap: Tap::Colour(i as u8), grow: 1.08 },
                                 UiTransform::default(),
-                                Outline { width: px(0), offset: px(3), color: hue(SUN) },
                             ))
                             .with_children(|p| {
                                 if on {
@@ -400,16 +399,19 @@ fn keys(p: &mut Kids, c: &Ctx) {
             ..row(0.0)
         };
         let ink = hue(face_of(s).2);
-        pad(p, s, n, tap, |p| fill(p, ink));
+        pad(p, s, n, tap, |p| fill(p, ink))
     };
     let now = c.desk.letters.min(4);
     p.spawn(col(6.0)).with_children(|p| {
-        for line in LETTERS[now as usize] {
+        for (n, line) in LETTERS[now as usize].iter().enumerate() {
             p.spawn(Node { justify_content: JustifyContent::Center, ..row(5.0) }).with_children(|p| {
-                for ch in line.chars() {
-                    key(p, 1.0, Style::Light, Tap::Letter(ch), &|p, ink| {
+                for (i, ch) in line.chars().enumerate() {
+                    let e = key(p, 1.0, Style::Light, Tap::Letter(ch), &|p, ink| {
                         text(p, t, ch.to_string(), LEAD / t.text.max(1.0), Face::Bold, ink);
                     });
+                    if (n, i) == (0, 0) {
+                        p.commands_mut().entity(e).insert(Lead);
+                    }
                 }
             });
         }
@@ -605,9 +607,9 @@ fn person(p: &mut Kids, c: &Ctx, o: &Profile) {
             button(p, t, Style::Light, Some(Icon::Person), "Name and colour", Tap::Edit(o.id));
             button(p, t, Style::Light, Some(Icon::Down), "Save to a file", Tap::Export(o.id));
             if c.desk.sure == Some(o.id) {
-                let e = button(p, t, Style::Main, Some(Icon::Close), "Yes, delete", Tap::ReallyDelete(o.id));
+                button(p, t, Style::Main, Some(Icon::Close), "Yes, delete", Tap::ReallyDelete(o.id));
+                let e = button(p, t, Style::Light, None, "No, keep", Tap::Delete(o.id));
                 p.commands_mut().entity(e).insert(Begin);
-                button(p, t, Style::Light, None, "No, keep", Tap::Delete(o.id));
             } else {
                 button(p, t, Style::Light, Some(Icon::Close), "Delete", Tap::Delete(o.id));
             }

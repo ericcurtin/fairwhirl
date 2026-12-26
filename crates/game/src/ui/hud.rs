@@ -72,7 +72,7 @@ struct Glyph(fn(&See) -> Icon);
 #[derive(Component)]
 struct HudRoot;
 #[derive(Component)]
-struct OverRoot;
+pub struct OverRoot;
 
 /// The word that jumps out after a strike.
 #[derive(Resource, Default)]
@@ -736,7 +736,6 @@ fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             BoxShadow::new(fade(0x05101F, 0.45), px(0), px(4), px(0), px(14)),
             Press { tap: Tap::Spin, grow: 1.0 },
             UiTransform::default(),
-            Outline { width: px(0), offset: px(3), color: hue(SUN) },
         ))
         .with_children(|p| {
             p.spawn((
@@ -1433,7 +1432,7 @@ fn over(
         monitor: &monitor,
         g: &g,
     };
-    commands.spawn((OverRoot, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
+    commands.spawn((OverRoot, Top, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
 }
 
 #[cfg(test)]

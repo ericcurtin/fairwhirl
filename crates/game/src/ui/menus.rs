@@ -285,7 +285,6 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                 glass(),
                 Press { tap: Tap::Go(Screen::Players), grow: 1.03 },
                 UiTransform::default(),
-                Outline { width: px(0), offset: px(3), color: hue(SUN) },
             ))
             .with_children(|p| {
                 super::players::badge(p, c, &c.me.golfer, c.me.colour, 44.0);
@@ -561,6 +560,7 @@ pub fn tabs(p: &mut Kids, t: &Theme, now: u8, names: &[&str]) {
     p.spawn((
         Node { padding: UiRect::all(px(5)), border_radius: round(20.0), flex_shrink: 0.0, ..row(5.0) },
         glass(),
+        Tabs(now, names.len() as u8),
         Enter(Vec2::new(0.0, -40.0), 0.03),
     ))
     .with_children(|p| {
@@ -576,7 +576,6 @@ pub fn tabs(p: &mut Kids, t: &Theme, now: u8, names: &[&str]) {
                     BackgroundColor(if on { hue(WHITE) } else { Color::NONE }),
                     Press { tap: Tap::Tab(i as u8), grow: 1.0 },
                     UiTransform::default(),
-                    Outline { width: px(0), offset: px(2), color: hue(SUN) },
                 ))
                 .with_children(|p| {
                     text(p, t, *s, BODY, Face::Bold, if on { hue(INK) } else { Color::WHITE });

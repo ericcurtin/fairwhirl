@@ -23,7 +23,7 @@ use std::time::Duration;
 const STAGES: [Stage; 8] =
     [Stage::Loading, Stage::Flyover, Stage::Aim, Stage::Swing, Stage::Flight, Stage::Rest, Stage::HoleOver, Stage::Replay];
 
-fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
+pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     let mut app = App::new();
     let none = WgpuSettings { backends: None, ..default() };
     let plugins = crate::platform::bare(DefaultPlugins.build());
@@ -45,6 +45,11 @@ fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     .init_resource::<Hud>()
     .init_resource::<Monitor>()
     .init_resource::<Roster>()
+    .init_resource::<Pads>()
+    .init_resource::<Finger>()
+    .init_resource::<Focus>()
+    .init_resource::<Busy>()
+    .init_resource::<crate::play::input::Keys>()
     .add_message::<Tapped>()
     .add_message::<Play>()
     .add_message::<Act>()
@@ -82,7 +87,7 @@ fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
 }
 
 /// Four players after a full round, everything there is to show.
-fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mode) {
+pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mode) {
     let w = app.world_mut();
     let me = w.resource::<Profile>().clone();
     let all: Vec<Profile> = w.resource::<Roster>().list(&me).into_iter().cloned().collect();
@@ -121,7 +126,7 @@ fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mode) 
     w.insert_resource(Round { id, players, turn: 0, hole: 0, rule: me.settings.rule, with_sensor: sensor, plan });
 }
 
-fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
+pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
     Hud {
         stage,
         hole: 18,
@@ -225,7 +230,7 @@ fn outside(app: &mut App, size: UVec2, at: &str, bad: &mut Vec<String>) {
     assert!(seen > 0, "{at} is empty");
 }
 
-fn go(app: &mut App, s: Screen) {
+pub fn go(app: &mut App, s: Screen) {
     app.world_mut().resource_mut::<NextState<Screen>>().set(s);
 }
 
