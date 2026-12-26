@@ -6,6 +6,7 @@ import bevy_pbr::render::{
     forward_io::VertexOutput,
     shadows::fetch_directional_shadow,
 };
+@if(TONEMAP_IN_SHADER) import bevy_core_pipeline::tonemapping::tone_mapping;
 
 struct Water {
     origin: vec2<f32>,
@@ -79,5 +80,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Melt into the beach.
     alpha = max(alpha, fresnel) * clamp(depth * 28.0, 0.0, 1.0);
     colour = mix(colour, w.haze.rgb * w.sun.w, 0.85 - 0.85 * exp(-away / w.look.y));
+@if(TONEMAP_IN_SHADER)
+    colour = tone_mapping(vec4(colour, 1.0), view.color_grading).rgb;
     return vec4(colour * alpha, alpha);
 }

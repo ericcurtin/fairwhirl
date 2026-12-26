@@ -6,7 +6,10 @@ use crate::{
 use bevy::{
     anti_alias::fxaa::Fxaa,
     camera::{Exposure, Hdr, ImageRenderTarget, RenderTarget, ShadowLodOrigin, visibility::RenderLayers},
-    core_pipeline::{prepass::DepthPrepass, tonemapping::Tonemapping},
+    core_pipeline::{
+        prepass::DepthPrepass,
+        tonemapping::{DebandDither, Tonemapping},
+    },
     light::ShadowFilteringMethod,
     pbr::ScreenSpaceAmbientOcclusion,
     post_process::bloom::Bloom,
@@ -93,7 +96,6 @@ pub fn spawn(
             Eye,
             ShadowLodOrigin,
             Camera3d::default(),
-            Hdr,
             lens.clone(),
             Transform::from_xyz(0.0, 20.0, 5.0),
             exposure,
@@ -110,6 +112,13 @@ pub fn spawn(
         ))
         .id();
     let mut eye = commands.entity(eye_id);
+    // Bright colours need a picture of their own, and steps that phones can do without.
+    let plain = crate::bundle::lean() && !(q.bloom || q.ao || q.mirror > 0.0);
+    if plain {
+        eye.insert(DebandDither::Disabled);
+    } else {
+        eye.insert(Hdr);
+    }
     let picture = q.picture(size);
     if picture == size {
         eye.insert((Front, IsDefaultUiCamera));
@@ -121,8 +130,7 @@ pub fn spawn(
         img.sampler = bevy::image::ImageSampler::linear();
         let img = images.add(img);
         eye.insert((RenderTarget::Image(img.clone().into()), Small(img.clone())));
-        // Its edges are smoothed after that step otherwise.
-        if !q.ao {
+        if plain {
             eye.insert(crate::passes::Straight);
         }
         let mut front = commands.spawn((

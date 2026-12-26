@@ -4,6 +4,7 @@ import bevy_pbr::render::{
     mesh_view_bindings::{view, globals, lights},
     shadows::fetch_directional_shadow,
 };
+@if(TONEMAP_IN_SHADER) import bevy_core_pipeline::tonemapping::tone_mapping;
 
 struct Water {
     origin: vec2<f32>,
@@ -143,5 +144,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     let fog = 1.0 - exp(-away / w.look.y);
     colour = mix(colour, w.haze.rgb * w.sun.w, fog * 0.85);
+@if(TONEMAP_IN_SHADER)
+    colour = tone_mapping(vec4(colour, 1.0), view.color_grading).rgb;
     return vec4(colour * alpha, alpha);
 }
