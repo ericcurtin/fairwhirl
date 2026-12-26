@@ -47,6 +47,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
+ash = { version = "0.38", default-features = false, features = ["std"] }
 bevy = { workspace = true, features = ["android-native-activity"] }
 libc = "0.2"
 jni = "0.22"

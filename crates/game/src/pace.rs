@@ -4,7 +4,9 @@
 
 use crate::{
     app::Screen,
-    beat, memory,
+    beat,
+    even::Even,
+    memory,
     pipes::Pipes,
     world::{Loaded, Order},
 };
@@ -92,11 +94,30 @@ pub fn costs(store: &DiagnosticsStore) {
 /// What the next line about the frames since the last one is called, from the script word `sum`.
 pub static CALLED: Mutex<Option<String>> = Mutex::new(None);
 
-/// The numbers that matter on a small computer, in one line. `all` are the times of the frames, in order.
-fn sum_up(name: &str, all: &[f32], busy: f32, store: &DiagnosticsStore, card: Option<&RenderDevice>) {
+/// How long the pictures stayed on the screen itself, in milliseconds, and the length of its beat.
+/// Only the screen knows that: the clock of the game called a picture even that was not.
+struct Stayed(Vec<f32>, f32);
+
+impl Stayed {
+    /// How many stayed for how many beats, and the last ones in order.
+    fn say(&self) -> String {
+        let beats: Vec<_> = self.0.iter().map(|g| (g / self.1.max(1.0)).round() as u32).collect();
+        let mut count = BTreeMap::<u32, usize>::new();
+        beats.iter().for_each(|b| *count.entry(*b).or_default() += 1);
+        let count: Vec<_> = count.iter().map(|(b, n)| format!("{n} for {b}")).collect();
+        let last = beats[beats.len().saturating_sub(60)..].iter().map(|b| char::from_digit(*b, 36).unwrap_or('+'));
+        format!("as shown, beats of {:.2} ms: {}; the last {}", self.1, count.join(", "), last.collect::<String>())
+    }
+}
+
+/// The numbers that matter on a small computer, in one line. `all` are the times of the frames, sorted.
+fn sum_up(name: &str, all: &[f32], shown: &mut Stayed, busy: f32, store: &DiagnosticsStore, card: Option<&RenderDevice>) {
     if all.is_empty() {
         return;
     }
+    let by = if shown.0.is_empty() { "by the clock of the game, NOT as shown".into() } else { shown.say() };
+    shown.0.sort_by(f32::total_cmp);
+    let all = if shown.0.is_empty() { all } else { &shown.0 };
     let at = |k: f32| all[((all.len() - 1) as f32 * k) as usize];
     let count = |what: &str| -> f64 {
         store.iter().filter(|d| d.path().as_str().ends_with(what)).filter_map(|d| lately(d, all.len())).sum()
@@ -108,7 +129,7 @@ fn sum_up(name: &str, all: &[f32], busy: f32, store: &DiagnosticsStore, card: Op
     info!(
         "sum{name}: frame {:.1} ms, one in twenty over {:.1}; processor {busy:.1} ms (game {game:.1}, drawing {draw:.1}), graphics {picture:.1} ms; \
          {} draws, {:.0} thousand triangles, {:.0} thousand corners, {:.2} million pixels; program {:.0} MB (at most {:.0}), graphics {:.0} MB; \
-         {:.1} frames a second, one in a hundred over {:.0} ms, longest {:.0}",
+         {:.1} frames a second, one in a hundred over {:.0} ms, longest {:.0}; {by}",
         at(0.5),
         at(0.95),
         DRAWS.iter().map(|d| d.load(Ordering::Relaxed)).sum::<usize>(),
@@ -217,6 +238,7 @@ impl Plugin for PacePlugin {
         let mut all: Vec<f32> = vec![];
         let mut before = threads();
         let (mut part, mut then): (Vec<f32>, _) = (vec![], threads());
+        let [mut own, mut ten] = [(); 2].map(|_| Stayed(vec![], 0.0));
         // On a phone every frame may take this long.
         let late = if crate::bundle::lean() { 40.0 } else { 25.0 };
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
@@ -231,8 +253,14 @@ impl Plugin for PacePlugin {
             (move |screen: Res<State<Screen>>,
                   pipes: Res<Pipes>,
                   store: Res<DiagnosticsStore>,
-                  card: Option<Res<RenderDevice>>| {
+                  card: Option<Res<RenderDevice>>,
+                  even: Res<Even>| {
                 let now = Instant::now();
+                let (gaps, beat) = even.gaps();
+                for s in [&mut own, &mut ten] {
+                    s.0.extend(&gaps);
+                    s.1 = beat;
+                }
                 let ms = (now - last).as_secs_f32() * 1000.0;
                 last = now;
                 part.push(ms);
@@ -240,12 +268,13 @@ impl Plugin for PacePlugin {
                     part.sort_by(f32::total_cmp);
                     let busy = busy(&then, part.len());
                     if name != "-" {
-                        sum_up(&format!(" {name}"), &part, busy.iter().map(|b| b.0).sum(), &store, card.as_deref());
+                        sum_up(&format!(" {name}"), &part, &mut own, busy.iter().map(|b| b.0).sum(), &store, card.as_deref());
                         say(&busy);
                         costs(&store);
                     }
                     then = threads();
                     part.clear();
+                    own.0.clear();
                 }
                 let mut work = WORK.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default();
                 all.push(ms);
@@ -263,9 +292,10 @@ impl Plugin for PacePlugin {
                     let busy = busy(&before, all.len());
                     say(&busy);
                     before = threads();
-                    sum_up("", &all, busy.iter().map(|b| b.0).sum(), &store, card.as_deref());
+                    sum_up("", &all, &mut ten, busy.iter().map(|b| b.0).sum(), &store, card.as_deref());
                     costs(&store);
                     all.clear();
+                    ten.0.clear();
                 }
                 if ms > late {
                     work.retain(|w| w.1 > 2.0);

@@ -300,7 +300,8 @@ pub fn engine(app: &mut App, args: &mut Args) {
         name: Some("io.github.ericcurtin.fairwhirl".into()),
         resolution: crate::display::first_size().into(),
         mode: if phone { WindowMode::BorderlessFullscreen(MonitorSelection::Primary) } else { crate::display::mode(windowed) },
-        desired_maximum_frame_latency: args.latency,
+        // One more picture on the way, so that a phone never waits for one to draw in. See `even`.
+        desired_maximum_frame_latency: args.latency.or(if cfg!(target_os = "android") { NonZeroU32::new(3) } else { None }),
         // See `display::show`. Not tried on macOS, so there it is visible at once.
         visible: phone || cfg!(target_os = "macos"),
         // X11 shows it small for a moment before it fills the screen, and an empty frame is ugly.

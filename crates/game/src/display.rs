@@ -5,6 +5,7 @@ use crate::{
     app::{Profile, Screen, Settings, Stage},
     beat::{self, Beat},
     camera::{self, Eye, Front, Mirror, Small},
+    even::Even,
     pipes::Pipes,
     play::Game,
     quality::{FOUR, Quality, SOFTWARE, Tier},
@@ -38,7 +39,7 @@ impl Plugin for DisplayPlugin {
         app.add_plugins(UiMaterialPlugin::<camera::Picture>::default())
             .add_plugins(still::plugin)
             .init_resource::<Gauge>()
-            .insert_resource(Pace { most: FAST, next: None })
+            .insert_resource(Pace { most: if cfg!(target_os = "android") { EVEN } else { FAST }, tried: false, next: None })
             // No lamp casts a shadow, and the engine keeps 25 MB for it.
             .insert_resource(PointLightShadowMap { size: 16 })
             .add_systems(PreStartup, begin)
@@ -78,11 +79,19 @@ fn uneven(mean: f32, one_in_ten: f32) -> bool {
 #[derive(Resource)]
 struct Pace {
     most: f32,
+    /// Whether `FAST` was tried.
+    tried: bool,
     next: Option<Instant>,
 }
 
 const FAST: f32 = 60.0;
 const EVEN: f32 = 30.0;
+
+/// Does the work of a frame leave room for more pictures? `due` is the time that one of them would
+/// have. Trying it out would show late pictures, so that is only for cards that do not tell.
+fn roomy(work: Option<f32>, due: f32) -> bool {
+    work.is_none_or(|w| w < due * 0.7)
+}
 
 /// Microseconds the last frame had left, and how long it really slept for them.
 static SPARE: AtomicU32 = AtomicU32::new(0);
@@ -92,13 +101,15 @@ pub fn rested() -> [f32; 2] {
     [&SPARE, &SLEPT].map(|v| v.load(Relaxed) as f32 / 1000.0)
 }
 
-/// Waits until the next frame is due.
-fn rest(mut p: ResMut<Pace>) {
+/// Waits until the next frame is due: at the beat of the screen where that is known, or by the clock.
+fn rest(mut p: ResMut<Pace>, even: Res<Even>) {
     let step = Duration::from_secs_f32(1.0 / p.most);
     let now = Instant::now();
-    let due = p.next.filter(|t| *t + step > now).unwrap_or(now);
-    // A little early, the screen waits for its own beat.
-    let wait = due.saturating_duration_since(now).saturating_sub(Duration::from_millis(1));
+    let planned = even.wait(p.most).map(|ms| Duration::from_secs_f32(ms.max(0.0) / 1000.0));
+    let due = planned.map(|w| now + w).or(p.next.filter(|t| *t + step > now)).unwrap_or(now);
+    // By the clock a little early, the screen waits for its own beat.
+    let early = Duration::from_millis(if planned.is_some() { 0 } else { 1 });
+    let wait = due.saturating_duration_since(now).saturating_sub(early);
     std::thread::sleep(wait);
     SPARE.store(wait.as_micros() as u32, Relaxed);
     SLEPT.store(now.elapsed().as_micros() as u32, Relaxed);
@@ -269,7 +280,7 @@ fn measure(
     (q, change): (Res<Quality>, Res<Change>),
     mut g: ResMut<Gauge>,
     mut pace: ResMut<Pace>,
-    beat: Option<Res<Beat>>,
+    (beat, even): (Option<Res<Beat>>, Res<Even>),
 ) {
     let calm = match screen.get() {
         Screen::Loading => false,
@@ -304,11 +315,17 @@ fn measure(
     if let Some(m) = args.most {
         pace.most = m;
     } else if PHONE && pace.most > EVEN {
-        if typical > 1.0 / 55.0 {
+        // On a screen of 90 Hz every second beat is the most below 60.
+        let due = even.stay(pace.most).unwrap_or(1.0 / FAST);
+        if typical > due * 1.08 || worst > due * 1.35 {
             info!("{:.0} ms a frame, so 30 frames a second from here on", typical * 1000.0);
             pace.most = EVEN;
         }
         g.rest = 3.0;
+        return;
+    } else if PHONE && !pace.tried && roomy(hardest, even.stay(FAST).unwrap_or(1.0 / FAST)) {
+        (pace.most, pace.tried) = (FAST, true);
+        g.rest = 1.0;
         return;
     }
     let lower = q.simpler();
@@ -395,6 +412,14 @@ mod tests {
         v.extend([0.2; 20]);
         assert!(median(&mut v) < slow());
         assert!(median(&mut [0.03; 50]) > slow());
+    }
+
+    #[test]
+    fn a_phone_draws_more_pictures_only_with_room_to_spare() {
+        // Every second beat of 90 Hz.
+        let due = 1.0 / 45.0;
+        assert!(!roomy(Some(0.029), due) && !roomy(Some(0.018), due));
+        assert!(roomy(Some(0.012), due) && roomy(None, due));
     }
 
     #[test]

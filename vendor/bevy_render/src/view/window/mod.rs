@@ -235,6 +235,13 @@ pub struct SurfaceData {
     texture_view_format: Option<TextureFormat>,
 }
 
+impl SurfaceData {
+    /// For what the engine does not do itself, like the time of a picture on the screen.
+    pub fn surface(&self) -> &wgpu::Surface<'static> {
+        &self.surface
+    }
+}
+
 /// (re)configures window surfaces, and obtains a swapchain texture for rendering.
 ///
 /// NOTE: `get_current_texture` in `prepare_windows` can take a long time if the GPU workload is

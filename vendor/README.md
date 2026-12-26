@@ -12,6 +12,7 @@ Both are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2
 `bevy_render`, changed in `src/render_resource/pipeline_cache.rs`, new `src/render_resource/kept.rs`:
 
 - what the driver makes of the shaders is kept in a file for the next start, one for each graphics card and driver, with a checksum, and thrown away when a start with it did not get through;
-- finished stages go to Vulkan as they are.
+- finished stages go to Vulkan as they are;
+- `SurfaceData::surface` in `src/view/window/mod.rs` gives the surface of the window to the game.
 
 Tests: `cargo test --manifest-path vendor/bevy_shader/Cargo.toml`.

@@ -13,6 +13,7 @@ mod cheap;
 mod crash;
 mod director;
 mod display;
+mod even;
 mod fx;
 mod handheld;
 mod insets;
@@ -130,6 +131,7 @@ pub fn run(platform: impl Platform) -> AppExit {
             audio::SoundPlugin,
             (
                 display::DisplayPlugin,
+                even::EvenPlugin,
                 insets::InsetsPlugin,
                 memory::MemoryPlugin,
                 crash::CrashPlugin,

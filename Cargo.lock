@@ -2887,6 +2887,7 @@ dependencies = [
 name = "fairwhirl"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "bevy",
  "chrono",
  "fairwhirl-content",

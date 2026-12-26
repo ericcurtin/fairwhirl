@@ -103,9 +103,9 @@ pub struct BeatPlugin;
 impl Plugin for BeatPlugin {
     fn build(&self, app: &mut App) {
         let Some(args) = app.world().get_resource::<Args>().cloned() else { return };
-        // Phones keep to a pace of their own, and only the times are of interest.
+        // Phones keep to a pace of their own, and only the times are of interest. Not tried on iPhones.
         let phone = cfg!(any(target_os = "android", target_os = "ios"));
-        if args.headless || (phone && !args.pace) {
+        if args.headless || (cfg!(target_os = "ios") && !args.pace) {
             return;
         }
         app.init_resource::<Beat>()
