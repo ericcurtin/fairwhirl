@@ -51,7 +51,7 @@ use bevy::{
     window::{ExitCondition, PresentMode, ScreenEdge, WindowMode},
 };
 use fairwhirl_core::{
-    Ground,
+    Club, Ground, Surface,
     round::{Outcome, PuttRule, Putting},
     units::Units,
 };
@@ -735,7 +735,25 @@ fn run(
         "replay" => _ = acts.write(Act::Replay),
         "pause" => _ = acts.write(Act::Pause),
         "resume" => _ = acts.write(Act::Resume),
-        "club" => _ = acts.write(Act::Club(num(1).unwrap_or(1.0) as i32)),
+        // The next club, `club -1` the one before, or by name: `club iron`.
+        "club" => {
+            let club = match words.get(1).copied().unwrap_or_default() {
+                "driver" => Some(Club::Driver),
+                "iron" => Some(Club::Iron7),
+                "wedge" => Some(Club::Sand),
+                "putter" => Some(Club::Putter),
+                _ => None,
+            };
+            if club.is_none() {
+                acts.write(Act::Club(num(1).unwrap_or(1.0) as i32));
+            } else {
+                commands.queue(move |w: &mut World| {
+                    if let Some(mut g) = w.get_resource_mut::<Game>() {
+                        (g.club, g.chosen) = (club.unwrap_or(g.club), club);
+                    }
+                });
+            }
+        }
         "dropzone" => _ = acts.write(Act::Drop),
         "hitwith" => _ = acts.write(Act::HitWith(num(1).unwrap_or(0.0) as i32)),
         "aim" => _ = acts.write(Act::Aim(num(1).unwrap_or(0.0))),
@@ -745,9 +763,16 @@ fn run(
             let power = num(1).unwrap_or(guide);
             *fake = Fake::swing(power, knum("line").unwrap_or(0.0), knum("tempo").unwrap_or(0.0));
         }
-        // Puts the ball so many metres right of and in front of the pin.
+        // Puts the ball so many metres right of and in front of the pin, or where the ground slopes: `drop uphill`.
         "drop" => {
-            let (x, z) = (num(1).unwrap_or(0.0), num(2).unwrap_or(6.0));
+            let (mut x, mut z) = (num(1).unwrap_or(0.0), num(2).unwrap_or(6.0));
+            let left = profile.settings.left_handed;
+            if let (None, Some(want), Some(g)) = (num(1), words.get(1), &game) {
+                match sloping(&g.map, want, left) {
+                    Some(at) => (x, z) = (at.x, at.y),
+                    None => warn!("no ground for {want} on this hole"),
+                }
+            }
             commands.queue(move |w: &mut World| {
                 let turn = w.resource::<Round>().turn;
                 if let Some(mut g) = w.get_resource_mut::<Game>() {
@@ -1119,6 +1144,37 @@ fn run(
         }
         w => warn!("unknown command {w}"),
     }
+}
+
+/// Even ground between 60 and 200 m from the pin that rises by a tenth the way a word says, from the pin.
+fn sloping(map: &fairwhirl_content::terrain::HoleMap, want: &str, left: bool) -> Option<glam::DVec2> {
+    let side = if left { -1.0 } else { 1.0 };
+    let (ahead, across) = match want {
+        "uphill" => (0.1, 0.0),
+        "downhill" => (-0.1, 0.0),
+        // The ball lies right of a player who hits from the right side.
+        "above" => (0.0, 0.1 * side),
+        "below" => (0.0, -0.1 * side),
+        _ => (0.0, 0.0),
+    };
+    let off = |x: f64, z: f64| {
+        let at = map.pin + glam::DVec2::new(x, z);
+        let f = -glam::DVec2::new(x, z).normalize_or(glam::DVec2::NEG_Y);
+        let r = glam::DVec2::new(-f.y, f.x);
+        let high = |p: glam::DVec2| map.height(p.x, p.y);
+        let good = |p: glam::DVec2| matches!(map.surface(p.x, p.y), Surface::Fairway | Surface::Rough);
+        let feet = [at, at - r * side, at - r * side * 2.0 - f, at - r * side + f];
+        let free = feet.iter().all(|p| good(*p)) && map.leaves(glam::DVec3::new(at.x, high(at) + 1.0, at.y)) <= 0.0;
+        // Even enough for both feet and the ball.
+        let rise = |by: f64| ((high(at + f * by) - high(at - f * by)) / by, (high(at + r * by) - high(at - r * by)) / by);
+        let [a, b] = [rise(0.5), rise(1.5)].map(|(a, b)| (a * 0.5 - ahead).abs() + (b * 0.5 - across).abs());
+        (free && at.distance(map.pin) > 60.0).then_some(a + b)
+    };
+    let all = (-100..=100).flat_map(|x| (-100..=100).map(move |z| (x as f64 * 2.0, z as f64 * 2.0)));
+    all.filter_map(|(x, z)| Some((off(x, z)?, glam::DVec2::new(x, z))))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .filter(|b| b.0 < 0.05)
+        .map(|b| b.1)
 }
 
 /// Every button that can be seen, with the words on it.
