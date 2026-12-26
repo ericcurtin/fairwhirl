@@ -5,7 +5,7 @@ crappy furious0: free wrist bend | 11
 crappy furious0: free wrist sideways | 16
 crappy furious1: club forearm turn | 51
 crappy furious1: club wrist sideways | 40
-crappy furious1: free forearm in the thigh | 163
+crappy furious1: free forearm in the thigh | 160
 crappy furious2: free wrist bend | 11
 crappy furious2: free wrist sideways | 16
 crappy hurled: club elbow turns over | 17
@@ -21,7 +21,7 @@ crappy menu: free fingers in the head | 56
 crappy menu: free forearm turn | 15
 crappy menu: free wrist bend | 33
 crappy menu: free wrist sideways | 34
-crappy nose: club forearm in the calf | 288
+crappy nose: club forearm in the calf | 287
 crappy nose: club forearm in the thigh | 289
 crappy record: club wrist sideways | 49
 crappy record: free shoulder back | 28
@@ -33,84 +33,48 @@ crappy thrilled2: free shoulder back | 15
 crappy thrilled2: free shoulder turn | 37
 crappy wait: club forearm turn | 34
 crappy wait: club wrist sideways | 64
-crappy wrestle: club wrist sideways | 19
-crappy wrestle: free wrist sideways | 28
+crappy wrestle: club wrist sideways | 18
 juno furious0: free fingers in the head | 58
-juno furious0: free fingers in the thigh | 55
 juno furious1: free fingers in the head | 58
-juno furious1: free fingers in the thigh | 55
 juno furious2: free fingers in the head | 58
-juno furious2: free fingers in the thigh | 55
 juno menu: club wrist sideways | 34
 juno menu: free fingers in the hips | 57
-juno menu: free fingers in the thigh | 57
-juno menu: free forearm in the hips | 25
-juno menu: free hand in the hips | 108
-juno menu: free hand in the thigh | 81
-juno record: free fingers in the thigh | 58
+juno menu: free fingers in the thigh | 49
+juno menu: free hand in the hips | 105
+juno menu: free hand in the thigh | 72
 juno record: free shoulder turn | 17
-juno wait: free fingers in the thigh | 21
 saige autograph: club forearm turn | 18
-saige autograph: free fingers in the hips | 42
-saige autograph: free fingers in the thigh | 30
 saige calm: club wrist bend | 40
 saige calm: club wrist sideways | 43
 saige calm: free wrist sideways | 30
 saige cross0: club wrist bend | 40
 saige cross0: club wrist sideways | 43
-saige cross0: free fingers in the hips | 31
-saige cross0: free fingers in the thigh | 27
 saige cross0: free wrist sideways | 30
 saige cross1: club wrist bend | 40
 saige cross1: club wrist sideways | 43
-saige cross1: free fingers in the hips | 31
-saige cross1: free fingers in the thigh | 27
 saige cross1: free wrist sideways | 30
 saige cross2: club wrist bend | 40
 saige cross2: club wrist sideways | 43
-saige cross2: free fingers in the hips | 31
-saige cross2: free fingers in the thigh | 27
 saige cross2: free wrist sideways | 30
 saige dribble: club forearm turn | 21
 saige dribble: free shoulder back | 22
 saige furious0: club wrist bend | 40
 saige furious0: club wrist sideways | 44
-saige furious0: free fingers in the head | 48
-saige furious0: free fingers in the hips | 37
-saige furious0: free fingers in the thigh | 35
-saige furious0: free hand in the head | 27
 saige furious0: free wrist sideways | 30
 saige furious1: club wrist bend | 40
 saige furious1: club wrist sideways | 44
-saige furious1: free fingers in the head | 48
-saige furious1: free fingers in the hips | 37
-saige furious1: free fingers in the thigh | 35
-saige furious1: free hand in the head | 27
 saige furious1: free wrist sideways | 30
 saige furious2: club wrist bend | 40
 saige furious2: club wrist sideways | 44
-saige furious2: free fingers in the head | 48
-saige furious2: free fingers in the hips | 37
-saige furious2: free fingers in the thigh | 35
-saige furious2: free hand in the head | 27
 saige furious2: free wrist sideways | 30
-saige hair: free fingers in the thigh | 29
 saige menu: club forearm turn | 95
 saige menu: club wrist sideways | 88
-saige menu: free fingers in the chest | 30
-saige menu: free fingers in the hips | 41
-saige menu: free fingers in the thigh | 39
-saige menu: free fingers in the waist | 47
-saige menu: free forearm in the chest | 69
-saige menu: free hand in the chest | 26
 saige menu: free wrist sideways | 13
 saige pleased0: club wrist bend | 40
 saige pleased0: club wrist sideways | 58
 saige pleased0: free wrist sideways | 30
 saige pleased1: club wrist bend | 40
 saige pleased1: club wrist sideways | 44
-saige pleased1: free fingers in the hips | 40
-saige pleased1: free fingers in the thigh | 35
 saige pleased1: free wrist sideways | 30
 saige pleased2: club wrist bend | 40
 saige pleased2: club wrist sideways | 58
@@ -119,17 +83,13 @@ saige record: club forearm turn | 95
 saige record: club shoulder turn | 43
 saige record: club wrist bend | 40
 saige record: club wrist sideways | 55
-saige record: free fingers in the thigh | 24
 saige record: free wrist sideways | 30
 saige thrilled0: club wrist bend | 40
 saige thrilled0: club wrist sideways | 43
 saige thrilled0: free wrist sideways | 30
 saige thrilled1: club wrist bend | 40
 saige thrilled1: club wrist sideways | 44
-saige thrilled1: free fingers in the hips | 21
-saige thrilled1: free fingers in the thigh | 35
 saige thrilled1: free wrist sideways | 30
 saige thrilled2: club wrist bend | 40
 saige thrilled2: club wrist sideways | 43
 saige thrilled2: free wrist sideways | 30
-saige wait: free fingers in the thigh | 23

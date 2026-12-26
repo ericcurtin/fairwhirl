@@ -26,8 +26,8 @@ pub fn stand() -> Pose {
         look: v(0.0, 0.0, 1.0),
         feet: [Foot { at: v(0.13, 0.0, 0.10), yaw: 14.0, heel: 0.0 }, Foot { at: v(-0.13, 0.0, 0.10), yaw: -14.0, heel: 0.0 }],
         hands: [
-            Hand { at: v(0.27, 0.80, 0.06), palm: v(-1.0, 0.0, -0.2), fingers: v(0.05, -1.0, 0.15), curl: 0.28, ..default() },
-            Hand { at: v(-0.27, 0.80, 0.06), palm: v(1.0, 0.0, -0.2), fingers: v(-0.05, -1.0, 0.15), curl: 0.28, ..default() },
+            Hand { at: v(0.30, 0.80, 0.06), palm: v(-1.0, 0.0, -0.2), fingers: v(0.05, -1.0, 0.15), curl: 0.28, ..default() },
+            Hand { at: v(-0.30, 0.80, 0.06), palm: v(1.0, 0.0, -0.2), fingers: v(-0.05, -1.0, 0.15), curl: 0.28, ..default() },
         ],
         grip: v(0.27, 0.86, 0.06),
         shaft: v(0.32, -0.70, 0.62),
@@ -1017,9 +1017,9 @@ pub fn wait(style: SwingStyle, t: f32) -> Pose {
 pub(super) fn hip_hand(s: usize) -> Hand {
     let k = if s == 0 { 1.0 } else { -1.0 };
     Hand {
-        at: v(0.175 * k, 0.99, 0.05),
+        at: v(0.21 * k, 0.99, 0.05),
         palm: v(-k, -0.15, 0.0),
-        fingers: v(-0.35 * k, -0.45, 0.85),
+        fingers: v(0.0 * k, -0.45, 0.85),
         curl: 0.25,
         elbow: v(0.9 * k, 0.2, -0.5),
         ..default()

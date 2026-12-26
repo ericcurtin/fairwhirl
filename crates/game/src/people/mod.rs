@@ -111,6 +111,8 @@ pub struct Actor {
     without: bool,
     /// Where the hands let go of it.
     let_go: Option<Transform>,
+    /// Where the free hand let go of a ball.
+    tossed: Option<Vec3>,
     phone: Option<Entity>,
     stance: Option<Stance>,
     /// How they stand with every club.
@@ -195,6 +197,7 @@ impl Actor {
             club: None,
             without: false,
             let_go: None,
+            tossed: None,
             phone: None,
             stance: None,
             stances: vec![],
@@ -1036,11 +1039,21 @@ fn act(
             && let Ok(mut b) = parts.get_mut(e)
         {
             let head = s.grip + s.club * Vec3::NEG_Y * 0.90 * s.fit;
+            let hand = base.transform_point(skel.between_fingers(&s, usize::from(!left)));
             b.translation = match spare {
                 Some(act::Spare::Over(h)) => base.transform_point(head) + Vec3::Y * (0.045 + h),
                 Some(act::Spare::At(p)) => base.transform_point(if left { Vec3::new(-p.x, p.y, p.z) } else { p } * k),
+                Some(act::Spare::Held) => hand,
+                Some(act::Spare::Tossed(u)) => {
+                    let from = *a.tossed.get_or_insert(hand);
+                    let out = if left { 0.4 } else { -0.4 };
+                    from + base.rotation * Vec3::new(out * u, 4.2 * u - 4.9 * u * u, -5.2 * u)
+                }
                 None => Vec3::Y * -9.0,
             };
+        }
+        if !matches!(spare, Some(act::Spare::Tossed(_))) {
+            a.tossed = None;
         }
         let phone = phone || a.habit.films();
         if phone || a.phone.is_some() {

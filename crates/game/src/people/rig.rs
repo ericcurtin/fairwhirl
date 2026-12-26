@@ -616,6 +616,15 @@ impl Skeleton {
         &self.body
     }
 
+    /// The middle of a ball between the fingers of a hand.
+    pub fn between_fingers(&self, s: &Solved, side: usize) -> Vec3 {
+        let (fingers, _, palm, long) = self.palm(side);
+        let hand = s.palms[side];
+        Vec3::from(hand.translation)
+            + hand.transform_vector3(fingers) * long * PINCH.0
+            + hand.transform_vector3(palm) * long * PINCH.1
+    }
+
     /// How a hand holds the club now, in the frame of the club.
     pub fn hold(&self, pose: &Pose, s: usize) -> Option<Hold> {
         let h = self.hands.as_ref()?;
@@ -1382,6 +1391,9 @@ const UP: Vec3 = Vec3::new(0.35, 0.90, 0.30);
 /// Where the hands go meanwhile, from between the feet: with the club, and the other one.
 const FRONT: Vec3 = Vec3::new(0.32, 1.64, 0.32);
 const ASIDE: Vec3 = Vec3::new(0.22, 1.20, 0.50);
+
+/// Where a ball lies between the fingers of a hand, along it and out of the palm, in lengths of the hand to its middle knuckle.
+const PINCH: (f32, f32) = (1.16, 0.52);
 
 /// The most a move shifts an elbow: 42 degrees.
 const HINT: f32 = 0.9;

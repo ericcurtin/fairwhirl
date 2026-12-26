@@ -446,6 +446,10 @@ pub enum Spare {
     /// This high over the face of the club.
     Over(f32),
     At(Vec3),
+    /// Between the fingers of the free hand.
+    Held,
+    /// Seconds since that hand let it go.
+    Tossed(f32),
 }
 
 /// What the body does before a shot, instead of only standing at the ball. A pull ends it at once.

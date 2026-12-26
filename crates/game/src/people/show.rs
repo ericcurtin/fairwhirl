@@ -141,12 +141,12 @@ pub fn sniff(t: f32) -> Pose {
     let base = hold_club().with(|p| p.face = face(&[(SMIRK, 1.0), (SMILE, 0.6), (BROWS, 0.4)]));
     let wipe = base.with(|p| {
         p.hands[1] =
-            Hand { at: v(-0.10, 1.47, 0.47), palm: v(0.2, 0.3, -1.0), fingers: v(0.9, 0.4, 0.1), curl: 0.6, ..default() };
+            Hand { at: v(-0.10, 1.47, 0.38), palm: v(0.2, 0.3, -1.0), fingers: v(0.9, 0.4, 0.1), curl: 0.6, ..default() };
         p.look = v(0.1, 0.05, 1.0);
         p.chest.x = 8.0;
     });
     let over = wipe.with(|p| {
-        p.hands[1].at = v(0.06, 1.50, 0.46);
+        p.hands[1].at = v(0.06, 1.50, 0.37);
         p.look.x = 0.35;
     });
     play(&[(0.0, base), (0.45, wipe), (0.75, over), (1.0, over), (1.5, base), (9.0, base)], t)
@@ -285,6 +285,15 @@ fn cover(side: f32) -> Pose {
     })
 }
 
+/// A hand on its way up from the hip, out in front of the shoulder.
+fn rises(a: &Pose, b: &Pose) -> Pose {
+    a.mix(b, 0.5).with(|p| {
+        p.hands[1].at = v(-0.38, 1.24, 0.40);
+        p.hands[1].palm = v(0.8, 0.2, -0.4);
+        p.hands[1].fingers = v(0.1, 0.6, 0.8);
+    })
+}
+
 /// A hand sweeps the hair back.
 fn sweep(base: Pose, k: f32) -> Pose {
     base.with(|p| {
@@ -304,7 +313,9 @@ fn sweep(base: Pose, k: f32) -> Pose {
 pub fn hair_flick(t: f32) -> Pose {
     let base = cover(1.0);
     let (a, b) = (sweep(base, 0.0), sweep(base, 1.0));
-    play(&[(0.0, hold_club()), (0.45, a), (0.62, a), (0.86, b), (1.3, b), (1.9, base), (9.0, base)], t)
+    let start = hold_club();
+    let up = rises(&start, &a);
+    play(&[(0.0, start), (0.24, up), (0.48, a), (0.62, a), (0.86, b), (1.3, b), (1.9, base), (9.0, base)], t)
 }
 
 /// A hand over the eyes, one look through the fingers, and the smile is back on.
@@ -312,7 +323,7 @@ pub fn composure(t: f32) -> Pose {
     let base = cover(1.0);
     let hide = base.with(|p| {
         p.hands[1] =
-            Hand { at: v(-0.05, 1.60, 0.235), palm: v(0.1, 0.0, -1.0), fingers: v(0.75, 0.65, 0.0), curl: 0.12, ..default() };
+            Hand { at: v(-0.05, 1.57, 0.325), palm: v(0.1, 0.0, -1.0), fingers: v(0.75, 0.65, 0.0), curl: 0.12, ..default() };
         p.look = v(0.05, -0.28, 1.0);
         p.chest.y = 6.0;
         p.face = face(&[(SAD, 0.5), (0, 1.0), (1, 1.0)]);
@@ -341,6 +352,10 @@ pub fn composure(t: f32) -> Pose {
 
 /// A blown kiss and a wink.
 pub fn kiss(t: f32) -> Pose {
+    kiss_from(hold_club(), t)
+}
+
+fn kiss_from(start: Pose, t: f32) -> Pose {
     let base = cover(1.0);
     let lips = base.with(|p| {
         p.hands[1] = Hand {
@@ -360,7 +375,10 @@ pub fn kiss(t: f32) -> Pose {
         p.face = face(&[(SMILE, 1.0), (0, 1.0), (BROWS, 0.3)]);
     });
     let after = send.with(|p| p.face[0] = 0.0);
-    play(&[(0.0, hold_club()), (0.45, lips), (0.75, lips), (1.05, send), (1.5, send), (1.7, after), (2.4, base), (9.0, base)], t)
+    let up = rises(&start, &lips);
+    let keys =
+        [(0.0, start), (0.24, up), (0.50, lips), (0.75, lips), (1.05, send), (1.5, send), (1.7, after), (2.4, base), (9.0, base)];
+    play(&keys, t)
 }
 
 /// Twirls the club, flicks her hair and takes the cover.
@@ -673,7 +691,7 @@ fn catwalk(t: f32) -> Pose {
     });
     let round = lean.mix(&turned, 0.5).with(|p| {
         p.hands[1].lock = 0.0;
-        p.hands[1].at = v(-0.36, 0.98, 0.50);
+        p.hands[1].at = v(-0.44, 0.98, 0.46);
         p.grip = v(0.26, 1.04, 0.44);
         p.hands[0].elbow = v(1.0, 0.0, 0.3);
     });
@@ -688,14 +706,15 @@ fn catwalk(t: f32) -> Pose {
     let u = t.rem_euclid(17.0);
     let turn = |k: f32| look.mix(&turned, k);
     if (6.4..9.6).contains(&u) {
-        return kiss(u - 6.4 + 0.3);
+        return kiss_from(look, u - 6.4);
     }
     play(
         &[
             (0.0, look),
             (2.6, look),
-            (3.1, sweep(look, 0.0)),
-            (3.4, sweep(look, 1.0)),
+            (2.9, rises(&look, &sweep(look, 0.0))),
+            (3.2, sweep(look, 0.0)),
+            (3.5, sweep(look, 1.0)),
             (4.0, sweep(look, 1.0)),
             (4.7, look),
             (6.4, look),
@@ -890,7 +909,7 @@ pub fn wrestle(t: f32) -> Pose {
             p.hip = v(-10.0 * side, 4.0, 5.0 * side);
             // The top goes past the face, not into it.
             p.grip = v(0.20 + 0.03 * side, 1.20 - 0.10 * down, 0.565);
-            p.shaft = if side > 0.0 { v(0.62, -0.80, 0.0) } else { v(-0.10, -0.80, 0.09) }.normalize();
+            p.shaft = if side > 0.0 { v(-0.42, -0.90, 0.0) } else { v(-0.10, -0.80, 0.09) }.normalize();
             p.tilt = 18.0 * side;
             p.root_yaw = 26.0 * side;
             p.feet[if side > 0.0 { 1 } else { 0 }].heel = 32.0;
@@ -899,7 +918,7 @@ pub fn wrestle(t: f32) -> Pose {
     // It wins: bent over backwards, arms full of flag.
     let loses = lean(-1.0, 0.0).with(|p| {
         p.chest = v(16.0, -26.0, -12.0);
-        p.grip = v(0.27, 1.16, 0.66);
+        p.grip = v(0.27, 1.16, 0.63);
         p.hips = v(-0.04, -0.16, 0.10);
         p.look = v(0.0, 0.6, 0.8);
         p.face = face(&[(SURPRISE, 0.9), (JAW, 0.7)]);
@@ -922,7 +941,7 @@ pub fn wrestle(t: f32) -> Pose {
         p.hands[1].at = v(-0.12, 1.22, 0.50);
         p.hands[1].lock = 0.0;
         // The top away from his head.
-        p.shaft = v(0.30, -0.95, -0.08).normalize();
+        p.shaft = v(-0.16, -0.98, -0.05).normalize();
     });
     play(
         &[
@@ -933,7 +952,7 @@ pub fn wrestle(t: f32) -> Pose {
             (1.40, lean(-1.0, 0.4)),
             (1.80, loses),
             (2.30, loses),
-            (2.60, lean(1.0, 0.6)),
+            (2.64, lean(1.0, 0.6)),
             // One hand lets go while it still reaches, then the pole comes round in front of the jersey.
             (2.82, frees),
             (3.02, round),
@@ -1133,21 +1152,10 @@ pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
     for i in 1..8 {
         keys.push((0.35 + 0.10 * i as f32, sign(i as f32 % 2.0 * 2.0 - 1.0)));
     }
-    let (away, throw) = (1.68, 1.55);
+    let away = 1.68;
     keys.extend([(1.30, kiss), (1.42, kiss), (1.58, out), (away, toss), (2.2, toss), (2.7, done), (9.0, done)]);
     let p = play(&keys, t);
     // The body comes a little behind the pose it is told.
-    let late = t - 1.0 / 14.0;
-    let at = if t < 1.12 {
-        ball
-    } else if late < away {
-        // The fingers carry it round to where it is let go.
-        let held =
-            play(&keys, late).hands[1].at + v(0.02, 0.02, 0.03).lerp(v(0.0, 0.08, 0.02), smooth((late - throw + 0.08) / 0.2));
-        ball.lerp(held, smooth((t - 1.12) / 0.2))
-    } else {
-        let u = late - away;
-        v(-0.42 - 0.4 * u, 1.86 + 4.2 * u - 4.9 * u * u, -0.08 - 5.2 * u)
-    };
-    (p, (t > 0.3 && at.y > 0.0).then_some(Spare::At(at)))
+    let gone = t - away - 1.0 / 14.0;
+    (p, if gone < 0.0 { Some(Spare::Held) } else { (gone < 1.2).then_some(Spare::Tossed(gone)) })
 }
