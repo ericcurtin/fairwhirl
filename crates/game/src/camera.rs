@@ -121,6 +121,10 @@ pub fn spawn(
         img.sampler = bevy::image::ImageSampler::linear();
         let img = images.add(img);
         eye.insert((RenderTarget::Image(img.clone().into()), Small(img.clone())));
+        // Its edges are smoothed after that step otherwise.
+        if !q.ao {
+            eye.insert(crate::passes::Straight);
+        }
         let mut front = commands.spawn((
             Front,
             IsDefaultUiCamera,
