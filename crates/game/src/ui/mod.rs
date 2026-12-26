@@ -546,28 +546,21 @@ fn dropped(
     }
 }
 
-/// A controller that goes away in the middle of a round stops the round.
+/// A controller that goes away in the middle of a round stops the round. The line at the bottom
+/// says why.
 fn unplugged(
     mut pads: ResMut<Pads>,
     all: Query<(), With<Gamepad>>,
     (screen, hud): (Res<State<Screen>>, Res<Hud>),
     mut acts: MessageWriter<Act>,
-    mut toasts: MessageWriter<Toast>,
 ) {
-    let mut tell = |title: &str, text: &str| {
-        toasts.write(Toast { kind: ToastKind::Note, title: title.into(), text: text.into() });
-    };
-    if pads.lost {
-        if *screen.get() == Screen::Play && !hud.paused {
-            // The hole may still be loading.
-            acts.write(Act::Pause);
-            return;
-        }
+    // The hole may still be loading, so it is said until it happens.
+    if pads.lost && *screen.get() == Screen::Play && !hud.paused {
+        acts.write(Act::Pause);
+    } else if pads.lost {
         pads.lost = false;
-        tell("Controller gone", "Connect it again, or play on with something else.");
     } else if pads.gone && !all.is_empty() {
         pads.gone = false;
-        tell("Controller connected", "Press a button to carry on.");
     }
 }
 
@@ -1179,14 +1172,16 @@ fn toasts(
     // Under the score in play, clear of the golfer's face after a hole, between title and level in the menus.
     let play = *screen.get() == Screen::Play;
     let over = play && game.as_ref().is_some_and(|g| g.stage == Stage::HoleOver);
-    let (left, right, top, bottom) = match (over, play) {
+    // There is no room beside the level on a small screen.
+    let low = over || t.small && !play && matches!(*screen.get(), Screen::Results | Screen::Home);
+    let (left, right, top, bottom) = match (low, play) {
         (true, _) => (px(t.left()), auto(), auto(), px(t.rim.bottom + t.edge)),
         (_, true) => (px(t.left()), auto(), px(t.rim.top + 156.0), auto()),
         _ => (px(t.rim.left), px(t.rim.right), px(t.rim.top + 18.0), auto()),
     };
     if (place.top, place.left, place.right, place.bottom) != (top, left, right, bottom) {
         (place.left, place.right, place.top, place.bottom) = (left, right, top, bottom);
-        let side = if play { AlignItems::Start } else { AlignItems::Center };
+        let side = if play || low { AlignItems::Start } else { AlignItems::Center };
         if place.align_items != side {
             notes.iter().for_each(|(e, ..)| commands.entity(e).despawn());
             place.align_items = side;
@@ -1198,7 +1193,7 @@ fn toasts(
         let out = ((n.0 - 4.2) / 0.30).clamp(0.0, 1.0);
         tr.translation = {
             let gone = (1.0 - k).powi(3) + out * out;
-            if play { Val2::px(-420.0 * gone, 0.0) } else { Val2::px(0.0, -130.0 * gone) }
+            if play || low { Val2::px(-420.0 * gone, 0.0) } else { Val2::px(0.0, -130.0 * gone) }
         };
         if out >= 1.0 {
             commands.entity(e).despawn();

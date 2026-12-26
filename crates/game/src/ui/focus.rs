@@ -521,14 +521,18 @@ pub fn nav(
         }
         return;
     }
-    let Some(x) = found else {
-        let below = |l: &&mut List| now.list.is_none() && l.most > 8.0 && way(now.area, l.area, dir).is_some();
-        if let Some(l) = lists.iter_mut().find(below) {
-            f.read(l.name);
-            sounds.write(Play("ui_move"));
-        }
-        return;
+    // A list with nothing to press can still be read.
+    let far = found.and_then(|x| way(now.area, x.place, dir)).unwrap_or(f32::MAX);
+    let read = |l: &&List| {
+        let only = now.list != Some(l.e) && l.most > 8.0 && !items.iter().any(|x| x.list == Some(l.e));
+        only && way(now.area, l.area, dir).is_some_and(|w| w < far)
     };
+    if let Some(l) = lists.iter().find(read) {
+        f.read(l.name);
+        sounds.write(Play("ui_move"));
+        return;
+    }
+    let Some(x) = found else { return };
     f.set(x);
     board.show(x, &items, &mut places);
     match x.tap {
@@ -609,7 +613,8 @@ pub fn ring(
         return;
     };
     let k = c.inverse_scale_factor;
-    let to = Rect::from_center_size(g.translation * k, c.size * k).inflate(5.0);
+    // Buttons grow a little when they are chosen.
+    let to = Rect::from_center_size(g.translation * k, c.size * k * g.matrix2.x_axis.length()).inflate(5.0);
     let fresh = *seen == Visibility::Hidden || t.calm;
     let step = if fresh { 1.0 } else { 1.0 - (-time.delta_secs() * 30.0).exp() };
     ring.0 = Rect { min: ring.0.min.lerp(to.min, step), max: ring.0.max.lerp(to.max, step) };
@@ -622,7 +627,9 @@ pub fn ring(
         top: px(r.min.y),
         width: px(size.x),
         height: px(size.y),
-        border_radius: round(c.border_radius.top_left.x.max(c.border_radius.bottom_right.x) * k + 5.0),
+        border_radius: round(
+            c.border_radius.top_left.x.max(c.border_radius.bottom_right.x) * k + if focus.button.is_some() { 5.0 } else { 22.0 },
+        ),
         ..n.clone()
     };
     if *n != want {

@@ -128,6 +128,8 @@ pub fn show(
     let s = *screen.get();
     let line = if !pads.used || t.foot == 0.0 || s == Screen::Loading {
         vec![]
+    } else if pads.gone {
+        vec![(&[] as &[Sign], "The controller is gone. Connect it again, or play on with something else.")]
     } else if s != Screen::Play || hud.paused || focus.on {
         page(s, hud.paused, &focus, &desk)
     } else {

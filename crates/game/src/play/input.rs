@@ -111,7 +111,7 @@ pub fn read(
     }
     let pad = |b: GamepadButton| pads.just(b);
     let menu = busy.as_ref().is_some_and(|b| b.1);
-    if !menu && (pad(GamepadButton::Start) || pad(GamepadButton::Select)) {
+    if pad(GamepadButton::Start) || pad(GamepadButton::Select) {
         acts.write(Act::Pause);
     }
     let tapped = mouse.just_released(MouseButton::Left) || touches.iter().any(|t| t.phase == TouchPhase::Ended);

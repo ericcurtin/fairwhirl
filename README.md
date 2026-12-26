@@ -29,6 +29,7 @@ More pictures: [progress](https://github.com/ericcurtin/fairwhirl/releases/tag/p
 - [x] Course rendering: terrain, water, sky, plants, village (first version)
 - [x] Three golfers and a caddie
 - [x] Swing with mouse, touch, controller and keyboard (touch and controller not yet tried on real hardware)
+- [x] The whole game with a controller alone, from the name to the last card (see [docs/controller.md](docs/controller.md); tried by a script, not yet with a real one, and not on Android and iOS)
 - [x] Launch monitor drivers (see [docs/sensors.md](docs/sensors.md); a round with real balls was played with an Approach R10 on Windows 11; nobody has checked how exact it is)
 - [x] Launch monitor play inside the game
 - [x] Putting options, including no putting
