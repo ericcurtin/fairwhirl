@@ -65,3 +65,4 @@ wgpu-types = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710
 
 # Shaders on several threads, see vendor/README.md.
 bevy_shader = { path = "vendor/bevy_shader" }
+bevy_render = { path = "vendor/bevy_render" }
