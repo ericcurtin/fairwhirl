@@ -51,6 +51,11 @@ url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v10/fair
 sha256 = "11fa1693546d120c3400ded145683ed4f0e1d2be0425d762ac0082b9e8253532"
 bytes = 25755246
 
+[[bundle]]
+url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v11/fairwhirl-assets-v11.tar.gz"
+sha256 = "4a0331c7c1272cb32b36c0ffa1da06ead1598c17cd0354e3acc64129530b397f"
+bytes = 191300
+
 [[file]]
 path = "fonts/Aileron-Black.otf"
 sha256 = "d1ca93a2798f3beffbc99c08c75f63dbbce52effebb37ae352b6dc27047870a6"
@@ -3664,30 +3669,140 @@ source = ["https://polyhaven.com/a/terracotta_floor_tiles"]
 made_by = "tools/village/build.sh"
 
 [[file]]
-path = "village/village_a.glb"
-sha256 = "7314a2663a48ea1ba115b3c2932557359b848d1f0e1123c218f83506591000c1"
-bytes = 3448628
-pack = 1
+path = "village/town_00.glb"
+sha256 = "757a2ea3ca068d18d57e097227f1c7bc521bd67694c3744e338a8a19afbdfa12"
+bytes = 65516
+pack = 11
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
-path = "village/village_a_lod1.glb"
-sha256 = "a6cb87b9068390173cd181f40a3080193fcc736ce60b75312ea895b6953b4ced"
-bytes = 2185100
-pack = 1
+path = "village/town_01.glb"
+sha256 = "d3ee6719c838472685191d498326486cdc02f506b3dd7e963a544623b903a570"
+bytes = 58808
+pack = 11
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/village/build.sh"
 
 [[file]]
-path = "village/village_b.glb"
-sha256 = "13c94f1a238dce4591b093c34ecc9b8a85c24ffe8e8af51566ee200989d87133"
-bytes = 2348436
-pack = 1
+path = "village/town_02.glb"
+sha256 = "675ad5393104215be6c95093cc1d40caf59281b148982c1a75e716f9cde28fbe"
+bytes = 53480
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_03.glb"
+sha256 = "f79e6ac8758824a878f561c3d7b741e84418247b731d07b835169265e65282da"
+bytes = 66980
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_04.glb"
+sha256 = "3ad85268cc544d7e09cba61fbe51ff61195d07d6af722ff02faffba4a0fb5d9f"
+bytes = 61220
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_05.glb"
+sha256 = "1d021d6f6cf98115fdee5360dc71e8e7bebbe631ab609496c02c475dcaf0868a"
+bytes = 66456
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_06.glb"
+sha256 = "d98b6dcc0d79348037de650eb8d914a11147b2e15beef2e8ccd6de0432bb6c9a"
+bytes = 98968
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_07.glb"
+sha256 = "60f135cb743196c68e3959b49c42f2989bd0d2c4f37f58cbf268516987224f5d"
+bytes = 36196
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_08.glb"
+sha256 = "ee75c8ad8e1c16779b33eb89a9e8d3fa4319f458b1d0a1cea92117470c9f0e96"
+bytes = 74464
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_09.glb"
+sha256 = "f24e525e8db9e488a318211177d3c61e757579025d056bc027cabefa3120b555"
+bytes = 82544
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_10.glb"
+sha256 = "649e451a94757b48e9148d9aad9dbbd9daa8ded2e456a13cdc13c41043d394d2"
+bytes = 51092
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_11.glb"
+sha256 = "9ab6ad02dc6060ae2df1701b516454a94fbdb6f1e7dda822d984481674089cab"
+bytes = 76352
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_church.glb"
+sha256 = "d9d32459fe2e8c98c1f72392a8dac59e76ecac4c70e4ee8ddaa811ef66fb45e5"
+bytes = 304904
+pack = 11
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/town_wall.glb"
+sha256 = "7ed6d11af8ce028e446e1eb4159a03af84cfa1957380ef28efd3b2401fa98307"
+bytes = 7776
+pack = 11
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
