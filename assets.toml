@@ -56,6 +56,11 @@ url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v11/fair
 sha256 = "4a0331c7c1272cb32b36c0ffa1da06ead1598c17cd0354e3acc64129530b397f"
 bytes = 191300
 
+[[bundle]]
+url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v12/fairwhirl-assets-v12.tar.gz"
+sha256 = "9e09d51a5d3bc4eb647031a404f349bba231c81df75d4543aad6c5ed23ff17da"
+bytes = 10023585
+
 [[file]]
 path = "fonts/Aileron-Black.otf"
 sha256 = "d1ca93a2798f3beffbc99c08c75f63dbbce52effebb37ae352b6dc27047870a6"
@@ -499,10 +504,10 @@ source = []
 made_by = "tools/nature/ground.py"
 
 [[file]]
-path = "people/bruno_v2.glb"
-sha256 = "9ecc442ffae631ee79023065f998f7547eaaf04cf4d56093aa855ed618a855ea"
-bytes = 6495284
-pack = 9
+path = "people/bruno_v3.glb"
+sha256 = "5f5e69edfa18e7b7af33d3af0cf11db52b844cc7e011e8df158f7f95c1cd10d6"
+bytes = 6494616
+pack = 12
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
@@ -539,10 +544,10 @@ source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/face/bruno_v2.png"
+path = "people/face/bruno_v3.png"
 sha256 = "76d1870577b97bc80b31e83ba4fb30fecb46d2593b07c56318b0bf205f0d1e23"
 bytes = 68188
-pack = 9
+pack = 12
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
@@ -749,10 +754,10 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/moss_v2.png"
+path = "people/face/moss_v3.png"
 sha256 = "0b123a3b5e6d6690d073e61edbc7e8a5986ad66e053f7be5355e8b4906b556ba"
 bytes = 71571
-pack = 9
+pack = 12
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
@@ -959,10 +964,10 @@ source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18
 made_by = "tools/people/build.sh"
 
 [[file]]
-path = "people/moss_v2.glb"
-sha256 = "0b84ffc4d60b27f81cdddaece480fa856c617aa5dba5ff443c40c8910e304e23"
-bytes = 5585112
-pack = 9
+path = "people/moss_v3.glb"
+sha256 = "1640d2be1ab8f9c58cc8d1d11b730c0206ac54a7f35c864a2ed623d6557b6db1"
+bytes = 5581948
+pack = 12
 author = "Fairwhirl project; MakeHuman team (base mesh, targets, rig, skins, teeth, tongue); Mika Suominen (face units); MargaretToigo (lip mask from two skins)"
 licence = "CC0-1.0"
 source = ["https://github.com/makehumancommunity/mpfb2/archive/refs/tags/v2.0.18.zip", "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip", "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip", "http://www.makehumancommunity.org/node/1129", "http://www.makehumancommunity.org/node/1133"]
