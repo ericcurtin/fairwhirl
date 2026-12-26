@@ -453,7 +453,10 @@ fn asides(st: &Stance) -> Vec<Script> {
             add(&mut s, DT, "finish", 0.3, |t| swing_pose(st, st.style, Motion::Through(3.3 + t, 1.0), t));
             add(&mut s, DT, name, 5.0, |t| (moves::feel(st.style, f, t, n), moves::settle(t)));
             if moves::hurls(st.style, f, n) {
-                s.retain(|f| f.0 == "finish" || f.1 <= THROW.0);
+                // From here the club flies by itself.
+                for f in s.iter_mut().filter(|f| f.0 == name && f.1 > THROW.0) {
+                    f.0 = "hurled";
+                }
             }
             s
         })
