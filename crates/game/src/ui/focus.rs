@@ -609,7 +609,7 @@ pub fn ring(
         return;
     };
     let k = c.inverse_scale_factor;
-    let to = Rect::from_center_size(g.translation * k, c.size * k).inflate(8.0);
+    let to = Rect::from_center_size(g.translation * k, c.size * k).inflate(5.0);
     let fresh = *seen == Visibility::Hidden || t.calm;
     let step = if fresh { 1.0 } else { 1.0 - (-time.delta_secs() * 30.0).exp() };
     ring.0 = Rect { min: ring.0.min.lerp(to.min, step), max: ring.0.max.lerp(to.max, step) };
@@ -622,7 +622,7 @@ pub fn ring(
         top: px(r.min.y),
         width: px(size.x),
         height: px(size.y),
-        border_radius: round(c.border_radius.top_left.x.max(c.border_radius.bottom_right.x) * k + 8.0),
+        border_radius: round(c.border_radius.top_left.x.max(c.border_radius.bottom_right.x) * k + 5.0),
         ..n.clone()
     };
     if *n != want {

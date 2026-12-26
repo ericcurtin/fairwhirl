@@ -318,7 +318,8 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                 if c.desk.keys {
                     keys(p, c);
                 }
-                if !(t.small && c.desk.keys) {
+                // Colours as long as there is room, and the golfers without the keyboard.
+                if !(t.small && c.desk.keys && t.size.y < 500.0) {
                     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|p| {
                         for (i, ink) in CREW.iter().enumerate() {
                             let on = i as u8 == c.desk.colour;
@@ -343,6 +344,8 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                             });
                         }
                     });
+                }
+                if !(t.small && c.desk.keys) {
                     p.spawn(row(10.0)).with_children(|p| {
                         for (i, g) in c.book.golfers.iter().enumerate() {
                             let on = i == c.desk.golfer;
@@ -363,6 +366,9 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                     });
                 }
                 p.spawn(Node { justify_content: JustifyContent::End, ..row(12.0) }).with_children(|p| {
+                    if t.small && c.desk.keys {
+                        button(p, t, Style::Light, Some(Icon::Person), "Golfer", Tap::ShowKeys);
+                    }
                     if first {
                         button(p, t, Style::Light, None, "Play as guest", Tap::BeGuest);
                     }
