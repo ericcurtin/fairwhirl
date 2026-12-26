@@ -677,6 +677,12 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                     );
                     one("Full screen", crate::display::KEYS, yes(!s.windowed), Opt::Window);
                     one("Wait for the screen", "Stops tearing. Off gives the shortest delay.", yes(s.vsync), Opt::Vsync);
+                    one(
+                        "Handheld",
+                        "Small picture, 30 frames a second and little memory. From the next start on.",
+                        yes(s.handheld),
+                        Opt::Handheld,
+                    );
                 }
                 2 => {
                     one("Music", "", &share(s.music), Opt::Music);

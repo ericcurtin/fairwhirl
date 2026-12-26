@@ -33,6 +33,17 @@ The game fills the screen. F11 or Alt+Enter (Control+Command+F on macOS) switch 
 
 `cargo run --release -- --help` lists the options. Tests need the assets, but no graphics card: `cargo test --workspace`. Without the assets, `FAIRWHIRL_NO_ASSETS=1 cargo test --workspace` leaves out the tests that need the models of the golfers.
 
+### Handheld mode
+
+`--handheld`, or "Handheld" under Settings, Picture, is for small computers held in the hand: 1280x720, at most 30 frames a second at an even pace, the simplest picture and little memory. It changes no other setting. With small pictures beside the usual ones it needs less memory still and starts sooner:
+
+```sh
+cargo xtask phone assets assets-small
+cargo run --release -- --handheld
+```
+
+Add `--pace` for a line every ten seconds with the time of a frame, the draws, the triangles and the memory.
+
 ## Packages
 
 `cargo xtask package TARGET` builds the game and writes a folder and one file for players to `out/`. Add `--profile release` for a faster build that runs a little slower, or `--no-assets` to leave the assets out.

@@ -6,7 +6,7 @@ use crate::{
     Result,
     util::{self, read, sha256, write},
 };
-use fairwhirl_texels::{Packed, halve};
+use fairwhirl_texels::{Packed, halve, most};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -29,19 +29,6 @@ const GROUND: u32 = 512;
 /// Buildings that are only seen from far away, and how close their corners may lie in metres.
 const FAR: [&str; 4] = ["_lod1", "village_a", "village_b", "village_white"];
 const CELL: f32 = 0.25;
-
-/// The longest side a picture may have.
-fn most(file: &str, use_: &str) -> u32 {
-    let folder = file.split('/').next().unwrap_or_default();
-    match (folder, use_) {
-        ("sky", _) => 4096,
-        ("people", _) if file.contains("/crowd_") || file.contains("/extra_") => 512,
-        ("people", "skin") => 1024,
-        ("plants", "loose") => 1024,
-        ("rocks", _) => 1024,
-        _ => 512,
-    }
-}
 
 fn plain(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
     let img = image::load_from_memory(bytes)?.into_rgba8();

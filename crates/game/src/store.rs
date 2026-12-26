@@ -65,6 +65,11 @@ pub fn windowed() -> bool {
     folder().is_some_and(|d| roster::device(&d).settings.windowed)
 }
 
+/// So are the pictures chosen.
+pub fn handheld() -> bool {
+    folder().is_some_and(|d| roster::device(&d).settings.handheld)
+}
+
 pub struct StorePlugin {
     pub keep: bool,
 }

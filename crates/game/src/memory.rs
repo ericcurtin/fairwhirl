@@ -31,7 +31,7 @@ impl Plugin for MemoryPlugin {
         app.add_systems(Update, watch);
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             r.add_systems(Render, count);
-            if crate::bundle::phone() {
+            if crate::bundle::lean() {
                 // Buffers for shapes otherwise grow to 40 MB and stay while anything in them does.
                 let all = SlabAllocatorSettings { max_slab_size: 12 << 20, large_threshold: 6 << 20, ..default() };
                 r.insert_resource(MeshAllocatorSettings { slab_allocator_settings: all, ..default() });

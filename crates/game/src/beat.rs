@@ -2,7 +2,7 @@
 //! The game and the beat of the screen: when the next picture of the window is asked for, how
 //! long that takes, and how much work a frame is without the waiting.
 
-use crate::{app::Profile, display::median, pipes::Pipes, studio::Args};
+use crate::{app::Profile, display::median, handheld, pipes::Pipes, studio::Args};
 use bevy::{
     prelude::*,
     render::{
@@ -41,6 +41,11 @@ fn since(t: Option<Instant>) -> u32 {
 pub fn work() -> Option<f32> {
     let card = CARD.load(Relaxed);
     (card > 0).then(|| card.max(DRAW.load(Relaxed)).max(PLAY.load(Relaxed)) as f32 / 1e6)
+}
+
+/// Milliseconds of game, drawing and graphics card in the last frame.
+pub fn parts() -> [f32; 3] {
+    [&PLAY, &DRAW, &CARD].map(|v| v.load(Relaxed) as f32 / 1000.0)
 }
 
 /// Is a frame too much for this computer? `every` is the time from one to the next, `hz` the
@@ -94,7 +99,7 @@ impl Plugin for BeatPlugin {
     fn build(&self, app: &mut App) {
         let Some(args) = app.world().get_resource::<Args>().cloned() else { return };
         // Phones keep to a pace of their own.
-        if args.headless || crate::bundle::phone() {
+        if args.headless || cfg!(any(target_os = "android", target_os = "ios")) {
             return;
         }
         app.init_resource::<Beat>()
@@ -188,7 +193,8 @@ fn watch(
         (b.way, b.times, b.work) = default();
         return;
     };
-    if matches!(b.way, Way::Clock | Way::Given) {
+    // Every second beat is missed on purpose in handheld mode.
+    if matches!(b.way, Way::Clock | Way::Given) || handheld::on() {
         return;
     }
     // Behind other windows the engine and the system slow the game down on purpose.
@@ -235,10 +241,25 @@ fn force(args: Res<Args>, b: Res<Beat>, mut w: Query<&mut Window, With<PrimaryWi
     }
 }
 
-/// Without a driver that waits, the game would draw as many pictures as it can.
+/// Seconds from one frame to the next by the clock of the game, if it is the clock that counts.
+/// `free` is a driver that does not wait, and `most` are the frames a second that are allowed.
+fn step(hz: Option<f32>, free: bool, most: Option<f32>) -> Option<f32> {
+    let hz = hz.filter(|h| *h > 1.0);
+    match (hz, most) {
+        // Whole beats of the screen, so that every picture stays for the same time.
+        (Some(hz), Some(m)) => Some((hz / m - 0.05).ceil().max(1.0)).filter(|n| *n > 1.0 || free).map(|n| n / hz),
+        (None, Some(m)) => Some(1.0 / m),
+        (Some(hz), None) => free.then(|| 1.0 / hz.max(24.0)),
+        _ => None,
+    }
+}
+
+/// Without a driver that waits, the game would draw as many pictures as it can. In handheld mode
+/// it draws every second one on most screens.
 fn keep(b: Res<Beat>, w: Query<&Window, With<PrimaryWindow>>, mut next: Local<Option<Instant>>) {
-    let (Some(hz), true) = (b.hz, w.single().is_ok_and(|w| w.present_mode == PresentMode::Mailbox)) else { return };
-    let (step, now) = (Duration::from_secs_f32(1.0 / hz.max(24.0)), Instant::now());
+    let free = w.single().is_ok_and(|w| w.present_mode == PresentMode::Mailbox);
+    let Some(step) = step(b.hz, free, handheld::on().then_some(handheld::MOST)) else { return };
+    let (step, now) = (Duration::from_secs_f32(step), Instant::now());
     let due = next.filter(|t| *t + step > now && *t < now + step).unwrap_or(now);
     std::thread::sleep(due.saturating_duration_since(now));
     *next = Some(due + step);
@@ -378,6 +399,21 @@ mod tests {
         }
         // Two beats a frame are still sixty and more.
         assert!(!at(16.7, 12.0, 120.0) && !at(13.9, 12.0, 144.0));
+    }
+
+    #[test]
+    fn handheld_frames_come_at_whole_beats() {
+        let at = |hz, free| step(hz, free, Some(30.0)).map(|s| s * 1000.0);
+        let near = |a: Option<f32>, b: f32| a.is_some_and(|a| (a - b).abs() < 0.05);
+        for (hz, ms) in [(60.0, 33.33), (59.94, 33.37), (90.0, 33.33), (120.0, 33.33), (50.0, 40.0), (75.0, 40.0), (144.0, 34.72)]
+        {
+            assert!(near(at(Some(hz), false), ms) && near(at(Some(hz), true), ms), "{hz}");
+        }
+        // A screen that is slow enough keeps the time by itself.
+        assert!(at(Some(30.0), false).is_none() && near(at(Some(30.0), true), 33.33) && near(at(None, false), 33.33));
+        // Without the mode nothing changes.
+        assert!(step(Some(60.0), false, None).is_none() && step(None, true, None).is_none());
+        assert_eq!(step(Some(60.0), true, None), Some(1.0 / 60.0));
     }
 
     #[test]

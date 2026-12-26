@@ -25,6 +25,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
 pub struct DisplayPlugin;
 
 impl Plugin for DisplayPlugin {
@@ -37,7 +39,7 @@ impl Plugin for DisplayPlugin {
             .add_systems(PreStartup, begin)
             .add_systems(Update, shade.run_if(resource_changed::<Quality>))
             .add_systems(Update, (window, choose, measure, apply, resize).chain());
-        if cfg!(any(target_os = "android", target_os = "ios")) {
+        if PHONE {
             app.add_systems(Last, rest);
         }
     }
@@ -57,7 +59,7 @@ struct Gauge {
 /// Seconds for a frame. Slower than this and the picture gets simpler. Phones are held at 30
 /// frames a second when they cannot keep up 60, because an uneven picture looks worse.
 pub fn slow() -> f32 {
-    if crate::bundle::phone() { 1.0 / 27.0 } else { 1.0 / 52.0 }
+    if PHONE || crate::handheld::on() { 1.0 / 27.0 } else { 1.0 / 52.0 }
 }
 
 /// Frames a second that a phone may draw.
@@ -81,7 +83,9 @@ fn rest(mut p: ResMut<Pace>) {
 }
 
 /// Size of the window at first.
-pub const WINDOW: Vec2 = Vec2::new(1600.0, 1000.0);
+pub fn first_size() -> (u32, u32) {
+    if crate::handheld::on() { crate::handheld::SIZE } else { (1600, 1000) }
+}
 
 pub fn mode(windowed: bool) -> WindowMode {
     if windowed { WindowMode::Windowed } else { WindowMode::BorderlessFullscreen(MonitorSelection::Current) }
@@ -116,7 +120,7 @@ fn window(me: Res<Profile>, args: Res<Args>, mut w: Query<&mut Window, With<Prim
             // A game that began in full screen has no window to go back to, only a tiny one.
             let was = w.resolution.size();
             if mode == WindowMode::Windowed {
-                let back = size.unwrap_or(WINDOW);
+                let back = size.unwrap_or_else(|| UVec2::from(first_size()).as_vec2());
                 w.resolution.set(back.x, back.y);
             } else {
                 *size = Some(was);
@@ -205,9 +209,8 @@ fn measure(
         _ => true,
     };
     let seen = windows.single().is_ok_and(|w| w.focused);
-    let phone = crate::bundle::phone();
     let fixed = args.tier.is_some() || me.settings.quality.is_some();
-    if args.headless || (fixed && !phone) || g.pick.is_some() || !calm || !seen || pipes.waiting() > 0 {
+    if args.headless || (fixed && !PHONE) || g.pick.is_some() || !calm || !seen || pipes.waiting() > 0 {
         g.times.clear();
         g.work.clear();
         return;
@@ -226,7 +229,7 @@ fn measure(
     let work = (!g.work.is_empty()).then(|| median(&mut g.work));
     g.times.clear();
     g.work.clear();
-    if phone && pace.most > EVEN {
+    if PHONE && pace.most > EVEN {
         if typical > 1.0 / 55.0 {
             info!("{:.0} ms a frame, so 30 frames a second from here on", typical * 1000.0);
             pace.most = EVEN;
@@ -273,7 +276,7 @@ fn apply(
     old.iter().for_each(|e| commands.entity(e).despawn());
     commands.remove_resource::<camera::MirrorPicture>();
     let size = target.as_ref().and_then(|t| images.get(&t.0.handle)).map(|i| i.size());
-    let size = size.or(windows.single().ok().map(|w| w.physical_size())).unwrap_or(UVec2::new(1600, 1000));
+    let size = size.or(windows.single().ok().map(|w| w.physical_size())).unwrap_or(first_size().into());
     camera::spawn(&mut commands, &mut images, &mut pictures, &q, target.map(|t| t.0.clone()), size);
     if let Some(mut o) = order {
         o.set_changed();

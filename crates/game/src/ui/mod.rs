@@ -112,6 +112,7 @@ pub enum Opt {
     Quality,
     Window,
     Vsync,
+    Handheld,
     Music,
     Effects,
     Ambience,
@@ -1156,6 +1157,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         }
         Opt::Window => s.windowed = !s.windowed,
         Opt::Vsync => s.vsync = !s.vsync,
+        Opt::Handheld => s.handheld = !s.handheld,
         Opt::Music => s.music = share(s.music),
         Opt::Effects => s.effects = share(s.effects),
         Opt::Ambience => s.ambience = share(s.ambience),

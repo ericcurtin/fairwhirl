@@ -13,6 +13,7 @@ mod crash;
 mod director;
 mod display;
 mod fx;
+mod handheld;
 mod insets;
 mod memory;
 mod opening;
@@ -63,10 +64,11 @@ fn tidy_memory() {
 fn main() -> AppExit {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     tidy_memory();
-    let args = studio::Args::read();
+    let mut args = studio::Args::read();
     if args.help {
         return AppExit::Success;
     }
+    handheld::begin(&mut args);
     let (pace, watch, sort, many) = (args.pace, args.watch, args.sort, args.many);
     if let Some(dir) = store::cache() {
         bevy::shader::keep_composed_in(dir);

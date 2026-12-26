@@ -159,6 +159,8 @@ pub struct Settings {
     pub measured: Option<Tier>,
     /// In a window. Otherwise the game fills the screen.
     pub windowed: bool,
+    /// Small picture, thirty frames a second and little memory, from the next start on.
+    pub handheld: bool,
     pub vsync: bool,
     /// 0 to 1.
     pub music: f32,
@@ -231,6 +233,7 @@ impl Default for Settings {
             quality: None,
             measured: None,
             windowed: false,
+            handheld: false,
             vsync: true,
             music: 0.5,
             effects: 0.8,

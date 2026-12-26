@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Mip levels for loaded pictures, so distant surfaces do not sparkle.
 
+use crate::handheld;
 use bevy::{
     asset::{
         AssetLoader, LoadContext, RenderAssetUsages,
@@ -18,7 +19,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{AstcBlock, AstcChannel, Extent3d, TextureDimension, TextureFormat},
 };
-use fairwhirl_texels::{Packed, chain, halve};
+use fairwhirl_texels::{Packed, chain, halve, most};
 use std::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
@@ -40,6 +41,23 @@ pub fn smooth_sampler(clamp: bool, aniso: u16) -> ImageSampler {
 /// Set on small machines: people get by without their largest pictures.
 pub static SMALL: AtomicBool = AtomicBool::new(false);
 
+/// The longest side in handheld mode, when the pictures are not the small ones already.
+fn limit(file: &Path, kind: &str) -> usize {
+    let name = file.to_string_lossy();
+    if name.starts_with("cover") || name.starts_with("ground") {
+        return usize::MAX;
+    }
+    // Which picture of a model is skin is not known here.
+    let use_ = if kind == "glb" && name.starts_with("people") {
+        "skin"
+    } else if kind == "glb" || name.contains("/tex/") {
+        ""
+    } else {
+        "loose"
+    };
+    most(&name, use_) as usize
+}
+
 /// Adds the smaller levels to a picture from a file, on the thread that reads it.
 fn complete(img: &mut Image, file: &Path) {
     let kind = file.extension().and_then(|e| e.to_str()).unwrap_or_default();
@@ -58,14 +76,20 @@ fn complete(img: &mut Image, file: &Path) {
         && d.size.height >= 32;
     let (w, h) = (d.size.width as usize, d.size.height as usize);
     let Some(data) = img.data.as_ref().filter(|v| ok && v.len() == w * h * 4) else { return };
-    let less = SMALL.load(Ordering::Relaxed) && w >= 1024 && h >= 1024 && file.starts_with("people");
-    let (all, n) =
-        if less { chain(&halve(data, w, h, data.chunks_exact(4).any(|p| p[3] < 250)), w / 2, h / 2) } else { chain(data, w, h) };
+    let times = if handheld::on() {
+        let most = limit(file, kind);
+        (0..5).find(|t| w.max(h) >> t <= most).unwrap_or(5)
+    } else {
+        (SMALL.load(Ordering::Relaxed) && w >= 1024 && h >= 1024 && file.starts_with("people")) as usize
+    };
+    let (mut small, holes) = (None, times > 0 && data.chunks_exact(4).any(|p| p[3] < 250));
+    for t in 0..times {
+        small = Some(halve(small.as_deref().unwrap_or(data), w >> t, h >> t, holes));
+    }
+    let (all, n) = chain(small.as_deref().unwrap_or(data), w >> times, h >> times);
     let clamp = matches!(&img.sampler, ImageSampler::Descriptor(s) if s.address_mode_u == ImageAddressMode::ClampToEdge);
     img.data = Some(all);
-    if less {
-        (img.texture_descriptor.size.width, img.texture_descriptor.size.height) = (w as u32 / 2, h as u32 / 2);
-    }
+    (img.texture_descriptor.size.width, img.texture_descriptor.size.height) = ((w >> times) as u32, (h >> times) as u32);
     img.texture_descriptor.mip_level_count = n;
     img.sampler = smooth_sampler(clamp, 4);
     // Only the graphics card needs it from here on.

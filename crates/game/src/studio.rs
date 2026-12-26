@@ -19,6 +19,7 @@ use crate::{
     app::{Act, Mode, Plan, Profile, Round, Screen, Seat, Stage},
     camera,
     director::{Director, View},
+    handheld,
     insets::Insets,
     pipes::Pipes,
     play::{Feeling, Game, Moment, Motion, input::Fake},
@@ -30,6 +31,7 @@ use crate::{
 use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
     camera::{ImageRenderTarget, RenderTarget},
+    light::NotShadowCaster,
     log::{DEFAULT_FILTER, LogPlugin},
     pbr::PbrPlugin,
     prelude::*,
@@ -92,6 +94,8 @@ pub struct Args {
     pub sort: bool,
     /// Every material is handed over by itself, as on graphics cards that cannot choose one.
     pub split: bool,
+    /// See `handheld.rs`.
+    pub handheld: bool,
     pub help: bool,
 }
 
@@ -104,6 +108,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --windowed    start in a window, as scripts do; --fullscreen fills the screen
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
+  --handheld    1280x720, 30 frames a second, the simplest picture and little memory
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
   --pace        log every late frame and why, and the usual times every ten seconds
@@ -147,6 +152,7 @@ impl Args {
             windowed: None,
             sort: false,
             split: false,
+            handheld: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -167,6 +173,7 @@ impl Args {
                 "--headless" => a.headless = true,
                 "--gpu-sort" => a.sort = true,
                 "--split" => a.split = true,
+                "--handheld" => (a.handheld, a.size, a.fps) = (true, handheld::SIZE, handheld::MOST as u32),
                 "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
                 "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),
                 "--out" => a.out = v(),
@@ -234,7 +241,7 @@ pub fn engine(app: &mut App, args: &Args) {
     if !cfg!(windows) {
         card.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
     }
-    if crate::bundle::phone() {
+    if crate::bundle::lean() {
         // Blocks of graphics memory are up to 256 MB otherwise, and mostly empty.
         card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
@@ -260,7 +267,7 @@ pub fn engine(app: &mut App, args: &Args) {
             primary_window: Some(Window {
                 title: "Fairwhirl".into(),
                 name: Some("io.github.ericcurtin.fairwhirl".into()),
-                resolution: (1600, 1000).into(),
+                resolution: crate::display::first_size().into(),
                 mode: if phone {
                     WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
                 } else {
@@ -350,7 +357,7 @@ fn setup(
             commands.spawn(Readback::texture(target.handle)).observe(frame);
         }
     } else {
-        camera::spawn(&mut commands, &mut images, &mut pictures, &q, None, UVec2::new(1600, 1000));
+        camera::spawn(&mut commands, &mut images, &mut pictures, &q, None, crate::display::first_size().into());
     }
 }
 
@@ -420,6 +427,35 @@ fn bare(mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without
     roots.iter_mut().for_each(|mut v| _ = v.set_if_neq(Visibility::Hidden));
 }
 
+/// How many different pieces each model brings: every pair of a shape and a material is drawn by itself.
+fn sorts(w: &mut World) {
+    fn of<M: Material>(w: &mut World, out: &mut Vec<(bevy::asset::UntypedAssetId, bevy::asset::UntypedAssetId, bool)>) {
+        let mut seen = w.query::<(&Mesh3d, &MeshMaterial3d<M>, &ViewVisibility, Has<NotShadowCaster>)>();
+        out.extend(seen.iter(w).filter(|s| s.2.get()).map(|s| (s.0.id().untyped(), s.1.id().untyped(), !s.3)));
+    }
+    let mut all = vec![];
+    of::<StandardMaterial>(w, &mut all);
+    of::<world::kit::FoliageMaterial>(w, &mut all);
+    of::<crate::people::skin::SkinMaterial>(w, &mut all);
+    of::<world::woods::WoodsMaterial>(w, &mut all);
+    of::<world::land::GroundMaterial>(w, &mut all);
+    of::<world::grass::GrassMaterial>(w, &mut all);
+    of::<world::moving::FlowMaterial>(w, &mut all);
+    all.sort();
+    all.dedup_by_key(|p| (p.0, p.1));
+    let paints: std::collections::HashSet<_> = all.iter().map(|p| p.1).collect();
+    info!("{} different pieces with {} materials", all.len(), paints.len());
+    let server = w.resource::<AssetServer>();
+    let mut by = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    for (mesh, _, casts) in &all {
+        let e = by.entry(server.get_path(*mesh).map_or("made here".into(), |p| p.path().display().to_string())).or_default();
+        *e = (e.0 + 1, e.1 + *casts as usize);
+    }
+    let mut by: Vec<_> = by.into_iter().collect();
+    by.sort_by_key(|a| std::cmp::Reverse(a.1));
+    by.iter().take(60).for_each(|(n, (k, c))| info!("{k:4} pieces, {c} with a shadow, of {n}"));
+}
+
 fn census(w: &mut World) {
     let mut all = std::collections::BTreeMap::<String, (usize, usize)>::new();
     let mut seen = w.query::<(&Mesh3d, &ViewVisibility)>();
@@ -434,6 +470,7 @@ fn census(w: &mut World) {
     all.sort_by_key(|a| std::cmp::Reverse(a.1));
     info!("{} models on the screen", all.iter().map(|a| a.1.1).sum::<usize>());
     all.iter().take(24).for_each(|(n, (v, k))| info!("{:6} thousand corners in {k} of {n}", v / 1000));
+    sorts(w);
     type Paint = (Has<ImageNode>, Has<BackgroundGradient>, Has<BoxShadow>, Has<Text>);
     let mut flat = w.query::<(&ComputedNode, &InheritedVisibility, Option<&BackgroundColor>, Paint)>();
     let mut flat: Vec<_> = (flat.iter(w).filter(|n| n.1.get()))
