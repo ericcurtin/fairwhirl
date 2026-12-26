@@ -468,6 +468,8 @@ impl Stance {
                 trail(&mut p, 18.0, 0.0, 0.01);
                 p
             }
+            // After the strike the spine stays over the ball while hips and then chest turn to the target.
+            8.. if !self.stick() => self.goes_on(n, &set),
             8 => set(v(0.12, -0.02, -0.07), v(58.0, 8.0, -2.0), v(44.0, 33.0, -16.0), v(0.40, 0.88, 0.40), v(0.90, 0.02, 0.36))
                 .with(|p| trail(p, 36.0, 12.0, 0.03)),
             9 => set(v(0.14, 0.0, -0.05), v(76.0, 4.0, 0.0), v(82.0, 22.0, -10.0), v(0.47, 1.26, 0.24), v(0.10, 0.92, -0.32))
@@ -494,6 +496,56 @@ impl Stance {
                     p.look = v(1.0, 0.16, 0.02);
                     p.feet[0].yaw = 34.0;
                 }),
+        }
+    }
+
+    /// The keys after the strike.
+    fn goes_on(&self, n: usize, set: &dyn Fn(Vec3, Vec3, Vec3, Vec3, Vec3) -> Pose) -> Pose {
+        // Turned by `turn`, leaning towards the ball and back from the target.
+        let lean = |turn: f32, ball: f32, back: f32| v(turn, ball, -back);
+        let whole = self.lean + self.stoop();
+        let full = if self.style == SwingStyle::Elegant { 1.05 } else { 1.0 };
+        // Hips, how far they turn and lean, the same for the chest, end of the grip, shaft.
+        let one = |hips: Vec3, hip: [f32; 2], chest: [f32; 3], grip: Vec3, shaft: Vec3| {
+            set(hips, Vec3::ZERO, Vec3::ZERO, grip, shaft).with(|p| {
+                p.hip = lean(hip[0] * full, hip[1] * self.hinge(), 0.0);
+                p.chest = lean(chest[0] * full, chest[1] * whole, chest[2]);
+            })
+        };
+        let trail = |p: &mut Pose, heel: f32, yaw: f32, x: f32| {
+            p.feet[1].heel = heel;
+            p.feet[1].yaw = yaw;
+            p.feet[1].at.x += x;
+        };
+        match n {
+            8 => one(v(0.12, -0.03, -0.075), [62.0, 0.52], [40.0, 0.98, 10.0], v(0.40, 0.90, 0.42), v(0.90, 0.02, 0.36))
+                .with(|p| trail(p, 32.0, 12.0, 0.03)),
+            9 => {
+                one(v(0.15, -0.01, -0.06), [84.0, 0.36], [76.0, 0.74, 9.0], v(0.50, 1.38, 0.24), v(0.12, 0.92, -0.30)).with(|p| {
+                    trail(p, 56.0, 30.0, 0.06);
+                    p.look = v(0.80, -0.12, 0.52);
+                })
+            }
+            10 => self.goes_on(9, set).mix(&self.goes_on(11, set), 0.5).with(|p| {
+                p.chest = lean(98.0 * full, 0.36 * whole, 6.0);
+                p.grip = v(0.36, 1.60, -0.05);
+                p.shaft = v(-0.21, 0.74, -0.08).normalize();
+                p.club_face = v(-1.64, 0.05, -1.03);
+                p.taut = 0.0;
+                p.flat = 0.0;
+            }),
+            _ => one(v(0.16, 0.012, -0.02), [94.0, 0.0], [114.0, 0.08, 3.0], v(0.18, 1.60, -0.30), v(-0.45, -0.50, 0.75)).with(
+                |p| {
+                    p.taut = 0.0;
+                    p.flat = 0.0;
+                    p.club_face = v(-0.50, -0.40, -0.70);
+                    p.hands[0].elbow = v(1.0, 0.3, 0.0);
+                    p.hands[1].elbow = v(0.9, 0.0, 0.3);
+                    trail(p, 76.0, 52.0, 0.09);
+                    p.look = v(1.0, 0.16, 0.02);
+                    p.feet[0].yaw = 34.0;
+                },
+            ),
         }
     }
 
@@ -569,12 +621,18 @@ impl Stance {
         } else {
             (end, settle, 2.3)
         };
+        // Over the shoulder and down behind it: half way there the shaft lies level.
+        let over = short.mix(&end, 0.5).with(|q| {
+            let (a, b) = (short.shaft.normalize_or(Vec3::Y), end.shaft.normalize_or(Vec3::Y));
+            q.shaft = a.lerp(b, 0.5).normalize_or(Vec3::NEG_X);
+        });
         let keys = [
             (0.0, self.key(7)),
             (0.075 * slow, self.key(7).mix(&self.key(8), 0.55 + 0.45 * p)),
             (0.20 * slow, self.key(8).mix(&self.key(9), 0.35 + 0.65 * p)),
-            (0.36 * slow, short),
-            (0.52 * slow, end),
+            (0.35 * slow, short),
+            (0.46 * slow, over),
+            (0.58 * slow, end),
             (0.95 * slow, settle),
             (stay, settle),
             (stay + 1.0, easy),
