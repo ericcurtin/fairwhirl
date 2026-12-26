@@ -1050,7 +1050,7 @@ pub fn dribble(t: f32) -> (Pose, Option<super::act::Spare>) {
 pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
     use super::act::Spare;
     let base = cover(1.0);
-    let ball = v(0.04, 1.26, 0.34);
+    let ball = v(0.04, 1.26, 0.38);
     let sign = |k: f32| {
         base.with(|p| {
             p.grip = v(0.30, 1.05, 0.12);
@@ -1059,7 +1059,7 @@ pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
                 palm: v(0.8, -0.3, 0.0),
                 fingers: v(0.5, 0.1, 0.4),
                 curl: 0.75,
-                elbow: v(-0.6, -0.4, 0.0),
+                elbow: v(-1.0, -0.3, 0.2),
                 ..default()
             };
             p.chest = v(0.0, 8.0, 3.0);
@@ -1070,18 +1070,33 @@ pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
     };
     let kiss = sign(0.0).with(|p| {
         p.hands[1] = Hand {
-            at: v(-0.02, 1.50, 0.22),
+            at: v(-0.04, 1.49, 0.29),
             palm: v(0.1, 0.3, -1.0),
             fingers: v(0.4, 0.9, 0.0),
             curl: 0.6,
-            elbow: v(-0.5, -0.1, 0.0),
+            elbow: v(-1.2, -0.2, 0.5),
             ..default()
         };
         p.look = v(0.0, 0.0, 1.0);
         p.face = face(&[(SMIRK, 0.3), (0, 0.7), (1, 0.7)]);
     });
+    // Out past the shoulder, the elbow first, and up from there.
+    let out = base.with(|p| {
+        p.hands[1] = Hand {
+            at: v(-0.44, 1.52, 0.24),
+            palm: v(0.3, 0.2, -1.0),
+            fingers: v(0.1, 1.0, 0.0),
+            curl: 0.6,
+            elbow: v(-1.2, 0.1, 0.0),
+            ..default()
+        };
+        p.chest = v(-6.0, 0.0, 2.0);
+        p.look = v(0.05, 0.0, 1.0);
+        p.face = face(&[(SMILE, 0.6), (0, 0.8), (1, 0.4)]);
+    });
     let toss = base.with(|p| {
-        p.hands[1] = open(v(-0.26, 1.78, -0.16), v(0.0, 0.3, -1.0), v(-0.1, 1.0, -0.3));
+        p.hands[1] = open(v(-0.42, 1.78, -0.10), v(0.0, 0.3, -1.0), v(-0.1, 1.0, -0.3));
+        p.hands[1].elbow = v(-1.2, 0.0, 0.0);
         p.chest = v(-10.0, -8.0, 3.0);
         p.look = v(0.12, 0.05, 1.0);
         p.face = face(&[(SMILE, 1.0), (0, 1.0)]);
@@ -1092,16 +1107,17 @@ pub fn autograph(t: f32) -> (Pose, Option<super::act::Spare>) {
         keys.push((0.35 + 0.10 * i as f32, sign(i as f32 % 2.0 * 2.0 - 1.0)));
     }
     let (away, throw) = (1.68, 1.55);
-    keys.extend([(1.30, kiss), (1.42, kiss), (away, toss), (2.2, toss), (2.7, done), (9.0, done)]);
+    keys.extend([(1.30, kiss), (1.42, kiss), (1.58, out), (away, toss), (2.2, toss), (2.7, done), (9.0, done)]);
     let p = play(&keys, t);
     let at = if t < 1.12 {
         ball
     } else if t < away {
-        let a = ball.lerp(v(-0.02, 1.52, 0.27), smooth((t - 1.12) / 0.2));
-        a.lerp(v(-0.26, 1.86, -0.14), smooth((t - throw + 0.08) / 0.2))
+        // The fingers carry it round to where it is let go.
+        let held = p.hands[1].at + v(0.02, 0.02, 0.03).lerp(v(0.0, 0.08, 0.02), smooth((t - throw + 0.08) / 0.2));
+        ball.lerp(held, smooth((t - 1.12) / 0.2))
     } else {
         let u = t - away;
-        v(-0.26 - 0.6 * u, 1.86 + 4.2 * u - 4.9 * u * u, -0.14 - 5.2 * u)
+        v(-0.42 - 0.4 * u, 1.86 + 4.2 * u - 4.9 * u * u, -0.08 - 5.2 * u)
     };
     (p, (t > 0.3 && at.y > 0.0).then_some(Spare::At(at)))
 }
