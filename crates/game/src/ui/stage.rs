@@ -6,6 +6,7 @@ use crate::{
     app::{Book, Mode, Profile, Round, Screen, Stage},
     camera::{Eye, FOV},
     director::{Director, View},
+    display::PHONE,
     opening::{Act, Opening},
     people::{Actor, Arriving, Leaving, Who},
     play::Game,
@@ -67,11 +68,13 @@ fn scene(
     if s == Screen::Play && game.zip(round.as_ref()).is_some_and(|(g, r)| nearly_over(g.stage, r)) {
         s = Screen::Results;
     }
-    // The land is worked out while the pictures are still being read.
-    if order.is_none() && soon.is_none() && (ready.0 || s == Screen::Loading) && s != Screen::Play {
+    // On phones the land is worked out while the pictures are still being read. Computers win no time by that,
+    // and would need 200 MB more for a moment.
+    let early = PHONE && s == Screen::Loading;
+    if order.is_none() && soon.is_none() && (ready.0 || early) && s != Screen::Play {
         commands.insert_resource(Order { course: 0, hole: VIEW_HOLE, pin: 1, wind: Vec2::new(1.5, -2.0) });
     }
-    if loaded.is_none() && soon.is_none() && s == Screen::Loading {
+    if loaded.is_none() && soon.is_none() && early {
         // Asked for now, needed when the hole stands.
         _ = kit.person(&server, &gltfs, me.settings.worn(book.golfer(&me.golfer)));
     }
