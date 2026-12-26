@@ -312,6 +312,7 @@ pub fn engine(app: &mut App, args: &mut Args) {
         .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / args.fps as f64)));
     } else {
+        crate::crash::guard();
         app.add_plugins(plugins.set(WindowPlugin { primary_window: Some(window), ..default() }));
     }
 }
