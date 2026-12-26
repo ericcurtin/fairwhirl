@@ -30,7 +30,11 @@ case $1 in
     ;;
   macos*)
     at=$(mktemp -d)
-    hdiutil attach out/fairwhirl-macos-arm64.dmg -nobrowse -readonly -mountpoint "$at"
+    # Right after it was made the system may still be busy with it.
+    for i in 1 2 3 4 5 6; do
+      hdiutil attach out/fairwhirl-macos-arm64.dmg -nobrowse -readonly -mountpoint "$at" && break
+      [ $i -lt 6 ] && sleep 10
+    done
     [ -L "$at/Applications" ]
     cp -R "$at/Fairwhirl.app" /Applications/
     hdiutil detach "$at" || hdiutil detach -force "$at"
