@@ -13,9 +13,9 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Known faults**
 
-- **Android:** far too slow still. The only phone tried, a Redmi 13, reached 6 to 10 frames a second with 0.1.1, and the world stayed black after the start. The cause of the black world is found and repaired, but the repair has only been tried on a computer so far.
+- **Android:** the black world of 0.1.1 is repaired, seen on a Redmi 13, the only phone tried. The game is still far too slow there: 10 to 13 frames a second, and the first start takes about 45 seconds.
 - **Golfers:** an arm can go through the body or the clothes in some moves.
-- **Launch monitor:** the game still counts the club you chose on the screen, so choose the one you hit.
+- **Launch monitor:** the club is a guess from the measured numbers, and neighbouring clubs are often hard to tell apart. Correct it after the shot if it matters to you.
 - **Windows laptops with two graphics chips:** the picture could run at half speed. The game now notices this and goes round it, but that has not been tried on such a laptop yet. If it still looks jerky, switch off "Wait for the screen" in the settings.
 
 **Not tried by anybody yet:** playing on a Mac, on an iPhone or iPad, on Linux or Windows with an ARM processor, and with a game controller. The Approach R10 has worked with real balls on a Windows laptop; how exact it is was not checked. The other launch monitors were tested with recorded or made-up data only.

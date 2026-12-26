@@ -842,7 +842,7 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                         });
                     }
                     if s.sensor == SensorKind::R10 {
-                        text(p, t, "The R10 driver has not been tried with a real R10 yet. Close the phone app, switch the R10 on, then wait for Ready.", SMALL + 1.0, Face::Regular, hue(MUTED));
+                        text(p, t, "Worked with a real R10 on Windows, how exact it is was not checked. Close the phone app, switch the R10 on, then wait for Ready.", SMALL + 1.0, Face::Regular, hue(MUTED));
                     }
                 });
             });
