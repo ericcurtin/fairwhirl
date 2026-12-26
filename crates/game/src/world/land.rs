@@ -50,21 +50,24 @@ pub struct GroundLook {
 pub struct GroundExt {
     #[uniform(100)]
     pub look: GroundLook,
-    #[texture(101)]
-    #[sampler(103)]
+    #[texture(101, visibility(vertex, fragment))]
+    #[sampler(103, visibility(vertex, fragment))]
     pub field_a: Handle<Image>,
-    #[texture(102)]
+    #[texture(102, visibility(vertex, fragment))]
     pub field_b: Handle<Image>,
     #[texture(104, dimension = "2d_array")]
-    #[sampler(106)]
+    #[sampler(106, visibility(vertex, fragment))]
     pub colours: Handle<Image>,
     #[texture(105, dimension = "2d_array")]
     pub reliefs: Handle<Image>,
-    #[texture(107)]
+    #[texture(107, visibility(vertex, fragment))]
     pub noise: Handle<Image>,
 }
 
 impl MaterialExtension for GroundExt {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://fairwhirl/shaders/ground_vertex.wesl".into()
+    }
     fn fragment_shader() -> ShaderRef {
         "embedded://fairwhirl/shaders/ground.wesl".into()
     }

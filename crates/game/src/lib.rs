@@ -22,6 +22,7 @@ mod order;
 mod pace;
 mod pad;
 mod party;
+mod passes;
 mod people;
 mod pilot;
 mod pipes;
@@ -92,6 +93,7 @@ pub fn run(platform: impl Platform) -> AppExit {
     app.set_error_handler(bevy::ecs::error::error);
     studio::engine(&mut app, &mut args);
     embedded_asset!(app, "shaders/ground.wesl");
+    embedded_asset!(app, "shaders/ground_vertex.wesl");
     embedded_asset!(app, "shaders/sky.wesl");
     embedded_asset!(app, "shaders/water.wesl");
     embedded_asset!(app, "shaders/grass.wesl");
@@ -135,6 +137,9 @@ pub fn run(platform: impl Platform) -> AppExit {
     }
     platform::here().build(&mut app);
     cheap::lean(&mut app, sort);
+    if bundle::lean() {
+        passes::few(&mut app);
+    }
     threads::calm(&mut app, many);
     app.run()
 }
