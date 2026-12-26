@@ -866,12 +866,15 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
                 ))
                 .with_children(|p| {
                     for (name, value, on) in part {
-                        p.spawn((Node { width: px(112.0 * k), align_items: AlignItems::Center, ..col(0.0) }, When(*on)))
-                            .with_children(|p| {
-                                live(p, t, 33.0 * k * own, Face::Slant, Color::WHITE, *value);
-                                let e = live(p, t, if t.small { 11.0 } else { 13.0 } * own, Face::Semi, fade(WHITE, 0.88), *name);
-                                p.commands_mut().entity(e).insert(TextLayout::no_wrap());
-                            });
+                        p.spawn((
+                            Node { width: px(if t.small { 100.0 } else { 112.0 }), align_items: AlignItems::Center, ..col(0.0) },
+                            When(*on),
+                        ))
+                        .with_children(|p| {
+                            live(p, t, 33.0 * k * own, Face::Slant, Color::WHITE, *value);
+                            let e = live(p, t, 13.6 * own, Face::Semi, fade(WHITE, 0.88), *name);
+                            p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                        });
                     }
                 });
             }

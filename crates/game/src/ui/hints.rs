@@ -218,7 +218,7 @@ fn sign(p: &mut Kids, t: &Theme, s: Sign, k: f32) {
             };
             let (back, ink) = if stick { (Color::NONE, hue(SUN)) } else { (hue(SUN), hue(INK)) };
             p.spawn((n, BackgroundColor(back), BorderColor::all(hue(SUN)))).with_children(|p| {
-                text(p, t, if matches!(s, L | LeftStick) { "L" } else { "R" }, 13.0 * k, Face::Heavy, ink);
+                text(p, t, if matches!(s, L | LeftStick) { "L" } else { "R" }, 14.0 * k, Face::Heavy, ink);
             });
         }
         Start => {

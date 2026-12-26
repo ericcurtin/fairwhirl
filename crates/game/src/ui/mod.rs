@@ -867,6 +867,7 @@ fn serve(
             Tap::ShowKeys => {
                 desk.keys = !desk.keys;
                 desk.letters = !desk.typed.is_empty() as u8;
+                focus.tap = (!desk.keys).then_some(Tap::Favourite(desk.golfer));
             }
             Tap::Colour(i) => {
                 sound = "ui_move";
@@ -1161,6 +1162,10 @@ fn toasts(
     game: Option<Res<Game>>,
 ) {
     news.read().for_each(|n| add_toast(&mut queue, n.clone()));
+    // Whoever goes on to another page has seen enough of the round, and wants to see the page.
+    if !matches!(*screen.get(), Screen::Play | Screen::Results | Screen::Home) {
+        queue.retain(|n| matches!(n.kind, ToastKind::Note));
+    }
     let Ok((root, mut place, mut seen)) = stack.single_mut() else {
         commands.spawn((Notes, GlobalZIndex(30), pinned(col(10.0))));
         return;
