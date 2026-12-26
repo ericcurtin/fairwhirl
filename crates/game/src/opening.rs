@@ -3,13 +3,13 @@
 //! shader for it is ready and the picture runs evenly, so nothing heavy happens in view.
 
 use crate::{
-    app::{Profile, Screen},
+    app::{Profile, Screen, Toast, ToastKind},
     beat::{self, Beat},
     camera::Eye,
     display, memory,
     people::Arriving,
     pipes::Pipes,
-    quality::Quality,
+    quality::{Quality, SOFTWARE},
     studio::Args,
     ui::{self, gallery::Gallery},
     world::{Loaded, Order, Ready, Soon, kit::Kit, sky::Lit},
@@ -26,7 +26,10 @@ use bevy::{
     },
     ui::UiSystems,
 };
-use std::{sync::OnceLock, time::Instant};
+use std::{
+    sync::{OnceLock, atomic::Ordering},
+    time::Instant,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
@@ -253,6 +256,7 @@ fn fill(
     *shown += (o.share - *shown).max(0.0) * step.min(1.0);
     bars.iter_mut().for_each(|mut n| n.width = percent(*shown * 100.0));
     let word = match o.act {
+        _ if SOFTWARE.load(Ordering::Relaxed) => "No graphics driver found, so this takes some minutes",
         Act::Read => "Cutting the grass",
         Act::Build => "Raking the sand",
         _ if o.time > 1.5 && o.most > 0 => "Getting ready for the first time",
@@ -268,7 +272,14 @@ struct Curtain(f32);
 
 const LIFT: f32 = 0.5;
 
-fn curtain(mut commands: Commands, args: Res<Args>) {
+fn curtain(mut commands: Commands, args: Res<Args>, mut toasts: MessageWriter<Toast>) {
+    if SOFTWARE.load(Ordering::Relaxed) {
+        toasts.write(Toast {
+            kind: ToastKind::Note,
+            title: "No graphics driver found".into(),
+            text: "The processor draws the game, which is far too slow to play. Install the driver of your graphics card.".into(),
+        });
+    }
     if args.demo.is_none() {
         veil(&mut commands);
     }

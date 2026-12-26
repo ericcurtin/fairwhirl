@@ -33,6 +33,9 @@ impl Tier {
 /// Some graphics cards smooth edges with four samples but not with two.
 pub static FOUR: AtomicBool = AtomicBool::new(false);
 
+/// The processor draws, because there is no driver for a graphics card.
+pub static SOFTWARE: AtomicBool = AtomicBool::new(false);
+
 /// `--samples` and `--pixels`, to try things on a device. 0 for what belongs to the tier.
 pub static SAMPLES: AtomicU32 = AtomicU32::new(0);
 /// Hundredths of a million.
@@ -94,10 +97,10 @@ impl Quality {
         q.tried()
     }
 
-    /// The next simpler one, on phones and the like down to `plain`.
+    /// The next simpler one, down to `plain`.
     pub fn simpler(&self) -> Option<Self> {
         let lower = Tier::ALL.into_iter().rev().find(|t| *t < self.tier).map(Self::new);
-        lower.or((crate::bundle::lean() && !self.plain).then(Self::plain))
+        lower.or((!self.plain).then(Self::plain))
     }
 
     pub fn same(&self, other: &Self) -> bool {

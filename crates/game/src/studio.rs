@@ -116,7 +116,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --windowed    start in a window, as scripts do; --fullscreen fills the screen
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
-  --plain       the step below lowest, which the game takes by itself on slow phones
+  --plain       the step below lowest, which the game takes by itself where it has to
   --handheld    1280x720, 30 frames a second, the simplest picture and little memory
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
@@ -284,16 +284,17 @@ pub fn engine(app: &mut App, args: &mut Args) {
     let render_creation = ready.unwrap_or_else(|| card.into());
     plugins = plugins.set(RenderPlugin { render_creation, ..default() });
     let phone = cfg!(any(target_os = "android", target_os = "ios"));
+    let windowed = args.windowed.unwrap_or_else(crate::store::windowed);
     let mut window = Window {
         title: "Fairwhirl".into(),
         name: Some("io.github.ericcurtin.fairwhirl".into()),
         resolution: crate::display::first_size().into(),
-        mode: if phone {
-            WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
-        } else {
-            crate::display::mode(args.windowed.unwrap_or_else(crate::store::windowed))
-        },
+        mode: if phone { WindowMode::BorderlessFullscreen(MonitorSelection::Primary) } else { crate::display::mode(windowed) },
         desired_maximum_frame_latency: args.latency,
+        // See `display::show`. Not tried on macOS, so there it is visible at once.
+        visible: phone || cfg!(target_os = "macos"),
+        // X11 shows it small for a moment before it fills the screen, and an empty frame is ugly.
+        decorations: windowed || !cfg!(target_os = "linux"),
         prefers_home_indicator_hidden: true,
         prefers_status_bar_hidden: true,
         // A swing may start at the edge of the screen.
@@ -310,6 +311,7 @@ pub fn engine(app: &mut App, args: &mut Args) {
         .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / args.fps as f64)));
     } else {
+        crate::crash::guard();
         app.add_plugins(plugins.set(WindowPlugin { primary_window: Some(window), ..default() }));
     }
 }

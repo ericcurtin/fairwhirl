@@ -2,12 +2,12 @@
 //! Picture quality, full screen and vsync.
 
 use crate::{
-    app::{Profile, Screen, Stage},
+    app::{Profile, Screen, Settings, Stage},
     beat::{self, Beat},
     camera::{self, Eye, Front, Mirror, Small},
     pipes::Pipes,
     play::Game,
-    quality::{FOUR, Quality, Tier},
+    quality::{FOUR, Quality, SOFTWARE, Tier},
     studio::{Args, Target},
     world::{Loaded, Order, mips::SMALL},
 };
@@ -40,6 +40,7 @@ impl Plugin for DisplayPlugin {
             // No lamp casts a shadow, and the engine keeps 25 MB for it.
             .insert_resource(PointLightShadowMap { size: 16 })
             .add_systems(PreStartup, begin)
+            .add_systems(Update, show)
             .add_systems(Update, shade.run_if(resource_changed::<Quality>))
             .add_systems(Update, (window, choose, measure, apply, resize).chain());
         if PHONE {
@@ -114,12 +115,31 @@ pub fn mode(windowed: bool) -> WindowMode {
 pub const KEYS: &str =
     if cfg!(target_os = "macos") { "Control, Command and F also switch." } else { "F11 or Alt+Enter also switch." };
 
+/// The computer may have been busy at the first start, so the second one measures again, once.
+fn look_again(s: &mut Settings, first: Tier) {
+    if !s.again && s.measured.is_some_and(|m| m < first) {
+        (s.measured, s.plain, s.again) = (None, false, true);
+    }
+}
+
+/// The window comes with the first picture, not black before it.
+fn show(pipes: Res<Pipes>, time: Res<Time<Real>>, mut w: Query<&mut Window, With<PrimaryWindow>>) {
+    if let Ok(mut w) = w.single_mut()
+        && !w.visible
+        && (pipes.page() || time.elapsed_secs() > 10.0)
+    {
+        w.visible = true;
+    }
+}
+
 /// Full screen or a window, by the usual keys of each system.
 pub fn switch(mut keys: ResMut<ButtonInput<KeyCode>>, mut me: ResMut<Profile>, mut args: ResMut<Args>) {
     let both = |k: &ButtonInput<KeyCode>, a, b| k.any_pressed(a) && k.any_pressed(b);
     use KeyCode::*;
     let mac = cfg!(target_os = "macos") && both(&keys, [ControlLeft, ControlRight], [SuperLeft, SuperRight]);
-    let alt = !cfg!(target_os = "macos") && keys.any_pressed([AltLeft, AltRight]);
+    // Both may come and go within one slow frame.
+    let alt = [AltLeft, AltRight];
+    let alt = !cfg!(target_os = "macos") && (keys.any_pressed(alt) || keys.any_just_pressed(alt));
     if keys.just_pressed(F11) || (alt && keys.just_pressed(Enter)) || (mac && keys.just_pressed(KeyF)) {
         // Nothing else may take it for a choice.
         keys.clear_just_pressed(Enter);
@@ -146,6 +166,7 @@ fn window(me: Res<Profile>, args: Res<Args>, mut w: Query<&mut Window, With<Prim
                 *size = Some(was);
             }
             w.mode = mode;
+            w.decorations = true;
         }
     }
 }
@@ -156,7 +177,7 @@ fn guess(kind: &str) -> Tier {
         _ if cfg!(target_os = "android") => Tier::Lowest,
         _ if cfg!(target_os = "ios") => Tier::Low,
         "DiscreteGpu" => Tier::High,
-        "Cpu" => Tier::Low,
+        "Cpu" => Tier::Lowest,
         _ => Tier::Medium,
     }
 }
@@ -168,7 +189,7 @@ fn shade(q: Res<Quality>, mut map: ResMut<DirectionalLightShadowMap>) {
 
 /// Before the cameras are made and anything is read.
 fn begin(
-    me: Res<Profile>,
+    mut me: ResMut<Profile>,
     args: Res<Args>,
     card: Option<Res<RenderAdapterInfo>>,
     adapter: Option<Res<RenderAdapter>>,
@@ -178,10 +199,17 @@ fn begin(
         let two = |f| a.get_texture_format_features(f).flags.sample_count_supported(2);
         FOUR.store(![TextureFormat::Rgba16Float, TextureFormat::Depth32Float].into_iter().all(two), Ordering::Relaxed);
     }
+    let first = card.as_ref().map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)));
+    let software = card.is_some_and(|c| c.device_type == wgpu::DeviceType::Cpu);
+    SOFTWARE.store(software && !args.headless, Ordering::Relaxed);
+    if !args.headless {
+        look_again(&mut me.settings, first);
+    }
     let own = if args.headless { Some(q.tier) } else { me.settings.measured };
-    let first = || card.map_or(Tier::Medium, |c| guess(&format!("{:?}", c.device_type)));
-    let t = args.tier.or(me.settings.quality).or(own).unwrap_or_else(first);
-    let plain = args.plain || (me.settings.plain && args.tier.or(me.settings.quality).is_none() && t == Tier::Lowest);
+    let t = args.tier.or(me.settings.quality).or(own).unwrap_or(first);
+    let plain = args.plain
+        || (SOFTWARE.load(Ordering::Relaxed) && args.tier.or(me.settings.quality).is_none())
+        || (me.settings.plain && args.tier.or(me.settings.quality).is_none() && t == Tier::Lowest);
     *q = if plain { Quality::plain() } else { Quality::new(t) };
     SMALL.store(t <= Tier::Low, Ordering::Relaxed);
 }
@@ -382,7 +410,7 @@ mod tests {
 
     #[test]
     fn keys_switch_between_window_and_full_screen() {
-        let old: crate::app::Settings = serde_json::from_str(r#"{"fullscreen":false}"#).unwrap();
+        let old: Settings = serde_json::from_str(r#"{"fullscreen":false}"#).unwrap();
         assert!(!old.windowed, "a save from before fills the screen too");
         let mut app = App::new();
         app.init_resource::<ButtonInput<KeyCode>>().init_resource::<Profile>().insert_resource(Args::read());
@@ -398,5 +426,18 @@ mod tests {
         assert_eq!(press(&[], KeyCode::F11), (true, false));
         assert_eq!(press(&[KeyCode::AltLeft], KeyCode::Enter), (false, false));
         assert_eq!(press(&[], KeyCode::Enter), (false, true));
+    }
+
+    #[test]
+    fn a_busy_first_start_does_not_decide_for_good() {
+        let mut s = Settings { measured: Some(Tier::Lowest), plain: true, ..default() };
+        look_again(&mut s, Tier::Medium);
+        assert_eq!((s.measured, s.plain), (None, false));
+        s.measured = Some(Tier::Low);
+        look_again(&mut s, Tier::Medium);
+        assert_eq!(s.measured, Some(Tier::Low), "only once");
+        let mut s = Settings { measured: Some(Tier::Medium), ..default() };
+        look_again(&mut s, Tier::Medium);
+        assert_eq!(s.measured, Some(Tier::Medium), "nothing to win");
     }
 }

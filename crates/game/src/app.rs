@@ -159,6 +159,8 @@ pub struct Settings {
     pub measured: Option<Tier>,
     /// Even the lowest one was too slow.
     pub plain: bool,
+    /// A second start has measured again.
+    pub again: bool,
     /// In a window. Otherwise the game fills the screen.
     pub windowed: bool,
     /// Small picture, thirty frames a second and little memory, from the next start on.
@@ -235,6 +237,7 @@ impl Default for Settings {
             quality: None,
             measured: None,
             plain: false,
+            again: false,
             windowed: false,
             handheld: false,
             vsync: true,
