@@ -120,8 +120,7 @@ fn teeth_stay_behind_the_chin() {
         all.into_iter().map(|t| t.join().expect("the test itself failed")).collect()
     });
     // Spectators have one face for good. Everybody else must have been looked at.
-    let blind: Vec<_> =
-        done.iter().filter(|(n, b)| b.is_none() && !n.starts_with("fan_") && !n.starts_with("guest_")).collect();
+    let blind: Vec<_> = done.iter().filter(|(n, b)| b.is_none() && !n.starts_with("fan_") && !n.starts_with("guest_")).collect();
     assert!(blind.is_empty(), "no moving face found: {blind:?}");
     let list: Vec<_> = done.into_iter().filter_map(|d| d.1).flatten().collect();
     assert!(list.is_empty(), "{} places\n{}", list.len(), list.join("\n"));
