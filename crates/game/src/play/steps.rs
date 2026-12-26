@@ -254,22 +254,7 @@ impl Game {
         };
         let mut sim = Sim::new(start + DVec3::Y * lift, launch, self.heading, self.air, Some(self.map.pin));
         sim.turf = self.turf;
-        let mut ahead = sim.clone();
-        let mut land_time = None;
-        while !ahead.ball.phase.done() {
-            ahead.step(&*self.map, &mut |_| {});
-            if ahead.landed.is_some() && land_time.is_none() {
-                land_time = Some(ahead.time);
-            }
-        }
         self.live = Some(Live {
-            path: vec![sim.ball.pos.as_vec3()],
-            times: vec![0.0],
-            end: ahead.ball.pos,
-            end_time: ahead.time,
-            land_time: land_time.unwrap_or(ahead.time),
-            land: ahead.landed.unwrap_or(ahead.ball.pos),
-            sim,
             club: self.club,
             launch,
             contact,
@@ -278,8 +263,7 @@ impl Game {
             power,
             measured,
             before: ball,
-            spare: 0.0,
-            freeze: 0.0,
+            ..Live::new(sim, &self.map)
         });
         self.go(Stage::Flight);
     }

@@ -119,6 +119,37 @@ pub struct Live {
 }
 
 impl Live {
+    /// A ball that sets off, with the end of its way worked out.
+    pub fn new(sim: Sim, map: &HoleMap) -> Self {
+        let mut ahead = sim.clone();
+        let mut land_time = None;
+        while !ahead.ball.phase.done() {
+            ahead.step(map, &mut |_| {});
+            if ahead.landed.is_some() && land_time.is_none() {
+                land_time = Some(ahead.time);
+            }
+        }
+        Self {
+            path: vec![sim.ball.pos.as_vec3()],
+            times: vec![0.0],
+            end: ahead.ball.pos,
+            end_time: ahead.time,
+            land_time: land_time.unwrap_or(ahead.time),
+            land: ahead.landed.unwrap_or(ahead.ball.pos),
+            before: sim.ball.pos,
+            sim,
+            club: Club::Driver,
+            launch: Launch::default(),
+            contact: Contact::default(),
+            heading: 0.0,
+            from: Surface::Tee,
+            power: 1.0,
+            measured: None,
+            spare: 0.0,
+            freeze: 0.0,
+        }
+    }
+
     pub fn pos(&self) -> Vec3 {
         // Between two fixed steps.
         let p = self.sim.ball.pos + self.sim.ball.vel * if self.sim.ball.phase.done() { 0.0 } else { self.spare };

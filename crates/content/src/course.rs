@@ -436,6 +436,13 @@ pub struct Build {
     pub leaves: f64,
 }
 
+impl Build {
+    /// Leaves from the ground up, higher than the grass.
+    pub fn bushy(&self) -> bool {
+        self.base < 0.5 && self.crown >= 1.0 && self.leaves > 0.3 && self.height < 5.0
+    }
+}
+
 impl Kind {
     pub const ALL: [Kind; 57] = [
         Kind::Pine,

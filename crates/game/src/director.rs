@@ -65,6 +65,8 @@ pub struct Director {
     after: Vec3,
     /// Seconds a landed ball has been out of sight.
     blind: f32,
+    /// The camera at the landing went to another place for it.
+    moved: bool,
 }
 
 /// A soft lamp beside the camera for close views against the sun.
@@ -156,7 +158,7 @@ fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
     let mut best = (now + 2.0, eye);
     for near in [1.0, 0.85, 0.7, 0.55] {
         for turn in [0.0f32, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4] {
-            for up in [0.0f32, -0.3, -0.6, 0.5, 1.0] {
+            for up in [0.0f32, -0.3, -0.6, 0.5, 1.0, 1.7, 2.5] {
                 let cost = (1.0 - near) * 3.0 + turn.abs() * 1.5 + up.abs() * 0.5;
                 if cost >= best.0 {
                     continue;
@@ -269,7 +271,26 @@ fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
     let t = l.sim.time as f32;
     let back = (3.5 + t * 3.0).min(8.0);
     let eye = above(map, p - dir * back + Vec3::Y * (1.1 + t * 0.5).min(2.2), 1.6);
+    // Over the trees on the way.
+    let clear = |up: f32| [-2.0, 0.0, 2.0, 5.0, 9.0].iter().all(|on| free(map, eye + dir * *on + Vec3::Y * up));
+    let eye = eye + Vec3::Y * (0..9).map(|i| i as f32).find(|up| clear(*up)).unwrap_or(0.0);
     View { eye, look: p + dir * 10.0 - Vec3::Y * (t * 0.6).min(1.5), fov: 0.86 }
+}
+
+/// Room for a camera: not over water, and not in a tree, a building or a wall.
+fn free(map: &HoleMap, p: Vec3) -> bool {
+    map.water(p.x as f64, p.z as f64).is_none() && clear_of(map, p)
+}
+
+/// Leaves close by would fill the picture too.
+fn clear_of(map: &HoleMap, p: Vec3) -> bool {
+    let q = p.as_dvec3();
+    let (x, z) = (glam::DVec3::X, glam::DVec3::Z);
+    let wall = |a, b| map.wall(a, b).is_some();
+    map.twigs(q) <= 0.0
+        && [x, -x, z, -z].iter().all(|d| map.twigs(q + *d) <= 0.0)
+        && map.post(q).is_none()
+        && !(wall(q - x * 0.5, q + x * 0.5) || wall(q - z * 0.5, q + z * 0.5) || wall(q + glam::DVec3::Y * 60.0, q))
 }
 
 /// Whether nothing stands between the camera and the ball: no slope, no edge of a bunker, no leaves, no wall.
@@ -288,38 +309,67 @@ fn sees(map: &HoleMap, eye: Vec3, ball: Vec3) -> bool {
     })
 }
 
-/// The nearest place to `eye` from which the ball can be seen: higher, then round it, then closer.
+/// The same without a twig in the way, but for those the ball lies under.
+fn sees_well(map: &HoleMap, eye: Vec3, ball: Vec3) -> bool {
+    let far = eye.distance(ball).max(0.1);
+    let steps = (far / 0.4).ceil() as usize;
+    let twigs = |i: usize| map.twigs(ball.lerp(eye, i as f32 / steps as f32).as_dvec3());
+    sees(map, eye, ball) && (1..steps).filter(|i| far * *i as f32 / steps as f32 > 1.2).all(|i| twigs(i) <= 0.0)
+}
+
+/// The nearest place to `eye` from which the ball can be seen: higher, then round it, then closer or lower. Over
+/// water, or past twigs, only when there is no other, as below a cliff. A ball deep in a bush is not seen from
+/// anywhere: then from outside of the bush.
 fn in_sight(map: &HoleMap, eye: Vec3, ball: Vec3) -> Vec3 {
+    along_with(map, eye, ball, &[])
+}
+
+/// The same for a camera that goes with the ball, which will be at `then`.
+fn along_with(map: &HoleMap, eye: Vec3, ball: Vec3, then: &[Vec3]) -> Vec3 {
     let from = eye - ball;
+    let mut next: Option<(usize, Vec3)> = None;
     for near in [1.0, 0.7, 0.45, 0.3] {
         for turn in [0.0, 0.4, -0.4, 0.9, -0.9, 1.6, -1.6, 2.4, -2.4, 3.1] {
-            for up in [0.0, 1.5, 3.0, 5.0] {
-                let p = above(map, ball + Quat::from_rotation_y(turn) * from * near + Vec3::Y * up, 1.5);
-                if map.water(p.x as f64, p.z as f64).is_none() && sees(map, p, ball) {
+            for up in [0.0, 1.5, 3.0, 5.0, -1.5, -3.0, 8.0] {
+                let room = if up < 0.0 { 0.7 } else { 1.5 };
+                let p = above(map, ball + Quat::from_rotation_y(turn) * from * near + Vec3::Y * up, room);
+                let blind = !sees(map, p, ball);
+                let wet = map.water(p.x as f64, p.z as f64).is_some();
+                let lost = then.iter().filter(|t| !sees_well(map, above(map, p + **t - ball, room), **t)).count();
+                let bad = wet as usize
+                    + lost
+                    + !sees_well(map, p, ball) as usize * 3
+                    + blind as usize * 6
+                    + !clear_of(map, p) as usize * 12;
+                if bad == 0 {
                     return p;
+                }
+                if next.is_none_or(|n| bad < n.0) {
+                    next = Some((bad, p));
                 }
             }
         }
     }
-    eye
+    next.map_or(eye, |n| n.1)
 }
 
-/// The place nearest to `eye` with a free view of the ball where it is and where it stops.
-fn both_in_sight(map: &HoleMap, eye: Vec3, now: Vec3, end: Vec3) -> Vec3 {
+/// The place nearest to `eye` with a free view of the ball where it is and where it stops, if there is one.
+fn both_in_sight(map: &HoleMap, eye: Vec3, now: Vec3, end: Vec3) -> Option<Vec3> {
     let from = (eye - end).with_y(0.0).normalize_or(Vec3::Z);
     let reach = (now - end).with_y(0.0).length();
+    let way = [0.0, 0.33, 0.67, 1.0].map(|k| above(map, now.lerp(end, k).with_y(f32::MIN), 0.02));
     for far in [9.0, 14.0, 6.0] {
         for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3, 3.1] {
             for up in [2.5, 5.0, 9.0] {
                 let p = end + Quat::from_rotation_y(turn) * from * (far + reach * 0.4) + Vec3::Y * up;
                 let p = above(map, p, 1.5);
-                if map.water(p.x as f64, p.z as f64).is_none() && sees(map, p, end) && sees(map, p, now) {
-                    return p;
+                if free(map, p) && way.iter().all(|w| sees_well(map, p, *w)) {
+                    return Some(p);
                 }
             }
         }
     }
-    in_sight(map, now + (eye - now).normalize_or(Vec3::Y) * 9.0, now)
+    None
 }
 
 /// Whether the ball stops near the flag.
@@ -327,11 +377,28 @@ fn at_the_pin(map: &HoleMap, l: &Live) -> bool {
     l.end.xz().distance(map.pin) < 45.0
 }
 
-fn rolling(map: &HoleMap, l: &Live) -> View {
+fn rolling(d: &Director, map: &HoleMap, l: &Live, dt: f32) -> View {
     let h = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
     let p = l.pos();
-    let eye = in_sight(map, above(map, p - h * 4.6 + Vec3::Y * 1.3, 1.0), p);
-    View { eye, look: p + h * 5.0 + Vec3::Y * 0.3, fov: 0.80 }
+    let usual = above(map, p - h * 4.6 + Vec3::Y * 1.3, 1.0);
+    // From where it was seen before, slowly back to the usual place, and only then from somewhere else.
+    let before = d.ball.filter(|_| d.kind == Kind::Follow).map_or(usual - p, |b| d.goal.eye - b);
+    let kept = above(map, p + before.lerp(usual - p, 1.0 - (-dt * 1.5).exp()), 1.0);
+    let eye = if clear_of(map, kept) && sees_well(map, kept, p) {
+        kept
+    } else {
+        // Where it will be, so that the next cut is not needed too soon.
+        let mut sim = l.sim.clone();
+        let then = [0.4, 0.8, 1.4, 2.0].map(|t| {
+            while sim.time < l.sim.time + t && !sim.ball.phase.done() {
+                sim.step(map, &mut |_| {});
+            }
+            sim.ball.pos.as_vec3()
+        });
+        along_with(map, kept, p, &then)
+    };
+    let on = (p - eye).with_y(0.0).normalize_or(h);
+    ball_in_picture(p, View { eye, look: p + on * 5.0 + Vec3::Y * 0.3, fov: 0.80 }, 0.6)
 }
 
 /// Stands past the landing spot and lets the ball come towards it.
@@ -353,12 +420,15 @@ fn landing(map: &HoleMap, l: &Live) -> View {
     };
     eye = above(map, eye, 1.7);
     for i in 0..6 {
-        if map.leaves(eye.as_dvec3()) <= 0.0 && map.water(eye.x as f64, eye.z as f64).is_none() {
+        if free(map, eye) {
             break;
         }
         eye = above(map, eye.lerp(mid, 0.18) + Vec3::Y * (i as f32 * 0.4), 1.7);
     }
-    View { eye: in_sight(map, eye, end), look: l.pos(), fov: 0.72 }
+    let eye = in_sight(map, eye, end);
+    // From where the ball lands to where it stops, if there is such a place.
+    let eye = if sees_well(map, eye, land) { eye } else { both_in_sight(map, eye, land, end).unwrap_or(eye) };
+    View { eye, look: l.pos(), fov: 0.72 }
 }
 
 /// A pass over the hole from the green back to the tee, ending behind the player.
@@ -506,48 +576,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         },
         Stage::Flight => match &g.live {
             None => (d.kind, d.now, 0.0),
-            Some(l) => {
-                let t = l.sim.time as f32;
-                let putt = l.club == Club::Putter;
-                let air = l.land_time as f32;
-                let run = l.end.distance(l.before) as f32;
-                if putt {
-                    // Beside a short one the camera would cut the golfer in half: it stays behind them.
-                    if t < 0.35 || run < SHORT {
-                        (Kind::Address, base, 9.0)
-                    } else {
-                        (Kind::Address, follow(&g.map, l, left), 3.2)
-                    }
-                } else if t < 1.15 || (air < 1.4 && run < 12.0) || (air < 3.9 && t < air - 1.5) {
-                    // Stay with the golfer and lift the eyes after the ball.
-                    let p = l.pos();
-                    let away = (p - base.eye).length();
-                    let look = base.look.lerp(p, (t * 1.6).min(0.85));
-                    let v = View { eye: base.eye + Vec3::Y * 0.1, look, fov: base.fov - (away * 0.0008).min(0.12) };
-                    (Kind::Address, v, 8.0)
-                } else if t < air - 1.5 || air < 1.4 {
-                    // A thin shot that runs along the ground too: from the tee it would be too small to see.
-                    (Kind::Follow, follow(&g.map, l, left), 5.0)
-                } else if t > air + 1.4 && l.end_time as f32 - air > 5.0 && !at_the_pin(&g.map, l) {
-                    // A long roll: low behind the ball, with the hole ahead.
-                    (Kind::Follow, rolling(&g.map, l), 5.0)
-                } else {
-                    let mut v = *d.land.get_or_insert_with(|| landing(&g.map, l));
-                    // Rolled behind an edge: another place, from which it is seen now and at the end.
-                    let hidden = t > air && !sees(&g.map, v.eye, l.pos());
-                    d.blind = if hidden { d.blind + dt } else { 0.0 };
-                    if d.blind > 0.4 {
-                        v.eye = both_in_sight(&g.map, v.eye, l.pos(), l.end.as_vec3());
-                        (d.land, d.blind) = (Some(v), -1.0);
-                    }
-                    // Closer and closer once it is down, or it is a dot while it rolls.
-                    let far = (v.eye - l.pos()).length();
-                    let close = (2.0 * (2.3 / far).atan()).clamp(0.10, v.fov);
-                    let done = ((t - air) / (l.end_time as f32 - air).clamp(0.8, 2.5)).clamp(0.0, 1.0);
-                    let fov = v.fov + (close - v.fov) * done * done * (3.0 - 2.0 * done);
-                    (Kind::Landing, View { look: l.pos() + Vec3::Y * 0.15, fov, ..v }, 11.0)
-                }
-            }
+            Some(l) => in_flight(d, &g.map, l, base, left, dt),
         },
         Stage::Rest if d.kind == Kind::Landing || d.kind == Kind::Follow => {
             let v = d.now;
@@ -571,12 +600,65 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         }
         Stage::Replay => replay(g, d.now),
     };
+    go_to(d, &g.map, kind, want, speed, g.live.as_ref().map(Live::pos), dt)
+}
+
+/// The camera of a ball on its way, and how fast it goes there.
+fn in_flight(d: &mut Director, map: &HoleMap, l: &Live, base: View, left: bool, dt: f32) -> (Kind, View, f32) {
+    let t = l.sim.time as f32;
+    let putt = l.club == Club::Putter;
+    let air = l.land_time as f32;
+    let run = l.end.distance(l.before) as f32;
+    if putt {
+        // Beside a short one the camera would cut the golfer in half: it stays behind them.
+        if t < 0.35 || run < SHORT { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(map, l, left), 3.2) }
+    } else if t < 1.15 || (air < 1.4 && run < 12.0) || (air < 3.9 && t < air - 1.5) {
+        // Stay with the golfer and lift the eyes after the ball.
+        let p = l.pos();
+        let away = (p - base.eye).length();
+        let look = base.look.lerp(p, (t * 1.6).min(0.85));
+        let v = View { eye: base.eye + Vec3::Y * 0.1, look, fov: base.fov - (away * 0.0008).min(0.12) };
+        (Kind::Address, v, 8.0)
+    } else if t < air - 1.5 || air < 1.4 {
+        // A thin shot that runs along the ground too: from the tee it would be too small to see.
+        (Kind::Follow, if t > air + 0.5 { rolling(d, map, l, dt) } else { follow(map, l, left) }, 5.0)
+    } else if d.kind == Kind::Follow && t > air
+        || (t > air + 1.4 || d.blind > 0.3) && l.end_time as f32 - air > 5.0 && !at_the_pin(map, l)
+    {
+        // A long roll: low behind the ball, with the hole ahead.
+        (Kind::Follow, rolling(d, map, l, dt), 5.0)
+    } else {
+        let mut v = *d.land.get_or_insert_with(|| landing(map, l));
+        // Rolled behind an edge: another place, from which it is seen now and at the end.
+        let hidden = t > air && !sees_well(map, v.eye, l.pos());
+        d.blind = if hidden { d.blind + dt } else { 0.0 };
+        if d.blind > 0.4 {
+            let place = both_in_sight(map, v.eye, l.pos(), l.end.as_vec3()).filter(|_| !d.moved);
+            let Some(eye) = place else {
+                return (Kind::Follow, rolling(d, map, l, dt), 5.0);
+            };
+            v.eye = eye;
+            (d.land, d.blind, d.moved) = (Some(v), 0.0, true);
+            // A cut: on the way there it would go through the land.
+            d.kind = Kind::None;
+        }
+        // Closer and closer once it is down, or it is a dot while it rolls.
+        let far = (v.eye - l.pos()).length();
+        let close = (2.0 * (2.3 / far).atan()).clamp(0.10, v.fov);
+        let done = ((t - air) / (l.end_time as f32 - air).clamp(0.8, 2.5)).clamp(0.0, 1.0);
+        let fov = v.fov + (close - v.fov) * done * done * (3.0 - 2.0 * done);
+        (Kind::Landing, View { look: l.pos() + Vec3::Y * 0.15, fov, ..v }, 11.0)
+    }
+}
+
+/// Cuts to the camera that is wanted, or moves there.
+fn go_to(d: &mut Director, map: &HoleMap, kind: Kind, want: View, speed: f32, ball: Option<Vec3>, dt: f32) -> View {
     if !matches!(kind, Kind::Landing | Kind::Rest) {
-        d.land = None;
+        (d.land, d.moved) = (None, false);
     }
     let cut = kind != d.kind && !(d.kind == Kind::Fly && kind == Kind::Address);
     d.kind = kind;
-    let (from, ball) = (d.goal, g.live.as_ref().map(Live::pos));
+    let from = d.goal;
     let gone = ball.zip(d.ball).map_or(Vec3::ZERO, |(b, a)| b - a);
     (d.goal, d.ball) = (want, ball);
     if cut || speed == 0.0 {
@@ -585,7 +667,15 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
     if kind == Kind::Follow {
         // Goes with the ball, and is slow only to turn round it.
         let with = |v: View| View { eye: v.eye + gone, look: v.look + gone, ..v };
-        return chase(with(d.now), with(from), want, dt, speed);
+        let v = chase(with(d.now), with(from), want, dt, speed);
+        let lost = |v: View| ball.is_some_and(|b| !sees(map, v.eye, b));
+        let v = if lost(v) && !lost(want) { chase(with(d.now), with(from), want, dt, speed * 5.0) } else { v };
+        // Somewhere else, or something in the way: a cut.
+        if with(from).eye.distance(want.eye) > 2.5 || !clear_of(map, v.eye) && clear_of(map, want.eye) {
+            return want;
+        }
+        // Not through the ground on the way.
+        return View { eye: above(map, v.eye, 0.7), ..v };
     }
     chase(d.now, from, want, dt, speed)
 }
@@ -701,7 +791,7 @@ pub fn replay_index(l: &Live, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fairwhirl_core::Rng;
+    use fairwhirl_core::{Air, Rng, Sim, flight::STEP};
     use glam::Vec3Swizzles;
 
     /// Frames of any length show the ball at the same place on the screen.
@@ -857,6 +947,116 @@ mod tests {
                 c.name
             );
         }
+    }
+
+    /// Shots from every tee and along every hole, seen by the camera as in the game: never in the ground, in a
+    /// tree or in a building, no hopping about, and the ball in the picture from the landing until it stops.
+    /// A ball that rolls through a thicket may be the one in a hundred.
+    #[test]
+    fn the_ball_is_seen_until_it_stops() {
+        for c in fairwhirl_content::courses() {
+            let all: Vec<_> = std::thread::scope(|s| {
+                let holes = c.holes.iter().enumerate();
+                let runs: Vec<_> = holes
+                    .map(|(i, h)| (i, h, fairwhirl_content::hole_seed(&c, i)))
+                    .map(|(i, h, seed)| s.spawn(move || watched(i + 1, &HoleMap::new(h, seed, 0))))
+                    .collect();
+                runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
+            });
+            let bad: Vec<_> = all.iter().filter(|f| !f.is_empty()).map(|f| f.join(", ")).collect();
+            println!("{}: {} shots, {} with a fault\n{}", c.name, all.len(), bad.len(), bad.join("\n"));
+            assert!(
+                all.len() > 300 && bad.len() * 100 <= all.len(),
+                "{}: {} of {}\n{}",
+                c.name,
+                bad.len(),
+                all.len(),
+                bad.join("\n")
+            );
+        }
+    }
+
+    /// The faults of every shot along a hole.
+    fn watched(hole: usize, map: &HoleMap) -> Vec<Vec<String>> {
+        const FRAME: f32 = 1.0 / 20.0;
+        let (axis, long) = (map.land.axis(), map.length());
+        let mut rng = Rng::new(hole as u64);
+        let shots: Vec<_> = (0..24)
+            .map(|n| {
+                let (share, club) =
+                    [(0.0, Club::Driver), (0.3, Club::Wood3), (0.5, Club::Iron5), (0.7, Club::Iron8), (0.85, Club::Sand)]
+                        [[0, 0, 1, 2, 3, 4][n % 6]];
+                let wide = if club == Club::Driver { 0.0 } else { rng.range(-18.0, 18.0) };
+                (axis.at(long * share) + glam::DVec2::X * wide, club, rng.range(-0.25, 0.25), rng.range(0.6, 1.0))
+            })
+            .filter(|s| map.water(s.0.x, s.0.y).is_none())
+            .collect();
+        let mut faults = vec![];
+        for (n, (from, club, turn, power)) in shots.into_iter().enumerate() {
+            let to = if club == Club::Driver { map.first_look(0) } else { map.pin } - from;
+            let heading = to.x.atan2(-to.y) + turn;
+            let start = glam::DVec3::new(from.x, map.height(from.x, from.y) + 0.03, from.y);
+            let sim = Sim::new(start, club.usual(power), heading, Air::default(), Some(map.pin));
+            let mut l = Live::new(sim, map);
+            (l.club, l.heading) = (club, heading);
+            let ahead = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
+            let base = behind(map, start.as_vec3(), ahead, false, false);
+            let mut d = Director { now: base, goal: base, kind: Kind::Address, aspect: 1.78, ..default() };
+            let (mut worst, mut blind) = (std::collections::BTreeMap::<&str, (f32, f32)>::new(), 0.0);
+            let mut cuts = 0;
+            while !l.sim.ball.phase.done() {
+                (0..(FRAME as f64 / STEP) as usize).for_each(|_| {
+                    if !l.sim.ball.phase.done() {
+                        l.sim.step(map, &mut |_| {})
+                    }
+                });
+                let last = d.now.eye;
+                let (kind, want, speed) = in_flight(&mut d, map, &l, base, false, FRAME);
+                d.now = go_to(&mut d, map, kind, want, speed, Some(l.pos()), FRAME);
+                if kind == Kind::Address {
+                    continue;
+                }
+                let (v, t) = (d.now, l.sim.time as f32);
+                let mut say = |what, much: f32| {
+                    let w = worst.entry(what).or_insert((t, much));
+                    w.1 = w.1.max(much);
+                };
+                let (x, z, eye) = (v.eye.x as f64, v.eye.z as f64, v.eye.as_dvec3());
+                let under = map.height(x, z).max(map.water(x, z).unwrap_or(f64::MIN)) as f32 + 0.4 - v.eye.y;
+                if under > 0.0 {
+                    say("camera in the ground", under);
+                }
+                if map.twigs(eye) > 0.0 || map.post(eye).is_some() {
+                    say("camera in a tree", 0.0);
+                }
+                if map.wall(eye + glam::DVec3::Y * 60.0, eye).is_some() {
+                    say("camera in a building", 0.0);
+                }
+                if t < l.land_time as f32 {
+                    continue;
+                }
+                cuts += (v.eye.distance(last) > 3.0) as usize;
+                // Down a cliff there is no single place for all of it.
+                if cuts as f32 > 3.0 + (t - l.land_time as f32) / 3.0 {
+                    say("another place", cuts as f32);
+                }
+                let on = v.sees(l.pos(), 1.78).is_some_and(|p| p.abs().max_element() < 0.95);
+                // A ball that comes down through a tree is among its leaves.
+                let deep = map.leaves(l.pos().as_dvec3() + glam::DVec3::Y * 0.1) > 0.0;
+                blind = if on && (deep || sees(map, v.eye, l.pos())) { 0.0 } else { blind + FRAME };
+                if blind > 0.8 {
+                    say("ball out of sight", blind);
+                }
+            }
+            let say = |(what, (t, much))| {
+                format!(
+                    "hole {hole}, shot {n} {club:?}: {what} at {t:.1} s of {:.1}, landed {:.1}, {much:.1}",
+                    l.end_time, l.land_time
+                )
+            };
+            faults.push(worst.into_iter().map(say).collect());
+        }
+        faults
     }
 
     /// The pass over a hole looks over the land, not at a wall of it, and never jumps.

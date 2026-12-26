@@ -810,7 +810,8 @@ impl HoleMap {
             if b.leaves * b.crown < 0.6 && b.trunk == 0.0 {
                 continue;
             }
-            let reach = b.crown * p.scale;
+            // As far as anything of it is seen.
+            let reach = b.crown * p.scale + 0.8;
             let lo = (DVec2::new(p.pos.x, p.pos.z) - reach) / HASH_CELL;
             let hi = (DVec2::new(p.pos.x, p.pos.z) + reach) / HASH_CELL;
             for x in libm::floor(lo.x) as i32..=libm::floor(hi.x) as i32 {
@@ -1022,13 +1023,14 @@ fn cubic(t: f64) -> [f64; 4] {
 impl HoleMap {
     /// The thickest of the crowns at `p`, taken `more` metres larger than they are. `full` tells what of
     /// one counts, by the way from its middle to the side and up.
-    fn crowns(&self, p: DVec3, more: f64, full: impl Fn(f64, f64) -> bool) -> f64 {
+    fn crowns(&self, p: DVec3, more: impl Fn(Kind) -> f64, full: impl Fn(f64, f64) -> bool) -> f64 {
         let key = (libm::floor(p.x / HASH_CELL) as i32, libm::floor(p.z / HASH_CELL) as i32);
         let Some(list) = self.near.get(&key) else { return 0.0 };
         let mut most = 0.0f64;
         for i in list {
             let t = &self.plants[*i as usize];
             let b = t.kind.build();
+            let more = more(t.kind);
             let (top, base) = (b.height * t.scale + more, b.base * t.scale - more);
             let y = p.y - t.pos.y;
             if y < base || y > top {
@@ -1042,9 +1044,11 @@ impl HoleMap {
         }
         most
     }
-    /// Leaves at `p` or right beside it, as a camera sees them: to the outermost twigs.
+    /// Leaves at `p` or right beside it, as a camera sees them: to the outermost twigs. Bushes are drawn a good
+    /// deal wider and higher than what of them stops a ball.
     pub fn twigs(&self, p: DVec3) -> f64 {
-        self.crowns(p, 0.25, |r, v| r * r * r * r + v * v * v * v < 1.0)
+        let more = |k: Kind| if k.build().bushy() { 0.8 } else { 0.25 };
+        self.crowns(p, more, |r, v| r * r * r * r + v * v * v * v < 1.0)
     }
 }
 
@@ -1098,7 +1102,7 @@ impl Ground for HoleMap {
         self.spot(x, z).off as f64 > BOUNDS && self.water(x, z).is_none()
     }
     fn leaves(&self, p: DVec3) -> f64 {
-        self.crowns(p, 0.0, |r, v| r * r + v * v < 0.86)
+        self.crowns(p, |_| 0.0, |r, v| r * r + v * v < 0.86)
     }
     fn post(&self, p: DVec3) -> Option<Post> {
         let key = (libm::floor(p.x / HASH_CELL) as i32, libm::floor(p.z / HASH_CELL) as i32);
