@@ -116,7 +116,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --windowed    start in a window, as scripts do; --fullscreen fills the screen
   --scale N     pixels for each unit of the interface, 2.6 on a phone
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
-  --plain       the step below lowest, which the game takes by itself on slow phones
+  --plain       the step below lowest, which the game takes by itself where it has to
   --handheld    1280x720, 30 frames a second, the simplest picture and little memory
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
@@ -294,6 +294,8 @@ pub fn engine(app: &mut App, args: &mut Args) {
             crate::display::mode(args.windowed.unwrap_or_else(crate::store::windowed))
         },
         desired_maximum_frame_latency: args.latency,
+        // See `display::show`.
+        visible: phone,
         prefers_home_indicator_hidden: true,
         prefers_status_bar_hidden: true,
         // A swing may start at the edge of the screen.

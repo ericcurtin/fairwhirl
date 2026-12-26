@@ -6,20 +6,24 @@ use bevy::{
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
-        render_resource::{PipelineCache, PipelineDescriptor},
+        render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor},
     },
 };
 use std::sync::{
     Arc,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
+/// How many are waiting, and whether text and buttons have been drawn.
 #[derive(Resource, Clone, Default)]
-pub struct Pipes(Arc<AtomicUsize>);
+pub struct Pipes(Arc<AtomicUsize>, Arc<AtomicBool>);
 
 impl Pipes {
     pub fn waiting(&self) -> usize {
         self.0.load(Ordering::Relaxed)
+    }
+    pub fn page(&self) -> bool {
+        self.1.load(Ordering::Relaxed)
     }
 }
 
@@ -35,7 +39,17 @@ impl Plugin for PipesPlugin {
     }
 }
 
-fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>, mut told: Local<usize>) {
+fn count(cache: Res<PipelineCache>, pipes: Res<Pipes>, mut told: Local<usize>, mut ready: Local<bool>) {
+    if !pipes.page() {
+        // They are drawn in the frame after the one that found them ready.
+        pipes.1.store(*ready, Ordering::Relaxed);
+        let mut own = cache.pipelines().filter(|p| match &p.descriptor {
+            PipelineDescriptor::RenderPipelineDescriptor(d) => d.label.as_ref().is_some_and(|l| l.starts_with("ui_")),
+            _ => false,
+        });
+        *ready =
+            own.next().is_some_and(|first| [first].into_iter().chain(own).all(|p| matches!(p.state, CachedPipelineState::Ok(_))));
+    }
     pipes.0.store(cache.waiting_pipelines().count(), Ordering::Relaxed);
     if crate::pace::on() {
         tell(&cache, &mut told);
