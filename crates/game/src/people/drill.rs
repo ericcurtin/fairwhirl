@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use fairwhirl_content::golfers::{Golfer, SwingStyle, golfers};
 use fairwhirl_core::Club;
 
-const DT: f32 = 1.0 / 60.0;
+pub(super) const DT: f32 = 1.0 / 60.0;
 /// Slow and fast computers.
 const RATES: [f32; 3] = [20.0, 30.0, 144.0];
 const FEELINGS: [Feeling; 6] =
@@ -69,7 +69,7 @@ pub(super) fn raw(name: &str) -> Option<Raw> {
 }
 
 /// What is wanted in each frame, and how fast.
-type Script = Vec<(&'static str, f32, Pose, f32)>;
+pub(super) type Script = Vec<(&'static str, f32, Pose, f32)>;
 
 fn add(to: &mut Script, dt: f32, name: &'static str, long: f32, f: impl Fn(f32) -> (Pose, f32)) {
     to.extend((0..(long / dt).ceil() as usize).map(|i| {
@@ -111,7 +111,7 @@ fn shot(st: &Stance, dt: f32, power: f32, f: Feeling, n: u32) -> Script {
 }
 
 /// Moves before a shot and for the camera.
-fn turns(st: &Stance, dt: f32) -> Vec<Script> {
+pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
     let mut all: Vec<Script> = vec![];
     let mut one = |name, long, f: &dyn Fn(f32) -> Pose| {
         let mut s = vec![];
@@ -141,7 +141,7 @@ fn turns(st: &Stance, dt: f32) -> Vec<Script> {
 }
 
 /// One frame as the game does it, on level ground.
-fn step(
+pub(super) fn step(
     skel: &Skeleton,
     st: &Stance,
     now: &mut Option<Pose>,
@@ -443,7 +443,7 @@ fn arms_stay_outside_in_a_swing() {
 }
 
 /// Every mood after a wait at the ball, and the way to the ball.
-fn asides(st: &Stance) -> Vec<Script> {
+pub(super) fn asides(st: &Stance) -> Vec<Script> {
     use Feeling::*;
     let names = |n: [&'static str; 3], f: Feeling| n.into_iter().enumerate().map(move |(n, name)| (name, f, n as u32));
     let moods = names(["pleased0", "pleased1", "pleased2"], Pleased)

@@ -933,8 +933,11 @@ pub(super) fn hip_hand(s: usize) -> Hand {
     }
 }
 
+/// Fingers bent until the tips are in the palm.
+const FIST: f32 = 1.4;
+
 pub(super) fn fist(at: Vec3, up: Vec3) -> Hand {
-    Hand { at, palm: v(0.0, 0.0, -1.0), fingers: up, curl: 1.0, ..default() }
+    Hand { at, palm: v(0.0, 0.0, -1.0), fingers: up, curl: FIST, ..default() }
 }
 
 pub(super) fn face(list: &[(usize, f32)]) -> [f32; 11] {
@@ -1054,13 +1057,12 @@ fn roar(t: f32) -> Pose {
     let base = hold_club();
     let a = base.with(|p| {
         p.hands[1] = fist(v(-0.05, 1.22, 0.24), v(0.6, 0.4, 0.1));
-        p.hands[1].elbow = v(-0.8, 0.3, 0.0);
         p.face = face(&[(ANGRY, 0.4), (JAW, 0.8), (SMILE, 0.6)]);
         p.chest = v(0.0, -6.0, 0.0);
         p.look = v(0.2, 0.15, 1.0);
     });
     let b = a.with(|p| {
-        p.hands[1] = fist(v(-0.42, 1.30, 0.34), v(-0.1, 1.0, 0.15));
+        p.hands[1] = Hand { palm: v(0.9, 0.0, -0.4), elbow: v(0.0, -0.6, 0.0), ..fist(v(-0.40, 1.50, 0.34), v(0.0, 1.0, 0.1)) };
         p.chest = v(-10.0, 12.0, 3.0);
         p.hips = v(0.0, -0.08, 0.0);
         p.face = face(&[(LAUGH, 0.8), (JAW, 0.6)]);
@@ -1130,11 +1132,11 @@ fn throw_club(t: f32) -> Pose {
     let up = base.with(|p| {
         p.hands[0].lock = 1.0;
         p.hands[1].lock = 1.0;
-        // In front of the shoulder, the lead elbow up: that arm goes round the chest.
-        p.grip = v(-0.24, 1.66, 0.22);
-        p.shaft = v(-0.45, 0.45, -0.77);
-        p.hands[0].elbow = v(0.6, 0.9, 0.9);
-        p.hands[1].elbow = v(-1.2, 0.2, 0.3);
+        // Beside the shoulder like a bat, the lead arm across the chest and under the chin.
+        p.grip = v(-0.22, 1.34, 0.42);
+        p.shaft = v(-0.45, 0.80, 0.10);
+        p.hands[0].elbow = v(0.3, 0.2, 0.9);
+        p.hands[1].elbow = v(-0.3, 0.0, 0.0);
         p.chest = v(-38.0, -8.0, 0.0);
         p.feet[0].at = v(0.2, 0.0, 0.26);
         p.feet[1].at = v(-0.18, 0.0, -0.04);
@@ -1143,7 +1145,7 @@ fn throw_club(t: f32) -> Pose {
     });
     // Up in front of the body, not through it.
     let lift = up.with(|p| {
-        p.grip = v(0.02, 1.30, 0.50);
+        p.grip = v(-0.04, 1.20, 0.48);
         p.shaft = v(-0.20, 0.90, 0.30);
         p.chest = v(-10.0, 0.0, 0.0);
     });
@@ -1166,11 +1168,10 @@ fn throw_club(t: f32) -> Pose {
         for s in 0..2 {
             let k = if s == 0 { 1.0 } else { -1.0 };
             p.hands[s] = Hand {
-                at: v(0.12 * k, 1.68, 0.02),
-                palm: v(-0.4 * k, -0.9, 0.0),
-                fingers: v(-0.7 * k, 0.4, -0.2),
+                at: v(0.085 * k, 1.775, 0.0),
+                palm: v(-0.25 * k, -1.0, 0.0),
+                fingers: v(-0.85 * k, 0.35, -0.25),
                 curl: 0.25,
-                elbow: v(0.9 * k, 0.7, 0.3),
                 ..default()
             };
         }
@@ -1189,7 +1190,6 @@ fn throw_club(t: f32) -> Pose {
                     curl: 0.2,
                     ..default()
                 };
-                p.hands[s].elbow = v(0.6 * k, 0.0, 0.0);
             }
         })
     };
@@ -1197,15 +1197,15 @@ fn throw_club(t: f32) -> Pose {
         &[
             (0.0, base),
             (0.24, lift),
-            (0.50, up),
-            (0.64, up),
-            (0.80, gone),
-            (1.15, gone),
-            (1.45, wide(1.56, 0.26)),
-            (1.75, sorry),
-            (3.2, sorry),
-            (3.65, wide(1.30, 0.26)),
-            (4.2, stand()),
+            (0.52, up),
+            (0.86, up),
+            (1.06, gone),
+            (1.35, gone),
+            (1.65, wide(1.56, 0.26)),
+            (1.95, sorry),
+            (3.3, sorry),
+            (3.8, wide(1.24, 0.30)),
+            (4.6, stand()),
             (9.0, stand()),
         ],
         t,
@@ -1213,7 +1213,7 @@ fn throw_club(t: f32) -> Pose {
 }
 
 /// When the club flies, and for how long.
-pub const THROW: (f32, f32) = (0.78, 1.5);
+pub const THROW: (f32, f32) = (0.94, 1.5);
 
 fn star(t: f32) -> Pose {
     let base = poised();
@@ -1275,14 +1275,8 @@ fn wink(t: f32) -> Pose {
 fn film(t: f32) -> Pose {
     let base = poised();
     let up = base.with(|p| {
-        p.hands[1] = Hand {
-            at: v(-0.30, 1.52, 0.44),
-            palm: v(0.25, 0.0, -1.0),
-            fingers: v(0.3, 0.95, 0.05),
-            curl: 0.35,
-            elbow: v(-0.3, -0.2, 0.0),
-            ..default()
-        };
+        p.hands[1] =
+            Hand { at: v(-0.30, 1.52, 0.44), palm: v(0.25, 0.0, -1.0), fingers: v(0.3, 0.95, 0.05), curl: 0.35, ..default() };
         p.look = v(-0.42, 0.02, 0.85);
         p.chest = v(-8.0, -3.0, -2.0);
         p.face = face(&[(SMILE, 0.9), (BROWS, 0.3)]);
@@ -1400,14 +1394,8 @@ fn shake_head(t: f32) -> Pose {
 fn despair(t: f32) -> Pose {
     let base = hold_club();
     let palm = base.with(|p| {
-        p.hands[1] = Hand {
-            at: v(-0.04, 1.57, 0.23),
-            palm: v(0.1, 0.0, -1.0),
-            fingers: v(0.25, 1.0, 0.0),
-            curl: 0.1,
-            elbow: v(-1.2, -0.1, 0.6),
-            ..default()
-        };
+        p.hands[1] =
+            Hand { at: v(-0.01, 1.62, 0.39), palm: v(0.1, 0.1, -1.0), fingers: v(0.5, 0.85, 0.14), curl: 0.1, ..default() };
         p.chest = v(0.0, 14.0, 0.0);
         p.look = v(0.0, -0.45, 0.9);
         p.face = face(&[(SAD, 1.0), (0, 0.9), (1, 0.9)]);
@@ -1422,7 +1410,6 @@ fn despair(t: f32) -> Pose {
     // Down past the shoulder, not through the chest.
     let past = palm.mix(&up, 0.5).with(|p| {
         p.hands[1].at = v(-0.36, 1.38, 0.42);
-        p.hands[1].elbow = v(-1.2, 0.0, 0.2);
     });
     play(&[(0.0, base), (0.4, palm), (1.3, palm), (1.55, past), (1.8, up), (2.5, up), (3.2, base), (9.0, base)], t)
 }

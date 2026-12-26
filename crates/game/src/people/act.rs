@@ -11,6 +11,7 @@ use super::{
 };
 use crate::{
     app::{Book, Play, Profile, Round, Screen, Stage},
+    director::Director,
     play::{Feeling, Game, Moment, Motion},
     quality::Quality,
     ui::{draw::Icon, kit::*},
@@ -387,6 +388,13 @@ pub fn felt(g: &Game, round: &Round, s: f32) -> f32 {
     }
     let putt = g.live.as_ref().is_none_or(|l| l.club == Club::Putter);
     (s - if putt && g.play(round.turn).finished.is_some() { 2.2 } else { 0.75 }).max(0.0)
+}
+
+/// Whether he has taken the flagstick out of the hole to wrestle with it. His hands change from the putter to it, and the
+/// hole is left without one, at the moment the camera cuts to him.
+pub fn wrestles(style: SwingStyle, g: &Game, round: &Round, d: &Director) -> bool {
+    let cross = matches!(g.motion, Motion::Feel(Feeling::Cross, _)) && g.play(round.turn).finished.is_some();
+    style == SwingStyle::SlapShot && cross && d.on_golfer()
 }
 
 /// How long to stay with a golfer after a shot. Any press goes on.

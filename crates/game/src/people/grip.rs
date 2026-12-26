@@ -254,13 +254,23 @@ impl Shape {
         while k < d + long[2] && tip(k).distance(knuckle) < long[2] {
             k += 0.0005;
         }
+        let end = knuckle + (tip(k) - knuckle).normalize_or(down) * long[2];
+        self.lay_thumb(&mut hold, knuckle, end, round(a0), top);
+        hold
+    }
+
+    /// Bends the thumb so that its last part runs from `knuckle` to `end`, bulging to `out`, the pad towards the grip.
+    fn lay_thumb(&self, hold: &mut Hold, knuckle: Vec3, end: Vec3, out: Vec3, top: Vec3) {
+        let (rest, turn, down) = (&self.joints[0], hold.turn, Vec3::NEG_Y);
+        let from = hold.wrist + turn * rest[0];
+        let long = [0, 1, 2].map(|j| rest[j].distance(rest[j + 1]));
         let line = knuckle - from;
         let c = line.length().min((long[0] + long[1]) * 0.998);
         let cos = ((long[0] * long[0] + c * c - long[1] * long[1]) / (2.0 * long[0] * c)).clamp(-1.0, 1.0);
         let dir = line.normalize_or(down);
-        let pole = round(a0).reject_from(dir).normalize_or(top);
+        let pole = out.reject_from(dir).normalize_or(top);
         let mid = from + dir * long[0] * cos + pole * long[0] * (1.0 - cos * cos).sqrt();
-        let points = [from, mid, knuckle, knuckle + (tip(k) - knuckle).normalize_or(down) * long[2]];
+        let points = [from, mid, knuckle, end];
         let mut q = turn;
         for j in 0..3 {
             let part = (rest[j + 1] - rest[j]).normalize();
@@ -275,7 +285,6 @@ impl Shape {
             hold.fingers[0][j] = q;
         }
         hold.joints[0] = points;
-        hold
     }
 
     /// The lead hand alone. `apart` turns it round to the target side, 0 to 1,
@@ -329,6 +338,27 @@ impl Shape {
     /// The trail hand by itself, `down` metres from the end.
     pub fn split(&self, side: f32, top: Vec3, down: f32) -> Hold {
         let lie = Lie { down, over: 24.0, slant: 52.0, along: 1.02, thumb: (20.0, 50.0, 0.90), trigger: 0.0 };
+        self.close(side, false, top, lie, 0.0)
+    }
+
+    /// An empty fist: closed on next to nothing, the thumb across the first two fingers.
+    pub fn fist(&self, side: f32, top: Vec3) -> Hold {
+        let lie = Lie { down: 0.30, over: 24.0, slant: 6.0, along: 0.80, thumb: (20.0, 70.0, 0.90), trigger: 0.0 };
+        let mut hold = Shape { fit: self.fit * 0.2, ..*self }.close(side, false, top, lie, 0.0);
+        let over = |finger: usize, part: usize, h: &Hold| {
+            let middle = h.joints[finger][1].lerp(h.joints[finger][2], 0.5);
+            let back = FLESH[finger][1].0 - FLESH[finger][1].1;
+            let out = middle.with_y(0.0).normalize_or(top);
+            (middle + out * (back + FLESH[0][part].0 + FLESH[0][part].1) * self.long, out)
+        };
+        let ((knuckle, out), (tip, _)) = (over(1, 1, &hold), over(2, 2, &hold));
+        self.lay_thumb(&mut hold, knuckle, tip, out, top);
+        hold
+    }
+
+    /// A fist round a pole, straight across the palm.
+    pub fn pole(&self, side: f32, top: Vec3, down: f32) -> Hold {
+        let lie = Lie { down, over: 24.0, slant: 6.0, along: 0.96, thumb: (20.0, 70.0, 0.90), trigger: 0.0 };
         self.close(side, false, top, lie, 0.0)
     }
 }

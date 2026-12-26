@@ -8,6 +8,8 @@ mod cloth;
 #[cfg(test)]
 mod drill;
 #[cfg(test)]
+mod feelings;
+#[cfg(test)]
 mod flesh;
 #[cfg(test)]
 mod framing;
@@ -101,6 +103,8 @@ pub struct Actor {
     club: Option<(String, Entity)>,
     /// The club is out of the hands: thrown, or swapped for the flagstick.
     without: bool,
+    /// Where the hands let go of it.
+    let_go: Option<Transform>,
     phone: Option<Entity>,
     stance: Option<Stance>,
     /// How they stand with every club.
@@ -177,6 +181,7 @@ impl Actor {
             pose: None,
             club: None,
             without: false,
+            let_go: None,
             phone: None,
             stance: None,
             stances: vec![],
@@ -665,15 +670,16 @@ fn act(
                 if let (Motion::Address, Some((turn, face))) = (motion, director.gaze) {
                     (want.look, want.face) = (Quat::from_rotation_y(-turn.to_radians()) * Vec3::X, face);
                 }
-                if let Motion::Feel(f, s) = motion {
-                    let (n, s) = (act::count(g, round), act::felt(g, round, s));
+                if let Motion::Feel(f, since) = motion {
+                    let (n, s) = (act::count(g, round), act::felt(g, round, since));
                     want = moves::feel(a.style, f, s, n);
                     if a.style == SwingStyle::Elegant && f == Feeling::Pleased && n % 3 == 2 {
                         (want, spare) = show::autograph(s);
                     }
-                    wrestles = a.style == SwingStyle::SlapShot && f == Feeling::Cross && g.play(round.turn).finished.is_some();
+                    wrestles = act::wrestles(a.style, g, round, &director);
                     if wrestles {
-                        want = show::wrestle(s);
+                        // He is at it when the camera comes to him.
+                        want = show::wrestle((since - 1.1).max(0.0));
                     }
                     want.root_yaw += 38.0;
                     rate = moves::settle(s);
@@ -955,14 +961,21 @@ fn act(
             {
                 *b = held;
                 if let Some(u) = thrown {
+                    // It turns over about its middle, from where the hands let go.
                     let u = u.min(THROW.1);
-                    let from = base * Transform::from_translation(Vec3::new(0.1, 1.35, 0.7) * k);
+                    let from = *a.let_go.get_or_insert(held);
+                    let middle = Vec3::NEG_Y * 0.6 * k;
+                    let start = from.transform_point(middle);
                     let dir = base.rotation * Vec3::new(0.25, 0.0, 1.0).normalize();
-                    let y = (from.translation.y + 4.6 * u - 4.9 * u * u).max(0.03);
-                    b.translation = from.translation.with_y(y) + dir * 6.5 * u;
-                    let spin = if y > 0.05 { u * 11.0 } else { 0.0 };
-                    let side = dir.cross(Vec3::Y);
-                    b.rotation = Quat::from_axis_angle(side, -spin) * Quat::from_rotation_arc(Vec3::NEG_Y, dir);
+                    let y = (start.y + 4.6 * u - 4.9 * u * u).max(0.03);
+                    b.rotation = if y > 0.05 {
+                        Quat::from_axis_angle(Vec3::Y.cross(dir), u * 11.0) * from.rotation
+                    } else {
+                        Quat::from_rotation_arc(Vec3::NEG_Y, dir)
+                    };
+                    b.translation = start.with_y(y) + dir * 6.5 * u - b.rotation * (middle * b.scale);
+                } else {
+                    a.let_go = None;
                 }
             }
         }

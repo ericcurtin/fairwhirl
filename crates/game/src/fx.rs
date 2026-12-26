@@ -2,7 +2,7 @@
 //! The ball, flag, tracer, marks on the ground and flying bits.
 
 use crate::{
-    app::{Hud, Profile, Round, Screen, Stage},
+    app::{Book, Hud, Profile, Round, Screen, Stage},
     camera::Eye,
     director,
     play::{Game, Moment},
@@ -27,7 +27,8 @@ impl Plugin for FxPlugin {
         app.init_resource::<Bits>()
             .add_systems(Startup, setup)
             .add_systems(Update, (furnish, burst).run_if(in_state(Screen::Play)))
-            .add_systems(PostUpdate, (ball, trace, marks, best_line, bits, flag).before(TransformSystems::Propagate));
+            .add_systems(PostUpdate, (ball, trace, marks, best_line, bits).before(TransformSystems::Propagate))
+            .add_systems(PostUpdate, flag.after(director::direct).before(TransformSystems::Propagate));
     }
 }
 
@@ -501,15 +502,20 @@ fn flag(
     eye: Query<&Transform, (With<Eye>, Without<Flag>)>,
     loaded: Option<Res<Loaded>>,
     d: Res<director::Director>,
+    (game, round, book): (Option<Res<Game>>, Option<Res<Round>>, Res<Book>),
 ) {
     let (Ok(eye), Some(l)) = (eye.single(), loaded) else { return };
+    let taken = game.zip(round).is_some_and(|(g, r)| {
+        let style = book.golfer(&r.players[r.turn].golfer).style;
+        crate::people::act::wrestles(style, &g, &r, &d)
+    });
     let t = time.elapsed_secs();
     let speed = l.order.wind.length();
     for (mut root, kids) in &mut q {
         // The flag stays readable from the tee.
         let far = root.translation.distance(eye.translation);
         // Somebody has pulled it out when it would stand before a golfer's face.
-        let there = !(d.on_golfer() && far < 7.0);
+        let there = !(taken || d.on_golfer() && far < 7.0);
         root.scale = Vec3::splat((far / 95.0).clamp(1.0, 2.6) * there as u32 as f32);
         if !there || far > 90.0 {
             continue;
