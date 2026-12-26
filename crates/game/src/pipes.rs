@@ -8,7 +8,7 @@ use bevy::{
     render::{
         Render, RenderApp, RenderSystems,
         render_asset::RenderAssets,
-        render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor},
+        render_resource::{CachedPipeline, CachedPipelineState, PipelineCache, PipelineDescriptor},
         texture::GpuImage,
     },
     ui_render::{ExtractedUiItem, ExtractedUiNodes},
@@ -115,6 +115,10 @@ fn count(
 
 /// Names every new shader with what sets it apart from the one most like it.
 fn tell(cache: &PipelineCache, told: &mut usize) {
+    let own = |p: &&CachedPipeline| matches!(p.descriptor, PipelineDescriptor::RenderPipelineDescriptor(_));
+    if cache.pipelines().filter(own).count() == *told {
+        return;
+    }
     let list = || {
         cache.pipelines().filter_map(|p| match &p.descriptor {
             PipelineDescriptor::RenderPipelineDescriptor(d) => {
