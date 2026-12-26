@@ -11,6 +11,7 @@ use crate::{
     shape::{Line, outline},
     terrain::{in_way, world},
 };
+use alloc::{format, string::String, vec, vec::Vec};
 use fairwhirl_core::{Air, Ground, Rng, Surface, round::PuttRule, swing::Skill};
 use glam::{DVec2, DVec3};
 

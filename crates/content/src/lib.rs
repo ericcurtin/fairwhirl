@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Courses, golfers and achievements as data, and the code that turns them into land.
+//! Without the feature `std` it needs no operating system.
+
+#![no_std]
+
+extern crate alloc;
+#[cfg(any(feature = "std", test))]
+extern crate std;
 
 pub mod awards;
 pub mod bot;
 pub mod course;
 pub mod golfers;
+#[cfg(feature = "std")]
 pub mod review;
 pub mod shape;
 pub mod terrain;

@@ -21,8 +21,8 @@ exputt = ["dep:threeputt", "dep:flightrelay"]
 
 [dependencies]
 fairwhirl-core.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json = { workspace = true, features = ["std"] }
 socket2 = "0.6"
 flightrelay = { version = "0.7", default-features = false, features = ["driver"], optional = true }
 ironsight = { version = "0.10.1", features = ["driver"], optional = true }

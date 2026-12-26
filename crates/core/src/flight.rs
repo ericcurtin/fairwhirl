@@ -247,7 +247,7 @@ impl Sim {
         let r = ratio.min(0.65);
         let cd = DRAG[0] + DRAG[1] * r + DRAG[2] * r * r + DRAG[3] * (DRAG_KNEE - reynolds).max(0.0);
         let cl = LIFT[0] * ratio / (LIFT[1] + ratio);
-        let k = 0.5 * self.air.density * std::f64::consts::PI * RADIUS * RADIUS * s / MASS;
+        let k = 0.5 * self.air.density * core::f64::consts::PI * RADIUS * RADIUS * s / MASS;
         let lift = self.ball.spin.cross(v).normalize_or_zero() * s;
         DVec3::new(0.0, -G, 0.0) - v * k * cd + lift * k * cl
     }
@@ -393,7 +393,8 @@ impl Sim {
         // between them, so a slope must be steep to start it again.
         let sinks = matches!(ground.surface(p.x, p.z), Surface::Tee | Surface::Fairway | Surface::FirstCut) as u8 as f64;
         let hold = feel.roll * (1.0 + sinks);
-        let slow = feel.roll * (1.0 + (s / 9.0).powi(2) + sinks * libm::exp(-(s / 0.8).powi(2))) * G * STEP;
+        let (fast, sunk) = (s / 9.0, s / 0.8);
+        let slow = feel.roll * (1.0 + fast * fast + sinks * libm::exp(-(sunk * sunk))) * G * STEP;
         if s <= slow && !sliding {
             // Stays put unless the slope beats the grass.
             if pull.length() * 5.0 / 7.0 < hold * G * 1.05 || s < 1e-9 {

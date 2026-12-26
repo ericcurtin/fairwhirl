@@ -6,13 +6,12 @@
 //! nobody else anything. The single save of the first version becomes the
 //! first player and is left where it was.
 
-use crate::app::{KEPT, Profile, Settings};
-use bevy::prelude::Resource;
-use fairwhirl_core::{
-    names,
-    progress::Day,
+use crate::{
+    app::{KEPT, Profile, Settings},
     save::{self, Loaded},
 };
+use bevy::prelude::Resource;
+use fairwhirl_core::{names, progress::Day};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -192,7 +191,7 @@ pub fn read(dir: &Path, today: Day) -> Found {
                     std::fs::rename(&from, format!("{}{end}.damaged", path.display())).ok();
                 }
             }
-            Loaded::Newer(_) => notes.push("One player's save is from a newer version and was left alone.".into()),
+            Loaded::Newer => notes.push("One player's save is from a newer version and was left alone.".into()),
             Loaded::New => {}
         }
     }
@@ -200,7 +199,7 @@ pub fn read(dir: &Path, today: Day) -> Found {
     let mut first = false;
     match save::load::<Device>(&dir.join("device.json")) {
         Loaded::Good(d) | Loaded::Restored(d) => device = d,
-        Loaded::Newer(_) => {
+        Loaded::Newer => {
             keep = false;
             notes.push("Your settings are from a newer version. Nothing will be saved.".into());
         }
@@ -221,7 +220,7 @@ pub fn read(dir: &Path, today: Day) -> Found {
                 all.push(p);
             }
             Loaded::Damaged => notes.push("Your save could not be read. It was kept beside the new one.".into()),
-            Loaded::Newer(_) => notes.push("Your old save is from a newer version and was left alone.".into()),
+            Loaded::Newer => notes.push("Your old save is from a newer version and was left alone.".into()),
             Loaded::New => {}
         }
     }
@@ -304,7 +303,7 @@ impl Roster {
                 self.add(me, p);
                 Ok(name)
             }
-            Loaded::Newer(_) => Err("That player is from a newer version of the game."),
+            Loaded::Newer => Err("That player is from a newer version of the game."),
             _ => Err(BAD),
         }
     }

@@ -3,6 +3,7 @@
 //! Everything uses event timestamps, so frame rate never changes a shot.
 
 use crate::{Club, Launch, Rng, Surface};
+use alloc::{vec, vec::Vec};
 use serde::{Deserialize, Serialize};
 
 /// A pointer or stick position. Units: 1.0 is a full pull. y grows downwards.

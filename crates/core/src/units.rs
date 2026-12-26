@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+use alloc::{format, string::String};
 use serde::{Deserialize, Serialize};
 
 pub const YARD: f64 = 0.9144;
 pub const FOOT: f64 = 0.3048;
 pub const MPH: f64 = 0.44704;
-pub const RPM: f64 = std::f64::consts::TAU / 60.0;
+pub const RPM: f64 = core::f64::consts::TAU / 60.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Units {

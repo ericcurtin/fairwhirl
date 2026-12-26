@@ -10,8 +10,14 @@ use crate::{
     round::{Card, PuttRule, Putting, Tees},
     units::Units,
 };
+use alloc::{
+    collections::BTreeMap,
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 
 /// Shots to the green count for "closest to the pin" from this far, metres.
 pub const APPROACH: f64 = 30.0;
@@ -164,7 +170,7 @@ impl What {
             }
             // Close enough that inches matter.
             What::HolePin | What::Pin if u == Units::Yards && v < 9.0 => {
-                let inches = (v / 0.0254).round() as u32;
+                let inches = libm::round(v / 0.0254) as u32;
                 format!("{} ft {} in", inches / 12, inches % 12)
             }
             What::HolePin | What::Pin if v < 9.0 => format!("{v:.2} m"),

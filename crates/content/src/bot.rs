@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Yardages, caddie advice and computer players.
 
-use crate::terrain::HoleMap;
+use crate::{shape::sq, terrain::HoleMap};
+use alloc::{vec, vec::Vec};
 use fairwhirl_core::{
     Air, Club, Ground, Launch, Phase, Rng, Sim, Surface,
     flight::yardage,
@@ -37,7 +38,7 @@ impl Bag {
     pub fn power_for(&self, club: Club, carry: f64) -> f64 {
         let Some(t) = self.carry.get(club as usize) else { return 1.0 };
         if carry <= t[0] {
-            return (POWERS[0] * (carry / t[0]).max(0.0).sqrt()).max(0.08);
+            return (POWERS[0] * libm::sqrt((carry / t[0]).max(0.0))).max(0.08);
         }
         for i in 0..7 {
             if carry <= t[i + 1] {
@@ -62,7 +63,7 @@ impl Bag {
 
 fn lookup(t: &[f64; 8], p: f64) -> f64 {
     if p <= 0.3 {
-        return t[0] * (p / 0.3).max(0.0).powi(2);
+        return t[0] * sq((p / 0.3).max(0.0));
     }
     let u = (p - 0.3) / 0.1;
     let i = (u as usize).min(6);

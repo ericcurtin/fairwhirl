@@ -7,8 +7,13 @@
 
 use crate::bests::{self, Bests, Feat, Hit, Scene};
 use crate::{Club, Rng, Surface, round::Card, round::HoleResult, round::ShotRecord, swing::Contact};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    format,
+    string::String,
+    vec::Vec,
+};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
 
 /// Days since 1 January 1970, local time.
 pub type Day = i32;
@@ -332,7 +337,7 @@ pub fn challenges(week: i32) -> [Challenge; 3] {
             (Metric::TotalDistance, [8000.0, 12000.0, 16000.0]),
         ],
     ];
-    std::array::from_fn(|i| {
+    core::array::from_fn(|i| {
         let (metric, goals) = pool[i][r.below(pool[i].len())];
         let hard = r.below(3);
         Challenge { slot: i as u8, metric, goal: goals[hard], xp: [300, 450, 650][hard] }
@@ -736,6 +741,7 @@ mod tests {
     use super::*;
     use crate::bests::Kind;
     use crate::round::{Outcome, Putting};
+    use alloc::vec;
 
     fn list() -> Vec<Achievement> {
         vec![
