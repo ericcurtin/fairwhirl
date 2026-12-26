@@ -294,8 +294,8 @@ pub fn engine(app: &mut App, args: &mut Args) {
             crate::display::mode(args.windowed.unwrap_or_else(crate::store::windowed))
         },
         desired_maximum_frame_latency: args.latency,
-        // See `display::show`.
-        visible: phone,
+        // See `display::show`. Not tried on macOS, so there it is visible at once.
+        visible: phone || cfg!(target_os = "macos"),
         prefers_home_indicator_hidden: true,
         prefers_status_bar_hidden: true,
         // A swing may start at the edge of the screen.
