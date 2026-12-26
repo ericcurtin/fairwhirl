@@ -21,7 +21,9 @@ def hands(p, D):
     """Cuts off the hands that have a glove, so the game shows one or the other. The skin ends sunk a little under the edge, so it never comes through a glove."""
     out = [p]
     for sd, (o, u, wrist) in D.hands.items():
-        p = out[0]; N = vnormals(p.v, p.F); f = np.where(p.v[:, 0] * (1 if sd == "l" else -1) > .2, (p.v - o) @ u - wrist, -1)
+        p = out[0]; N = vnormals(p.v, p.F); d = p.v - o; l = d @ u
+        # Beyond the wrist, and near the arm: the legs lie beyond it too.
+        f = np.where((p.v[:, 0] * (1 if sd == "l" else -1) > .2) & (np.linalg.norm(d - l[:, None] * u, axis=1) < .15), l - wrist, -1)
         for name, k in (("skin", [min(f[q]) < .012 for q in p.F]), ("bare_" + sd, [max(f[q]) > 0 for q in p.F])):
             F = [q for q, x in zip(p.F, k) if x]; ids = np.unique(np.concatenate(F)); mp = {a: b for b, a in enumerate(ids)}
             c = skin.Part(name, p.v[ids], [[mp[i] for i in q] for q in F], [t for t, x in zip(p.uv, k) if x], p.W[ids], {m: d[ids] for m, d in p.morphs.items()} if name == "skin" else {}, dict(p.mat, name="skin"))

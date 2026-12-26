@@ -47,6 +47,7 @@ def check(path):
             w = acc(a["WEIGHTS_0"]).sum(1)
             if np.abs(w - 1).max() > .02: bad.append(q["name"] + ": weights do not add up to 1")
             if not np.isfinite(v).all(): bad.append(q["name"] + ": broken positions")
+            if q["name"].startswith("bare_") and np.ptp(v, axis=0).max() > .3: bad.append(q["name"] + ": more than a hand")
         if q["name"] in ("skin", "lashes", "brows", "mouth", "moustache") and m.get("extras", {}).get("targetNames") != MORPHS: bad.append(q["name"] + ": morph names")
     if js.get("animations"): bad.append("has animations")
     if abs(low) > .002: bad.append(f"soles at {low:.3f}")
