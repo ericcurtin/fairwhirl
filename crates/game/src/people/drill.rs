@@ -446,14 +446,18 @@ fn asides(st: &Stance) -> Vec<Script> {
     let moods = names(["pleased0", "pleased1", "pleased2"], Pleased)
         .chain(names(["thrilled0", "thrilled1", "thrilled2"], Thrilled))
         .chain(names(["cross0", "cross1", "cross2"], Cross))
-        .chain(names(["furious0", "furious1", "furious2"], Furious));
+        .chain(names(["furious0", "furious1", "furious2"], Furious))
+        .chain([("record", Record, 0), ("calm", Calm, 0)]);
     let mut all: Vec<Script> = moods
         .map(|(name, f, n)| {
             let mut s = vec![];
             add(&mut s, DT, "finish", 0.3, |t| swing_pose(st, st.style, Motion::Through(3.3 + t, 1.0), t));
             add(&mut s, DT, name, 5.0, |t| (moves::feel(st.style, f, t, n), moves::settle(t)));
             if moves::hurls(st.style, f, n) {
-                s.retain(|f| f.0 == "finish" || f.1 <= THROW.0);
+                // From here the club flies by itself.
+                for f in s.iter_mut().filter(|f| f.0 == name && f.1 > THROW.0) {
+                    f.0 = "hurled";
+                }
             }
             s
         })
@@ -462,6 +466,12 @@ fn asides(st: &Stance) -> Vec<Script> {
     add(&mut way, DT, "to the ball", 0.5, |_| swing_pose(st, st.style, Motion::Wait, 0.0));
     add(&mut way, DT, "to the ball", 1.0, |t| swing_pose(st, st.style, Motion::Address, t));
     all.push(way);
+    let mut idle = vec![];
+    add(&mut idle, DT, "menu", 36.0, |t| show::on_show(st.style, t, false));
+    all.push(idle);
+    let mut calm = vec![];
+    add(&mut calm, DT, "wait", 12.0, |t| swing_pose(st, st.style, Motion::Wait, t));
+    all.push(calm);
     all
 }
 
