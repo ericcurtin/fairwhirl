@@ -8,6 +8,7 @@ use super::{
     menus::{face, section, shade, sheet, tabs, top},
 };
 use crate::app::{CREW, Past, Profile, Screen, today};
+use crate::display::PHONE;
 use bevy::prelude::*;
 use fairwhirl_core::{
     Club,
@@ -242,6 +243,8 @@ const LETTERS: [&[&str]; 5] = [
 pub fn name(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let first = c.me.name.is_empty();
+    // The keyboard of a phone covers more than half of it.
+    let low = t.size.y < 400.0;
     shade(p, t, LinearGradient::TO_LEFT, 0.55, 60.0);
     frame(p, t, |p| {
         let head = if first && c.me.progress.xp == 0 {
@@ -251,7 +254,11 @@ pub fn name(p: &mut Kids, c: &Ctx) {
         } else {
             "New player"
         };
-        top(p, t, head, |_| {});
+        top(p, t, head, |p| {
+            if low && first {
+                button(p, t, Style::Light, None, "Play as guest", Tap::BeGuest);
+            }
+        });
         p.spawn(Node {
             flex_grow: 1.0,
             min_height: px(0),
@@ -273,7 +280,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                 Enter(Vec2::new(90.0, 0.0), 0.05),
             ))
             .with_children(|p| {
-                if !(t.small && c.desk.keys) {
+                if !low && !(t.small && c.desk.keys) {
                     let note = if first && c.me.progress.xp > 0 {
                         "Players have names now. Everything you have done so far stays yours."
                     } else {
@@ -282,8 +289,12 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                     text(p, t, note, BODY, Face::Regular, hue(INK_SOFT));
                 }
                 // The name.
+                let save = |p: &mut Kids| {
+                    let e = button(p, t, Style::Main, Some(Icon::Check), "That's me", Tap::SaveName);
+                    p.commands_mut().entity(e).insert(Begin);
+                };
                 p.spawn(row(10.0)).with_children(|p| {
-                    p.spawn((
+                    let mut field = p.spawn((
                         Node {
                             flex_grow: 1.0,
                             flex_basis: px(0),
@@ -297,8 +308,11 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                         },
                         BackgroundColor(hue(WHITE)),
                         BorderColor::all(hue(if c.desk.wrong.is_some() { t.bad() } else { SKY })),
-                    ))
-                    .with_children(|p| {
+                    ));
+                    if PHONE {
+                        field.insert((Press { tap: Tap::Type, grow: 1.0 }, UiTransform::default()));
+                    }
+                    field.with_children(|p| {
                         let size = 30.0 / t.text.max(1.0);
                         let blank = c.desk.typed.is_empty();
                         if !blank {
@@ -310,7 +324,11 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                             text(p, t, "Type your name", size, Face::Semi, fade(INK, 0.30));
                         }
                     });
-                    small_button(p, t, if c.desk.keys { Icon::Down } else { Icon::Grid }, Tap::ShowKeys);
+                    if low {
+                        save(p);
+                    } else if !PHONE || c.desk.keys {
+                        small_button(p, t, if c.desk.keys { Icon::Down } else { Icon::Grid }, Tap::ShowKeys);
+                    }
                 });
                 if let Some(w) = c.desk.wrong {
                     text(p, t, w, BODY, Face::Bold, hue(t.bad()));
@@ -319,7 +337,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                     keys(p, c);
                 }
                 // Colours as long as there is room, and the golfers without the keyboard.
-                if !(t.small && c.desk.keys && t.size.y < 500.0) {
+                if !(t.small && c.desk.keys && t.size.y < 500.0) && !(low && t.size.y < 310.0) {
                     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|p| {
                         for (i, ink) in CREW.iter().enumerate() {
                             let on = i as u8 == c.desk.colour;
@@ -365,6 +383,9 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                         }
                     });
                 }
+                if low {
+                    return;
+                }
                 p.spawn(Node { justify_content: JustifyContent::End, ..row(12.0) }).with_children(|p| {
                     if t.small && c.desk.keys {
                         button(p, t, Style::Light, Some(Icon::Person), "Golfer", Tap::ShowKeys);
@@ -372,8 +393,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                     if first {
                         button(p, t, Style::Light, None, "Play as guest", Tap::BeGuest);
                     }
-                    let e = button(p, t, Style::Main, Some(Icon::Check), "That's me", Tap::SaveName);
-                    p.commands_mut().entity(e).insert(Begin);
+                    save(p);
                 });
             });
         });

@@ -549,3 +549,28 @@ fn tags_and_numbers_do_not_share_a_place() {
     }
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }
+
+#[test]
+fn a_name_can_be_typed_and_kept_above_the_keyboard_of_a_phone() {
+    // What two phones say while their own keyboard is open.
+    for (x, y, scale, insets) in [(2460, 1080, 2.75, [121.0, 0.0, 130.0, 639.0]), (1600, 720, 2.0, [60.0, 0.0, 96.0, 430.0])] {
+        for text in [1.0, 1.6] {
+            let size = UVec2::new(x, y);
+            let mut app = phone(size, scale, Insets::new(insets));
+            go(&mut app, Screen::Title);
+            app.update();
+            let mut me = app.world_mut().resource_mut::<Profile>();
+            (me.name, me.settings.text) = (String::new(), text);
+            go(&mut app, Screen::Name);
+            let mut bad = vec![];
+            outside(&mut app, size, "name", &mut bad);
+            assert!(bad.is_empty() || text > 1.0 && y < 1000, "{}", bad.join("\n"));
+            let w = app.world_mut();
+            let mut all = w.query::<(&Press, &InheritedVisibility)>();
+            for tap in [Tap::SaveName, Tap::BeGuest, Tap::Back] {
+                assert!(all.iter(w).any(|(p, seen)| p.tap == tap && seen.get()), "{size}: {tap:?} is missing");
+            }
+            assert!(!all.iter(w).any(|(p, _)| matches!(p.tap, Tap::Letter(_))), "{size}: two keyboards");
+        }
+    }
+}

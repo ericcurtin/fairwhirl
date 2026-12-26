@@ -17,6 +17,7 @@ mod players;
 mod progress;
 pub mod stage;
 
+use crate::display::PHONE;
 use crate::{
     app::{
         Act, Book, CREW, Colours, Hud, Mode, Monitor, Plan, Play, Profile, Round, Screen, Seat, SensorKind, Stage, Toast,
@@ -73,6 +74,8 @@ pub enum Tap {
     Edit(u64),
     Letter(char),
     Erase,
+    /// The field with the name.
+    Type,
     /// Another page of the keyboard on screen, or putting it away.
     Letters(u8),
     ShowKeys,
@@ -163,8 +166,10 @@ pub struct Desk {
     pub colour: u8,
     pub edit: Option<u64>,
     pub wrong: Option<&'static str>,
-    /// The keyboard on screen, and which page of it.
+    /// The keyboard on screen, and which page of it. Phones have their own, except for a controller.
     pub keys: bool,
+    /// The one of the phone was put away and is wanted back.
+    pub again: bool,
     pub letters: u8,
     /// Whose numbers are open, and who they are held against.
     pub look: Option<u64>,
@@ -207,7 +212,8 @@ impl Default for Desk {
             colour: 0,
             edit: None,
             wrong: None,
-            keys: cfg!(any(target_os = "android", target_os = "ios")),
+            keys: false,
+            again: false,
             letters: 0,
             look: None,
             versus: None,
@@ -496,12 +502,24 @@ fn typing(
     held: Res<ButtonInput<KeyCode>>,
     mut desk: ResMut<Desk>,
     mut focus: ResMut<Focus>,
+    pads: Res<Pads>,
 ) {
     let on = *screen.get() == Screen::Name;
+    let mut own = on;
+    if PHONE {
+        own &= !pads.used;
+        if own && desk.keys {
+            desk.keys = false;
+        }
+        // Only a change opens it.
+        if desk.again {
+            (desk.again, own) = (false, false);
+        }
+    }
     if let Ok(mut w) = window.single_mut()
-        && w.ime_enabled != on
+        && w.ime_enabled != own
     {
-        w.ime_enabled = on;
+        w.ime_enabled = own;
     }
     if !on {
         keys.clear();
@@ -860,6 +878,7 @@ fn serve(
                 }
             }
             Tap::Letters(i) => desk.letters = i,
+            Tap::Type => (desk.again, desk.keys) = (!pads.used, pads.used),
             Tap::ShowKeys => {
                 desk.keys = !desk.keys;
                 desk.letters = !desk.typed.is_empty() as u8;
