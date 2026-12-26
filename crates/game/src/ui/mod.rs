@@ -1247,6 +1247,7 @@ fn toasts(
     commands.entity(root).with_children(|p| {
         p.spawn((
             Note(0.0),
+            hud::Firm,
             Node {
                 padding: UiRect { left: px(12), right: px(20), top: px(10), bottom: px(10) },
                 border_radius: round(18.0),

@@ -827,7 +827,8 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
         When(|s| s.h.stage == Stage::Flight && s.h.club != Some(Club::Putter)),
     ))
     .with_children(|p| {
-        live(p, t, 60.0, Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
+        let flown = live(p, t, 60.0, Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
+        p.commands_mut().entity(flown).insert(Firm);
         p.spawn((Node { padding: UiRect::axes(px(14), px(6)), border_radius: round(18.0), ..row(14.0) }, glass(), Firm))
             .with_children(|p| {
                 live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("Height {}", s.far(s.h.apex)));

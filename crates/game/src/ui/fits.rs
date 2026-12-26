@@ -534,6 +534,42 @@ fn words_leave_the_face_free() {
     assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad.join("\n"));
 }
 
+/// "Your longest" passes the big number of the flight and the notices, and stays readable.
+#[test]
+fn the_longest_drive_keeps_clear_of_numbers_and_notices() {
+    let mut bad = vec![];
+    for (x, y, scale) in [(1280, 720, 1.0), (1920, 1080, 1.0), (1920, 1200, 1.5), (3440, 1440, 1.0), (2400, 1080, 2.6)] {
+        let size = UVec2::new(x, y);
+        let logical = size.as_vec2() / scale;
+        let mut app = phone(size, scale, Insets::default());
+        go(&mut app, Screen::Play);
+        round(&mut app, 18, 1, false, Mode::Stroke);
+        for i in 0..2 {
+            let title = format!("Notice {i}");
+            app.world_mut().write_message(Toast { kind: ToastKind::Level, title, text: "You reached a new level.".into() });
+        }
+        let mut seen = 0;
+        for stage in [Stage::Flight, Stage::Rest] {
+            for n in 0..36 {
+                let at = Vec2::new([0.03, 0.12, 0.3, 0.5, 0.56, 0.9][n / 6], [0.2, 0.3, 0.6, 0.8, 0.9, 1.0][n % 6]);
+                let mut h = hud(stage, logical, false, false);
+                (h.golfer, h.pole, h.flag, h.mark) = (None, None, None, None);
+                h.best_line = Some((at * logical, 220.0, Some(187.0)));
+                app.insert_resource(h);
+                (0..12).for_each(|_| app.update());
+                let (tags, firm) = hud::tags(app.world_mut());
+                seen += tags.len();
+                for t in &tags {
+                    let over = firm.iter().map(|f| t.intersect(*f)).find(|r| r.width() > 1.0 && r.height() > 1.0);
+                    bad.extend(over.map(|r| format!("{size} {stage:?} at {at}: {t:?} hidden by {:?}", r.size())));
+                }
+            }
+        }
+        assert!(seen > 30, "{size}: only seen {seen} times");
+    }
+    assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(12)].join("\n"));
+}
+
 /// The numbers of the last shot leave the tags in the world readable, wherever those are.
 #[test]
 fn tags_and_numbers_do_not_share_a_place() {
