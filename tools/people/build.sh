@@ -7,6 +7,6 @@ export PYTHONDONTWRITEBYTECODE=1
 cd "$(dirname "$0")"; SRC=${1:-/fw/assets-src/mh}; OUT=${2:-/fw/assets-bundle/people}; TEX=${3:-/tmp/people-tex}; shift $(($# < 3 ? $# : 3))
 mkdir -p "$OUT" "$TEX"; ./fetch.sh "$SRC"
 export MH_SRC=$SRC TMP_TEX=$TEX
-[ $# -gt 0 ] || set -- saige saige_b saige_c saige_v2 saige_v2_b saige_v2_c saige_v3 saige_v3_b saige_v3_c crappy crappy_b crappy_v3 crappy_v3_b crappy_v3_c juno bruno moss $(printf "fan_%02d " 1 2 4 5 7 8 10 11 12 21 23 24 25 26 27 28)
+[ $# -gt 0 ] || set -- saige saige_b saige_c saige_v2 saige_v2_b saige_v2_c saige_v5 saige_v5_b saige_v5_c crappy crappy_b crappy_v4 crappy_v4_b crappy_v3_c juno_v2 bruno_v2 moss_v2 $(printf "fan_%02d " 1 2 4 5 7 8 10 11 12 21 23 24 25 26 27 28)
 printf '%s\n' "$@" | xargs -P "${JOBS:-4}" -I{} bash -c 'set -o pipefail; blender -b --python-exit-code 1 -P build.py -- "$0" {} 2>&1 | grep -E "BUILT|Error|Trace"' "$OUT"
 python3 check.py "$OUT"

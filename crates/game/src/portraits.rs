@@ -51,7 +51,7 @@ impl Sitting {
         if all.is_empty() {
             let own =
                 book.golfers.iter().flat_map(|g| g.outfits.iter().map(|o| &o.model).chain(g.friends.iter().map(|f| &f.model)));
-            all.extend(own.cloned().chain(book.golfers.iter().map(|g| g.id.clone())));
+            all.extend(own.cloned().chain(book.golfers.iter().map(|g| g.worn(0).to_string())));
             let models = crate::bundle::list("people", ".glb");
             let models = models.iter().map(|f| f.trim_start_matches("people/").trim_end_matches(".glb"));
             all.extend(models.filter(|m| !m.ends_with("_v2")).map(String::from));

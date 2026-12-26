@@ -181,7 +181,7 @@ fn portraits(
 ) {
     let (Some(l), Ok(exposure)) = (loaded, eye.single()) else { return };
     let mut all: Vec<(&str, SwingStyle)> = book.golfers.iter().map(|g| (g.worn(0), g.style)).collect();
-    all.push(("bruno", SwingStyle::Smooth));
+    all.push(("bruno_v2", SwingStyle::Smooth));
     all.extend(book.golfers.iter().flat_map(|g| g.outfits.iter().skip(1).map(|o| (o.model.as_str(), g.style))));
     all.extend(book.golfers.iter().flat_map(|g| g.friends.iter().map(|f| (f.model.as_str(), SwingStyle::Smooth))));
     if done.0 == 0 && done.1 == 0 {

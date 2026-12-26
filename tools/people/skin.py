@@ -442,7 +442,7 @@ def brows(h, D):
     return Part("brows", V, F, [U[q] for q in F], W, follow(h, i, w), dict(color=col, alpha=a, rough=.75, double=True))
 
 
-def inside(h, skin_v, p, c, gap=.0035):
+def inside(h, skin_v, p, c, gap=.0035, deep=.012):
     """Pulls mouth parts back under the skin where a wide open jaw would push them through."""
     from mathutils.bvhtree import BVHTree
     t = BVHTree.FromPolygons(skin_v.tolist(), h.bodyF); p = p.copy()
@@ -451,8 +451,21 @@ def inside(h, skin_v, p, c, gap=.0035):
         hit = t.ray_cast((c + d * .1).tolist(), (-d).tolist(), .1)[0]
         if hit is None: continue
         s = np.linalg.norm(np.array(hit) - c)
-        if r - .012 < s < r + gap: p[i] = c + d * (s - gap)
+        if r - deep < s < r + gap: p[i] = c + d * (s - gap)
     return p
+
+
+MIXED = ("laugh", 1), ("surprise", 1), ("angry", 1), ("smile", .8)
+
+
+def out_of_chin(h, p, other, u, gap=.0025):
+    """How far teeth have to go back when another expression comes on top of the open jaw, so that they stay behind the chin."""
+    from mathutils.bvhtree import BVHTree
+    v = h.v + h.md[other] * u + h.md["jaw_open"]; t = BVHTree.FromPolygons(v.tolist(), h.bodyF); d = np.zeros(len(p))
+    for i, q in enumerate(p):
+        hit, n = t.ray_cast((q + [0, 0, .1]).tolist(), (0, 0, -1), .2)[:2]
+        if hit is not None and n[2] > .2 and -gap < q[2] - hit[2] < .022: d[i] = q[2] - hit[2] + gap
+    return d
 
 
 EDGES = np.array([-88, -70, -56, -43, -31.5, -20.5, -10.2, 0, 10.2, 20.5, 31.5, 43, 56, 70, 88.0])    # between the teeth
@@ -508,6 +521,15 @@ def mouth(h, D={}):
             k = len(t) // 2; t = np.repeat([0 * t[0], t[k:].mean(0) * [0, 1, 1]], k, 0)
         mo[m2] = np.concatenate([t, tp.morphs[m2]])
         if m2 in ("laugh", "surprise", "jaw_open"): mo[m2] = inside(h, h.v + dd, V + mo[m2], c0) - V
+    # the game adds these up; the lower teeth stay behind the chin in one piece, then too
+    t = slice(len(V) - len(tp.v) - len(prof) * m, len(V) - len(tp.v))
+    if max(np.sort(out_of_chin(h, V[t] + mo[o][t] * u + mo["jaw_open"][t], o, u))[-4] for o, u in MIXED) > .0035:
+        left = D.get("teeth_room", .012)    # no further than behind the lip
+        for o, u in MIXED:
+            for _ in range(4):
+                d = np.sort(out_of_chin(h, V[t] + mo[o][t] * u + mo["jaw_open"][t], o, u))[-4]; d = min(d, left); left -= d
+                if d < .0004: break
+                mo["jaw_open"][t] += np.array([0, .3, -1]) * d * .5; mo[o][t] += np.array([0, .3, -1]) * d * .5 / u
     W = np.zeros((len(V), len(h.names))); W[:, h.names.index("head")] = 1
     k = sum(1 for f in F if max(f) < n)
     return Part("mouth", V, F, [U[f] for f in F[:k]] + tp.uv, W, mo, dict(color=np.clip(c, 0, 1), rough=.28))

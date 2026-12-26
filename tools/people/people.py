@@ -33,6 +33,7 @@ CRAPPY = dict(
     hair=dict(col=("4a3018", "7d5933", "b48a55"), root=.35, tip=.40, sheen=.12, rough=.85, seed=9, part=.75, len=1.42, mess=1.9, vol=.029, nape=.95, fringe=-.15),
 )
 
+NAPE = [(0, 47), (25, 46), (42, 40), (54, 26), (62, 10), (69, -6), (76, -14), (83, -6), (91, 3), (100, 5), (112, -8), (124, -25), (140, -37), (160, -44), (180, -47)]    # the hairline goes down to the neck
 JUNO = dict(
     macro=dict(gender=0, age=.47, muscle=.5, weight=.50, height=.48, proportions=.7, cup=.35, firm=.7, race={"african": 1.0}),
     detail={"head-round": .5, "head-scale-vert-decr": .3, "eye-scale-incr": 1.0, "eye-height2-incr": .35, "eye-corner2-up": .5, "nose-scale-depth-decr": .3, "nose-scale-vert-decr": .3,
@@ -43,9 +44,9 @@ JUNO = dict(
     mood={"mouthSmileLeft": .3, "mouthSmileRight": .3, "mouthShrugLower": .3, "mouthRollLower": .15},
     seed=8,
     look=dict(tone="8a5636", light="a26a45", warm="6b3b22", blush="a34e35", blush_k=.35, nose_k=.15, lip="8c463e", lip_k=.7, liner_k=.9, shadow="5c3120", shadow_k=.35,
-              src="young_african_female/young_darkskinned_female_diffuse.png", detail=.2, iris=.64, pupil=.42, eye=("2a1409", "6b3a18", "b9793c"), scalp="20130d", scalp_k=.9,
+              src="young_african_female/young_darkskinned_female_diffuse.png", detail=.2, iris=.64, pupil=.42, eye=("2a1409", "6b3a18", "b9793c"), scalp="20130d", scalp_k=.9, hairline=NAPE, scalp_soft=7, teeth_room=.015,
               brow=dict(pts=[(.2, .27, .045), (.42, .36, .054), (.66, .37, .042), (.88, .25, .012)], col="1f130d", n=480)),
-    hair=dict(col=("120a07", "2f1c13", "5f3d28"), curl=1.0, root=.25, tip=.3, sheen=.25, rough=.75, seed=6),
+    hair=dict(col=("120a07", "2f1c13", "5f3d28"), curl=1.0, root=.25, tip=.3, sheen=.25, rough=.75, seed=6, line=NAPE, nape=135),
 )
 
 BRUNO = dict(

@@ -16,7 +16,7 @@ pub struct Sitter {
 /// By the name of the model, whatever is worn.
 fn sitter(id: &str) -> Option<Sitter> {
     let mut who = id;
-    while let Some(less) = ["_b", "_c", "_v2", "_v3"].iter().find_map(|s| who.strip_suffix(s)) {
+    while let Some(less) = ["_b", "_c", "_v2", "_v3", "_v4", "_v5"].iter().find_map(|s| who.strip_suffix(s)) {
         who = less;
     }
     let (turn, tilt, chin, list): (f32, f32, f32, &[(usize, f32)]) = match who {

@@ -26,6 +26,8 @@ pub mod rig;
 mod show;
 pub mod sitter;
 pub mod skin;
+#[cfg(test)]
+mod teeth;
 pub mod watch;
 
 use crate::{
@@ -61,7 +63,7 @@ impl Plugin for PeoplePlugin {
             .init_resource::<Mood>()
             .init_resource::<Crew>()
             .add_systems(Startup, fetch)
-            .add_systems(Update, (cast, wake, skin::dress, react, outline).chain())
+            .add_systems(Update, (cast, wake, skin::dress, gloves, react, outline).chain())
             .add_systems(
                 PostUpdate,
                 (gallery::stand, act, caddie::show_bag, relieve)
@@ -306,7 +308,7 @@ fn cast(
             .id();
         // The slap shot keeps his own bag at hand, to kick.
         if who == Who::Caddie
-            && id != "moss"
+            && id != "moss_v2"
             && let Some(bag) = kit.models.get("props/golf_bag").and_then(|h| gltfs.get(h)?.default_scene.clone())
         {
             let bag = commands.spawn((WorldAssetRoot(bag), BAG, Visibility::default(), ChildOf(e))).id();
@@ -397,7 +399,9 @@ fn wake(
             continue;
         };
         let skin = || -> Vec<_> {
-            let parts = kids.iter_descendants(root).filter_map(|e| skins.get(e).ok());
+            // Of the gloves only one is worn, and both hands are there bare.
+            let glove = |e: &Entity| names.get(*e).is_ok_and(|n| n.0.starts_with("glove_"));
+            let parts = kids.iter_descendants(root).filter(|e| !glove(e)).filter_map(|e| skins.get(e).ok());
             parts.flat_map(|(m, s)| meshes.get(&m.0).map(|m| points(m, s, &bones, 5000))).flatten().collect()
         };
         match a.who {
@@ -435,6 +439,23 @@ fn wake(
                 commands.entity(e).try_insert(NoFrustumCulling);
             }
         }
+    }
+}
+
+/// The glove belongs on the hand that leads the swing. Its model has one for each hand, and both hands bare.
+fn gloves(profile: Res<Profile>, mut was: Local<bool>, new: Query<(), Added<Name>>, mut parts: Query<(&Name, &mut Visibility)>) {
+    let left = profile.settings.left_handed;
+    if new.is_empty() && *was == left {
+        return;
+    }
+    *was = left;
+    for (name, mut vis) in &mut parts {
+        let on = match name.as_str() {
+            "glove_l" | "bare_r" => !left,
+            "glove_r" | "bare_l" => left,
+            _ => continue,
+        };
+        vis.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 

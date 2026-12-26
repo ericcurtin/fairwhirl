@@ -2,6 +2,7 @@
 """Mesh sheets in numpy: subdivide, cut along a field, thicken, sweep. A Sheet carries a matrix back to the base mesh."""
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
 
 
 def tris(F):
@@ -261,3 +262,12 @@ def grid(n, m, wrap=False, base=0):
             k = (j + 1) % m
             F.append([base + i * m + j, base + i * m + k, base + (i + 1) * m + k, base + (i + 1) * m + j])
     return F
+
+
+def rim(v, F, wide, neck=.035):
+    """1 for the points on the edges of cloth no further than `wide` from the middle, and for all points near its neck. 0 for all others."""
+    T = np.array([(f[0], f[k], f[k + 1]) for f in F for k in range(1, len(f) - 1)]); n = np.cross(v[T[:, 1]] - v[T[:, 0]], v[T[:, 2]] - v[T[:, 0]]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    N = vnormals(v, F); bend = np.zeros(len(v))
+    for k in range(3): np.maximum.at(bend, T[:, k], 1 - (n * N[T[:, k]]).sum(1))
+    edge = bend > .25; near = cKDTree(v[edge & (np.abs(v[:, 0]) < .10) & (v[:, 1] > v[:, 1].max() - .16)]).query(v)[0]
+    return ((edge & (np.abs(v[:, 0]) < wide)) | (near < neck)).astype(float)

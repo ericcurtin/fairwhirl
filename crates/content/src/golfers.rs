@@ -121,7 +121,7 @@ pub struct Golfer {
 }
 
 fn bruno() -> String {
-    "bruno".into()
+    "bruno_v2".into()
 }
 
 pub const MAX_LEVEL: u32 = 20;
@@ -129,7 +129,10 @@ pub const MAX_LEVEL: u32 = 20;
 impl Golfer {
     /// The model to show for a chosen outfit.
     pub fn worn(&self, outfit: usize) -> &str {
-        self.outfits.get(outfit).or(self.outfits.first()).map_or(&self.id, |o| &o.model)
+        self.outfits
+            .get(outfit)
+            .or(self.outfits.first())
+            .map_or(self.model.trim_start_matches("people/").trim_end_matches(".glb"), |o| &o.model)
     }
 
     pub fn caddie_name(&self) -> &str {

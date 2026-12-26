@@ -158,6 +158,9 @@ def loose_waves(h, look):
         y = P[:, 1]; g = (smooth(o[1] + look.get("wave_top", .03), o[1] - .10, y) * amp * look.get("wave", 1))[:, None]; z = ((o[1] - y) * look.get("freq", 44) + (r.normal(0, look.get("loose", .28)) if ph is None else ph) + side * .6 + ear * .016)[:, None]
         P = P + g * (S * .0135 * np.sin(z) + N * .0080 * (1 + np.cos(z)))
         P = sm(P, 1.4); l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; x = np.linspace(0, 1, rows) ** .95 * l[-1]; P, N = (np.stack([np.interp(x, l, q[:, i]) for i in range(3)], 1) for q in (P, N)); N /= np.linalg.norm(N, axis=1, keepdims=True)
+        # the ends fall inside the shoulder joint, so a raised arm does not go through them. Those behind it swing forward when she bends down, and stay closer still
+        q = np.abs(P[:, 0]); most = J["l-shoulder"][0] - (.045 if front else .056) - w * .4; soft = .035; t = np.maximum(q - (most - soft), 0); k = smooth(sh + .09, sh + .03, P[:, 1]); q2 = q - k * (t - soft * (1 - np.exp(-t / soft)))
+        P = P * [1, 1, 1]; P[:, 0] = np.sign(P[:, 0]) * q2; a = np.degrees(np.arctan2(P[:, 0], P[:, 2] - zc)); rad = np.hypot(P[:, 0], P[:, 2] - zc); add = np.maximum(rb(a, P[:, 1]) + .008 - rad, 0) * (q - q2 > .002) * k; P = P + np.stack([0 * add, 0 * add, np.sign(P[:, 2] - zc) * add], 1)
         runs.append((P, N, w, slot, side, front, seg))
     long = look.get("long", .25)
     # inner layers from the sides and the back of the head

@@ -52,7 +52,9 @@ pub(super) fn raw(name: &str) -> Option<Raw> {
         todo.extend(n.children().map(|c| (c, Some(me))));
     }
     let joints: Vec<_> = document.skins().next()?.joints().map(|j| ids.get(&j.index()).copied().unwrap_or(0)).collect();
-    for p in document.meshes().flat_map(|m| m.primitives()) {
+    // Of the gloves only one is worn, and both hands are there bare.
+    let glove = |m: &gltf::Mesh| m.name().is_some_and(|n| n.starts_with("glove_"));
+    for p in document.meshes().filter(|m| !glove(m)).flat_map(|m| m.primitives()) {
         let r = p.reader(|_| Some(&blob));
         let (Some(at), Some(j), Some(w), Some(faces)) =
             (r.read_positions(), r.read_joints(0), r.read_weights(0), r.read_indices())
@@ -251,7 +253,7 @@ pub(super) fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
             s.spawn(move || {
                 let mut worn: Vec<&str> = g.outfits.iter().map(|o| o.model.as_str()).collect();
                 if worn.is_empty() {
-                    worn.push(&g.id);
+                    worn.push(g.worn(0));
                 }
                 // ONLY=juno looks at one model.
                 let only = std::env::var("ONLY").unwrap_or_default();
@@ -360,7 +362,7 @@ fn a_held_club_is_steady() {
     let bad = Ledger::default();
     everybody(|g, name, skel| {
         // Another outfit moves the same way.
-        if name != g.outfits.first().map_or(g.id.as_str(), |o| o.model.as_str()) {
+        if name != g.worn(0) {
             return;
         }
         for (i, st) in stances(g, skel).iter().enumerate() {
@@ -791,7 +793,7 @@ fn bodies_in_full() {
 /// The bag stands beside the caddie, whatever he does.
 #[test]
 fn bags_stand_beside_caddies() {
-    let mut caddies: Vec<String> = golfers().into_iter().map(|g| g.caddie).filter(|c| c != "moss").collect();
+    let mut caddies: Vec<String> = golfers().into_iter().map(|g| g.caddie).filter(|c| c != "moss_v2").collect();
     caddies.sort();
     caddies.dedup();
     let moods = [Watch::Idle, Watch::Point, Watch::Track, Watch::Clap, Watch::Cheer, Watch::Groan];

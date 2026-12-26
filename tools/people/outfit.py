@@ -14,8 +14,8 @@ class Dress:
     """Collects the clothes of one person and what they hide."""
 
     def __init__(s, h):
-        s.h, s.parts, s.thin, s.clear, s.double = h, [], {}, {}, ()
-        s.hidden = np.zeros(len(h.v), bool)
+        s.h, s.parts, s.thin, s.clear, s.double, s.rims = h, [], {}, {}, (), ()    # rims: cloth that keeps every point of its edges when it is made lighter
+        s.hidden = np.zeros(len(h.v), bool); s.hands = {}    # hands with a glove of their own: where the wrist is
         s.t = tights(h, 1)
         s.aw, s.lw, _ = parts_of(h, s.t)
         s.hip = h.J["l-upper-leg"][1]
@@ -228,7 +228,7 @@ def glove(D, side="l", ease=.0016, wrist=-.012):
     s = s.cut(s.M @ f, .4)
     s.v = s.v + s.normals() * ease
     s = s.rim(.004, .0022)
-    D.hide(f, .012, arms=True)
+    D.hands[side] = o, u, wrist
     return s, u, o
 
 

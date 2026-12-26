@@ -4,7 +4,7 @@
         id: "juno", name: "Juno Abara", title: "The Calculator", home: "Porto Velara",
         bio: "Physics student, weekend caddie, owner of eleven notebooks. Juno treats every shot as an experiment and writes down the result.",
         story: "She is testing a theory: that anyone can win the Tour if they measure enough.",
-        model: "people/juno.glb", putter: "club_putter_v2", style: Smooth, favourite: Iron7, height: 1.68, colour: (232, 170, 38),
+        model: "people/juno_v2.glb", putter: "club_putter_v2", style: Smooth, favourite: Iron7, height: 1.68, colour: (232, 170, 38),
         start: (strength: 0.89, control: 0.60, spin: 0.50, recovery: 0.55, putting: 0.65),
         peak: (strength: 0.97, control: 0.90, spin: 0.80, recovery: 0.85, putting: 0.95),
         lines: (
@@ -25,7 +25,7 @@
         id: "crappy", name: "Crappy Gilmoor", title: "The Slap Shot", home: "Rustport",
         bio: "Fourteen years in the minor hockey leagues, nine teams, two goals, one of them into the right net. Then somebody bet him he could not hit a golf ball over the harbour. He hit it over the harbour, the fish market and the town hall.",
         story: "Gran is behind on her little yellow house and Mr. Lapp wants the keys by autumn. The Tour pays prize money, and it cannot skate away. So Crappy runs at golf balls, says sorry to the flowers and sends every cheque home.",
-        model: "people/crappy_v3.glb", putter: "putter_stick_v2", style: SlapShot, favourite: Driver, height: 1.88, colour: (14, 124, 128),
+        model: "people/crappy_v4.glb", putter: "putter_stick_v2", style: SlapShot, favourite: Driver, height: 1.88, colour: (14, 124, 128),
         start: (strength: 1.10, control: 0.08, spin: 0.20, recovery: 0.60, putting: 0.0),
         peak: (strength: 1.17, control: 0.50, spin: 0.45, recovery: 0.90, putting: 0.72),
         lines: (
@@ -97,7 +97,7 @@
                 "Three-time champion, meet one-time ME!",
             ],
         ),
-        caddie: "moss",
+        caddie: "moss_v2",
         friends: [
             (name: "Gran", role: "His grandmother", model: "guest_gran", says: [
                 "I've got you on the kitchen radio, love. Mind the flowers.",
@@ -122,14 +122,14 @@
                 "A putt is a whisper. You're a brass band.",
                 "Let Vane talk. Hot air never filled a cup.",
             ]),
-            (name: "Moss", role: "His caddie, since Tuesday", model: "moss", says: [
+            (name: "Moss", role: "His caddie, since Tuesday", model: "moss_v2", says: [
                 "I found the bag. Then I found your bag.",
                 "I'd say it's a seven. I'd also say it's Thursday.",
             ]),
         ],
         outfits: [
-            (name: "Home ice", model: "crappy_v3", colour: (15, 106, 114)),
-            (name: "Away days", model: "crappy_v3_b", colour: (247, 237, 214)),
+            (name: "Home ice", model: "crappy_v4", colour: (15, 106, 114)),
+            (name: "Away days", model: "crappy_v4_b", colour: (247, 237, 214)),
             (name: "Day off", model: "crappy_v3_c", colour: (168, 64, 44)),
         ],
         fines: [
@@ -146,7 +146,7 @@
         id: "saige", name: "Saige Marinac", title: "The Headliner", home: "Coral Point",
         bio: "Twenty, and self-taught on a nine-hole island course that the tide closed twice a day, which explains the best sand wedge you will ever stand next to. She also owns the ring light and every joke about herself. People come for the look and stay for the short game.",
         story: "A stuffed shirt at the Tour office called her a poster, not a player. She framed the letter, put it on the channel and entered every event on the calendar. The camera stays on, and nothing gets cut.",
-        model: "people/saige_v3.glb", putter: "club_putter_v2", style: Elegant, favourite: Sand, height: 1.73, colour: (240, 98, 84),
+        model: "people/saige_v5.glb", putter: "club_putter_v2", style: Elegant, favourite: Sand, height: 1.73, colour: (240, 98, 84),
         start: (strength: 0.88, control: 0.78, spin: 0.85, recovery: 0.75, putting: 0.65),
         peak: (strength: 0.95, control: 0.98, spin: 1.0, recovery: 1.0, putting: 0.92),
         lines: (
@@ -236,9 +236,9 @@
             ]),
         ],
         outfits: [
-            (name: "Headline", model: "saige_v3", colour: (255, 93, 80)),
-            (name: "Golden hour", model: "saige_v3_b", colour: (255, 63, 125)),
-            (name: "Clubhouse", model: "saige_v3_c", colour: (31, 143, 138)),
+            (name: "Headline", model: "saige_v5", colour: (255, 93, 80)),
+            (name: "Golden hour", model: "saige_v5_b", colour: (255, 63, 125)),
+            (name: "Clubhouse", model: "saige_v5_c", colour: (31, 143, 138)),
         ],
         chat: (
             good: ["THE WEDGE QUEEN", "how is that legal", "the whole office just stood up and clapped", "saige for president of golf", "that spin!!", "I paused my own wedding", "ok I'm buying a sand wedge", "teach me", "hold that finish", "again again again", "the ball said thank you"],

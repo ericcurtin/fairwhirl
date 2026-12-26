@@ -397,8 +397,15 @@ def shaggy(h, look):
 def puff(h, look):
     """Natural curls combed up into one big round puff."""
     H = Hair(h); sk = H.sk; r = H.rng; k = h.st["head"] / 1.25
-    ln = line(HAIRLINE_F); tie = (180, 60)
+    ln = line(look.get("line", HAIRLINE_F)); tie = (180, 60)
     H.cap(ln, tie, cols=90, rows=12, lift=.007, ridge=.0030, k=31, stop=.93)
+    # at the back the edge is no line: short hair combed up over it
+    td = direction(*map(np.float64, tie)); q = np.linspace(0, 1, 4)
+    for i in range(look.get("nape", 0)):
+        az = r.choice((-1, 1)) * r.uniform(98, 180); d = direction(np.float64(az), np.float64(ln(abs(az))) + r.uniform(-3.0, 1.5)); P, N = [], []
+        up = td - d * (td @ d); up /= np.linalg.norm(up); f = up + np.cross(d, up) * r.normal(0, .22); L = r.uniform(.022, .040)
+        for u in q: e = d + f * u * L / .11; e = e / np.linalg.norm(e); P.append(sk.at(e[None], .0008 + .0085 * smooth(0, .8, u))[0]); N.append(e)
+        H.lock(np.array(P), np.array(N), r.uniform(.006, .011), .20, i % 4, seg=1, prof=lambda x: smooth(-.45, .35, x) * (1 - .75 * smooth(.5, 1.05, x)), C=sk.C)
     T = direction(*map(np.float64, tie)); p0 = sk.at(T[None], .010)[0]
     ax = np.array([0, .84, -.54]); ax /= np.linalg.norm(ax); R = look.get("size", .118) * k; c = p0 + ax * R * .60
     nod = chain(h, np.stack([p0, p0 + ax * R]), 1); H.W[0] = np.pad(H.W[0], ((0, 0), (0, 1)))    # the ball bobs on its band
@@ -451,5 +458,5 @@ def moustache(h, look, name="moustache"):
                 P = P + nrm * (off * (.6 + .6 * np.sin(np.pi * np.clip(t * .8 + .1, 0, 1))))[:, None]
                 H.lock(P, nrm, w * r.uniform(.85, 1.15), .30, None, seg=3, C=np.array([m[0], (y0 + y1) / 2, zl - .05]), prof=lambda t: smooth(-.5, .15, t) * (1 - .8 * smooth(.55, 1.03, t)))
     pad_weights(H); p = H.part(dict(look, root=.15), name, 512)
-    i, w = h.bind(p.v, 6); p.morphs = follow(h, i, w)
+    i, w = h.bind(np.c_[p.v[:, 0], np.maximum(p.v[:, 1], y1 + .45 * dy), p.v[:, 2]], 6); p.morphs = follow(h, i, w)    # the upper lip carries it, the lower one opens below it
     return p
