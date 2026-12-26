@@ -2,7 +2,10 @@
 //! The short interactive lesson.
 
 use super::{Game, Moment};
-use crate::app::{Act, Mode, Profile, Round, Screen, Stage};
+use crate::{
+    app::{Act, Mode, Profile, Round, Screen, Stage},
+    pad::Pads,
+};
 use bevy::prelude::*;
 use fairwhirl_core::Club;
 
@@ -15,9 +18,20 @@ const STEPS: [&str; 6] = [
     "On the green the grid shows the slope: beads run downhill. Pull to the mark and roll it in.",
 ];
 
+/// The same for somebody with a controller.
+const PAD_STEPS: [&str; 6] = [
+    "Pull the right stick down to swing the club back, then push it up to hit. A longer pull hits harder.",
+    "Now a full shot: pull to the bright mark, then flick the stick straight up through the middle.",
+    "Or use the lower button: hold it, let go at the mark, and press again when the bar is empty.",
+    "The left stick turns your aim. Change it, then hit.",
+    "The two shoulder buttons change the club. Try one, then hit.",
+    "On the green the grid shows the slope: beads run downhill. Pull to the mark and roll it in.",
+];
+
 #[derive(Resource, Default)]
 pub struct Lesson {
     on: bool,
+    pad: bool,
     step: usize,
     /// The part of a step that comes before the shot is done.
     ready: bool,
@@ -25,7 +39,8 @@ pub struct Lesson {
 
 impl Lesson {
     pub fn line(&self) -> Option<(String, usize, usize)> {
-        self.on.then(|| (STEPS[self.step.min(STEPS.len() - 1)].to_string(), self.step + 1, STEPS.len()))
+        let steps = if self.pad { PAD_STEPS } else { STEPS };
+        self.on.then(|| (steps[self.step.min(STEPS.len() - 1)].to_string(), self.step + 1, STEPS.len()))
     }
 }
 
@@ -37,6 +52,7 @@ pub fn teach(
     mut moments: MessageReader<Moment>,
     mut profile: ResMut<Profile>,
     mut next: ResMut<NextState<Screen>>,
+    pads: Res<Pads>,
 ) {
     let on = round.is_some_and(|r| r.plan.mode == Mode::Lesson);
     if l.on != on {
@@ -47,6 +63,7 @@ pub fn teach(
         moments.clear();
         return;
     }
+    l.pad = pads.used;
     let Some(g) = game else { return };
     for a in acts.read() {
         match (l.step, a) {

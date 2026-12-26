@@ -318,7 +318,8 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                 if c.desk.keys {
                     keys(p, c);
                 }
-                if !(t.small && c.desk.keys) {
+                // Colours as long as there is room, and the golfers without the keyboard.
+                if !(t.small && c.desk.keys && t.size.y < 500.0) {
                     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|p| {
                         for (i, ink) in CREW.iter().enumerate() {
                             let on = i as u8 == c.desk.colour;
@@ -335,7 +336,6 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                                 BorderColor::all(if on { hue(INK) } else { Color::NONE }),
                                 Press { tap: Tap::Colour(i as u8), grow: 1.08 },
                                 UiTransform::default(),
-                                Outline { width: px(0), offset: px(3), color: hue(SUN) },
                             ))
                             .with_children(|p| {
                                 if on {
@@ -344,6 +344,8 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                             });
                         }
                     });
+                }
+                if !(t.small && c.desk.keys) {
                     p.spawn(row(10.0)).with_children(|p| {
                         for (i, g) in c.book.golfers.iter().enumerate() {
                             let on = i == c.desk.golfer;
@@ -364,6 +366,9 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                     });
                 }
                 p.spawn(Node { justify_content: JustifyContent::End, ..row(12.0) }).with_children(|p| {
+                    if t.small && c.desk.keys {
+                        button(p, t, Style::Light, Some(Icon::Person), "Golfer", Tap::ShowKeys);
+                    }
                     if first {
                         button(p, t, Style::Light, None, "Play as guest", Tap::BeGuest);
                     }
@@ -400,16 +405,19 @@ fn keys(p: &mut Kids, c: &Ctx) {
             ..row(0.0)
         };
         let ink = hue(face_of(s).2);
-        pad(p, s, n, tap, |p| fill(p, ink));
+        pad(p, s, n, tap, |p| fill(p, ink))
     };
     let now = c.desk.letters.min(4);
     p.spawn(col(6.0)).with_children(|p| {
-        for line in LETTERS[now as usize] {
+        for (n, line) in LETTERS[now as usize].iter().enumerate() {
             p.spawn(Node { justify_content: JustifyContent::Center, ..row(5.0) }).with_children(|p| {
-                for ch in line.chars() {
-                    key(p, 1.0, Style::Light, Tap::Letter(ch), &|p, ink| {
+                for (i, ch) in line.chars().enumerate() {
+                    let e = key(p, 1.0, Style::Light, Tap::Letter(ch), &|p, ink| {
                         text(p, t, ch.to_string(), LEAD / t.text.max(1.0), Face::Bold, ink);
                     });
+                    if (n, i) == (0, 0) {
+                        p.commands_mut().entity(e).insert(Lead);
+                    }
                 }
             });
         }
@@ -605,9 +613,9 @@ fn person(p: &mut Kids, c: &Ctx, o: &Profile) {
             button(p, t, Style::Light, Some(Icon::Person), "Name and colour", Tap::Edit(o.id));
             button(p, t, Style::Light, Some(Icon::Down), "Save to a file", Tap::Export(o.id));
             if c.desk.sure == Some(o.id) {
-                let e = button(p, t, Style::Main, Some(Icon::Close), "Yes, delete", Tap::ReallyDelete(o.id));
+                button(p, t, Style::Main, Some(Icon::Close), "Yes, delete", Tap::ReallyDelete(o.id));
+                let e = button(p, t, Style::Light, None, "No, keep", Tap::Delete(o.id));
                 p.commands_mut().entity(e).insert(Begin);
-                button(p, t, Style::Light, None, "No, keep", Tap::Delete(o.id));
             } else {
                 button(p, t, Style::Light, Some(Icon::Close), "Delete", Tap::Delete(o.id));
             }

@@ -13,6 +13,7 @@
 //! safe 110,0,30,0 | safe off | away | back | lost | memory | census
 //! set text=1.3 units=metres calm=1 quality=low | quit
 //! tap Play golf | monkey 60 seed=3
+//! pad south | pad go Play golf | pad play, see `pilot.rs`
 //! ```
 
 use crate::{
@@ -21,6 +22,7 @@ use crate::{
     director::{Director, View},
     handheld,
     insets::Insets,
+    pilot::{self, Pilot},
     pipes::Pipes,
     platform,
     play::{Feeling, Game, Moment, Motion, input::Fake},
@@ -308,6 +310,7 @@ impl Plugin for StudioPlugin {
                 app.insert_resource(world::Soon(named.map_or(0, course)));
             }
             app.init_resource::<Fake>().init_resource::<Reel>();
+            app.init_resource::<Pilot>().add_systems(PreUpdate, pilot::fly.before(bevy::input::InputSystems));
             app.add_systems(PreUpdate, run.run_if(not(resource_exists::<Sitting>)));
             app.add_systems(Update, portraits::take.run_if(resource_exists::<Sitting>));
             app.add_systems(PostUpdate, bare.run_if(resource_exists::<Bare>));
@@ -513,7 +516,7 @@ fn run(
     mut commands: Commands,
     mut args: ResMut<Args>,
     mut reel: ResMut<Reel>,
-    mut fake: ResMut<Fake>,
+    (mut fake, mut pilot): (ResMut<Fake>, ResMut<Pilot>),
     mut director: ResMut<Director>,
     (mut profile, mut roster): (ResMut<Profile>, ResMut<Roster>),
     mut acts: MessageWriter<Act>,
@@ -588,6 +591,9 @@ fn run(
         reel.wait -= time.delta_secs();
         return;
     }
+    if pilot.busy() {
+        return;
+    }
     if reel.settle > 0 {
         if pipes.waiting() == 0 {
             reel.settle -= 1;
@@ -611,6 +617,12 @@ fn run(
     let knum = |k: &str| key(k).and_then(|v| v.parse::<f64>().ok());
     match words[0] {
         "wait" => reel.wait = num(1).unwrap_or(1.0) as f32,
+        // A controller and nothing else.
+        "pad" => {
+            if !pilot.order(&words[1..]) {
+                warn!("no such thing on a controller: {line}");
+            }
+        }
         "auto" => reel.auto = (words.get(1) != Some(&"off")).then_some((0.0, 0, Stage::Loading)),
         "until" if words.get(1) == Some(&"results") => reel.result = true,
         "until" => {

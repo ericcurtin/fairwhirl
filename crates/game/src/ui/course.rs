@@ -283,6 +283,7 @@ fn pick(p: &mut Kids, t: &Theme, value: &str, note: &str, down: Tap, up: Tap) {
             ..row(8.0)
         },
         BackgroundColor(hue(WHITE)),
+        Dial { down, up },
     ))
     .with_children(|p| {
         let small = |p: &mut Kids, i, tap| {
@@ -294,9 +295,10 @@ fn pick(p: &mut Kids, t: &Theme, value: &str, note: &str, down: Tap, up: Tap) {
                 flex_shrink: 0.0,
                 ..row(0.0)
             };
-            pad(p, Style::Off, n, tap, |p| {
+            let e = pad(p, Style::Off, n, tap, |p| {
                 icon(p, t, i, 19.0, hue(INK));
             });
+            p.commands_mut().entity(e).insert(Part);
         };
         small(p, Icon::Left, down);
         p.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, flex_basis: px(0), align_items: AlignItems::Center, ..col(2.0) })

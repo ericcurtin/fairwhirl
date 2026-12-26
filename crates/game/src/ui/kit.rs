@@ -68,6 +68,8 @@ pub struct Theme {
     /// Space kept free at the left and right edge.
     pub edge: f32,
     pub text: f32,
+    /// Height of the line with the buttons of a controller, part of `rim`.
+    pub foot: f32,
     pub calm: bool,
     pub safe: bool,
 }
@@ -188,12 +190,30 @@ pub struct Press {
 /// Where the selection starts on a screen.
 #[derive(Component)]
 pub struct Begin;
+/// Where it starts for somebody with a controller, if that is another place.
+#[derive(Component)]
+pub struct Lead;
+/// A row with a value: one place for the selection, left and right change it.
+#[derive(Component, Clone, Copy)]
+pub struct Dial {
+    pub down: Tap,
+    pub up: Tap,
+}
+/// A button inside of a [`Dial`], only for pointers.
+#[derive(Component)]
+pub struct Part;
+/// A row of tabs: the open one, and how many.
+#[derive(Component, Clone, Copy)]
+pub struct Tabs(pub u8, pub u8);
 /// Blocks the swing behind it without being a button.
 #[derive(Component)]
 pub struct Solid;
 /// A list that scrolls, with a name so it keeps its place.
 #[derive(Component)]
 pub struct Scroll(pub &'static str);
+/// The page in front. Nothing outside of it can be chosen without a pointer.
+#[derive(Component)]
+pub struct Top;
 /// Slides in when a screen opens: from where, and after how long.
 #[derive(Component)]
 pub struct Enter(pub Vec2, pub f32);
@@ -220,7 +240,6 @@ pub fn pad(p: &mut Kids, s: Style, node: Node, tap: Tap, fill: impl FnOnce(&mut 
         BoxShadow::new(fade(0x05101F, deep), px(0), px(4), px(0), px(10)),
         Press { tap, grow: 1.03 },
         UiTransform::default(),
-        Outline { width: px(0), offset: px(3), color: hue(SUN) },
     ))
     .with_children(fill)
     .id()
@@ -258,7 +277,6 @@ pub fn knob(p: &mut Kids, t: &Theme, i: Icon, size: f32, tap: Tap) -> Entity {
         glass(),
         Press { tap, grow: 1.08 },
         UiTransform::default(),
-        Outline { width: px(0), offset: px(3), color: hue(SUN) },
     ))
     .with_children(|p| {
         icon(p, t, i, size * 0.5, Color::WHITE);
@@ -315,6 +333,7 @@ pub fn stepper(p: &mut Kids, t: &Theme, label: &str, note: &str, value: &str, do
             ..row(14.0)
         },
         BackgroundColor(hue(WHITE)),
+        Dial { down, up },
     ))
     .with_children(|p| {
         p.spawn(Node { flex_shrink: 1.0, flex_grow: 1.0, flex_basis: px(0), ..col(1.0) }).with_children(|p| {
@@ -332,9 +351,10 @@ pub fn stepper(p: &mut Kids, t: &Theme, label: &str, note: &str, value: &str, do
                     border_radius: round(14.0),
                     ..row(0.0)
                 };
-                pad(p, Style::Off, n, tap, |p| {
+                let e = pad(p, Style::Off, n, tap, |p| {
                     icon(p, t, i, 20.0, hue(INK));
                 });
+                p.commands_mut().entity(e).insert(Part);
             };
             small(p, Icon::Left, down);
             p.spawn(Node { min_width: px(150.0 * t.text.min(1.2)), justify_content: JustifyContent::Center, ..row(0.0) })

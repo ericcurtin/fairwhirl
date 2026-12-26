@@ -198,7 +198,6 @@ fn medals(p: &mut Kids, c: &Ctx) {
                             BorderColor::all(if on { hue(CORAL) } else { Color::NONE }),
                             Press { tap: Tap::Award(i), grow: 1.03 },
                             UiTransform::default(),
-                            Outline { width: px(0), offset: px(2), color: hue(SUN) },
                         ))
                         .with_children(|p| {
                             let s = if t.small { 62.0 } else { 82.0 };

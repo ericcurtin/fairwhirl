@@ -5,6 +5,7 @@ pub mod input;
 pub mod lesson;
 pub mod pointer;
 mod steps;
+pub mod stick;
 
 use crate::{
     app::{
@@ -147,7 +148,7 @@ pub struct Game {
     pub intent: Intent,
     pub advice: Option<bot::Plan>,
     /// Advice, and the clubs again if the player hits further or shorter than was thought.
-    thinking: Option<Task<(bot::Plan, Option<Bag>)>>,
+    pub thinking: Option<Task<(bot::Plan, Option<Bag>)>>,
     pub gesture: Gesture,
     pending: Option<(Strike, Option<Reading>)>,
     pub motion: Motion,
@@ -283,25 +284,19 @@ impl Plugin for PlayPlugin {
             .init_resource::<Monitor>()
             .init_resource::<input::Keys>()
             .init_resource::<lesson::Lesson>()
-            .add_systems(Startup, pointer::start)
-            .add_systems(OnEnter(Screen::Play), steps::begin)
-            .add_systems(OnExit(Screen::Play), steps::leave)
-            .add_systems(
-                Update,
-                (
-                    steps::open_hole,
-                    input::read,
-                    steps::acts,
-                    lesson::teach,
-                    steps::think,
-                    steps::advance,
-                    steps::fly,
-                    steps::report,
-                )
-                    .chain()
-                    .run_if(in_state(Screen::Play)),
-            );
+            .add_systems(Startup, pointer::start);
+        round(app);
     }
+}
+
+/// The systems that play a round, without a window or a picture.
+pub fn round(app: &mut App) {
+    app.add_systems(OnEnter(Screen::Play), steps::begin).add_systems(OnExit(Screen::Play), steps::leave).add_systems(
+        Update,
+        (steps::open_hole, input::read, steps::acts, lesson::teach, steps::think, steps::advance, steps::fly, steps::report)
+            .chain()
+            .run_if(in_state(Screen::Play)),
+    );
 }
 
 /// Seconds of a run-up, the same with every club and at any power.

@@ -11,6 +11,7 @@ use bevy::{
     camera::{ImageRenderTarget, RenderTarget},
     log::LogPlugin,
     render::{RenderPlugin, render_resource::TextureFormat, settings::WgpuSettings},
+    text::LineHeight,
     time::TimeUpdateStrategy,
 };
 use fairwhirl_core::{
@@ -23,7 +24,7 @@ use std::time::Duration;
 const STAGES: [Stage; 8] =
     [Stage::Loading, Stage::Flyover, Stage::Aim, Stage::Swing, Stage::Flight, Stage::Rest, Stage::HoleOver, Stage::Replay];
 
-fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
+pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     let mut app = App::new();
     let none = WgpuSettings { backends: None, ..default() };
     let plugins = crate::platform::bare(DefaultPlugins.build());
@@ -45,6 +46,11 @@ fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     .init_resource::<Hud>()
     .init_resource::<Monitor>()
     .init_resource::<Roster>()
+    .init_resource::<Pads>()
+    .init_resource::<Finger>()
+    .init_resource::<Focus>()
+    .init_resource::<Busy>()
+    .init_resource::<crate::play::input::Keys>()
     .add_message::<Tapped>()
     .add_message::<Play>()
     .add_message::<Act>()
@@ -53,7 +59,7 @@ fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     .add_plugins(hud::HudPlugin)
     .add_systems(Startup, theme)
     .add_systems(PreUpdate, fit)
-    .add_systems(Update, (pages, toasts).chain());
+    .add_systems(Update, (pages, toasts, hints::show).chain());
     app.insert_resource(Book {
         courses: fairwhirl_content::courses(),
         golfers: fairwhirl_content::golfers(),
@@ -82,7 +88,7 @@ fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
 }
 
 /// Four players after a full round, everything there is to show.
-fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mode) {
+pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mode) {
     let w = app.world_mut();
     let me = w.resource::<Profile>().clone();
     let all: Vec<Profile> = w.resource::<Roster>().list(&me).into_iter().cloned().collect();
@@ -121,7 +127,7 @@ fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mode) 
     w.insert_resource(Round { id, players, turn: 0, hole: 0, rule: me.settings.rule, with_sensor: sensor, plan });
 }
 
-fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
+pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
     Hud {
         stage,
         hole: 18,
@@ -190,7 +196,7 @@ fn outside(app: &mut App, size: UVec2, at: &str, bad: &mut Vec<String>) {
         &UiGlobalTransform,
         &InheritedVisibility,
         Option<&CalculatedClip>,
-        Option<&Text>,
+        Option<(&Text, &TextFont, &LineHeight)>,
         Option<&Press>,
     )>();
     let mut seen = 0;
@@ -216,8 +222,16 @@ fn outside(app: &mut App, size: UVec2, at: &str, bad: &mut Vec<String>) {
             continue;
         }
         seen += 1;
+        // Small screens in the hands and large ones far away have 720 lines.
+        if let (Some((s, f, LineHeight::RelativeToFont(k))), 720) = (text, size.y)
+            && let FontSize::Px(px) = f.font_size
+            && !s.is_empty()
+            && px * k / n.inverse_scale_factor < 17.9
+        {
+            bad.push(format!("{size} {at}: {:?} has lines of {:.1}", s.0, px * k / n.inverse_scale_factor));
+        }
         if !(free.contains(r.min) && free.contains(r.max)) {
-            let what = text.map_or_else(|| format!("{:?}", press.map(|p| p.tap)), |t| t.0.clone());
+            let what = text.map_or_else(|| format!("{:?}", press.map(|p| p.tap)), |t| t.0.0.clone());
             let (a, b) = (r.min.round(), r.max.round());
             bad.push(format!("{size} {at}: {what:?} from {a} to {b}, free is {} to {}", free.min, free.max));
         }
@@ -225,12 +239,14 @@ fn outside(app: &mut App, size: UVec2, at: &str, bad: &mut Vec<String>) {
     assert!(seen > 0, "{at} is empty");
 }
 
-fn go(app: &mut App, s: Screen) {
+pub fn go(app: &mut App, s: Screen) {
     app.world_mut().resource_mut::<NextState<Screen>>().set(s);
 }
 
 fn every_screen(size: UVec2, scale: f32, insets: Insets) -> Vec<String> {
     let mut app = phone(size, scale, insets);
+    // With the line about the buttons at the bottom.
+    app.world_mut().resource_mut::<Pads>().used = size.y == 720;
     let mut bad = vec![];
     round(&mut app, 18, 4, false, Mode::Stroke);
     app.world_mut().write_message(Toast {

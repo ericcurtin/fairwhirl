@@ -1,0 +1,7 @@
+# The whole game with a controller and nothing else, from the first start to the last card.
+#   FAIRWHIRL_DATA=/tmp/fresh fairwhirl --headless --out pictures --size 1280x720 --fps 20 --demo docs/demos/controller.txt
+# The folder has to be empty, so that nobody has a name yet.
+pad plug; wait 0.5; still controller-0; pad south; wait 1; pad type Sam; pad go Golfer; wait 0.5; still controller-1; pad go Crappy Gilmoor; pad go That's me; wait 1; still controller-2
+pad go Golfers; wait 1; pad r; wait 1; still controller-3; pad go Choose; wait 1; still controller-4
+pad go Play golf; wait 1; pad go To the course; wait 1; pad start; until aim; pad play; until results; pad play off; wait 2; still controller-5
+pad down; wait 0.5; still controller-6; pad east; wait 1; pad go Settings; wait 1; pad to Units; still controller-7; pad right; wait 0.5; still controller-8; pad east; wait 0.5; pad east; wait 1; still controller-9; pad go Quit; wait 3

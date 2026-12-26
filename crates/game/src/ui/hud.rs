@@ -72,7 +72,7 @@ struct Glyph(fn(&See) -> Icon);
 #[derive(Component)]
 struct HudRoot;
 #[derive(Component)]
-struct OverRoot;
+pub struct OverRoot;
 
 /// The word that jumps out after a strike.
 #[derive(Resource, Default)]
@@ -736,7 +736,6 @@ fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             BoxShadow::new(fade(0x05101F, 0.45), px(0), px(4), px(0), px(14)),
             Press { tap: Tap::Spin, grow: 1.0 },
             UiTransform::default(),
-            Outline { width: px(0), offset: px(3), color: hue(SUN) },
         ))
         .with_children(|p| {
             p.spawn((
@@ -777,9 +776,16 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
                 });
             });
     });
-    // The numbers of the finished shot.
+    // The numbers of the finished shot, on a small screen between the golfer and the buttons.
+    let sides = if t.small { UiRect { left: px(345), right: px(150), ..default() } } else { default() };
     p.spawn((
-        pinned(Node { width: percent(100), bottom: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        pinned(Node {
+            width: percent(100),
+            bottom: px(low),
+            padding: sides,
+            justify_content: JustifyContent::Center,
+            ..row(0.0)
+        }),
         When(|s| s.h.stage == Stage::Rest && !s.real() && s.h.last.is_some_and(|l| l.club != Club::Putter)),
     ))
     .with_children(|p| {
@@ -849,6 +855,11 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
     for (top, bottom, on) in places {
         let aim = top != auto();
         let tight = aim && t.small;
+        let wide = match (tight, t.small) {
+            (true, _) => 95.0,
+            (_, true) => 100.0,
+            _ => 112.0,
+        };
         // Past the hole and score on the left.
         let node = Node {
             width: percent(100),
@@ -867,10 +878,10 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
                 ))
                 .with_children(|p| {
                     for (name, value, on) in part {
-                        p.spawn((Node { width: px(112.0 * k), align_items: AlignItems::Center, ..col(0.0) }, When(*on)))
+                        p.spawn((Node { width: px(wide), align_items: AlignItems::Center, ..col(0.0) }, When(*on)))
                             .with_children(|p| {
                                 live(p, t, 33.0 * k * own, Face::Slant, Color::WHITE, *value);
-                                let e = live(p, t, if t.small { 11.0 } else { 13.0 } * own, Face::Semi, fade(WHITE, 0.88), *name);
+                                let e = live(p, t, 13.6 * own, Face::Semi, fade(WHITE, 0.88), *name);
                                 p.commands_mut().entity(e).insert(TextLayout::no_wrap());
                             });
                     }
@@ -1072,8 +1083,10 @@ struct Talk;
 struct Portrait;
 
 fn lesson(p: &mut Kids, t: &Theme, low: f32) {
+    // Between the hole and the wind.
+    let sides = if t.small { UiRect { left: px(268), right: px(172), ..default() } } else { default() };
     p.spawn((
-        pinned(Node { width: percent(100), top: px(low), justify_content: JustifyContent::Center, ..row(0.0) }),
+        pinned(Node { width: percent(100), top: px(low), padding: sides, justify_content: JustifyContent::Center, ..row(0.0) }),
         When(|s| s.h.lesson.is_some() && matches!(s.h.stage, Stage::Aim | Stage::Swing)),
     ))
     .with_children(|p| {
@@ -1433,7 +1446,7 @@ fn over(
         monitor: &monitor,
         g: &g,
     };
-    commands.spawn((OverRoot, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
+    commands.spawn((OverRoot, Top, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
 }
 
 #[cfg(test)]
