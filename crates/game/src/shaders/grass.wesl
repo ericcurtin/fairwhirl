@@ -77,7 +77,9 @@ fn vertex(in: In) -> Out {
 
     let fairway = a.x;
     let green = a.y;
-    let rough = smoothstep(2.0, 3.4, fairway) * smoothstep(1.4, 3.0, green);
+    // Long grass grows up over a few metres, in a line that no ruler has drawn.
+    let ragged = (n3.x - 0.5) * 1.8 + (n2.x - 0.5) * 1.6;
+    let rough = smoothstep(1.7, 4.6, fairway + ragged) * smoothstep(1.4, 3.6, green + ragged * 0.4) * smoothstep(0.4, 3.4, a.w + ragged);
     let deep = smoothstep(16.0, 30.0, fairway);
     var tall = mix(0.032, mix(0.075, 0.12, n3.x) + deep * 0.14 * n1.x, rough);
     tall *= mix(1.0, g.rough.w, rough);
@@ -89,6 +91,9 @@ fn vertex(in: In) -> Out {
     let h = height(xz);
     let ground = normalize(vec3(h - height(xz + vec2(e, 0.0)), e, h - height(xz + vec2(0.0, e))));
     tall *= smoothstep(0.70, 0.84, ground.y);
+    // The heights are known no further.
+    let left = min(xz - g.origin, g.origin + g.size - xz);
+    tall *= smoothstep(1.0, 5.0, min(left.x, left.y));
     let away = distance(vec3(xz.x, h, xz.y), view.world_position);
     // Blades sink into the ground towards the edge of the patch field.
     let keep = smoothstep(g.wind.w, g.wind.w * 0.55, away * (0.8 + in.uv.x * 0.4));

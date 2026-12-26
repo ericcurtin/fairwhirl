@@ -31,6 +31,8 @@ struct Ground {
     rock: vec4<f32>,
     cover: vec4<f32>,
     reach: vec4<f32>,
+    // Corner of the picture of the wild land, 1 / its size
+    wild: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> g: Ground;
@@ -40,6 +42,8 @@ struct Ground {
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var colours: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(106) var layer_s: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(107) var noise_t: texture_2d<f32>;
+// Groves, bare stone, dry meadows, terraces
+@group(constants::MATERIAL_BIND_GROUP) @binding(108) var wild_t: texture_2d<f32>;
 
 const FAIRWAY = 0;
 const ROUGH = 1;
@@ -74,8 +78,8 @@ struct Out {
     @location(2) p: vec4<f32>,
     // Normal, more broad noise
     @location(3) n: vec4<f32>,
-    // Metres from the eye, sheen
-    @location(4) e: vec2<f32>,
+    // Metres from the eye, sheen, groves, bare stone or dry meadow
+    @location(4) e: vec4<f32>,
 }
 
 @vertex
@@ -103,7 +107,9 @@ fn vertex(input: Vertex) -> Out {
     // The land is never turned.
     out.n = vec4(v.normal, broad.z);
     let slant = 1.0 - clamp(dot(to, v.normal) / away, 0.0, 1.0);
-    out.e = vec2(away, slant * slant * slant * slant * 0.3);
+    let wild = textureSampleLevel(wild_t, field_s, (p.xz - g.wild.xy) * g.wild.z, 0.0);
+    // One number for two covers that exclude each other: stone below 0, dry above.
+    out.e = vec4(away, slant * slant * slant * slant * 0.3, wild.r, wild.b - wild.g * 2.0);
     return out;
 }
 
@@ -169,7 +175,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     let frayed = n2 * 0.35;
 
     let flat = clamp((in.n.y - 0.76) * 10.0, 0.0, 1.0);
-    let cut = clamp(0.5 - (fairway - 2.2 + frayed) * quick * 0.5, 0.0, 1.0) * flat;
+    let cut = clamp(0.5 - min((fairway - 2.2 + frayed) * quick * 0.5, (tee - 1.4 + n2 * 1.8) * 0.8), 0.0, 1.0) * flat;
     let on_tee = clamp(0.5 - tee * quick, 0.0, 1.0);
     let fringe = clamp(0.5 - (green - 1.4) * quick, 0.0, 1.0);
     let in_sand = clamp(0.5 - (bunker + frayed * 0.35) * quick, 0.0, 1.0);
@@ -179,14 +185,20 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     if turf < 1.0 {
         let far = away > 30.0;
         let size = select(2.0, 11.0, far);
-        low = Cover(vec3(1.35, 0.92, 1.5) * g.rough.rgb * hue(n1 * 0.55, 1.06 + n2 * 0.18 + (n3 - 0.5) * 0.22), ROUGH, select(xz, xz.yx, far) / size, fine - log2(size));
-        // What lies past the rough: dry patches in grass, or bare country with a clear edge.
+        low = Cover(vec3(1.35, 0.92, 1.5) * g.rough.rgb * hue(n1 * 0.55, 1.06 + n2 * 0.18 + (n3 - 0.5) * 0.22), ROUGH, select(xz, xz.yx, far) / size, select(fine - 1.0, max(fine - 3.459, 3.7), far));
+        // What lies past the rough: undergrowth and shade below the groves, dry patches in grass, or bare country with a clear edge.
         let ragged = n1 * mix(3.0, 22.0, g.reach.w) + n2 * 1.2;
-        let deep = smoothstep(g.reach.x, g.reach.y, fairway + ragged) * step(7.0, green) * step(5.0, tee);
+        let deep = smoothstep(g.reach.x, g.reach.y, fairway + ragged) * clamp((green - 7.0) * 0.3, 0.0, 1.0) * clamp((tee - 5.0) * 0.4, 0.0, 1.0);
         if deep > 0.0 {
+            low.tint *= 1.0 + deep * g.reach.w * vec3(0.10, -0.14, -0.28);
             let spots = clamp(0.7 + n1 * 0.9, 0.0, 0.85) * smoothstep(0.42, 0.62, n1 + 0.625 + n2 * 0.25);
-            put(SCRUB, g.cover.rgb * (1.0 + n2 * 0.10 + (n3 - 0.5) * 0.18), xz * 0.25, fine - 2.0, deep * g.reach.z * mix(1.0, spots, g.reach.w));
+            put(SCRUB, g.cover.rgb * (1.0 + n2 * 0.10 + (n3 - 0.5) * 0.18), xz * 0.25, fine - 2.0, deep * g.reach.z * mix(1.0, max(spots, in.e.w * 1.35), g.reach.w));
         }
+        low.tint *= 1.0 - clamp(in.e.z * 1.5 - 0.35 + n2, 0.0, 0.46);
+        // Scree and thin scrub round the rock.
+        let rim = clamp(-in.e.w * 2.5 - 0.6 + n2, 0.0, 1.0);
+        low.tint *= 1.0 - rim * vec3(0.30, 0.46, 0.40);
+        high.tint *= 1.0 - rim * vec3(0.30, 0.38, 0.44);
     }
     if turf > 0.0 {
         // First cut, then stripes, then what the green and the tee have of their own.
@@ -211,16 +223,16 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         put(FAIRWAY, vec3(1.05, 0.78, 1.6) * g.fair.rgb * hue(n1 * 0.16 * mown, light), xz / 3.0, fine - 1.585, turf);
     }
     if b.x < 1.0 {
-        let on = clamp(0.5 - (b.x + frayed * 0.2) * quick, 0.0, 1.0) * step(1.0, green) * step(0.0, tee);
+        let on = clamp(0.5 - (b.x + n2 * 0.8) * quick, 0.0, 1.0) * step(1.0, green) * step(0.0, tee);
         if on > 0.0 {
-            put(PATH, vec3(1.0), xz * 0.4, fine - 1.32, on);
+            put(PATH, vec3(0.80, 0.72, 0.60) * (0.98 + n2 * 0.24), xz * 0.4, fine - 1.32, on);
         }
     }
     // The bed of a pond, with bare earth at the edge.
     if shore < 1.2 && p.y > 0.05 && beach < 0.01 {
         put(WET, mix(vec3(0.18, 0.22, 0.13), vec3(0.40, 0.40, 0.30), step_down(-0.2, -1.4, -shore - 1.6)), xz * 0.25, fine - 2.0, step_down(-0.25, 0.45, shore + n2 * 0.9));
     }
-    let sandy = beach * step_down(-1.6, 1.6, shore - 13.0 + n1 * 9.0);
+    let sandy = clamp((beach + n2 * 0.2 - 0.48) * 8.0 + 0.5, 0.0, 1.0) * step_down(-0.9, 0.9, shore - 13.0 + n1 * 9.0) * step_down(2.2, 3.0, p.y + n2 * 1.6);
     if sandy > 0.0 {
         let wet = p.y < 0.42 + n1 * 0.25;
         put(select(BEACH, WET, wet), vec3(1.0), xz * 0.25, fine - 2.0, sandy);
@@ -229,18 +241,23 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         }
     }
     // Rock wherever it is steep. Its picture lies on it from the side that suits best.
-    let steep = step_down(0.68, 0.80, in.n.y + n2 * 0.16) * clamp(bunker * 1.25 - 0.75, 0.0, 1.0) * clamp(green * 0.83 - 1.17, 0.0, 1.0) * (1.0 - cut) * (1.0 - sandy * 0.6);
+    let steep = max(step_down(0.71, 0.765, in.n.y + n2 * 0.16), clamp(-in.e.w * 6.0 - 5.0 + n2 * 4.0, 0.0, 1.0)) * clamp(bunker * 1.25 - 0.75, 0.0, 1.0) * clamp(green * 0.83 - 1.17, 0.0, 1.0) * (1.0 - cut) * (1.0 - sandy * 0.6);
     if steep > 0.0 {
         let k = abs(in.n.xyz);
         let far = away > 110.0;
         let size = select(9.0, 31.0, far);
         var uv = xz;
-        if max(k.x, k.z) > k.y {
+        if in.n.y < 0.92 {
             uv = select(p.xy, p.zy, k.x > k.z) * vec2(1.0, -1.0);
         }
         // Beds of warmer and paler stone, dark and wet near the sea.
         let band = sin(p.y * 1.15 + n1 * 6.0) * 0.5 + 0.5;
         var tint = g.rock.rgb * mix(vec3(1.0), mix(vec3(0.94, 0.84, 0.72), vec3(1.08, 1.04, 0.98), band), g.bands);
+        // Shade below each ledge.
+        let bed = fract(p.y * 0.16 + n1 * 2.0);
+        tint *= 0.62 + min(bed * 1.4, 0.48);
+        // Rock that lies in the grass is weathered.
+        tint *= vec3(0.86, 0.83, 0.79) - vec3(0.24, 0.26, 0.28) * clamp((in.n.y - 0.73) * 12.0, 0.0, 1.0);
         tint *= 1.0 - 0.58 * g.has_sea * step_down(0.25, 2.0 + n1, p.y);
         put(ROCK, tint, uv / size, fine - log2(size), steep);
     }

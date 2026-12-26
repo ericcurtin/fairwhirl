@@ -416,7 +416,7 @@ def tree_far(g, x, y, z, kind, s=1):
     if kind == "cypress": g.lathe([(.1, 0), (.75 * s, 1.0), (.85 * s, 2.5 * s), (.5 * s, 5.2 * s), (0, 7.4 * s)], 6, "paint:hedge", rfun=None, uvs=(0, .2, .45, .8, 1), sharp=90) if False else g.push(T(x, y, z)) and (g.lathe([(.1, 0), (.75 * s, 1.0), (.85 * s, 2.5 * s), (.5 * s, 5.2 * s), (0, 7.4 * s)], 6, "paint:hedge", uvs=(0, .2, .45, .8, 1), sharp=90), g.m.pop())
     elif kind == "pine": g.tube((x, y, z - .5), (x + .3, y, z + 4.2 * s), .22, "paint:woodd", 5, .14, caps=False); g.blob((x + .3, y, z + 5.0 * s), 2.7 * s, "paint:hedge", 1, .22, .42, x)
     else: g.blob((x, y, z + .7 * s), 1.2 * s, "paint:" + kind, 1, .25, .75, x + y)
-def far_house(g, w, d, fl, col, sh, rk, rnd, flat=False):
+def far_house(g, w, d, fl, col, sh, rk, rnd, flat=False, alone=False):
     fh = 3.0; n = max(1, round(w / 2.4)); xs = spread(w, n); f = []; dx = rnd.randrange(n)
     for k in range(fl):
         for i, x in enumerate(xs):
@@ -425,7 +425,8 @@ def far_house(g, w, d, fl, col, sh, rk, rnd, flat=False):
             f.append(dict(x=x, z=k * fh + 1.0, w=.95, h=1.4, sh=sh if rnd.random() < .85 else None, box="geranium" if rnd.random() < .18 else None))
     if rnd.random() < .22 and fl > 2: f = [o for o in f if o["z"] < (fl - 1) * fh] + [dict(x=x, z=(fl - 1) * fh + .3, w=1.55, h=2.2, kind="loggia", arch=1, depth=1.0) for x in xs]
     ns = max(1, round(d / 3.2)); sd = [dict(x=x, z=k * fh + 1.0, w=.9, h=1.35, sh=sh) for k in range(fl) for x in spread(d, ns) if rnd.random() < .8]
-    volume(g, -w / 2, -d / 2, w / 2, d / 2, 0, fl * fh + .15, C(col), {"f": f, "l": sd, "r": [dict(o) for o in sd]}, None if flat else rk, found=7.0, skip="b", bands=(3.1,) if rnd.random() < .5 else (), oe=.4)
+    back = [dict(x=x, z=k * fh + 1.0, w=.9, h=1.35, sh=sh) for k in range(fl) for x in xs[::2]] if alone else []
+    volume(g, -w / 2, -d / 2, w / 2, d / 2, 0, fl * fh + .15, C(col), {"f": f, "l": sd, "r": [dict(o) for o in sd], "b": back}, None if flat else rk, found=7.0, skip="" if alone else "b", bands=(3.1,) if rnd.random() < .5 else (), oe=.4)
     if not flat and rnd.random() < .6: chimney(g, w * .22, d * .1, fl * fh + 1.2, .9, C(col))
 def cluster(seed, rows, landmark, rise=.6):
     import random
@@ -475,6 +476,19 @@ def village_b(g0):
             g.push(T(6, -3)); volume(g, -1.5, -1.5, 1.5, 1.5, 0, 12, C("white"), {}, None, found=7, parapet=0); belfry(g, 2.8, 12, 15.4, C("white")); g.box(-1.6, -1.6, 15.3, 1.6, 1.6, 15.6, TR); roof(g, -1.4, -1.4, 1.4, 1.4, 15.6, "hip", .7, .15); g.m.pop()
     return cluster(29, [(5, 14, 0), (7, 4, 10.5), (7, -2, 21), (6, 3, 31.5), (3, 14, 41.5)], lm)
 
+# Single houses, a wall and the church of the towns above, seen from 100 m and more. The game puts them up on its own hills.
+HOUSES = [(8.4, 7.0, 2, "gx"), (6.4, 7.0, 2, "gx"), (10.5, 7.6, 2, "hip"), (7.4, 7.4, 3, "gy"), (9.6, 7.0, 2, "gx"), (6.8, 6.8, 3, "hip"), (11.5, 7.4, 3, "gx"), (5.6, 6.6, 2, "gy"), (8.2, 6.8, 3, "gx"), (9.0, 7.4, 3, "hip"), (7.2, 7.2, 2, None), (12.5, 6.8, 2, "gx")]
+COLS = ["peach", "ochre", "rose", "lemon", "white", "cream", "cream", "sky", "terracotta", "white", "lemon", "rose"]
+def houses():
+    import random
+    Geo.tiny = True
+    cols = COLS; shs = ["green", "blue", "brown", "sage", "teal", "wine", "white"]
+    for i, (w, d, fl, rk) in enumerate(HOUSES):
+        g = Geo(300 + i, far=True); far_house(g, w, d, fl, cols[i], shs[i % 7], rk or "gx", random.Random(500 + i), rk is None, True); yield f"town_{i:02}", g
+    g = Geo(330, far=True)
+    g.box(-4, -.35, -5, 4, .35, 1.6, "rubble", skip="d"); g.box(-4.05, -.45, 1.6, 4.05, .45, 1.8, "stone"); yield "town_wall", g
+    g = Geo(331, far=True); t, g.tiny = g.tiny, False; church(g); g.tiny = t; yield "town_church", g
+    Geo.tiny = False
 FAR = {"village_a", "village_b"}
 LOD1 = {"clubhouse": "fine", "village_a": "tiny"}                  # own files, node lod1, for 150 m and beyond
 def glassy(): return kit.material("lantern_glass", None, (.55, .75, .85, 1), rough=.05)
@@ -488,6 +502,9 @@ def main():
         if n in FAR: g, cnt = P[n](g); polys = to_atlas(g.p); ob = mesh(n, polys, ao=5, rays=32, ground=False, ao_floor=.3); info[n] = {"houses": cnt}
         else: P[n](g); ob = mesh(n, g.p); info[n] = {}
         export(OUT + n + ".glb", [ob]); d = [round(v, 2) for v in ob.dimensions]; info[n].update(tris=tris(ob), size_kb=os.path.getsize(OUT + n + ".glb") // 1024, dims=[d[0], d[2], d[1]], materials=[m.name for m in ob.data.materials]); print("PIECE", n, json.dumps(info[n]), flush=True)
+    for n, g in houses():
+        if ONLY and n not in ONLY and "town" not in ONLY: continue
+        clear(); setup(TEXD, col, ""); ob = mesh("lod1", to_atlas(seen(g.p)), ao=5, rays=32, ground=False, ao_floor=.3); export(OUT + n + ".glb", [ob]); print("PIECE", n, tris(ob), flush=True)
     for n, how in LOD1.items():
         f = n + "_lod1"
         if ONLY and f not in ONLY: continue

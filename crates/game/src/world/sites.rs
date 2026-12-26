@@ -8,7 +8,8 @@ use super::{
 };
 use crate::quality::{Quality, Tier};
 use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, platform::collections::HashMap, prelude::*};
-use fairwhirl_content::{HoleMap, course::file_name};
+use fairwhirl_content::{HoleMap, course::file_name, terrain::is_town};
+use std::collections::BTreeSet;
 
 pub type Made = Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>;
 
@@ -25,6 +26,29 @@ pub struct Yard {
     flows: Flows,
     /// Metres from which plainer versions are shown.
     plain: f32,
+}
+
+/// The models that a site needs.
+pub fn models(site: &str) -> Vec<String> {
+    if is_town(site) {
+        let houses: BTreeSet<_> = (0..12).map(|i| house(&format!("town_{i:02}")).to_string()).collect();
+        houses.into_iter().chain(["town_wall".into(), "town_church".into()]).collect()
+    } else {
+        vec![model(site).to_string()]
+    }
+}
+
+/// Phones get by with the plainer half of the houses.
+fn house(name: &str) -> &str {
+    let few = ["00", "01", "02", "05", "04", "05", "04", "07", "01", "00", "10", "02"];
+    let known = ["town_00", "town_01", "town_02", "town_04", "town_05", "town_07", "town_10"];
+    let at = name.strip_prefix("town_").and_then(|n| n.parse::<usize>().ok()).and_then(|i| few.get(i));
+    at.filter(|_| crate::bundle::lean()).and_then(|n| known.iter().find(|k| k.ends_with(n))).copied().unwrap_or(name)
+}
+
+/// The file of a site or a house.
+fn model(site: &str) -> &str {
+    house(file_name(site))
 }
 
 impl Yard {
@@ -94,7 +118,10 @@ impl Yard {
     }
 
     pub fn build(&self, commands: &mut Commands, root: Entity, map: &HoleMap) {
-        for (name, at, turn, scale) in &map.sites {
+        // Phones leave out every third house.
+        let lean = crate::bundle::lean();
+        let homes = map.homes.iter().enumerate().filter(|(i, _)| !lean || i % 3 < 2).map(|h| h.1);
+        for (name, at, turn, scale) in map.sites.iter().filter(|s| !is_town(&s.0)).chain(homes) {
             let place = Transform {
                 translation: at.as_vec3(),
                 // Models face +z, headings are measured from -z.
@@ -103,7 +130,7 @@ impl Yard {
             };
             let moves = super::life::afloat(name, place, map);
             let floats = moves.as_ref().is_some_and(|a| a.floats());
-            let Some(e) = self.set(commands, root, file_name(name), place, true, floats) else {
+            let Some(e) = self.set(commands, root, model(name), place, true, floats) else {
                 debug!("no model for {name}");
                 continue;
             };

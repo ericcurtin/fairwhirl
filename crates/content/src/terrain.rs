@@ -7,7 +7,7 @@ use crate::{
     shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth, sq},
     solids::Solid,
 };
-use alloc::{collections::BTreeMap, string::String, vec, vec::Vec};
+use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
 use fairwhirl_core::{
     Ground, Rng, Surface,
     ground::{Post, Wall},
@@ -47,6 +47,26 @@ pub struct Spot {
     pub beach: f32,
 }
 
+impl Spot {
+    /// Metres from the nearest mown grass.
+    pub fn from_mown(&self) -> f64 {
+        self.fairway.min(self.green - 6.0).min(self.tee - 3.0) as f64
+    }
+}
+
+/// What covers a spot of wild land, each from 0 to 1. Only for the eye.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Wild {
+    /// Groves with their shade and undergrowth. Low values are their edge.
+    pub wood: f64,
+    /// Bare stone that breaks through.
+    pub stone: f64,
+    /// Meadows that the sun has dried.
+    pub dry: f64,
+    /// Old terraces with walls.
+    pub terrace: f64,
+}
+
 /// The land as a formula. Works anywhere, so distant hills use it too.
 #[derive(Clone, Debug)]
 pub struct Land {
@@ -66,6 +86,12 @@ pub struct Land {
     green: GreenShape,
     /// Back, middle and front. Holes with no room for a shorter one repeat the one behind it.
     tees: Vec<TeeBox>,
+    /// Corner, columns and rows of the playing grid.
+    grid: (DVec2, usize, usize),
+    /// Towns: middle, the way they look, and how high the hill behind them rises.
+    towns: Vec<(DVec2, DVec2, f64)>,
+    /// Olives grow here, so people have built terraces.
+    terraced: bool,
     /// Level ground under big buildings, and how wide its banks are.
     pads: Vec<(TeeBox, f64)>,
 }
@@ -258,8 +284,21 @@ impl Land {
                 seed: seed % 1000,
             },
             tees: Vec::new(),
+            grid: (DVec2::ZERO, 0, 0),
+            towns: Vec::new(),
+            terraced: hole.undergrowth().is_some(),
             pads: Vec::new(),
         };
+        let (mut lo, mut hi) = (DVec2::splat(-60.0), DVec2::splat(60.0));
+        for p in land.axis.points.iter().chain(&land.fairway.points) {
+            lo = lo.min(*p - DVec2::splat(105.0));
+            hi = hi.max(*p + DVec2::splat(105.0));
+        }
+        hi.y = hi.y.min(70.0);
+        let origin = (lo / 8.0).floor() * 8.0;
+        // Whole tiles, so that the drawn land covers all of it.
+        let tiles = |v: f64| libm::ceil(v / CELL / TILE as f64) as usize * TILE + 1;
+        land.grid = (origin, tiles(hi.x - origin.x), tiles(hi.y - origin.y));
         // Hills lift the whole hole, so a pond rises with its lowest bank.
         for i in 0..land.ponds.len() {
             let low = land.ponds[i].0.iter().map(|p| land.base(*p, 0.1)).fold(f64::MAX, f64::min);
@@ -299,7 +338,47 @@ impl Land {
             let height = edge.iter().map(|p| land.spot(*p).height as f64).sum::<f64>() / 3.0 + step;
             land.pads.push((TeeBox { at, ahead, half, height }, if front > 0.0 { 26.0 } else { 8.0 + wide * 0.6 }));
         }
+        for Site(_, x, y, turn, _) in hole.sites.iter().filter(|s| is_town(&s.0)) {
+            let (at, ahead) = (world((*x, *y)), facing(*turn));
+            let rise = land.spot(at - ahead * 45.0).height - land.spot(at + ahead * 25.0).height;
+            land.towns.push((at, ahead, (30.0 - rise as f64).clamp(0.0, 30.0)));
+        }
         land
+    }
+
+    /// Metres from the playing grid, less than 0 within it.
+    pub fn outside(&self, p: DVec2) -> f64 {
+        let (corner, cols, rows) = self.grid;
+        let far = corner + DVec2::new((cols - 1) as f64, (rows - 1) as f64) * CELL;
+        let d = (corner - p).max(p - far);
+        d.max(DVec2::ZERO).length() + d.max_element().min(0.0)
+    }
+
+    /// The hills that towns are built on, with ribs of rock. They end before the playing grid.
+    fn town_hills(&self, p: DVec2) -> f64 {
+        let mut h = 0.0;
+        for (at, ahead, up) in &self.towns {
+            let q = p - (*at - *ahead * 62.0);
+            let d = DVec2::new(q.dot(*ahead) / 78.0, q.dot(ahead.perp()) / 112.0).length();
+            if *up > 0.0 && d < 2.4 {
+                let rib = 0.45 + 0.75 * crags(p / 74.0, self.seed + 35);
+                h += up * libm::exp(-d * d * 1.1) * mix(1.0, rib, smooth(0.35, 0.9, d));
+            }
+        }
+        if h > 0.0 { h * smooth(4.0, 120.0, self.outside(p)) } else { 0.0 }
+    }
+
+    /// Spurs and gullies in the sides of round hills. They end before the playing grid too.
+    fn folds(&self, p: DVec2) -> f64 {
+        let deep = |(at, r, up): &(DVec2, f64, f64)| {
+            let d = p.distance(*at) / r;
+            if *up > 12.0 && *up < 200.0 && d < 2.2 { (up * 0.22).min(15.0) * libm::exp(-sq(d) * 0.8) } else { 0.0 }
+        };
+        let much = self.hills.iter().map(deep).fold(0.0, f64::max) * self.country.relief.min(1.0);
+        if much < 0.1 {
+            return 0.0;
+        }
+        much * (crags(p / 96.0, self.seed + 37) - 0.42) * smooth(4.0, 90.0, self.outside(p))
     }
 
     /// A level, dry spot for a shorter tee, between two shares of the length.
@@ -407,6 +486,38 @@ impl Land {
         h
     }
 
+    /// What grows at `p`, so far from mown grass, where the land has a normal that points `up` so much.
+    pub fn wild(&self, p: DVec2, from_mown: f64, up: f64) -> Wild {
+        let (c, seed) = (&self.country, self.seed);
+        let far = smooth(16.0, 38.0, from_mown + noise(p / 17.0, seed + 60) * 6.0);
+        if far <= 0.0 {
+            return Wild::default();
+        }
+        // Groves fill whole slopes and end at a ragged edge.
+        let grove = fbm(p / 165.0, 4, seed + 44) + (c.thick - 0.42) + noise(p / 26.0, seed + 61) * 0.07;
+        let town = self.towns.iter().map(|t| 1.0 - smooth(38.0, 70.0, t.0.distance(p))).fold(0.0, f64::max);
+        let wood = smooth(-0.05, 0.13, grove - town * 0.3) * far;
+        // Ribs of stone, only where it is steep.
+        let rib = 1.0 - noise(p / 88.0 + DVec2::splat(noise(p / 31.0, seed + 62) * 0.3), seed + 63).abs() * 2.4;
+        let steep = 1.0 - smooth(0.76, 0.90, up);
+        let broken = noise(p / 47.0, seed + 69) * 0.5 + noise(p / 15.0, seed + 64) * 0.35 - 0.30;
+        let stone = smooth(0.80, 1.0, rib + broken + steep * 0.60)
+            * smooth(0.965, 0.90, up)
+            * c.relief.min(1.0)
+            * far
+            * (1.0 - wood * 0.7);
+        let dry = smooth(-0.22, 0.20, noise(p / 120.0, seed + 65) + noise(p / 33.0, seed + 66) * 0.3) * far * (1.0 - wood);
+        let tilt = smooth(0.995, 0.975, up) * smooth(0.80, 0.88, up);
+        let terrace =
+            if self.terraced { smooth(0.02, 0.16, noise(p / 210.0, seed + 67)) * tilt * far * (1.0 - wood) } else { 0.0 };
+        Wild { wood, stone, dry, terrace }
+    }
+
+    /// Where bushes stand together on open land, from 0 to 1.
+    fn scrub(&self, p: DVec2) -> f64 {
+        smooth(-0.02, 0.40, noise(p / 27.0, self.seed + 70) * 0.6 + noise(p / 83.0, self.seed + 71) * 0.6)
+    }
+
     pub fn spot(&self, p: DVec2) -> Spot {
         let f = self.fairway.near(p);
         let axis = self.axis.near(p);
@@ -418,6 +529,7 @@ impl Land {
         let mut h = self.base(p, wild);
         // Gentle banks frame the hole.
         h += 1.3 * smooth(4.0, 26.0, near);
+        h += self.town_hills(p) + self.folds(p);
 
         for (b, bank) in &self.pads {
             let t = 1.0 - smooth(0.0, *bank, b.distance(p));
@@ -559,11 +671,20 @@ pub struct HoleMap {
     pub sites: Vec<(String, DVec3, f64, f64)>,
     /// Those of them that a ball cannot pass.
     pub solids: Vec<Solid>,
+    /// Houses of the towns, well away from play: model, place, heading, size.
+    pub homes: Vec<(String, DVec3, f64, f64)>,
+    /// Trees between those houses.
+    gardens: Vec<Plant>,
     pub pin: DVec2,
     near: BTreeMap<(i32, i32), Vec<u32>>,
 }
 
 const HASH_CELL: f64 = 8.0;
+
+/// Whether a site stands for a whole town, which is put up house by house.
+pub fn is_town(site: &str) -> bool {
+    matches!(site, "village_a" | "village_b")
+}
 
 /// Set pieces somebody put down, not buildings or land.
 const SMALL: [&str; 5] = ["bench", "parasol", "wall", "cart", "jetty"];
@@ -602,16 +723,7 @@ impl HoleMap {
     /// `pin` chooses one of the hole's pin positions.
     pub fn new(hole: &Hole, seed: u64, pin: usize) -> Self {
         let land = Land::new(hole, seed);
-        let (mut lo, mut hi) = (DVec2::splat(-60.0), DVec2::splat(60.0));
-        for p in land.axis.points.iter().chain(&land.fairway.points) {
-            lo = lo.min(*p - DVec2::splat(105.0));
-            hi = hi.max(*p + DVec2::splat(105.0));
-        }
-        hi.y = hi.y.min(70.0);
-        let origin = (lo / 8.0).floor() * 8.0;
-        // Whole tiles, so that the drawn land covers all of it.
-        let tiles = |v: f64| libm::ceil(v / CELL / TILE as f64) as usize * TILE + 1;
-        let (cols, rows) = (tiles(hi.x - origin.x), tiles(hi.y - origin.y));
+        let (origin, cols, rows) = land.grid;
         let mut grid = vec![Spot::default(); cols * rows];
         fill(&mut grid, cols, |i, j| land.spot(origin + DVec2::new(i as f64, j as f64) * CELL));
         let pins = &hole.green.pins;
@@ -628,6 +740,8 @@ impl HoleMap {
             ropes: Vec::new(),
             sites: Vec::new(),
             solids: Vec::new(),
+            homes: Vec::new(),
+            gardens: Vec::new(),
             pin,
             near: BTreeMap::new(),
         };
@@ -645,7 +759,105 @@ impl HoleMap {
         map.pin = map.settle_pin(pin);
         map.grow(seed);
         map.gather(seed);
+        map.settle_towns(seed);
         map
+    }
+
+    /// Puts up the houses of each town in rows along the slope, with gardens between them and a church above.
+    fn settle_towns(&mut self, seed: u64) {
+        const WIDE: [f64; 12] = [8.4, 6.4, 10.5, 7.4, 9.6, 6.8, 11.5, 5.6, 8.2, 9.0, 7.2, 12.5];
+        const ROWS: [(f64, f64); 7] =
+            [(30.0, 26.0), (19.0, 40.0), (8.0, 47.0), (-3.0, 44.0), (-14.0, 36.0), (-25.0, 26.0), (-36.0, 15.0)];
+        let mut r = Rng::new(seed).fork(0x7083);
+        for (at, ahead, _) in self.land.towns.clone() {
+            let mut taken: Vec<(DVec2, f64)> = Vec::new();
+            let height = |p: DVec2| self.spot(p.x, p.y).height as f64;
+            let uphill = |p: DVec2| {
+                DVec2::new(
+                    height(p + DVec2::X * 4.0) - height(p - DVec2::X * 4.0),
+                    height(p + DVec2::Y * 4.0) - height(p - DVec2::Y * 4.0),
+                ) / 8.0
+            };
+            let heading = |look: DVec2| libm::atan2(look.x, -look.y);
+            let mut homes = Vec::new();
+            let mut gardens = Vec::new();
+            let church = at - ahead * 26.0;
+            if self.land.spot(church).shore > 12.0 && self.land.spot(church).from_mown() > 85.0 {
+                taken.push((church, 11.0));
+                homes.push(("town_church".into(), DVec3::new(church.x, height(church) + 0.4, church.y), heading(ahead), 1.0));
+            }
+            let mut last = 99;
+            for (front, reach) in ROWS {
+                let start = at + ahead * (front + r.range(-1.5, 1.5)) + ahead.perp() * r.range(-7.0, 7.0);
+                for side in [1.0, -1.0] {
+                    let (mut p, mut along) = (start + ahead.perp() * side * 2.0, 0.0);
+                    let end = reach * r.range(0.75, 1.2);
+                    while along < end {
+                        let (model, pause, lone, by, lean) = (r.below(12), r.unit(), r.unit(), r.unit(), r.range(-0.30, 0.30));
+                        let model = if model == last { (model + 5) % 12 } else { model };
+                        let half = WIDE[model] * 0.5;
+                        let up = uphill(p);
+                        // Along the slope, but not away from the rest of the row.
+                        let level = up.perp() * (up.perp().dot(ahead.perp()) * side).signum();
+                        let step = (level.normalize_or_zero() * (up.length() * 5.0).min(1.3) + ahead.perp() * side)
+                            .normalize_or(DVec2::X);
+                        p += step * half;
+                        along += half;
+                        let s = self.spot(p.x, p.y);
+                        let look = (ahead - up.normalize_or_zero() * (up.length() * 2.0).min(1.0)).normalize_or(ahead);
+                        let fits = s.shore > 10.0 && s.height > 2.5 && up.length() < 0.95 && s.from_mown() > 75.0;
+                        let free = taken.iter().all(|(q, room)| q.distance(p) > room + half - 0.4)
+                            && self.sites.iter().all(|s| is_town(&s.0) || DVec2::new(s.1.x, s.1.z).distance(p) > 15.0)
+                            && self.plants.iter().all(|t| {
+                                let room = if t.kind.is_tree() { t.kind.build().crown * t.scale * 0.6 } else { 0.0 };
+                                DVec2::new(t.pos.x, t.pos.z).distance(p) > half + 1.0 + room
+                            });
+                        if fits && free && pause > 0.16 + 0.55 * sq(along / end) {
+                            taken.push((p, half));
+                            last = model;
+                            homes.push((
+                                format!("town_{model:02}"),
+                                DVec3::new(p.x, s.height as f64 + 0.3, p.y),
+                                heading(look) + lean,
+                                0.94 + 0.16 * by,
+                            ));
+                            // A tree by the door, or in the garden next to it.
+                            if lone < 0.4 {
+                                gardens.push((p + look * 5.4 + look.perp() * (half * (by - 0.5) * 1.6), by));
+                            }
+                        } else if fits && free && by < 0.6 {
+                            let q = p + look * 3.0;
+                            gardens.push((p - look * 0.5, lone));
+                            gardens.push((p + look.perp() * half * 0.9 + look, by));
+                            homes.push((
+                                "town_wall".into(),
+                                DVec3::new(q.x, height(q) + 0.2, q.y),
+                                heading(look),
+                                0.8 + 0.4 * lone,
+                            ));
+                        }
+                        let gap = if lone < 0.5 { 0.2 } else { 0.6 + 5.0 * (lone - 0.5) };
+                        p += step * (half + gap);
+                        along += half + gap;
+                    }
+                }
+            }
+            for (p, by) in gardens {
+                let s = self.spot(p.x, p.y);
+                if s.shore < 8.0 || taken.iter().any(|(q, room)| q.distance(p) < room.min(5.0)) {
+                    continue;
+                }
+                let of = |k: Kind| self.hole.scenery.iter().any(|s| s.0 == k);
+                let (kind, scale) = match () {
+                    _ if by < 0.35 && of(Kind::Cypress) => (Kind::Cypress, 0.50 + by),
+                    _ if by < 0.75 && of(Kind::Olive) => (Kind::Olive, 0.55 + by * 0.3),
+                    _ => (Kind::Bush, 1.1),
+                };
+                let (pos, off) = (DVec3::new(p.x, s.height as f64, p.y), s.off as f64);
+                self.gardens.push(Plant { kind, pos, scale, turn: by * 40.0, variant: (by * 1e4) as u32, off });
+            }
+            self.homes.extend(homes);
+        }
     }
 
     /// The authored spot, or the flattest one close by.
@@ -981,41 +1193,106 @@ impl HoleMap {
             })
     }
 
-    /// Plants outside the playing grid, for the view only.
+    /// Plants outside the playing grid, for the view only: groves with old trees inside and young
+    /// ones and bushes along the edge, olives on terraces, and here and there a tree of its own.
     pub fn scenery(&self, reach: f64, step: f64, seed: u64) -> Vec<Plant> {
         let mut r = Rng::new(seed).fork(0x5CE7);
-        let mut out = Vec::new();
+        let mut out = self.gardens.clone();
         let mid = self.land.axis.at(self.length() * 0.5);
-        let n = (reach / step) as i32;
-        for i in -n..=n {
-            for j in -n..=n {
-                let p = mid + (DVec2::new(i as f64, j as f64) + DVec2::new(r.range(-0.45, 0.45), r.range(-0.45, 0.45))) * step;
-                let (a, b, variant, scale, turn) =
-                    (r.unit(), r.unit(), r.next_u64() as u32, r.range(0.8, 1.35), r.range(0.0, core::f64::consts::TAU));
-                if p.distance(mid) > reach || self.covers(p.x, p.y) {
-                    continue;
+        // Bushes round the trunks beside the hole. A ball does not notice them.
+        if self.land.terraced {
+            for t in self.plants.iter().filter(|t| t.kind.is_tree() && t.scale > 0.6) {
+                let at = DVec2::new(t.pos.x, t.pos.z);
+                let much = if self.plants.len() > 600 { 0.25 } else { 0.7 };
+                for _ in 0..2 {
+                    let (on, way, far) = (r.unit(), r.range(0.0, core::f64::consts::TAU), r.range(0.7, 2.6));
+                    let (variant, scale) = (r.next_u64() as u32, r.range(0.45, 1.05));
+                    let p = at + DVec2::from_angle(way) * far;
+                    let s = self.spot(p.x, p.y);
+                    if on < much && s.from_mown() > 9.0 && s.bunker > 5.0 && s.path > 1.5 && s.shore > 4.0 {
+                        let pos = DVec3::new(p.x, s.height as f64, p.y);
+                        out.push(Plant { kind: Kind::Bush, pos, scale, turn: way, variant, off: s.off as f64 });
+                    }
                 }
-                let thick = fbm(p / 130.0, 3, seed + 44) + self.hole.country.thick;
-                if a > thick {
-                    continue;
-                }
-                let s = self.land.spot(p);
-                if s.shore < 5.0 || s.height < 1.5 {
-                    continue;
-                }
-                if self.sites.iter().any(|q| DVec2::new(q.1.x, q.1.z).distance(p) < 14.0 * q.3.max(1.0)) {
-                    continue;
-                }
-                // Nothing grows on cliffs.
-                let up = self.land.spot(p + DVec2::X * 6.0).height - s.height;
-                let across = self.land.spot(p + DVec2::Y * 6.0).height - s.height;
-                if libm::hypotf(up, across) > 6.5 {
-                    continue;
-                }
-                let Some(kind) = pick(&self.hole.scenery, b) else { continue };
-                out.push(Plant { kind, pos: DVec3::new(p.x, s.height as f64, p.y), scale, turn, variant, off: s.off as f64 });
             }
         }
+        // Low scrub on the open slopes beside the hole.
+        for i in 0..if self.land.terraced { self.cols * self.rows / 80 } else { 0 } {
+            let (x, y, variant, b, turn) = (r.unit(), r.unit(), r.next_u64() as u32, r.unit(), i as f64);
+            let p = self.origin + DVec2::new(x * (self.cols - 1) as f64, y * (self.rows - 1) as f64) * CELL;
+            let (s, up) = (self.spot(p.x, p.y), self.normal(p.x, p.y).y);
+            let w = self.land.wild(p, s.from_mown(), up);
+            if s.from_mown() > 24.0
+                && s.shore > 8.0
+                && s.path > 2.5
+                && up > 0.72
+                && b > 1.05 - 0.75 * self.land.scrub(p) + 0.4 * w.wood - 0.35 * w.stone
+            {
+                let pos = DVec3::new(p.x, s.height as f64, p.y);
+                out.push(Plant { kind: Kind::Bush, pos, scale: 0.35 + 0.1 * (i % 8) as f64, turn, variant, off: s.off as f64 });
+            }
+        }
+        let n = (reach / step) as usize;
+        let wide = n * 2 + 1;
+        let luck: Vec<[f64; 7]> = (0..wide * wide).map(|_| core::array::from_fn(|_| r.unit())).collect();
+        let grow = |i: usize, j: usize| {
+            let [x, y, a, b, variant, size, turn] = luck[j * wide + i];
+            let (variant, size, turn) = ((variant * 1e9) as u32, mix(0.82, 1.22, size), turn * core::f64::consts::TAU);
+            let p = mid + (DVec2::new(i as f64, j as f64) - n as f64 + DVec2::new(x, y) - 0.5) * step;
+            if p.distance(mid) > reach || self.covers(p.x, p.y) {
+                return None;
+            }
+            let guess = self.land.wild(p, 99.0, 0.97);
+            if a > 0.45 * guess.wood + 0.26 {
+                return None;
+            }
+            let s = self.land.spot(p);
+            if s.shore < 5.0 || s.height < 1.5 {
+                return None;
+            }
+            let near = |q: &(String, DVec3, f64, f64), room: f64| DVec2::new(q.1.x, q.1.z).distance(p) < room;
+            if self.sites.iter().any(|q| !is_town(&q.0) && near(q, 14.0 * q.3.max(1.0)))
+                || self.homes.iter().any(|q| near(q, if q.0 == "town_church" { 14.0 } else { 6.0 }))
+            {
+                return None;
+            }
+            // Nothing grows on cliffs.
+            let round = [(0.0, 5.0), (4.33, -2.5), (-4.33, -2.5)].map(|(x, y)| {
+                let q = DVec2::new(x, y);
+                q * (self.land.spot(p + q).height - s.height) as f64
+            });
+            let fall = (round[0] + round[1] + round[2]).length() * 2.0 / 75.0;
+            let drop = round.iter().map(|v| v.length() / 5.0).fold(0.0, f64::max);
+            if fall > 1.08 || drop > 4.6 {
+                return None;
+            }
+            let w = self.land.wild(p, s.from_mown(), 1.0 / libm::sqrt(1.0 + fall * fall));
+            // Neighbours are of the same kind more often than not.
+            let kin = (0.5 + noise(p / 75.0, seed + 68) * 0.9).clamp(0.0, 1.0);
+            let kind = pick(&self.hole.scenery, mix(b, kin, 0.6));
+            let (kind, scale) = if a < w.wood * w.wood * 0.45 {
+                (kind, mix(0.55, 1.25, smooth(0.25, 1.0, w.wood)))
+            } else if w.wood > 0.04 && a < 0.45 * w.wood + 0.06 {
+                // The edge, and what grows between the trunks.
+                (if b < 0.5 { kind } else { self.land.terraced.then_some(Kind::Bush) }, 0.36 + 0.5 * b)
+            } else if w.terrace > 0.4 && a < 0.10 {
+                (Some(Kind::Olive), 0.85)
+            } else if a < 0.010 * smooth(-0.6, 0.2, self.hole.country.thick) + 0.002 {
+                (kind, 1.2)
+            } else if self.land.terraced && a < 0.24 * self.land.scrub(p) + 0.12 * w.stone && p.distance(mid) < 520.0 {
+                // Scrub on open slopes, thicker among the rocks.
+                (Some(Kind::Bush), 0.6 + 0.8 * b)
+            } else {
+                return None;
+            };
+            let kind = kind?;
+            // Trunks go down to the ground on their lower side too.
+            let pos = DVec3::new(p.x, s.height as f64 - if kind.is_tree() { fall * 0.35 } else { 0.0 }, p.y);
+            Some(Plant { kind, pos, scale: scale * size, turn, variant, off: s.off as f64 })
+        };
+        let mut wood = vec![None; wide * wide];
+        fill(&mut wood, wide, grow);
+        out.extend(wood.into_iter().flatten());
         out
     }
 }

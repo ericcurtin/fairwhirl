@@ -29,7 +29,7 @@ const VERSION: u8 = 1;
 const GROUND: u32 = 512;
 
 /// Buildings that are only seen from far away, and how close their corners may lie in metres.
-const FAR: [&str; 4] = ["_lod1", "village_a", "village_b", "village_white"];
+const FAR: [&str; 5] = ["_lod1", "village_a", "village_b", "village_white", "town_"];
 const CELL: f32 = 0.25;
 /// The same for copies of buildings and boats that are shown from 40 m on, where a dot of the picture is 7 cm wide.
 const AWAY: f32 = 0.12;

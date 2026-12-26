@@ -317,6 +317,13 @@ pub struct Hole {
     pub scenery: Vec<(Kind, f64)>,
 }
 
+impl Hole {
+    /// What grows between the trees of dry country.
+    pub fn undergrowth(&self) -> Option<Kind> {
+        self.scenery.iter().any(|s| s.0 == Kind::Olive).then_some(Kind::Bush)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Green {

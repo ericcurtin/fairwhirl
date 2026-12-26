@@ -44,6 +44,8 @@ pub struct GroundLook {
     pub rock: Vec4,
     pub cover: Vec4,
     pub reach: Vec4,
+    /// Corner of the picture of the wild land, then 1 / its size.
+    pub wild: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
@@ -62,6 +64,8 @@ pub struct GroundExt {
     pub reliefs: Handle<Image>,
     #[texture(107, visibility(vertex, fragment))]
     pub noise: Handle<Image>,
+    #[texture(108, visibility(vertex, fragment))]
+    pub wild: Handle<Image>,
 }
 
 impl MaterialExtension for GroundExt {
@@ -252,6 +256,62 @@ fn field(map: &HoleMap, pick: impl Fn(&Spot) -> [f32; 4]) -> Image {
     img
 }
 
+/// What covers the wild land: groves, stone, dry meadows, terraces. As wide as the nearer of the two far lands.
+fn wild_picture(map: &HoleMap, mid: DVec2, heights: &[f32], n: usize, step: f64) -> Image {
+    let wide = 2.0 * REACH;
+    let (m, cell) = ((wide / step) as usize, wide / (n - 1) as f64);
+    let corner = mid - DVec2::splat(REACH);
+    let height = |i: usize, j: usize| heights[j.min(n - 1) * n + i.min(n - 1)];
+    let mut px = vec![[0u8; 4]; m * m];
+    let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).min(12);
+    std::thread::scope(|s| {
+        for (part, rows) in px.chunks_mut(m * m.div_ceil(jobs)).enumerate() {
+            let first = part * m.div_ceil(jobs);
+            s.spawn(move || {
+                for (k, out) in rows.iter_mut().enumerate() {
+                    let at = DVec2::new((k % m) as f64 + 0.5, (first + k / m) as f64 + 0.5) * step;
+                    let p = corner + at;
+                    let (from_mown, up) = if map.covers(p.x, p.y) {
+                        (map.spot(p.x, p.y).from_mown(), map.normal(p.x, p.y).y)
+                    } else {
+                        let (i, j) = ((at.x / cell) as usize, (at.y / cell) as usize);
+                        let fall = Vec2::new(height(i + 1, j) - height(i, j), height(i, j + 1) - height(i, j)) / cell as f32;
+                        (99.0, 1.0 / (1.0 + fall.length_squared() as f64).sqrt())
+                    };
+                    let mut w = map.land.wild(p, from_mown, up);
+                    // No groves stand in the playing grid, only the trees below.
+                    let open = w.wood * (-map.land.outside(p) / 18.0).clamp(0.0, 1.0);
+                    w.wood -= open;
+                    w.dry += open * 0.6;
+                    *out = [w.wood, w.stone, w.dry, w.terrace].map(|v| (v * 255.0) as u8);
+                }
+            });
+        }
+    });
+    // Shade and fallen needles under the trees beside the hole too.
+    for t in map.plants.iter().filter(|t| t.kind.is_tree()) {
+        let at = DVec2::new(t.pos.x, t.pos.z);
+        let (c, r) = ((at - corner) / step - 0.5, t.kind.build().crown * t.scale * 1.5 / step + 0.7);
+        let much = 170.0 * ((map.spot(at.x, at.y).from_mown() - 6.0) / 12.0).clamp(0.0, 1.0);
+        for y in (c.y - r).max(0.0) as usize..=((c.y + r) as usize).min(m - 1) {
+            for x in (c.x - r).max(0.0) as usize..=((c.x + r) as usize).min(m - 1) {
+                let near = 1.0 - (DVec2::new(x as f64, y as f64) - c).length() / r;
+                let wood = &mut px[y * m + x][0];
+                *wood = (*wood).max((much * (near * 1.6).clamp(0.0, 1.0)) as u8);
+            }
+        }
+    }
+    let mut img = Image::new(
+        Extent3d { width: m as u32, height: m as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        px.into_flattened(),
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = smooth_sampler(true, 1);
+    img
+}
+
 /// Ground heights as a texture. Water and grass read it.
 pub fn height_picture(map: &HoleMap) -> Image {
     Image::new(
@@ -303,7 +363,8 @@ impl Sheet {
             return vec![self.mesh()];
         }
         let x = |i: u32| Vec2::new(self.pos[i as usize][0], self.pos[i as usize][2]);
-        let (low, high) = (x(0), x(self.pos.len() as u32 - 1));
+        let high = (0..self.pos.len() as u32).map(x).fold(x(0), Vec2::max);
+        let low = x(0);
         let mut all: Vec<_> = (0..k * k).map(|_| (Sheet::new(), HashMap::<u32, u32>::default())).collect();
         for t in self.index.chunks_exact(3) {
             let at = ((x(t[0]) + x(t[1]) + x(t[2])) / 3.0 - low) / (high - low) * k as f32;
@@ -322,6 +383,8 @@ impl Sheet {
     }
 }
 
+/// Metres from the middle of the hole to the end of the nearer far land.
+const REACH: f64 = 1056.0;
 const CHUNK: usize = fairwhirl_content::terrain::TILE;
 
 /// One square of land. `step` is the vertex spacing in metres.
@@ -418,10 +481,54 @@ fn distant(map: &HoleMap, mid: DVec2, reach: f64, step: f64, hole: Option<(DVec2
         if [a, a + 1, a + w, a + w + 1].iter().all(|v| under[*v as usize]) {
             continue;
         }
+        if hole.is_none() && hem(map, &mut s, [a, a + w, a + w + 1, a + 1]) {
+            continue;
+        }
         s.index.extend([a, a + w, a + 1, a + 1, a + w, a + w + 1]);
     }
     let heights = spots.iter().map(|s| s.height).collect();
     (s, heights, n)
+}
+
+/// A square at the edge of the finer land. Where that edge is far from straight, on cliffs, the
+/// square follows it with more corners, or a wall would stand there. The corners go round to the left.
+fn hem(map: &HoleMap, s: &mut Sheet, round: [u32; 4]) -> bool {
+    let place = |s: &Sheet, i: u32| DVec2::new(s.pos[i as usize][0] as f64, s.pos[i as usize][2] as f64);
+    let on_edge = |p: DVec2| map.land.outside(p).abs() < 0.01;
+    for k in 0..4 {
+        let [a, b, c, d] = [0, 1, 2, 3].map(|i| round[(k + i) % 4]);
+        let (p, q) = (place(s, a), place(s, b));
+        if !on_edge(p) || !on_edge(q) {
+            continue;
+        }
+        let (from, to) = (s.pos[a as usize][1] as f64, s.pos[b as usize][1] as f64);
+        let parts = p.distance(q).round() as usize;
+        let at = |i: usize| p.lerp(q, i as f64 / parts as f64);
+        let heights: Vec<f64> = (1..parts).map(|i| map.height(at(i).x, at(i).y)).collect();
+        let off = |(i, h): (usize, &f64)| (h - (from + (to - from) * (i + 1) as f64 / parts as f64)).abs();
+        if heights.iter().enumerate().map(off).fold(0.0, f64::max) < 0.4 {
+            continue;
+        }
+        // What lies below the finer land would stick out here.
+        if map.land.outside((place(s, c) + place(s, d)) * 0.5) <= 0.0 {
+            return true;
+        }
+        let (ca, cb) = (s.colour[a as usize], s.colour[b as usize]);
+        let mut last = a;
+        for (i, h) in heights.iter().enumerate() {
+            let (x, n) = (at(i + 1), map.normal(at(i + 1).x, at(i + 1).y));
+            let share = (i + 1) as f32 / parts as f32;
+            s.pos.push([x.x as f32, *h as f32, x.y as f32]);
+            s.normal.push(n.as_vec3().to_array());
+            s.colour.push(std::array::from_fn(|j| ca[j] + (cb[j] - ca[j]) * share));
+            let new = s.pos.len() as u32 - 1;
+            s.index.extend([d, last, new]);
+            last = new;
+        }
+        s.index.extend([d, last, b, d, b, c]);
+        return true;
+    }
+    false
 }
 
 /// Land in kinds from fine to coarse, each shown from so many metres away up to the next.
@@ -461,11 +568,17 @@ pub struct LandParts {
     /// The nearer ring, then the one behind it.
     far: [Vec<Mesh>; 2],
     far_picture: Image,
+    wild: Image,
     far_origin: Vec2,
     far_size: Vec2,
     field_a: Image,
     field_b: Image,
     height: Image,
+}
+
+/// The middle of the far land, set so that its corners lie on the edge of the grid.
+fn middle(map: &HoleMap) -> DVec2 {
+    ((map.land.axis().at(map.length() * 0.5) - map.origin) / 16.0).round() * 16.0 + map.origin
 }
 
 pub fn build(map: &HoleMap, light: bool) -> LandParts {
@@ -517,10 +630,11 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
             (Vec3::new(at.x as f32, 0.0, at.y as f32), small(chunk(map, at.x, at.y, 2.0 * CHUNK as f64, 4.0)))
         })
         .collect();
-    let mid = (map.land.axis().at(map.length() * 0.5) / 16.0).round() * 16.0;
+    let mid = middle(map);
     let wide = if light { 2.0 } else { 1.0 };
-    let (a, heights, n) = distant(map, mid, 1056.0, 8.0 * wide, None);
-    let (b, _, _) = distant(map, mid, 7200.0, 48.0 * wide, Some((mid, 1056.0)));
+    let (a, heights, n) = distant(map, mid, REACH, 8.0 * wide, None);
+    let (b, _, _) = distant(map, mid, 7200.0, 48.0 * wide, Some((mid, REACH)));
+    let wild = wild_picture(map, mid, &heights, n, if light { 8.0 } else { 4.0 });
     let far_picture = Image::new(
         Extent3d { width: n as u32, height: n as u32, depth_or_array_layers: 1 },
         TextureDimension::D2,
@@ -529,6 +643,7 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
         RenderAssetUsages::RENDER_WORLD,
     );
     LandParts {
+        wild,
         chunks,
         fours,
         far: if light {
@@ -537,7 +652,7 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
             [a.blocks(1), b.blocks(1)]
         },
         far_picture,
-        far_origin: (mid - DVec2::splat(1056.0)).as_vec2(),
+        far_origin: (mid - DVec2::splat(REACH)).as_vec2(),
         far_size: Vec2::splat((n - 1) as f32 * 8.0 * wide as f32),
         field_a: field(map, |s| [s.fairway, s.green, s.bunker, s.tee]),
         field_b: field(map, |s| [s.path, s.shore, s.side, s.beach]),
@@ -576,6 +691,7 @@ pub fn spawn(
         rock: palette.rock.extend(1.0),
         cover: palette.cover.extend(1.0),
         reach: palette.reach,
+        wild: parts.far_origin.extend(1.0 / parts.far_size.x).extend(0.0),
     };
     let ground = grounds.add(ExtendedMaterial {
         base: StandardMaterial::default(),
@@ -586,6 +702,7 @@ pub fn spawn(
             colours: art.colours.clone(),
             reliefs: art.reliefs.clone(),
             noise: art.noise.clone(),
+            wild: images.add(parts.wild),
         },
     });
     let mut put = |commands: &mut Commands, m: Mesh, at: Vec3, size: usize| {
@@ -636,5 +753,35 @@ pub fn spawn(
         far_origin: parts.far_origin,
         far_size: parts.far_size,
         ground,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where the fine land ends, the far land begins at the same height, on cliffs too.
+    #[test]
+    fn no_wall_at_the_edge_of_the_fine_land() {
+        let course = &fairwhirl_content::courses()[0];
+        for hole in [0, 3, 6, 9, 15] {
+            let map = HoleMap::new(&course.holes[hole], fairwhirl_content::hole_seed(course, hole), 0);
+            for step in [8.0, 16.0] {
+                let (sheet, ..) = distant(&map, middle(&map), REACH, step, None);
+                let at = |i: u32| Vec3::from(sheet.pos[i as usize]).as_dvec3();
+                let mut seen = 0;
+                for t in sheet.index.chunks_exact(3) {
+                    for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].map(|(a, b)| (at(a), at(b))) {
+                        let m = (a + b) * 0.5;
+                        if [a, b, m].iter().all(|p| map.land.outside(p.xz()).abs() < 0.01) {
+                            seen += 1;
+                            let gap = (map.height(m.x, m.z) - m.y).abs();
+                            assert!(gap < 0.9, "hole {}, step {step}: {gap:.1} m at {m:.0}", hole + 1);
+                        }
+                    }
+                }
+                assert!(seen > 60, "hole {}: {seen}", hole + 1);
+            }
+        }
     }
 }

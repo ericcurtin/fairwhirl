@@ -153,8 +153,10 @@ impl Nursery {
             let swap = if p.kind.is_tree() { 48.0 } else { 26.0 } * q.trees * (b.height as f32 / 8.0).clamp(0.7, 1.4);
             // Where the picture takes over. Trees differ, so that they do not all change at once.
             let jitter = 0.9 + 0.2 * (p.pos.x * 0.713 + p.pos.z * 0.391).rem_euclid(1.0) as f32;
-            let paper =
-                m.card.filter(|_| b.height > 2.0).map(|c| (c, q.models * (b.height as f32 / 8.0).clamp(0.6, 1.3) * jitter));
+            let paper = m
+                .card
+                .filter(|_| b.height > 2.0 || !near)
+                .map(|c| (c, q.models * (b.height as f32 / 8.0).clamp(0.6, 1.3) * jitter));
             if let Some((c, from)) = paper {
                 let light = 1.16 + 0.18 * (p.turn as f32 * 7.0).fract();
                 woods.add(c, place.translation, size, p.turn as f32, from, light);

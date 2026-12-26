@@ -114,7 +114,7 @@ fn fetch(mut commands: Commands, server: Res<AssetServer>) {
 /// Models that a course needs: its plants, its set pieces, and what every round uses.
 fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) -> BTreeSet<String> {
     let sites = |c: &fairwhirl_content::Course| -> BTreeSet<String> {
-        c.holes.iter().flat_map(|h| h.sites.iter().map(|s| fairwhirl_content::course::file_name(&s.0).to_string())).collect()
+        c.holes.iter().flat_map(|h| h.sites.iter().flat_map(|s| sites::models(&s.0))).collect()
     };
     let here = sites(course);
     let elsewhere: BTreeSet<String> = all.iter().flat_map(sites).filter(|s| !here.contains(s)).collect();
@@ -134,7 +134,7 @@ fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) 
         .iter()
         .flat_map(|h| {
             let woods = h.woods.iter().flat_map(|w| w.mix.iter().copied());
-            woods.chain(h.rows.iter().map(|r| r.kind)).chain(h.scenery.iter().map(|s| s.0))
+            woods.chain(h.rows.iter().map(|r| r.kind)).chain(h.scenery.iter().map(|s| s.0)).chain(h.undergrowth())
         })
         .collect();
     let starts: Vec<&str> = kinds.iter().map(|k| k.file()).chain(kinds.contains(&Kind::Palm).then_some("fanpalm")).collect();
@@ -211,7 +211,10 @@ fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
         let seed = fairwhirl_content::hole_seed(course, order.hole);
         let map = HoleMap::new(hole, seed, order.pin);
         let land = land::build(&map, light);
-        let far = map.scenery(1000.0, 11.0, seed);
+        let mut far = map.scenery(1000.0, 8.0, seed);
+        if crate::bundle::lean() {
+            far.retain(|p| p.variant % if p.kind.is_tree() { 5 } else { 2 } > 0);
+        }
         Made { order, map: Arc::new(map), land, far }
     })));
 }

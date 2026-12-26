@@ -99,10 +99,37 @@ pub fn card(name: &str) -> Option<Card> {
 /// Cards of a whole hole, one mesh for each picture file. On phones one for each square of land too,
 /// so that those out of view are left out and near ones are drawn before those that they hide.
 #[derive(Default)]
-pub struct Woods(BTreeMap<(usize, [i32; 2]), Sheet>);
+pub struct Woods(BTreeMap<usize, Vec<Tree>>);
 
-/// Side of such a square in metres.
-const SQUARE: f32 = 256.0;
+/// A card and where it stands.
+#[derive(Clone, Copy)]
+struct Tree {
+    card: Card,
+    at: Vec3,
+    size: f32,
+    turn: f32,
+    begins: f32,
+    light: f32,
+}
+
+/// Sides of the largest and the smallest square in metres.
+const SQUARES: (f32, f32) = (512.0, 256.0);
+/// Trees that are worth a draw of their own. Squares with more are cut in four.
+const MANY: usize = 500;
+
+fn squares(trees: Vec<Tree>, side: f32, out: &mut Vec<Vec<Tree>>) {
+    let mut parts = BTreeMap::<[i32; 2], Vec<Tree>>::new();
+    for t in trees {
+        parts.entry((t.at.xz() / side).floor().as_ivec2().to_array()).or_default().push(t);
+    }
+    for p in parts.into_values() {
+        if p.len() > MANY && side > SQUARES.1 {
+            squares(p, side * 0.5, out);
+        } else {
+            out.push(p);
+        }
+    }
+}
 
 /// Materials of the picture files that the course needs.
 pub type Papers = [Option<Handle<WoodsMaterial>>; SHEETS.len()];
@@ -117,13 +144,23 @@ pub fn papers(server: &AssetServer, materials: &mut Assets<WoodsMaterial>, used:
 
 impl Woods {
     pub fn add(&mut self, c: Card, at: Vec3, size: f32, turn: f32, begins: f32, light: f32) {
-        let square = if crate::bundle::lean() { (at.xz() / SQUARE).floor().as_ivec2().to_array() } else { [0; 2] };
-        self.0.entry((c.sheet, square)).or_default().add(c, at, size, turn, begins, light);
+        self.0.entry(c.sheet).or_default().push(Tree { card: c, at, size, turn, begins, light });
     }
 
     pub fn spawn(self, commands: &mut Commands, parent: Entity, papers: &Papers, meshes: &mut Assets<Mesh>) {
-        for ((file, _), sheet) in self.0 {
-            if let Some(m) = &papers[file] {
+        for (file, trees) in self.0 {
+            let Some(m) = &papers[file] else { continue };
+            let mut parts = Vec::new();
+            if crate::bundle::lean() {
+                squares(trees, SQUARES.0, &mut parts);
+            } else {
+                parts.push(trees);
+            }
+            for p in parts {
+                let mut sheet = Sheet::default();
+                for t in p {
+                    sheet.add(t.card, t.at, t.size, t.turn, t.begins, t.light);
+                }
                 sheet.spawn(commands, parent, m, meshes);
             }
         }
@@ -199,6 +236,24 @@ fn material(server: &AssetServer, file: &str) -> WoodsMaterial {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn models_and_cards_glow_alike() {
+        let glow = |s: &'static str| s.split_once("fn glow(").unwrap().1.split_once("\n}").unwrap().0;
+        assert_eq!(glow(include_str!("../shaders/foliage.wesl")), glow(include_str!("../shaders/woods.wesl")));
+    }
+
+    #[test]
+    fn few_trees_share_a_square() {
+        let card = card("oak_a").unwrap();
+        let tree = |x: f32| Tree { card, at: Vec3::new(x, 0.0, 9.0), size: 1.0, turn: 0.0, begins: 0.0, light: 1.0 };
+        let thick = (0..MANY + 80).map(|i| tree(i as f32 * 0.25));
+        let thin = (0..30).map(|i| tree(600.0 + i as f32 * 10.0));
+        let mut out = Vec::new();
+        squares(thick.chain(thin).collect(), SQUARES.0, &mut out);
+        assert_eq!(out.iter().map(Vec::len).sum::<usize>(), MANY + 110);
+        assert_eq!(out.len(), 2);
+    }
 
     #[test]
     fn every_tree_has_its_own_pictures() {
