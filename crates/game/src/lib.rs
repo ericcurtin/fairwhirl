@@ -33,6 +33,7 @@ mod quality;
 mod roster;
 mod save;
 mod sensor;
+mod smaller;
 #[cfg(feature = "desktop")]
 mod speaker;
 mod store;
@@ -123,6 +124,7 @@ pub fn run(platform: impl Platform) -> AppExit {
                 crash::CrashPlugin,
                 away::AwayPlugin,
                 cheap::CheapPlugin,
+                smaller::SmallerPlugin,
             ),
             opening::OpeningPlugin,
         ))

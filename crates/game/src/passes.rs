@@ -125,6 +125,8 @@ fn whole(
     if colour.resolve_target.is_some() {
         colour.ops.store = StoreOp::Discard;
     }
+    // The cards of phones only tell the time between passes.
+    let time = diagnostics.time_span(ctx.command_encoder(), "whole world");
     let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
         label: Some("world"),
         color_attachments: &[Some(colour)],
@@ -149,6 +151,8 @@ fn whole(
         error!("the world: {e:?}");
     }
     span.end(&mut pass);
+    drop(pass);
+    time.end(ctx.command_encoder());
 }
 
 /// The interface, on the screen itself.
@@ -169,6 +173,7 @@ fn screen(
     let Some(colour) = target.out_texture_color_attachment(Some(LinearRgba::BLACK)) else { return };
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
+    let time = diagnostics.time_span(ctx.command_encoder(), "whole screen");
     let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
         label: Some("screen"),
         color_attachments: &[Some(colour)],
@@ -179,4 +184,6 @@ fn screen(
         error!("the interface: {e:?}");
     }
     span.end(&mut pass);
+    drop(pass);
+    time.end(ctx.command_encoder());
 }
