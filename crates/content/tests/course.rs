@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use fairwhirl_content::{HoleMap, awards::achievements, course, golfers, review};
+use fairwhirl_content::{HoleMap, awards::achievements, course, golfers, hole_seed, review};
+use fairwhirl_core::{
+    Ground,
+    round::{Tees, past_water, tees_for},
+    units::YARD,
+};
+use glam::Vec3Swizzles;
 
 fn all() -> Vec<course::Course> {
     course::COURSES.iter().map(|t| course::load(t).unwrap()).collect()
@@ -80,4 +86,36 @@ fn golfers_and_achievements_load() {
         let up = !x.metric.lower_is_better();
         assert!(x.tiers.windows(2).all(|w| (w[1] > w[0]) == up), "{} tiers out of order", x.id);
     }
+}
+
+/// Somebody who cannot carry the water still gets round.
+#[test]
+fn water_in_the_way_has_a_drop_zone_past_it() {
+    let c = &all()[0];
+    let mut found = vec![];
+    for (i, h) in c.holes.iter().enumerate() {
+        let m = HoleMap::new(h, hole_seed(c, i), 0);
+        for tee in 0..3 {
+            let f = m.facts_from(tee);
+            let Some(p) = past_water(f.tee, f.pin, &m) else { continue };
+            let left = p.xz().distance(f.pin);
+            assert!(m.water(p.x, p.z).is_none() && !m.out_of_bounds(p.x, p.z) && left < f.tee.xz().distance(f.pin));
+            found.push((i + 1, tee));
+        }
+    }
+    assert!(found.contains(&(7, 0)), "{found:?}");
+}
+
+#[test]
+fn tees_suit_the_carries_of_the_player() {
+    let c = &all()[0];
+    let holes: Vec<_> = (0..c.holes.len())
+        .map(|i| {
+            let m = HoleMap::new(&c.holes[i], hole_seed(c, i), 0);
+            (m.hole.par, [0, 1, 2].map(|t| m.length_from(t)))
+        })
+        .collect();
+    let best = |yards: f64| tees_for(yards * YARD, holes.iter().copied());
+    assert_eq!((best(120.0), best(235.0), best(280.0)), (Some(Tees::Front), Some(Tees::Middle), Some(Tees::Back)));
+    assert_eq!(tees_for(140.0 * YARD, [holes[6]].into_iter()), None, "hole 7 has one tee");
 }

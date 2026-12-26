@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::Source;
-use crate::shot::{Hash, Measurements, Reject, Shot, is_putt};
+use crate::shot::{Hash, Measurements, Reject, Shot, rolls};
 use fairwhirl_core::Club;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -89,7 +89,10 @@ pub enum Hand {
 pub struct Setup {
     /// Shots only count while armed.
     pub armed: bool,
+    /// The club the game suggests, for monitors that want to be told. It never changes a shot.
     pub club: Club,
+    /// The ball lies on the green and a real putt is waited for.
+    pub putting: bool,
     pub hand: Hand,
     pub altitude_m: f64,
     pub temperature_c: f64,
@@ -99,7 +102,15 @@ pub struct Setup {
 
 impl Default for Setup {
     fn default() -> Self {
-        Self { armed: true, club: Club::Driver, hand: Hand::Right, altitude_m: 0.0, temperature_c: 20.0, tee_distance_m: None }
+        Self {
+            armed: true,
+            club: Club::Driver,
+            putting: false,
+            hand: Hand::Right,
+            altitude_m: 0.0,
+            temperature_c: 20.0,
+            tee_distance_m: None,
+        }
     }
 }
 
@@ -298,15 +309,14 @@ impl Link {
         let event = if !new {
             Event::Rejected(Reject::Duplicate)
         } else {
-            match m.check(setup.club) {
+            match m.check(setup.putting) {
                 Err(why) => Event::Rejected(why),
                 Ok(_) if !setup.armed => Event::Rejected(Reject::NotArmed),
                 Ok((ball_speed, measured)) => Event::Shot(Shot {
                     id,
                     source: self.source,
                     device: device.to_owned(),
-                    club: setup.club,
-                    putt: is_putt(setup.club, ball_speed),
+                    putt: rolls(&measured, ball_speed, setup.putting),
                     ball_speed,
                     measured,
                 }),
@@ -422,7 +432,7 @@ mod tests {
         assert_eq!(testing::rejected(&mut s), Reject::NotArmed);
         s.update(|x| (x.armed, x.club) = (true, Club::Iron7));
         assert_eq!(testing::rejected(&mut s), Reject::Duplicate);
-        assert_eq!(testing::shot(&mut s).club, Club::Iron7);
+        assert_eq!(testing::shot(&mut s).ball_speed, 40.0);
     }
 
     #[test]

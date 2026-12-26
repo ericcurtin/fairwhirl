@@ -93,6 +93,19 @@ impl Tees {
     }
 }
 
+/// The longest tees that suit somebody whose good drives carry `reach`. `holes` are par and length from each tee.
+/// `None` where all tees are the same.
+pub fn tees_for(reach: f64, holes: impl Iterator<Item = (u32, [f64; 3])>) -> Option<Tees> {
+    let (mut room, mut long) = (0.0, [0.0; 3]);
+    for (par, d) in holes {
+        // The usual advice of about 26 drives for eighteen holes, shared out by par.
+        room += reach * [0.75, 1.5, 2.1][par.clamp(3, 5) as usize - 3];
+        (0..3).for_each(|i| long[i] += d[i]);
+    }
+    let fits = Tees::ALL.into_iter().find(|t| long[*t as usize] <= room).unwrap_or(Tees::Front);
+    (long[0] - long[2] > 1.0).then_some(fits)
+}
+
 /// How a score is made: the putting rule, and the tee it was played from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PuttRule {
@@ -139,6 +152,16 @@ pub struct HolePlay {
     pub shots: Vec<ShotRecord>,
     /// Strokes when the ball first reached the green.
     pub on_in: Option<u32>,
+    /// The other place to drop after a ball in the water, until the next stroke.
+    pub drop: Option<DropZone>,
+}
+
+/// A second place to drop, for the same stroke.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DropZone {
+    pub at: DVec3,
+    /// This one is past the water.
+    pub past: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -173,6 +196,7 @@ impl HolePlay {
             finished: None,
             shots: Vec::new(),
             on_in: None,
+            drop: None,
         }
     }
     pub fn to_pin(&self) -> f64 {
@@ -183,6 +207,15 @@ impl HolePlay {
     }
     fn on_green(&self, rule: PuttRule) -> bool {
         self.lie == Surface::Green || (rule.fringe && self.lie == Surface::Fringe)
+    }
+
+    /// Takes the other place to drop, or goes back to the first one.
+    pub fn swap_drop(&mut self, ground: &impl Ground) -> bool {
+        let Some(d) = self.drop.filter(|_| self.finished.is_none()) else { return false };
+        self.drop = Some(DropZone { at: self.ball, past: !d.past });
+        self.ball = d.at;
+        self.lie = ground.surface(d.at.x, d.at.z);
+        true
     }
 
     /// Applies a finished shot. `heading` is the aim line.
@@ -199,6 +232,7 @@ impl HolePlay {
             return Outcome::InPlay;
         }
         let from = self.lie;
+        self.drop = None;
         self.strokes += 1;
         if club == Club::Putter {
             self.putts += 1;
@@ -219,6 +253,7 @@ impl HolePlay {
                 end = Surface::Water;
                 self.ball = drop_point(sim.last_dry, self.facts.pin, ground).unwrap_or(sim.start);
                 self.lie = ground.surface(self.ball.x, self.ball.z);
+                self.drop = past_water(self.ball, self.facts.pin, ground).map(|at| DropZone { at, past: true });
             }
             Phase::Lost => {
                 self.penalties += 1;
@@ -285,6 +320,41 @@ impl HolePlay {
     }
 }
 
+fn can_drop(p: DVec2, ground: &impl Ground) -> bool {
+    ground.water(p.x, p.y).is_none()
+        && !ground.out_of_bounds(p.x, p.y)
+        && !matches!(ground.surface(p.x, p.y), Surface::Water | Surface::Rock | Surface::Sand | Surface::Beach)
+        && ground.normal(p.x, p.y).y > 0.94
+}
+
+/// The first good place past the water on the way from `ball` to the pin, never on the green.
+/// `None` if no water is in the way.
+pub fn past_water(ball: DVec3, pin: DVec2, ground: &impl Ground) -> Option<DVec3> {
+    let from = DVec2::new(ball.x, ball.z);
+    let far = from.distance(pin);
+    let ahead = (pin - from).normalize_or(DVec2::X);
+    let mut wet = false;
+    for step in 1..far as usize {
+        let on_line = from + ahead * step as f64;
+        wet |= ground.water(on_line.x, on_line.y).is_some();
+        if !wet || ground.water(on_line.x, on_line.y).is_some() {
+            continue;
+        }
+        for side in [0.0, 3.0, -3.0, 6.0, -6.0, 9.0, -9.0, 12.0, -12.0] {
+            let p = on_line + ahead.perp() * side;
+            // Clear of the edge, so that there is room to stand.
+            let room = (0..8).all(|i| {
+                let q = p + DVec2::from_angle(i as f64 * core::f64::consts::FRAC_PI_4) * 1.5;
+                ground.water(q.x, q.y).is_none()
+            });
+            if room && can_drop(p, ground) && ground.surface(p.x, p.y) != Surface::Green {
+                return Some(DVec3::new(p.x, ground.height(p.x, p.y), p.y));
+            }
+        }
+    }
+    None
+}
+
 /// A dry, playable spot near where the ball crossed into the water, no nearer the hole.
 pub fn drop_point(crossed: DVec3, pin: DVec2, ground: &impl Ground) -> Option<DVec3> {
     let c = DVec2::new(crossed.x, crossed.z);
@@ -295,11 +365,7 @@ pub fn drop_point(crossed: DVec3, pin: DVec2, ground: &impl Ground) -> Option<DV
             let a = side * (turn / 2) as f64 * 0.2;
             let dir = DVec2::from_angle(a).rotate(away);
             let p = c + dir * (1.5 + ring as f64 * 1.5);
-            let ok = ground.water(p.x, p.y).is_none()
-                && !ground.out_of_bounds(p.x, p.y)
-                && !matches!(ground.surface(p.x, p.y), Surface::Water | Surface::Rock | Surface::Sand | Surface::Beach)
-                && ground.normal(p.x, p.y).y > 0.94;
-            if ok {
+            if can_drop(p, ground) {
                 return Some(DVec3::new(p.x, ground.height(p.x, p.y), p.y));
             }
         }
@@ -459,6 +525,23 @@ mod tests {
         assert_eq!(h.score(), 2);
         assert!(Pond.water(h.ball.x, h.ball.z).is_none());
         assert!(h.ball.z > -41.0, "never nearer the hole than the water");
+    }
+
+    #[test]
+    fn there_is_a_drop_past_the_water_too() {
+        let mut h = HolePlay::new(facts(150.0));
+        let l = Launch { speed: 22.0, angle: 35.0, spin: 5000.0, ..Default::default() };
+        play(&mut h, &Pond, l, Club::Sand, PuttRule::default());
+        let (before, score) = (h.ball, h.score());
+        assert!(h.swap_drop(&Pond));
+        assert!((-70.0..-60.0).contains(&h.ball.z) && h.lie == Surface::Fairway, "{}", h.ball);
+        assert!(h.drop.is_some_and(|d| !d.past));
+        assert!(h.swap_drop(&Pond) && h.ball == before && h.score() == score, "the same stroke either way");
+        // Only until the next stroke, and only if water is in the way.
+        let hard = Launch { speed: 40.0, angle: 30.0, spin: 5000.0, ..Default::default() };
+        assert_eq!(play(&mut h, &Pond, hard, Club::Iron7, PuttRule::default()), Outcome::InPlay);
+        assert!(h.ball.z < -60.0 && !h.swap_drop(&Pond));
+        assert_eq!(past_water(h.ball, h.facts.pin, &Pond), None);
     }
 
     #[test]

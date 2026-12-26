@@ -6,7 +6,10 @@
 //! is always passed in, so results never depend on the clock.
 
 use crate::bests::{self, Bests, Feat, Hit, Scene};
-use crate::{Club, Rng, Surface, round::Card, round::HoleResult, round::ShotRecord, swing::Contact};
+use crate::{
+    Air, Club, Rng, Surface, flight::yardage, likely::USUAL_PACE, round::Card, round::HoleResult, round::ShotRecord,
+    swing::Contact,
+};
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     format,
@@ -168,6 +171,8 @@ pub enum Fact {
     /// `before` is the distance to the pin before the shot.
     Shot {
         shot: ShotRecord,
+        /// Off when the club is only a guess. Then nothing is written under its name.
+        sure: bool,
         contact: Contact,
         range: bool,
         par: u32,
@@ -221,10 +226,42 @@ pub struct ClubShot {
     pub carry: f32,
     pub offline: f32,
     pub good: bool,
+    /// Hit with a real club and measured.
+    #[serde(default)]
+    pub real: bool,
+}
+
+impl ClubShot {
+    pub fn of(s: &ShotRecord, contact: Contact, real: bool, day: Day) -> Self {
+        Self { day, carry: s.carry as f32, offline: s.offline as f32, good: contact.is_good(), real }
+    }
+}
+
+/// A measured shot that is written down and may still move to another club.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Filed {
+    pub club: Option<Club>,
+    pub shot: ClubShot,
+    /// The longest carry with that club before this shot.
+    pub before: Option<f64>,
+    /// The carry in metres and the hole from 1, if it may set a mark.
+    pub mark: Option<(f64, u32)>,
+}
+
+/// Ball speed beside a tour player's for somebody whose driver carries this far, metres.
+fn pace_of(carry: f64) -> f64 {
+    let (mut lo, mut hi) = (0.35, 1.2);
+    for _ in 0..12 {
+        let mid = (lo + hi) / 2.0;
+        if yardage(Club::Driver.usual(mid), Air::default()).0 < carry { lo = mid } else { hi = mid }
+    }
+    (lo + hi) / 2.0
 }
 
 /// Shots kept per club for the trend charts.
 const TREND: usize = 60;
+/// Shots kept with clubs that are not certain.
+const LOOSE: usize = 200;
 const FREEZE_EVERY: u32 = 4;
 const FREEZE_MAX: u32 = 2;
 /// Active days that make a week count.
@@ -243,6 +280,11 @@ pub struct Progress {
     pub records: Option<Records>,
     pub bests: Bests,
     pub trends: BTreeMap<Club, Vec<ClubShot>>,
+    /// Shots with real clubs that nobody is sure of.
+    pub loose: Vec<ClubShot>,
+    /// The numbers of each club are to be trusted. Older versions wrote measured shots
+    /// under the club on the screen, which need not be the one in the hands.
+    clubs_checked: bool,
     /// Usual ball speed of measured full shots as a share of a tour player's.
     pub pace: Option<f64>,
     pub golfer_xp: BTreeMap<String, u64>,
@@ -374,11 +416,97 @@ pub struct Recap {
 }
 
 impl Progress {
-    /// Learns from a measured shot how far this player hits. Half shots say nothing about it.
+    /// Learns from a measured shot how far this player hits: `share` is its ball speed beside
+    /// a tour player's. Half shots say nothing about it, and good ones say more than poor ones.
     pub fn pace_from(&mut self, share: f64) {
-        if share > 0.55 * self.pace.unwrap_or(0.82) {
-            self.pace = Some(self.pace.map_or(share, |p| p + 0.2 * (share - p)).clamp(0.35, 1.2));
+        let usual = self.pace.unwrap_or(USUAL_PACE);
+        if share > 0.55 * usual {
+            let k = if share > usual { 0.25 } else { 0.1 };
+            self.pace = Some(self.pace.map_or(share, |p| p + k * (share - p)).clamp(0.35, 1.2));
         }
+    }
+
+    /// Moves the shot that was just written down to the club it was hit with. Returns the
+    /// mark it sets there.
+    pub fn refile(&mut self, filed: &mut Filed, to: Club) -> Option<Feat> {
+        if filed.club == Some(to) {
+            return None;
+        }
+        let list = match filed.club {
+            Some(c) => self.trends.entry(c).or_default(),
+            None => &mut self.loose,
+        };
+        if list.last() == Some(&filed.shot) {
+            list.pop();
+        }
+        let marks = &mut self.bests.sensor;
+        if let Some(c) = filed.club {
+            if filed.mark.is_some() {
+                match filed.before {
+                    Some(v) => _ = marks.carry.insert(c, v),
+                    None => _ = marks.carry.remove(&c),
+                }
+            }
+            if self.trends.get(&c).is_none_or(Vec::is_empty) {
+                self.trends.remove(&c);
+                self.clubs.remove(&c);
+            }
+        }
+        (filed.club, filed.before) = (Some(to), marks.carry.get(&to).copied());
+        let feat = filed.mark.and_then(|(v, hole)| marks.carried(to, v, hole));
+        self.write_down(Some(to), filed.shot);
+        self.clubs.insert(to);
+        self.best(Metric::ClubsUsed, self.clubs.len() as f64);
+        feat
+    }
+
+    fn write_down(&mut self, club: Option<Club>, shot: ClubShot) {
+        let (list, most) = match club {
+            Some(c) => (self.trends.entry(c).or_default(), TREND),
+            None => (&mut self.loose, LOOSE),
+        };
+        list.push(shot);
+        if list.len() > most {
+            list.remove(0);
+        }
+    }
+
+    /// Whether an older version may have written measured shots under wrong clubs.
+    pub fn clubs_in_doubt(&self) -> bool {
+        let any = self.trends.values().any(|v| !v.is_empty()) || !self.bests.sensor.carry.is_empty();
+        !self.clubs_checked && any && self.value(Metric::SensorSwings) > 0.0
+    }
+
+    pub fn trust_clubs(&mut self) {
+        self.clubs_checked = true;
+    }
+
+    /// Takes the measured shots away from the clubs. The shots themselves stay, and so does
+    /// the longest carry.
+    pub fn clear_clubs(&mut self) {
+        self.clubs_checked = true;
+        let marks = &mut self.bests.sensor;
+        marks.any_carry = marks.carry.values().copied().chain(marks.any_carry).reduce(f64::max);
+        marks.carry.clear();
+        // Both kinds of play share the lists. Only when all shots were real is it certain which are.
+        let real = self.value(Metric::SensorSwings) >= self.value(Metric::Swings);
+        let mut all: Vec<ClubShot> = core::mem::take(&mut self.trends).into_values().flatten().collect();
+        all.sort_by_key(|s| s.day);
+        all.iter_mut().for_each(|s| s.real |= real);
+        all.append(&mut self.loose);
+        all.drain(..all.len().saturating_sub(LOOSE));
+        self.loose = all;
+        self.clubs.clear();
+        self.counts.remove(&Metric::ClubsUsed);
+        self.pace = self.reach().map(pace_of);
+    }
+
+    /// How far this player carries a long shot, metres: the usual one of their longest fifth.
+    pub fn reach(&self) -> Option<f64> {
+        let all = self.trends.values().flatten().chain(&self.loose).filter(|s| s.real);
+        let mut v: Vec<f64> = all.map(|s| s.carry as f64).filter(|c| *c > 20.0).collect();
+        v.sort_by(|a, b| b.total_cmp(a));
+        (v.len() >= 8).then(|| v[v.len() / 10])
     }
 
     pub fn level(&self) -> u32 {
@@ -521,7 +649,7 @@ impl Progress {
                 self.add(Metric::ActiveMinutes, (*seconds).min(3600) as f64 / 60.0);
             }
             Fact::Struck { club, speed, at: scene } => gain.feats = self.bests.struck(scene, *club, *speed),
-            Fact::Shot { shot, contact, range, par, stroke, pin, before, at: scene } => {
+            Fact::Shot { shot, sure, contact, range, par, stroke, pin, before, at: scene } => {
                 let putt = shot.club == Club::Putter;
                 day.swings += 1;
                 day.good += contact.is_good() as u32;
@@ -544,19 +672,16 @@ impl Progress {
                 if *pin {
                     self.add(Metric::PinsHit, 1.0);
                 }
-                self.clubs.insert(shot.club);
-                self.best(Metric::ClubsUsed, self.clubs.len() as f64);
+                if !self.clubs_in_doubt() {
+                    self.clubs_checked = true;
+                }
+                let club = (*sure || putt).then_some(shot.club);
+                if let Some(c) = club {
+                    self.clubs.insert(c);
+                    self.best(Metric::ClubsUsed, self.clubs.len() as f64);
+                }
                 if !putt {
-                    let t = self.trends.entry(shot.club).or_default();
-                    t.push(ClubShot {
-                        day: at.day,
-                        carry: shot.carry as f32,
-                        offline: shot.offline as f32,
-                        good: contact.is_good(),
-                    });
-                    if t.len() > TREND {
-                        t.remove(0);
-                    }
+                    self.write_down(club, ClubShot::of(shot, *contact, scene.sensor, at.day));
                 }
                 let holed = shot.outcome == crate::round::Outcome::Holed;
                 if holed && putt {
@@ -583,7 +708,7 @@ impl Progress {
                     self.best(Metric::ClosestPin, shot.left * 100.0);
                 }
                 let hit = Hit {
-                    club: shot.club,
+                    club,
                     carry: shot.carry,
                     total: shot.total,
                     before: *before,
@@ -768,7 +893,7 @@ mod tests {
             outcome: Outcome::InPlay,
         };
         let at = scene();
-        Fact::Shot { shot, contact: Contact::Great, range: false, par: 4, stroke: 1, pin: false, before: 370.0, at }
+        Fact::Shot { shot, sure: true, contact: Contact::Great, range: false, par: 4, stroke: 1, pin: false, before: 370.0, at }
     }
     fn scene() -> Scene {
         Scene { course: "c".into(), hole: 0, rule: Default::default(), sensor: false, counts: true }
@@ -872,6 +997,68 @@ mod tests {
         let mut all = first.clone();
         all.merge(g);
         assert_eq!(all.feats.len(), 3);
+    }
+
+    fn real(carry: f64) -> Fact {
+        let mut f = shot();
+        if let Fact::Shot { shot, sure, at, .. } = &mut f {
+            (shot.club, shot.carry, *sure, at.sensor) = (Club::Iron7, carry, false, true);
+        }
+        f
+    }
+
+    #[test]
+    fn a_guessed_club_gets_no_numbers_until_it_is_confirmed() {
+        let mut p = Progress::default();
+        let g = p.apply(at(0, 9), &real(120.0), &[]);
+        assert!(p.trends.is_empty() && p.clubs.is_empty() && p.bests.sensor.carry.is_empty());
+        assert_eq!((p.loose.len(), p.bests.sensor.any_carry, p.value(Metric::ClubsUsed)), (1, Some(120.0), 0.0));
+        assert!(g.feats.iter().any(|f| f.what == bests::What::AnyCarry));
+        let mut filed = Filed { club: None, shot: p.loose[0], before: None, mark: Some((120.0, 1)) };
+        let f = p.refile(&mut filed, Club::Iron8).unwrap();
+        assert_eq!((f.kind, p.loose.len(), p.trends[&Club::Iron8].len()), (Kind::First, 0, 1));
+        assert_eq!((p.bests.sensor.carry[&Club::Iron8], p.value(Metric::ClubsUsed)), (120.0, 1.0));
+        // And once more: the first correction leaves no trace.
+        p.refile(&mut filed, Club::Iron6);
+        assert_eq!(
+            p.trends.keys().chain(p.bests.sensor.carry.keys()).chain(&p.clubs).copied().collect::<Vec<_>>(),
+            [Club::Iron6; 3]
+        );
+        assert_eq!(p.bests.sensor.any_carry, Some(120.0));
+    }
+
+    #[test]
+    fn numbers_of_an_older_version_can_be_cleared_once() {
+        let mut p = Progress::default();
+        for (n, club) in [Club::Driver, Club::Iron6, Club::Lob].into_iter().cycle().take(12).enumerate() {
+            let mut f = real(80.0 + 5.0 * n as f64);
+            if let Fact::Shot { shot, sure, .. } = &mut f {
+                (shot.club, *sure) = (club, true);
+            }
+            p.apply(at(n as u32, 9), &f, &[]);
+        }
+        // As the older version left it.
+        let mut old =
+            serde_json::to_value(serde_json::json!({ "trends": p.trends, "bests": p.bests, "clubs": p.clubs })).unwrap();
+        for list in old["trends"].as_object_mut().unwrap().values_mut() {
+            list.as_array_mut().unwrap().iter_mut().for_each(|s| _ = s.as_object_mut().unwrap().remove("real"));
+        }
+        old["bests"]["sensor"].as_object_mut().unwrap().remove("any_carry");
+        old["counts"] = serde_json::json!({ "Swings": 12.0, "SensorSwings": 12.0, "ClubsUsed": 3.0 });
+        let mut p: Progress = serde_json::from_value(old).unwrap();
+        assert!(p.clubs_in_doubt());
+        p.apply(at(0, 9), &real(90.0), &[]);
+        assert!(p.clubs_in_doubt(), "it stays a question until it is answered");
+        let kept = p.clone();
+        p.clear_clubs();
+        assert!(!p.clubs_in_doubt() && p.trends.is_empty() && p.bests.sensor.carry.is_empty());
+        assert_eq!((p.loose.len(), p.bests.sensor.any_carry), (13, Some(135.0)));
+        assert_eq!((p.bests.sensor.drive, p.xp), (kept.bests.sensor.drive, kept.xp));
+        assert!(p.reach().is_some_and(|r| (125.0..=135.0).contains(&r)) && p.pace.is_some_and(|v| (0.4..0.7).contains(&v)));
+        let mut p = kept;
+        p.trust_clubs();
+        assert!(!p.clubs_in_doubt() && p.trends.len() == 3);
+        assert!(!Progress::default().clubs_in_doubt());
     }
 
     #[test]

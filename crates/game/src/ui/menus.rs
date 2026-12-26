@@ -267,7 +267,7 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                 paper(),
                 Enter(Vec2::new(80.0, 0.0), 0.08),
             ))
-            .with_children(|p| today_card(p, c));
+            .with_children(|p| if c.me.progress.clubs_in_doubt() { clubs_card(p, t) } else { today_card(p, c) });
         });
         p.spawn((
             Node { width: percent(100), justify_content: JustifyContent::Center, ..row(0.0) },
@@ -297,6 +297,16 @@ pub fn home(p: &mut Kids, c: &Ctx) {
 }
 
 pub const RING_NAMES: [&str; 3] = ["Swings", "Good strikes", "Active minutes"];
+
+/// Asked once, of whoever hit real balls with a version that did not know the club.
+fn clubs_card(p: &mut Kids, t: &Theme) {
+    text(p, t, "Your clubs", HEAD, Face::Slant, hue(INK));
+    let why = "Measured shots were kept under the club on the screen, even if you hit another. \
+        Clear the numbers for each club? Scores, records and your longest carry stay.";
+    text(p, t, why, BODY, Face::Regular, hue(INK));
+    button(p, t, Style::Main, None, "Clear them", Tap::Clubs(true));
+    button(p, t, Style::Light, None, "Keep them", Tap::Clubs(false));
+}
 
 fn today_card(p: &mut Kids, c: &Ctx) {
     let t = c.t;

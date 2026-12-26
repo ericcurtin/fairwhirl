@@ -358,9 +358,12 @@ fn records(p: &mut Kids, c: &Ctx) {
                 });
             }
         }
-        if !m.carry.is_empty() {
+        if !m.carry.is_empty() || m.any_carry.is_some() {
             section(p, t, "Longest carry with each club");
             p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(8), flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+                if let Some(v) = m.any_carry {
+                    chip(p, t, None, &format!("Any club  {}", far(Some(v))), hue(WHITE), hue(INK));
+                }
                 for (club, v) in &m.carry {
                     chip(p, t, None, &format!("{}  {}", club.name(), far(Some(*v))), hue(WHITE), hue(INK));
                 }
@@ -409,19 +412,20 @@ fn clubs(p: &mut Kids, c: &Ctx) {
     let pr = &c.me.progress;
     let u = c.me.settings.units;
     sheet(p, t, "clubs", 1000.0, |p| {
-        let most = pr.trends.values().flatten().map(|s| s.carry).fold(50.0f32, f32::max);
-        if pr.trends.values().all(|v| v.is_empty()) {
+        let most = pr.trends.values().flatten().chain(&pr.loose).map(|s| s.carry).fold(50.0f32, f32::max);
+        if pr.trends.values().all(|v| v.is_empty()) && pr.loose.is_empty() {
             text(p, t, "Hit some shots and every club gets its own line here.", BODY, Face::Regular, hue(MUTED));
         }
-        for club in Club::ALL.into_iter().filter(|c| *c != Club::Putter) {
-            let Some(v) = pr.trends.get(&club).filter(|v| !v.is_empty()) else { continue };
+        let sure = Club::ALL.into_iter().filter(|c| *c != Club::Putter).filter_map(|c| Some((c.name(), pr.trends.get(&c)?)));
+        // Measured shots whose club nobody confirmed.
+        for (name, v) in sure.chain([("Any club", &pr.loose)]).filter(|x| !x.1.is_empty()) {
             let n = v.len() as f32;
             let mean = v.iter().map(|s| s.carry).sum::<f32>() / n;
             let off = v.iter().map(|s| s.offline.abs()).sum::<f32>() / n;
             let good = v.iter().filter(|s| s.good).count() as f32 / n;
             p.spawn(card(Node { padding: UiRect::axes(px(16), px(10)), ..row(16.0) })).with_children(|p| {
                 p.spawn(Node { width: px(150.0 * t.text), ..col(0.0) }).with_children(|p| {
-                    text(p, t, club.name(), BODY, Face::Heavy, hue(INK));
+                    text(p, t, name, BODY, Face::Heavy, hue(INK));
                     text(p, t, format!("{} shot{}", v.len(), if v.len() == 1 { "" } else { "s" }), SMALL, Face::Semi, hue(MUTED));
                 });
                 // Last shots as bars, oldest first.

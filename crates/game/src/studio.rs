@@ -628,6 +628,7 @@ fn run(
                 Some("one") => Putting::AlwaysOne,
                 Some("two") => Putting::AlwaysTwo,
                 Some("gimme") => Putting::Gimme(3.0),
+                Some("real") => Putting::Real,
                 _ => Putting::OnScreen,
             };
             profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees };
@@ -696,6 +697,8 @@ fn run(
         "pause" => _ = acts.write(Act::Pause),
         "resume" => _ = acts.write(Act::Resume),
         "club" => _ = acts.write(Act::Club(num(1).unwrap_or(1.0) as i32)),
+        "dropzone" => _ = acts.write(Act::Drop),
+        "hitwith" => _ = acts.write(Act::HitWith(num(1).unwrap_or(0.0) as i32)),
         "aim" => _ = acts.write(Act::Aim(num(1).unwrap_or(0.0))),
         "shape" => _ = acts.write(Act::Shape(num(1).unwrap_or(0.0), num(2).unwrap_or(0.0))),
         "swing" | "best" => {
@@ -879,6 +882,14 @@ fn run(
             reel.film = on;
         }
         "set" => {
+            // Numbers of each club as an older version left them.
+            if key("clubs") == Some("old") {
+                let p = &mut profile.progress;
+                p.counts.insert(fairwhirl_core::progress::Metric::SensorSwings, 34.0);
+                p.bests.sensor.carry.insert(fairwhirl_core::Club::Iron6, 100.0);
+                let shot = fairwhirl_core::progress::ClubShot { day: 0, carry: 128.0, offline: 0.0, good: true, real: true };
+                p.loose.extend([shot; 10]);
+            }
             let s = &mut profile.settings;
             if let Some(t) = knum("text") {
                 s.text = t as f32;
@@ -1152,6 +1163,7 @@ pub fn crew(w: &mut World, n: usize) {
                     tell(
                         &mut p,
                         &Fact::Shot {
+                            sure: true,
                             shot,
                             contact,
                             range: false,

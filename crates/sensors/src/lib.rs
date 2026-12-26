@@ -3,7 +3,6 @@
 //! polls a [`Sensor`] once a frame and never blocks.
 //!
 //! ```no_run
-//! use fairwhirl_core::Club;
 //! use fairwhirl_sensors::{Event, Sensor, Setup, Source, State};
 //!
 //! let source = Source::R10; // or Source::OPEN_CONNECT, Source::Simulated(..)
@@ -11,7 +10,7 @@
 //! let mut sensor = Sensor::start(source, Setup { armed: false, ..Default::default() });
 //!
 //! // When it is the player's turn:
-//! sensor.update(|s| (s.armed, s.club) = (true, Club::Iron7));
+//! sensor.update(|s| s.armed = true);
 //!
 //! // Every frame:
 //! while let Some(event) = sensor.poll() {

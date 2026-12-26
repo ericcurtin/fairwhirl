@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use fairwhirl_core::{
     bests::{Feat, Kind, What},
     progress::Gain,
-    round::{HoleResult, par_text, score_name},
+    round::{HoleResult, par_text, score_name, tees_for},
 };
 
 pub fn courses(p: &mut Kids, c: &Ctx) {
@@ -220,7 +220,16 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                         let long: f64 = c.g.lengths.iter().map(|y| y[tees as usize]).sum();
                         let long =
                             if long > 0.0 { format!("{:.0} {}. ", units.distance(long), units.short()) } else { String::new() };
-                        let note = long + "Everyone picks their own.";
+                        let n = if practice { 1 } else { LENGTHS[c.desk.length].0 };
+                        let holes = (c.desk.hole..c.desk.hole + n).map(|i| i % course.holes.len());
+                        let holes = holes.filter_map(|i| Some((course.holes[i].par, *c.g.lengths.get(i)?)));
+                        // Advice from the player's own measured shots.
+                        let reach = c.me.progress.reach().filter(|_| c.monitor.kind != SensorKind::Off && !long.is_empty());
+                        let note = match reach.and_then(|r| tees_for(r, holes)) {
+                            Some(best) if best == tees => format!("{long}They suit your carries."),
+                            Some(best) => format!("{long}{} suit your carries.", best.label()),
+                            None => format!("{long}Everyone picks their own."),
+                        };
                         pick(p, t, tees.label(), &note, Tap::Tees(-1), Tap::Tees(1));
                         // Who plays.
                         let n = Node {

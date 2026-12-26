@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::link::{Link, State};
-use crate::shot::{Measurements, smash};
-use fairwhirl_core::{Club, Rng, units::MPH};
+use crate::shot::Measurements;
+use fairwhirl_core::{Club, Rng};
 use std::time::{Duration, Instant};
 
 /// A made-up monitor. Shot `n` depends only on the seed, `n` and the club.
@@ -26,7 +26,7 @@ impl Default for Simulation {
 
 /// A believable amateur shot with every value filled in.
 pub fn simulate(rng: &mut Rng, club: Club, strength: f64) -> Measurements {
-    let spec = club.spec();
+    let usual = club.usual(strength);
     let mut n = |spread: f64| rng.normal() * spread;
     if club == Club::Putter {
         let speed = (2.6 + n(0.5)).max(0.6);
@@ -35,7 +35,7 @@ pub fn simulate(rng: &mut Rng, club: Club, strength: f64) -> Measurements {
             ball_speed: Some(speed),
             angle: Some(2.0 + n(0.4)),
             direction: Some(face),
-            club_speed: Some(speed / smash(club)),
+            club_speed: Some(speed / club.smash()),
             path: Some(n(1.0)),
             face: Some(face),
             ..Default::default()
@@ -43,14 +43,14 @@ pub fn simulate(rng: &mut Rng, club: Club, strength: f64) -> Measurements {
     }
     // Poor contact only ever costs speed.
     let contact = 1.0 - n(0.035).abs();
-    let club_speed = spec.speed * MPH * strength * (1.0 + n(0.015)) / smash(club);
+    let club_speed = usual.speed * (1.0 + n(0.015)) / club.smash();
     let (face, path) = (n(1.7), n(2.0));
     let attack = if club == Club::Driver { n(1.5) } else { -3.5 + n(1.0) };
-    let angle = (spec.angle + n(1.4)).max(4.0);
+    let angle = (usual.angle + n(1.4)).max(4.0);
     let axis = ((face - path) * if club.is_wedge() { 1.4 } else { 2.6 }).clamp(-35.0, 35.0);
-    let spin = spec.spin * (0.35 + 0.65 * strength.min(1.0)) * (1.0 + n(0.07));
+    let spin = usual.spin * (1.0 + n(0.07));
     Measurements {
-        ball_speed: Some(club_speed * smash(club) * contact),
+        ball_speed: Some(club_speed * club.smash() * contact),
         angle: Some(angle),
         direction: Some(0.8 * face + 0.2 * path),
         spin: Some(spin),
@@ -138,12 +138,12 @@ mod tests {
             let mut mean = 0.0;
             for _ in 0..400 {
                 let m = simulate(&mut rng, club, 0.85);
-                let (speed, m) = m.check(club).unwrap();
+                let (speed, m) = m.check(club == Club::Putter).unwrap();
                 assert!(m.club_speed.is_some() && m.angle.unwrap() > 0.0, "{club:?} {m:?}");
                 mean += speed / 400.0;
             }
             if club != Club::Putter {
-                let share = mean / (spec.speed * MPH);
+                let share = mean / (spec.speed * fairwhirl_core::units::MPH);
                 assert!((0.79..0.86).contains(&share), "{club:?} {share}");
             }
         }

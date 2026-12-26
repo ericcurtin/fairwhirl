@@ -387,7 +387,21 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         one(p, Icon::Eye, "View", Tap::Act(Act::View), |_| true);
         one(p, Icon::Replay, "Mulligan", Tap::Act(Act::Mulligan), |s| s.h.again && s.real());
         one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green);
+        drops(p, t, Stage::Aim);
     });
+}
+
+/// After a ball in the water there are two places to go on from.
+fn drops(p: &mut Kids, t: &Theme, at: Stage) {
+    let on: [fn(&See) -> bool; 2] = match at {
+        Stage::Aim => [|s| s.h.drop == Some(true), |s| s.h.drop == Some(false)],
+        _ => [|s| s.h.stage == Stage::Rest && s.h.drop == Some(true), |s| s.h.stage == Stage::Rest && s.h.drop == Some(false)],
+    };
+    for (label, on) in ["Drop past the water", "Drop before the water"].into_iter().zip(on) {
+        p.spawn((Node { ..row(0.0) }, When(on))).with_children(|p| {
+            button(p, t, Style::Light, None, label, Tap::Act(Act::Drop));
+        });
+    }
 }
 
 fn lie_ink(s: Surface) -> u32 {
@@ -478,6 +492,11 @@ fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                     p.commands_mut().entity(e).insert(Glyph(|s| club_icon(s.h.club.unwrap_or(Club::Driver))));
                 });
                 p.spawn(col(1.0)).with_children(|p| {
+                    // A real player takes any club. This one is only advice.
+                    let e = live(p, t, SMALL, Face::Semi, fade(WHITE, DIM), |s| {
+                        if s.h.advice { "Suggested:" } else { "Your choice:" }.into()
+                    });
+                    p.commands_mut().entity(e).insert(When(|s| s.real() && !s.h.putting));
                     live(p, t, 25.0, Face::Slant, Color::WHITE, |s| s.h.club.map_or(String::new(), |c| c.name().into()));
                     live(p, t, BODY, Face::Semi, fade(WHITE, 0.85), |s| {
                         if s.h.putting { s.u().putt(s.h.to_pin) } else { format!("{} carry", s.far(s.h.carry)) }
@@ -570,11 +589,23 @@ struct Drift {
 
 impl Drift {
     fn aim(&mut self, tag: Rect, blocks: &[Rect], room: Rect) -> Option<Vec2> {
-        let ways = WAYS.map(|w| clear(tag, blocks, w, room));
+        let [left, right, up, down] = WAYS.map(|w| clear(tag, blocks, w, room));
+        // Under something wide and over the golfer: down first, then to a side.
+        let bent = |side: Vec2| {
+            if left == Some(Vec2::ZERO) {
+                return left;
+            }
+            let steps = blocks.iter().map(|b| Vec2::Y * (b.max.y - tag.min.y + 0.5)).filter(|d| d.y > 0.0);
+            let turn = |d: Vec2| Some(d + clear(Rect { min: tag.min + d, max: tag.max + d }, blocks, side, room)?);
+            let fits = |o: &Vec2| room.contains(tag.min + *o) && room.contains(tag.max + *o);
+            steps.filter_map(turn).filter(fits).min_by(|a, b| a.length().total_cmp(&b.length()))
+        };
+        let ways = [left, right, up, down, bent(Vec2::NEG_X), bent(Vec2::X)];
         // Not into a corner where the next wave of an arm would drive it out again.
         let tight = |o: Vec2| o != Vec2::ZERO && (tag.min.x + o.x < 150.0 || tag.max.x + o.x > room.max.x - 80.0);
-        let cost = |i: usize| ways[i].map(|o| o.length() * [1.0, 1.0, 1.1, 1.3][i] + if tight(o) { 200.0 } else { 0.0 });
-        let best = (0..4).filter(|i| cost(*i).is_some()).min_by(|a, b| cost(*a).partial_cmp(&cost(*b)).unwrap());
+        let cost =
+            |i: usize| ways[i].map(|o| o.length() * [1.0, 1.0, 1.1, 1.3, 1.6, 1.6][i] + if tight(o) { 200.0 } else { 0.0 });
+        let best = (0..6).filter(|i| cost(*i).is_some()).min_by(|a, b| cost(*a).partial_cmp(&cost(*b)).unwrap());
         let stays = self.way.filter(|w| ways[*w].is_some_and(|o| o != Vec2::ZERO && o.length() < room.width() * 0.35));
         let way = stays.or(best)?;
         let to = ways[way].unwrap_or_default();
@@ -845,17 +876,46 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
                     }
                 });
             }
-            p.spawn((
-                Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
-                BackgroundColor(fade(INK, 0.80)),
-                Firm,
-                When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
-            ))
-            .with_children(|p| {
-                super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+            p.spawn(row(10.0)).with_children(|p| {
+                hit_with(p, t);
+                p.spawn((
+                    Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
+                    BackgroundColor(fade(INK, 0.80)),
+                    Firm,
+                    When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
+                ))
+                .with_children(|p| {
+                    super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+                });
             });
         });
     }
+}
+
+/// The club of the last measured shot, as a guess. One press puts it right.
+fn hit_with(p: &mut Kids, t: &Theme) {
+    p.spawn((
+        Node { padding: UiRect::axes(px(6), px(4)), border_radius: round(24.0), ..row(10.0) },
+        BackgroundColor(fade(INK, 0.80)),
+        Solid,
+        Firm,
+        When(|s| s.h.guess.is_some()),
+    ))
+    .with_children(|p| {
+        let size = if t.small { 38.0 } else { 40.0 };
+        knob(p, t, Icon::Left, size, Tap::Act(Act::HitWith(-1)));
+        live(p, t, LEAD, Face::Heavy, Color::WHITE, |s| match s.h.guess {
+            Some((c, true)) => format!("Hit with: {}", c.name().to_lowercase()),
+            Some((c, false)) => {
+                format!("Probably {} {}", if c == Club::Iron8 { "an" } else { "a" }, c.name().to_lowercase())
+            }
+            None => String::new(),
+        });
+        p.spawn((row(0.0), When(|s| s.h.guess.is_some_and(|g| !g.1)))).with_children(|p| {
+            knob(p, t, Icon::Check, size, Tap::Act(Act::HitWith(0)));
+        });
+        knob(p, t, Icon::Right, size, Tap::Act(Act::HitWith(1)));
+    });
 }
 
 /// Measured numbers are there to be shown.
@@ -1128,7 +1188,7 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
 
 /// Says how to go on when there is nothing else to press.
 fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
-    let above = low + if t.small { 122.0 } else { 146.0 };
+    let above = low + if t.small { 172.0 } else { 194.0 };
     p.spawn((
         Lift(px(low), px(above)),
         pinned(Node { right: px(edge), bottom: px(low), ..row(10.0) }),
@@ -1141,6 +1201,7 @@ fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.again && s.real()))).with_children(|p| {
             button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan));
         });
+        drops(p, t, Stage::Rest);
         button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
     });
     p.spawn((pinned(Node { left: px(edge), top: px(low), ..row(0.0) }), When(|s| s.h.stage == Stage::Replay))).with_children(

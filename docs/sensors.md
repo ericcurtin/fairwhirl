@@ -28,7 +28,7 @@ You need a PC with Bluetooth. No Garmin subscription is used or bypassed: Fairwh
 3. On the PC open **Settings > Bluetooth & devices > Add device > Bluetooth** and choose **Approach R10**. This is needed once. If it is not listed, open **Bluetooth & devices > Devices**, set **Bluetooth devices discovery** to **Advanced** and try again.
 4. Place the R10 on level ground 2 to 2.5 m (6 to 8 ft) behind the ball, pointing at the target.
 5. In Fairwhirl choose **Garmin Approach R10**. The search takes about ten seconds. Set the tee distance to what you measured.
-6. Wait for **Ready**, then hit. The club you pick in the game is the club that counts.
+6. Wait for **Ready**, then hit. Take any club you like: the game need not be told.
 
 If the R10 falls asleep, press its button. Fairwhirl finds it again without help.
 
@@ -57,12 +57,12 @@ Many launch monitors have a program that sends shots to GSPro. Fairwhirl listens
 - **Linux and macOS:** ports below 1024 may need administrator rights. Use the port that Fairwhirl offers, for example 9210. Do not run the game as administrator.
 - **Connector on another computer:** switch on network access. Anyone on your network can then send shots, because the protocol has no password. Leave it off otherwise.
 
-Fairwhirl tells the connector the club and the hand, and answers every shot.
+Fairwhirl tells the connector the club it suggests and the hand, and answers every shot.
 
 ## What counts as a shot
 
 - Practice swings, readings without a ball, impossible values and repeated messages are ignored, with the reason shown.
-- Only the ball speed is required. Missing launch angle, direction, spin, axis or club speed are estimated from the ball speed and the club, and marked as estimated.
+- Only the ball speed is required. Missing launch angle, direction, spin, axis or club speed are estimated from what was measured, and marked as estimated.
 - Every shot has an id made from its number and values. A shot sent again, also after a reconnect, never counts twice.
 
 ## How a measured shot flies
@@ -77,6 +77,18 @@ Ball speed, launch angle, direction, spin and spin axis go into the flight as th
 Checked against published averages from driver to pitching wedge, for tour players and amateurs (`crates/core/tests/published.rs`, with sources): carry within 4%, height within 3 yards, landing angle within 6 degrees, total distance within 3%. Tops, thin and fat shots, shanks, hooks, slices and shots with too little spin have tests too.
 
 After each shot the screen shows carry, total, offline, ball speed, launch angle, direction, height, spin, spin axis and landing angle, and club speed, smash, path and face when the monitor sends them. Estimated values are marked ≈. **Mulligan** (or the M key) takes a shot back.
+
+After a ball in the water you play on from where it crossed. **Drop past the water** (or the X key) takes you to the far side instead, for the same penalty, and a second press brings you back.
+
+Once the game has seen a few of your shots, the course page says which tees suit your carries. You choose.
+
+## Which club
+
+A monitor sees the ball, not the club, and nothing about the shot depends on the club on the screen. The game suggests one, as advice only.
+
+After the shot it says which club that probably was, worked out from ball speed, launch angle, spin and club speed. Neighbouring clubs give nearly the same numbers, so this is a guess. The arrows beside it (or the up and down keys) put it right, the tick confirms it. A club you picked by hand counts as confirmed, unless the numbers cannot be its.
+
+Numbers for each club are only kept for shots with a confirmed or unmistakable club. All others appear under **Any club**. A slow, low ball on the green is a putt, without being told.
 
 ## Phones and tablets
 
