@@ -428,6 +428,7 @@ pub fn eureka(t: f32) -> Pose {
     let pen = |x: f32, y: f32| {
         base.with(|p| {
             p.hands[1] = Hand { at: v(x, y, 0.46), palm: v(0.6, -0.4, 0.0), fingers: v(0.1, 0.5, 0.85), curl: 0.6, ..default() };
+            p.hands[1].elbow = v(-1.0, 0.0, 0.3);
             p.look = v(x * 0.6, 0.02, 1.0);
         })
     };
@@ -446,6 +447,13 @@ pub fn eureka(t: f32) -> Pose {
         p.chest.y = 14.0;
         p.feet = base.feet;
     });
+    // From the board up past the shoulder, and down from there on the outside.
+    let past = |y: f32| {
+        land.with(|p| {
+            p.hands[1] = fist(v(-0.46, y, 0.34), v(0.1, 1.0, 0.1));
+            p.hands[1].elbow = v(-1.2, 0.0, 0.2);
+        })
+    };
     play(
         &[
             (0.0, base),
@@ -453,6 +461,7 @@ pub fn eureka(t: f32) -> Pose {
             (0.50, pen(0.10, 1.32)),
             (0.68, pen(-0.34, 1.18)),
             (0.92, pen(0.12, 1.20)),
+            (1.06, past(1.42)),
             (1.2, land),
             (1.42, air),
             (1.64, land),
@@ -460,6 +469,7 @@ pub fn eureka(t: f32) -> Pose {
             (2.08, land),
             (2.30, air),
             (2.52, land),
+            (2.76, past(1.35)),
             (3.0, base.with(|p| p.face = face(&[(LAUGH, 0.9)]))),
             (9.0, base.with(|p| p.face = face(&[(SMILE, 0.9)]))),
         ],
@@ -669,11 +679,18 @@ fn catwalk(t: f32) -> Pose {
     let lean = cover(1.0).with(|p| {
         // Both hands on the club in front.
         p.hands[1].lock = 1.0;
-        p.grip = v(0.05, 0.99, 0.32);
+        p.grip = v(0.05, 0.99, 0.43);
+        p.hands[0].elbow = v(0.6, 0.0, 0.2);
         p.shaft = v(0.05, -0.99, 0.12);
         p.chest = v(-10.0, 7.0, 6.0);
         p.tilt = 12.0;
         p.face = face(&[(SMILE, 0.6), (BROWS, 0.4)]);
+    });
+    let round = lean.mix(&turned, 0.5).with(|p| {
+        p.hands[1].lock = 0.0;
+        p.hands[1].at = v(-0.36, 0.98, 0.50);
+        p.grip = v(0.26, 1.04, 0.44);
+        p.hands[0].elbow = v(1.0, 0.0, 0.3);
     });
     let u = t.rem_euclid(17.0);
     let turn = |k: f32| look.mix(&turned, k);
@@ -692,6 +709,7 @@ fn catwalk(t: f32) -> Pose {
             (9.6, look),
             (10.4, turn(1.0)),
             (12.6, turn(1.0)),
+            (13.0, round),
             (13.4, lean),
             (15.6, lean),
             (17.0, look),
@@ -725,7 +743,7 @@ fn loiter(t: f32) -> Pose {
             p.hips = v(-x * 0.10, -0.15, -0.08);
             p.hip.y = 16.0;
             p.chest = v(20.0 * x, 34.0, 0.0);
-            p.grip = v(0.10 + 0.05 * x, 0.96, 0.32);
+            p.grip = v(0.10 + 0.05 * x, 0.96, 0.40);
             p.shaft = v(-0.15 + 0.35 * x, -0.80, 0.55);
             p.look = v(0.1 * x, -0.05, 1.0);
             p.feet[0].at.x = 0.30;
@@ -733,6 +751,14 @@ fn loiter(t: f32) -> Pose {
             p.face = face(&[(SMIRK, 0.8), (JAW, 0.35)]);
         })
     };
+    // Out in front of the jersey first.
+    let ready = base.mix(&deke(1.0), 0.5).with(|p| {
+        p.hands[1].lock = 0.0;
+        p.hands[1].at = v(-0.34, 1.00, 0.44);
+        p.grip = v(0.28, 1.04, 0.50);
+        p.shaft = v(0.45, 0.10, 0.88);
+        p.hands[0].elbow = v(1.0, 0.0, 0.3);
+    });
     let salute = base.with(|p| {
         p.hands[1] = fist(v(-0.40, 1.42, 0.30), v(-0.1, 1.0, 0.1));
         p.face = face(&[(LAUGH, 0.9), (JAW, 0.8)]);
@@ -749,6 +775,7 @@ fn loiter(t: f32) -> Pose {
             (1.3, scratch(-1.0)),
             (1.9, base),
             (2.7, base),
+            (3.0, ready),
             (3.3, deke(1.0)),
             (3.6, deke(-1.0)),
             (3.9, deke(1.0)),
