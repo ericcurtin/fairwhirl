@@ -18,6 +18,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicU32, Ordering::Relaxed},
+        mpsc::{Receiver, sync_channel},
     },
     time::Duration,
 };
@@ -103,12 +104,25 @@ impl Decodable for Bed {
     type Decoder = Mixer;
 
     fn decoder(&self) -> Mixer {
-        Mixer { new: self.0.clone(), all: vec![], out: vec![0.0; BLOCK], at: BLOCK }
+        let (send, blocks) = sync_channel(AHEAD);
+        let new = self.0.clone();
+        // The card asks for sound and waits for no more than a few milliseconds, and to unpack six
+        // sounds at the same time can take a phone longer. It ends when nobody takes the blocks any more.
+        let work = move || {
+            let mut all = vec![];
+            while send.send(mixed(&new, &mut all)).is_ok() {}
+        };
+        if let Err(e) = std::thread::Builder::new().name("sound".into()).spawn(work) {
+            error!("no thread for the lasting sounds: {e}");
+        }
+        Mixer { blocks, out: vec![], at: 0 }
     }
 }
 
 /// Samples that are mixed in one go, about a hundredth of a second.
 const BLOCK: usize = 1024;
+/// Blocks that are ready before the card asks for them, about a tenth of a second.
+const AHEAD: usize = 8;
 /// Nobody hears less than this.
 const SILENT: f32 = 0.0005;
 
@@ -177,9 +191,16 @@ impl Track {
     }
 }
 
+/// The next block of all tracks together. Those that are over leave.
+fn mixed(new: &New, all: &mut Vec<Track>) -> Vec<f32> {
+    all.append(&mut new.0.lock().unwrap_or_else(|e| e.into_inner()));
+    let mut out = vec![0.0; BLOCK];
+    all.retain_mut(|t| t.mix(&mut out));
+    out
+}
+
 struct Mixer {
-    new: New,
-    all: Vec<Track>,
+    blocks: Receiver<Vec<f32>>,
     out: Vec<f32>,
     at: usize,
 }
@@ -189,13 +210,9 @@ impl Iterator for Mixer {
 
     #[inline]
     fn next(&mut self) -> Option<f32> {
-        if self.at == BLOCK {
-            // The game may hold it just now. Then the new ones come with the next block.
-            if let Ok(mut new) = self.new.0.try_lock() {
-                self.all.append(&mut new);
-            }
-            self.out.fill(0.0);
-            self.all.retain_mut(|t| t.mix(&mut self.out));
+        if self.at == self.out.len() {
+            // Silence is better than a card that waits.
+            self.out = self.blocks.try_recv().unwrap_or_else(|_| vec![0.0; BLOCK]);
             self.at = 0;
         }
         self.at += 1;
@@ -229,16 +246,17 @@ mod tests {
         let Ok(bytes) = std::fs::read(file) else { return };
         let (loud, new) = (Arc::new(AtomicU32::new(1f32.to_bits())), New::default());
         new.0.lock().unwrap().push(Track::new(AudioSource { bytes: bytes.into() }, loud.clone()).unwrap());
-        let mut m = Bed(new).decoder();
+        let mut all = vec![];
+        let mut next = |n: usize| (0..n).flat_map(|_| mixed(&new, &mut all)).collect::<Vec<_>>();
         // It lasts 24 seconds.
-        let all: Vec<f32> = m.by_ref().take(RATE as usize * 2 * 60).collect();
+        let minute = next(RATE as usize * 2 * 60 / BLOCK);
         let still = |tenth: &[f32]| tenth.iter().all(|s| s.abs() < 1e-4);
-        assert!(!all.chunks_exact(RATE as usize / 5).skip(1).any(still));
+        assert!(!minute.chunks_exact(RATE as usize / 5).skip(1).any(still));
         loud.store(0, Relaxed);
-        m.by_ref().take(BLOCK * 3).for_each(drop);
-        assert!(m.by_ref().take(BLOCK).all(|s| s == 0.0) && m.all.len() == 1);
+        next(1);
+        assert!(next(1).iter().all(|s| *s == 0.0));
         drop(loud);
-        m.by_ref().take(BLOCK * 2).for_each(drop);
-        assert!(m.all.is_empty());
+        next(1);
+        assert!(all.is_empty());
     }
 }
