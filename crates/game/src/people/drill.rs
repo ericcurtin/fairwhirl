@@ -29,14 +29,14 @@ fn model(name: &str) -> Option<Skeleton> {
     dressed(&raw(name)?)
 }
 
-fn dressed(raw: &Raw) -> Option<Skeleton> {
+pub(super) fn dressed(raw: &Raw) -> Option<Skeleton> {
     let mut skel = Skeleton::new(&raw.bones)?;
     let skin: Vec<_> = raw.at.iter().enumerate().map(|(i, p)| (*p, raw.most(i))).collect();
     skel.wear(&skin);
     Some(skel)
 }
 
-fn raw(name: &str) -> Option<Raw> {
+pub(super) fn raw(name: &str) -> Option<Raw> {
     let file = std::path::Path::new(&crate::bundle::folder()).join(format!("people/{name}.glb"));
     let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&std::fs::read(file).ok()?).ok()?;
     let blob = blob?;
@@ -189,7 +189,7 @@ fn run(skel: &Skeleton, st: &Stance, script: &Script, dt: f32, left: bool, mut s
 }
 
 /// Only a copy of the code without the models may skip a test.
-fn missing(name: &str) {
+pub(super) fn missing(name: &str) {
     assert!(
         std::env::var_os("FAIRWHIRL_NO_ASSETS").is_some(),
         "no model of {name} in {}: fetch them with `cargo xtask assets`, or set FAIRWHIRL_NO_ASSETS=1",
@@ -197,7 +197,7 @@ fn missing(name: &str) {
     );
 }
 
-fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
+pub(super) fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
     let all = golfers();
     std::thread::scope(|s| {
         for g in &all {
@@ -272,7 +272,7 @@ fn scripts(st: &Stance, i: usize, dt: f32) -> Vec<Script> {
     all
 }
 
-fn stances(g: &Golfer, skel: &Skeleton) -> Vec<Stance> {
+pub(super) fn stances(g: &Golfer, skel: &Skeleton) -> Vec<Stance> {
     let clubs = [g.favourite, Club::Driver, Club::Iron7, Club::Sand, Club::Putter];
     let stance = |club| {
         let mut st = Stance::new(club, &g.putter, skel.size, g.style);
