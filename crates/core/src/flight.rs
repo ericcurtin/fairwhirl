@@ -21,6 +21,11 @@ const PIN_HEIGHT: f64 = 2.2;
 const DROP: f64 = 4.5;
 /// Steps of knocking about on roofs and between walls, ten seconds. Then it is put down beside them.
 const PATIENCE: u32 = 2400;
+/// Dry sand slides on slopes of more than 34 degrees (Wikipedia, "Angle of repose"). That a ball starts
+/// it a little earlier, at 30 degrees, is our own number. This is its cosine.
+const SLIDES: f64 = 0.866;
+/// How fast that is where it just begins to slide, m/s.
+const TRICKLE: f64 = 0.7;
 /// No shot runs longer than this.
 const LIMIT: f64 = 60.0;
 
@@ -432,7 +437,8 @@ impl Sim {
 
     fn roll(&mut self, ground: &impl Ground, event: &mut impl FnMut(BallEvent)) {
         let p = self.ball.pos;
-        let feel = self.turf.feel(ground.surface(p.x, p.z));
+        let surface = ground.surface(p.x, p.z);
+        let feel = self.turf.feel(surface);
         let n = ground.normal(p.x, p.z);
         let mut v = self.ball.vel;
         v -= n * v.dot(n);
@@ -453,19 +459,26 @@ impl Sim {
         let s = v.length();
         // Grass holds a fast ball harder: it keeps hopping through the blades. A slow one sinks
         // between them, so a slope must be steep to start it again.
-        let sinks = matches!(ground.surface(p.x, p.z), Surface::Tee | Surface::Fairway | Surface::FirstCut) as u8 as f64;
+        let sinks = matches!(surface, Surface::Tee | Surface::Fairway | Surface::FirstCut) as u8 as f64;
         let hold = feel.roll * (1.0 + sinks);
         let (fast, sunk) = (s / 9.0, s / 0.8);
         let slow = feel.roll * (1.0 + fast * fast + sinks * libm::exp(-(sunk * sunk))) * G * STEP;
-        if s <= slow && !sliding {
+        // Faster where it is steeper: about 2 m/s at 45 degrees.
+        let down = TRICKLE * (1.0 + 12.0 * (SLIDES - n.y));
+        let trickles = surface == Surface::Sand && n.y < SLIDES && s - slow < down;
+        if s <= slow && !sliding && !trickles {
             // Stays put unless the slope beats the grass.
             if pull.length() * 5.0 / 7.0 < hold * G * 1.05 || s < 1e-9 {
                 self.settle(ground, event);
                 return;
             }
         }
-        v *= ((s - slow) / s.max(1e-9)).max(0.0);
-        if !sliding {
+        if trickles {
+            v += (pull.normalize_or_zero() * down - v) * 0.05;
+        } else {
+            v *= ((s - slow) / s.max(1e-9)).max(0.0);
+        }
+        if !sliding || trickles {
             self.ball.spin = n.cross(v) / RADIUS;
         }
 
@@ -658,6 +671,36 @@ mod tests {
         assert!(back(Surface::Fairway, 0.22) < 0.05, "a fairway lets it roll back");
         assert!(back(Surface::Fairway, 0.50) > 2.0, "nothing holds on a bank");
         assert!(back(Surface::Green, 0.10) > 0.5, "a steep green does not hold it");
+    }
+
+    #[test]
+    fn a_ball_on_steep_sand_trickles_down_to_where_it_is_flatter() {
+        /// A bank that ends in level ground.
+        struct Bank(Surface, f64);
+        impl Ground for Bank {
+            fn height(&self, _: f64, z: f64) -> f64 {
+                (-z).max(0.0) * self.1.to_radians().tan()
+            }
+            fn surface(&self, _: f64, _: f64) -> Surface {
+                self.0
+            }
+        }
+        // Dropped three metres up: where it lies, and after how long.
+        let rests = |on, degrees: f64| {
+            let bank = Bank(on, degrees);
+            let from = DVec3::new(0.0, bank.height(0.0, -3.0) + 0.1, -3.0);
+            let mut s = Sim::new(from, Launch::default(), 0.0, Air::default(), None);
+            s.finish(&bank);
+            assert_eq!(s.ball.phase, Phase::Resting);
+            (s.ball.pos.z, s.time)
+        };
+        for degrees in [10.0, 20.0, 29.0] {
+            assert!(rests(Surface::Sand, degrees).0 < -2.5, "it leaves a slope of {degrees} degrees");
+        }
+        for degrees in [31.0, 40.0, 55.0] {
+            let (z, time) = rests(Surface::Sand, degrees);
+            assert!((-0.3..0.3).contains(&z) && time < 7.0, "{degrees} degrees: at {z:.2} after {time:.1} s");
+        }
     }
 
     #[test]

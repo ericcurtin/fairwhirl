@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use fairwhirl_content::{HoleMap, awards::achievements, course, golfers, hole_seed, review, solids};
+use fairwhirl_content::{
+    HoleMap,
+    awards::achievements,
+    bot::{self, Bag},
+    course, golfers, hole_seed, review, solids,
+};
 use fairwhirl_core::{
     Air, BallEvent, Ground, Launch, Phase, Sim, Surface,
     round::{Tees, has_room, past_water, relief, tees_for},
@@ -291,4 +296,92 @@ fn a_rope_is_in_front_of_every_large_gallery() {
         }
     }
     assert!(bare.is_empty(), "{} galleries without a rope\n{}", bare.len(), bare.join("\n"));
+}
+
+/// Balls, those on steep sand, seconds, shots out of it, and faults.
+type Found = (u32, u32, f64, u32, Vec<String>);
+
+/// Balls that fall into every bunker, all over it: none stays on its wall, and a player gets out from there.
+#[test]
+fn no_ball_lies_on_the_wall_of_a_bunker() {
+    let bag = Bag::new(golfers::golfers()[0].skill(1));
+    let one = |hole: &str, map: &HoleMap| {
+        let (mut all, mut steep, mut longest, mut shots, mut bad) = (0, 0, 0.0f64, 0, vec![]);
+        for (n, b) in map.hole.bunkers.iter().enumerate() {
+            let (mid, size) = (fairwhirl_content::terrain::world(b.at()), b.size().0.max(b.size().1));
+            let slope = |p: DVec3| map.normal(p.x, p.z).y.acos().to_degrees();
+            let mut kept: Vec<DVec3> = vec![];
+            let far = (size / 1.1).ceil() as i32;
+            for (i, j) in (-far..=far).flat_map(|i| (-far..=far).map(move |j| (i, j))) {
+                let p = mid + DVec2::new(i as f64, j as f64) * 1.1;
+                if map.surface(p.x, p.y) != Surface::Sand {
+                    continue;
+                }
+                let at = DVec3::new(p.x, map.height(p.x, p.y), p.y);
+                // Straight down, and flat across the sand.
+                for (speed, up, high) in [(0.0, 0.0, 0.3), (9.0, 6.0, 0.05)] {
+                    let launch = Launch { speed, angle: up, ..Launch::default() };
+                    let mut sim = Sim::new(at + DVec3::Y * high, launch, (i * 7 + j) as f64, Air::default(), None);
+                    let mut time = 0.0;
+                    while !sim.ball.phase.done() {
+                        sim.step(map, &mut |_| ());
+                        time += f64::from(map.surface(sim.ball.pos.x, sim.ball.pos.z) == Surface::Sand) / 240.0;
+                    }
+                    let end = sim.ball.pos;
+                    all += 1;
+                    steep += u32::from(slope(at) > 30.0);
+                    longest = longest.max(time);
+                    if sim.ball.phase != Phase::Resting || map.surface(end.x, end.z) != Surface::Sand {
+                        continue;
+                    }
+                    if slope(end) > 30.5 {
+                        bad.push(format!("{hole}, bunker {n}: rests on {:.0} degrees at {end:.1}", slope(end)));
+                    }
+                    if kept.iter().all(|k| k.distance(end) > 2.5) {
+                        kept.push(end);
+                    }
+                }
+            }
+            for from in kept {
+                let mut ball = from;
+                for stroke in 1.. {
+                    let plan = bot::plan(map, ball, Surface::Sand, &bag, Air::default(), false);
+                    let stance = bot::stance(map, ball, plan.heading);
+                    let mut sim = Sim::new(
+                        ball,
+                        bag.launch(plan.club, plan.power, Surface::Sand, stance),
+                        plan.heading,
+                        Air::default(),
+                        None,
+                    );
+                    sim.finish(map);
+                    (ball, shots) = (sim.ball.pos, shots + 1);
+                    if map.surface(ball.x, ball.z) != Surface::Sand {
+                        break;
+                    }
+                    if stroke > 3 {
+                        bad.push(format!("{hole}, bunker {n}: still in it after {stroke} from {from:.1}"));
+                        break;
+                    }
+                }
+            }
+        }
+        (all, steep, longest, shots, bad)
+    };
+    let maps = maps();
+    let found: Vec<_> = std::thread::scope(|s| {
+        let all: Vec<_> = maps.iter().map(|(hole, map)| s.spawn(|| one(hole, map))).collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let sum = |f: fn(&Found) -> u32| found.iter().map(f).sum::<u32>();
+    let longest = found.iter().map(|f| f.2).fold(0.0, f64::max);
+    println!(
+        "{} balls, {} fell on steep sand, {} shots out of it, at most {longest:.1} s in it",
+        sum(|f| f.0),
+        sum(|f| f.1),
+        sum(|f| f.3)
+    );
+    let bad: Vec<_> = found.iter().flat_map(|f| f.4.clone()).collect();
+    assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(30)].join("\n"));
+    assert!(sum(|f| f.1) > 100 && longest < 15.0, "{longest:.1} s in the sand");
 }
