@@ -1044,7 +1044,10 @@ impl Skeleton {
             let (top, down) = (b[*h].pos, b[*h].rot * Vec3::Y);
             let tip = top + down * HEM * k;
             let out = (tip - b[id.pelvis].pos).with_y(0.0).normalize_or(Vec3::Z);
-            let l = (tip.x / (0.14 * k) + 0.5).clamp(0.0, 1.0);
+            // A shirt ends about where the legs begin and hangs from the hips in front, a skirt goes with the thighs.
+            let (joint, knee) = (b[id.thigh[0]].pos.y, b[id.calf[0]].pos.y);
+            let shirt = ((0.03 - (joint - top.y) / (joint - knee)) / 0.08).clamp(0.0, 1.0);
+            let l = (tip.x / ((0.14 + 0.16 * shirt) * k) + 0.5).clamp(0.0, 1.0);
             let l = l * l * (3.0 - 2.0 * l);
             let carry = |p: Vec3, legs: f32, free: bool| {
                 [(id.pelvis, 1.0 - legs), (id.thigh[0], legs * l), (id.thigh[1], legs * (1.0 - l))]
@@ -1057,8 +1060,23 @@ impl Skeleton {
             };
             // Cloth in front lies on the thighs, at the back it hangs from the hips.
             let front = ((out.z + 0.7) / 0.9).clamp(0.0, 1.0);
+            let middle = ((out.z - 0.35) / 0.55).clamp(0.0, 1.0) * shirt;
             let (high, low) = (0.30 + 0.38 * front, 0.85 + 0.12 * front);
-            Hem { top: carry(top, high, false), tip: carry(tip, low, false), out: carry(out, low, true).normalize_or(out) }
+            let (high, low) = (high + (0.30 - high) * middle, low + (0.55 - low) * middle);
+            let out_now = carry(out, low, true).normalize_or(out);
+            // Where a thigh comes up against the cloth it pushes it out, as far as the leg is thick there.
+            let legs = [0, 1].map(|s| (id.thigh[s], id.calf[s]));
+            let along =
+                |p: Vec3, a: Vec3, b: Vec3| p - a - (b - a) * ((p - a).dot(b - a) / (b - a).length_squared()).clamp(-0.1, 1.0);
+            let clear = |rest: Vec3, now: Vec3| {
+                let thick = legs.map(|(t, c)| along(rest, b[t].pos, b[c].pos).length()).into_iter().fold(f32::MAX, f32::min);
+                legs.iter().fold(now, |p, (t, c)| {
+                    let v = along(p, at[*t], at[*c]);
+                    let deep = (thick * 0.85 * shirt - v.length()).max(0.0);
+                    p + (v.normalize_or(out_now) + out_now * 0.5).normalize_or(out_now) * deep
+                })
+            };
+            Hem { top: clear(top, carry(top, high, false)), tip: clear(tip, carry(tip, low, false)), out: out_now }
         });
         let hem = hem.collect();
 

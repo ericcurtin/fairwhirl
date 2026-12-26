@@ -609,36 +609,35 @@ impl Stance {
         self.stick() && self.club != Club::Putter
     }
 
-    /// Runs `x` metres from the ball; the feet skip by themselves.
-    fn stride(&self, p: &mut Pose, x: f32, lift: f32) {
+    /// Puts the body `x` metres along the way to the ball. Each foot has a way of its own, or it would slide,
+    /// and is `up` by a part of a step.
+    fn walk(p: &mut Pose, x: f32, feet: [f32; 2], up: [f32; 2]) {
         // A little towards the line as well, so the run comes in at an angle.
-        p.root = v(x, 0.0, -x * 0.30);
-        let phase = x / 0.34 * PI;
+        let way = |x: f32| v(x, 0.0, -x * 0.30);
+        p.root = way(x);
         for s in 0..2 {
-            let a = phase + s as f32 * PI;
             let f = &mut p.feet[s];
-            f.at.x = (if s == 0 { 0.19 } else { -0.19 }) - a.cos() * 0.26 * lift.min(1.0);
-            f.at.y = a.sin().max(0.0) * 0.27 * lift;
-            f.heel = a.sin().max(0.0) * 62.0 * lift;
-            f.at.z = 0.10;
+            f.at += way(feet[s]) - way(x) + Vec3::Y * 0.09 * up[s];
+            f.heel += 26.0 * up[s];
         }
-        // Both feet leave the ground between steps.
-        p.root.y += (phase * 2.0).sin().max(0.0) * 0.085 * lift;
-        p.hips.y += -0.05 + 0.04 * (phase * 2.0).cos() * lift;
-        p.chest.z += 5.0 * phase.sin() * lift;
     }
 
-    /// How far back the run starts, metres.
-    fn far(power: f32) -> f32 {
-        // No further, or he leaves the player's view.
-        -0.70 - 0.42 * power.clamp(0.0, 1.0)
+    /// Steps back while the club goes up: the lead foot to the other one, which then makes room, and the same again.
+    /// Between the steps both feet stand. Where the feet are, and how far they are up.
+    fn steps(pull: f32) -> ([f32; 2], [f32; 2]) {
+        const STEP: f32 = -0.32;
+        let part = |from: f32| ((pull - from) / 0.15).clamp(0.0, 1.0);
+        let one = |a: f32, b: f32| (STEP * (smooth(part(a)) + smooth(part(b))), ((part(a) + part(b)) * PI).sin().abs());
+        let (lead, trail) = (one(0.07, 0.51), one(0.29, 0.73));
+        ([lead.0, trail.0], [lead.1, trail.1])
     }
 
-    /// Skips back from the ball and lifts the club like a stick.
+    /// Goes back from the ball and lifts the club like a stick.
     fn wind_up(&self, pull: f32) -> Pose {
         let k = pull.clamp(0.0, 1.05);
         let a = self.address();
-        let far = Self::far(pull) * smooth(k / 0.8);
+        let (feet, up) = Self::steps(k);
+        let far = (feet[0] + feet[1]) * 0.5;
         let top = self.key(3).with(|p| {
             p.grip = v(-0.44, 1.24, 0.24);
             p.shaft = v(-0.35, 0.90, -0.26).normalize();
@@ -647,26 +646,23 @@ impl Stance {
         });
         let mut p = play(&[(0.0, a), (0.04, a.mix(&self.key(2), 0.12)), (0.40, self.key(2)), (1.0, top)], k.min(1.0)).with(|p| {
             p.look = (self.ball - v(far, 1.55, 0.2 - far * 0.3)).normalize();
+            // The weight goes over the trail foot, the height stays.
+            p.hips.x -= 0.05 * smooth(k);
             p.face[ANGRY] = 0.7 * k;
             p.face[SMIRK] = 0.6 * k;
         });
-        let still = p;
-        self.stride(&mut p, far, (k * 1.6).min(1.0) * 0.75);
-        // The feet leave the stance little by little.
-        let go = smooth(k / 0.35);
-        p.hips = still.hips.lerp(p.hips, go);
-        for (f, from) in p.feet.iter_mut().zip(still.feet) {
-            f.at = from.at.lerp(f.at, go);
-        }
+        Self::walk(&mut p, far, feet, up);
         p
     }
 
     /// The run to the ball: `k` 0 to 1 at the strike.
     pub fn slap_down(&self, k: f32, power: f32) -> Pose {
         let run = k.clamp(0.0, 1.0);
-        // The last skip carries through the ball.
-        let far = Self::far(power) * (1.0 - run.powf(1.18));
-        let start = self.wind_up(power.max(0.35)).with(|p| p.root = Vec3::ZERO);
+        let from = Self::steps(power.max(0.35)).0;
+        let start = self.wind_up(power.max(0.35)).with(|p| {
+            p.root = Vec3::ZERO;
+            p.feet = self.address().feet;
+        });
         let wide = 0.08;
         let high = self.key(3).mix(&self.key(4), 0.45).with(|p| {
             p.spread = wide;
@@ -674,13 +670,14 @@ impl Stance {
         });
         let mut hit = self.key(7).with(|p| {
             p.spread = wide;
-            p.hips = v(0.13, -0.09 - self.sink - self.low(), -0.10);
-            p.chest = v(6.0, self.lean + 6.0 + self.stoop(), -8.0);
+            p.hips = v(0.09, -0.01 - self.sink - self.low(), -0.09);
+            p.chest = v(20.0, self.lean + 5.0 + self.stoop(), -14.0);
+            p.hands[0].elbow = v(0.8, 0.0, 0.5);
             p.hip = v(40.0, self.hinge() * 0.8, -5.0);
             p.face[ANGRY] = 1.0;
             p.face[JAW] = 0.7;
         });
-        self.meet(&mut hit, 0.17, self.lift(), 0.0);
+        self.meet(&mut hit, 0.13, self.lift(), 0.0);
         let wild = |p: &mut Pose| {
             p.spread = wide;
             // Past the chest, not along it.
@@ -697,21 +694,22 @@ impl Stance {
             (1.0, hit),
         ];
         let mut p = play(&keys, run);
-        p.root.y = 0.0;
-        let (y, z) = (p.hips.y, p.chest.z);
-        self.stride(&mut p, far, 1.0);
-        // The lead foot slides in under the blow while the other one is still in the air.
-        let plant = smooth((run - 0.74) / 0.26);
-        let lead = Foot { at: v(0.36, 0.0, 0.12), yaw: 34.0, heel: 0.0 };
-        let trail = Foot { at: v(-0.34, 0.11, 0.02), yaw: -8.0, heel: 58.0 };
-        for (f, to) in p.feet.iter_mut().zip([lead, trail]) {
-            f.at = f.at.lerp(to.at, plant);
-            f.heel += (to.heel - f.heel) * plant;
-            f.yaw += (to.yaw - f.yaw) * plant;
-        }
-        p.hips.y += (y - p.hips.y) * plant;
-        p.chest.z += (z - p.chest.z) * plant;
-        p.root.y *= 1.0 - plant;
+        // Trail foot, lead foot, and the same again: the feet are never further apart than at the ball,
+        // and all is down before the blow.
+        let part = |a: f32, b: f32| ((run - a) / (b - a)).clamp(0.0, 1.0);
+        let (one, two, three, four) = (part(0.0, 0.24), part(0.20, 0.44), part(0.40, 0.64), part(0.58, 0.84));
+        let half = |a: f32, b: f32| 1.0 - 0.5 * (smooth(a) + smooth(b));
+        let feet = [from[0] * half(two, four), from[1] * half(one, three)];
+        let up = [(two * PI).sin() + (four * PI).sin(), (one * PI).sin() + (three * PI).sin()];
+        let far = (from[0] + from[1]) * 0.5 * (1.0 - smooth(run * 0.88) / smooth(0.88));
+        // A long last step, and the trail heel comes up with the hips.
+        let (plant, turn) = (smooth(four), smooth(part(0.76, 1.0)));
+        p.feet = self.address().feet;
+        p.feet[0].at += v(0.0, 0.0, 0.01) * plant;
+        p.feet[0].yaw += 10.0 * plant;
+        p.feet[1].at += v(0.18, 0.0, -0.02) * turn;
+        p.feet[1].heel = 60.0 * turn;
+        Self::walk(&mut p, far, feet, up);
         p.look = (self.ball - v(far, 1.45, 0.25 - far * 0.3)).normalize();
         p
     }
@@ -724,7 +722,8 @@ impl Stance {
             p.spread = 0.08;
             p.root.x = 0.20 * q;
             p.feet = hit.feet;
-            p.feet[1].at = v(-0.24, 0.08, 0.06);
+            p.feet[1].at.x -= 0.10 * q;
+            p.feet[1].heel = 50.0;
             // The chest stays over the ball while the club goes on.
             p.chest = v(20.0, hit.chest.y - 1.0, -12.0);
             p.hips = hit.hips.lerp(p.hips, 0.35);
@@ -807,7 +806,32 @@ impl Stance {
             (1.32, c),
             (3.0, c),
         ];
-        play(&keys, t)
+        let mut p = play(&keys, t);
+        // Each foot stands where it came down until the next step, whatever the body does over it.
+        let round = |deg: f32| Quat::from_rotation_y(deg.to_radians());
+        let from = |s: usize| hit.root + hit.feet[s].at.with_y(0.0);
+        let end = |s: usize| c.root + round(c.root_yaw) * c.feet[s].at;
+        let on = v(0.70 * q, 0.0, 0.0) + round(62.0) * v(-0.12, 0.0, 0.20);
+        let step = |a: f32, b: f32| ((t - a) / (b - a)).clamp(0.0, 1.0);
+        let (lead, first, last) = (step(0.50, 0.80), step(0.12, 0.54), step(0.76, 1.06));
+        let ways = [
+            from(0).lerp(end(0), smooth(lead)) + Vec3::Y * 0.15 * (lead * PI).sin(),
+            from(1).lerp(on, smooth(first)).lerp(end(1), smooth(last))
+                + Vec3::Y * (0.20 * (first * PI).sin() + 0.13 * (last * PI).sin()),
+        ];
+        // The heel comes up before the foot does.
+        let heels = [
+            40.0 * step(0.30, 0.50) * (1.0 - smooth(lead)),
+            (hit.feet[1].heel + 20.0 * step(0.0, 0.12)) * (1.0 - smooth(first)) + 38.0 * step(0.64, 0.76) * (1.0 - smooth(last)),
+        ];
+        let yaws = [
+            hit.feet[0].yaw + (c.root_yaw + c.feet[0].yaw - hit.feet[0].yaw) * smooth(lead),
+            hit.feet[1].yaw + (c.root_yaw + c.feet[1].yaw - hit.feet[1].yaw) * smooth(first),
+        ];
+        for (f, ((way, heel), yaw)) in p.feet.iter_mut().zip(ways.into_iter().zip(heels).zip(yaws)) {
+            *f = Foot { at: round(-p.root_yaw) * (way - p.root), yaw: yaw - p.root_yaw, heel };
+        }
+        p
     }
 }
 
@@ -816,11 +840,11 @@ impl Stance {
 pub fn itch(p: &mut Pose, pull: f32, t: f32) {
     let k = smooth((pull - 0.35) / 0.4);
     let a = t * 5.0;
-    p.hips.x += a.sin() * 0.012 * k;
-    p.hips.y += ((a * 2.0).cos() - 1.0) * 0.008 * k;
+    p.hips.x += a.sin() * 0.008 * k;
+    p.hips.y += ((a * 2.0).cos() - 1.0) * 0.005 * k;
     for (s, f) in p.feet.iter_mut().enumerate() {
         let up = (a + s as f32 * PI).sin().max(0.0);
-        f.heel += up * up * 16.0 * k;
+        f.heel += up * up * 9.0 * k;
     }
 }
 
