@@ -406,7 +406,7 @@ impl Skeleton {
         let size = bones[ids.pelvis].pos.y / HIP;
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
-        let fit = (1.0 - (0.885 - (bones[ids.upper[0]].pos.y - arm)) / 0.8).clamp(0.86, 1.0);
+        let fit = (1.0 - (0.885 - (bones[ids.upper[0]].pos.y - arm)) / 0.35).clamp(0.86, 1.05);
         let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![], soles: default(), closed: 0.0 };
         me.hands = me.ids.fingers.map(|all| {
             Hands::new([0, 1].map(|s| {
@@ -504,6 +504,18 @@ impl Skeleton {
             bend: (bend * k).to_degrees(),
             cock: (cock * k).to_degrees(),
         }
+    }
+
+    /// How far the knees are bent, degrees, the middle of both.
+    pub fn knees(&self, s: &Solved) -> f32 {
+        let (b, id) = (&self.bones, &self.ids);
+        let mut now: Vec<Transform> = vec![];
+        for (i, t) in s.bones.iter().enumerate() {
+            now.push(b[i].parent.map_or(*t, |p| now[p] * *t));
+        }
+        let at = |i: usize| now[i].translation;
+        let bend = |h: usize| (at(id.calf[h]) - at(id.thigh[h])).angle_between(at(id.foot[h]) - at(id.calf[h]));
+        (bend(0) + bend(1)).to_degrees() * 0.5
     }
 
     /// Free space at the ball, metres: from the hands to hips and thighs, and from the club to shoes and shins.
@@ -617,6 +629,7 @@ impl Skeleton {
                 p.grip += kept.1 / self.size;
                 p.shaft = kept.0 * p.shaft.normalize_or(Vec3::NEG_Y);
                 p.club_face = kept.0 * p.club_face;
+                p.taut = 0.0;
             });
             s = self.pose(&from, ground, slope, hair, last);
             s.push = ((s.push.0 * kept.0).normalize(), s.push.1 + kept.1);
@@ -641,10 +654,13 @@ impl Skeleton {
         let mut d: Vec<Option<Quat>> = vec![None; n];
         let mut at: Vec<Vec3> = b.iter().map(|x| x.pos).collect();
 
-        let hip = euler(pose.hip);
-        let chest = euler(pose.chest);
+        // On a slope a player's hips go with the ground, from one foot to the other.
+        let apart = (pose.feet[0].at.x - pose.feet[1].at.x).abs().max(0.3) * k;
+        let slant = ((ground[0] - ground[1]) / apart).clamp(-0.2, 0.2) * pose.swing;
+        let hip = euler(pose.hip - Vec3::Z * slant.atan().to_degrees());
         let drop = ground[0].min(ground[1]).max(-0.35) * 0.5 + ground[0].max(ground[1]).min(0.35) * 0.5;
-        at[id.pelvis] = b[id.pelvis].pos + pose.hips * k + Vec3::Y * drop;
+        let sloping = (slant.abs() / 0.05).min(1.0);
+        at[id.pelvis] = b[id.pelvis].pos + pose.hips * k + Vec3::new(0.0, drop, sloping * 0.032 * k);
         // The sole lies on the ground, and no part of the shoe goes into it.
         let shoes = [0, 1].map(|s| {
             let f = &pose.feet[s];
@@ -668,7 +684,11 @@ impl Skeleton {
             let most = (long * long - v.xz().length_squared()).max(0.0).sqrt();
             (v.y - most).max(0.0) * (1.0 - pose.feet[s].at.y / 0.06).clamp(0.0, 1.0)
         });
-        at[id.pelvis].y -= deeper[0].max(deeper[1]).min(0.25);
+        let deeper = deeper[0].max(deeper[1]).min(0.25);
+        at[id.pelvis].y -= deeper;
+        // He makes up for that with a straighter back, so that the arms still hang.
+        let up = deeper * sloping * 0.6 / (0.42 * k * pose.chest.y.to_radians().sin().max(0.4));
+        let chest = euler(pose.chest - Vec3::Y * up.min(0.12).to_degrees());
         d[id.pelvis] = Some(hip);
         for (i, s) in id.spine.iter().enumerate() {
             d[*s] = Some(hip.slerp(chest, [0.30, 0.66, 1.0][i]));
@@ -754,7 +774,7 @@ impl Skeleton {
             let (axis, angle) = lift.to_axis_angle();
             let q = Quat::from_axis_angle(axis, (angle * 0.20).min(0.42));
             // With both hands on a club the shoulders come round to the front, and the arms in front of the chest.
-            let q = Quat::from_rotation_y(-side(s) * ROUND * round) * q;
+            let q = Quat::from_rotation_y(-side(s) * ROUND * round * (1.0 - 0.45 * pose.putt)) * q;
             blade[s] = chest * q;
             d[c] = Some(blade[s]);
             shoulder[s] = at[c] + chest * q * rest;
@@ -789,9 +809,11 @@ impl Skeleton {
             }
             club = (Quat::from_axis_angle(down, rolled) * club).normalize();
         }
+        let mut stretch = Vec3::ZERO;
         if let Some(hold) = &holds[lead] {
             let v = grip + club * hold.wrist - shoulder[lead];
-            grip += v.normalize_or_zero() * (self.arm * 0.985 - v.length()) * pose.taut.clamp(0.0, 1.0);
+            stretch = v.normalize_or_zero() * (self.arm * 0.985 - v.length()) * pose.taut.clamp(0.0, 1.0);
+            grip += stretch;
         }
         let blades = shoulder;
         let mut wrists = shoulder;
@@ -818,8 +840,8 @@ impl Skeleton {
         };
         let held = [0, 1].map(|s| holds[s].as_ref().map(|h| h.down));
         let near = 0.005 - 0.035 * pose.putt.clamp(0.0, 1.0);
-        // All that wrists and body moved the club: turn and way.
-        let mut push = (Quat::IDENTITY, Vec3::ZERO);
+        // All that arms, wrists and body moved the club: turn and way.
+        let mut push = (Quat::IDENTITY, stretch);
         let mut need = [0.0; 2];
         let mut give = 1.0;
         for round in 0..9 {
@@ -1126,7 +1148,7 @@ const OUT: f32 = 0.9;
 const AHEAD: f32 = 0.04;
 
 /// How far the shoulders come forward round a club, radians.
-const ROUND: f32 = 0.60;
+const ROUND: f32 = 0.40;
 const HIGH: f32 = 1.20;
 
 /// The fastest turn of a club that is only carried, radians a second.

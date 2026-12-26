@@ -156,8 +156,8 @@ def club_putter_v2(g):
         with g.push(T(xf - dd * .45, yc, .001) @ R(pi, "X")): pin(g, (0, 0, .0004), (0, 0, 1), .016, "marknavy", (1, 0, 0))
         a, b = [V(p) for p in hosel_pts(lie, .118, .150)]; ax = (b - a).normalized(); pts = [V((-.014, .0085, H - .004)), V((-.014, .0085, H + .016)), V((-.0135, .0095, H + .030)), V((-.008, .017, .078)), a - ax * .010, a, b]; pts = spline(pts, 5); g.path(pts, .0048, "steel", 12, False); return [mark_node(V((xf, yc, H * .5)), g.m[-1].copy())]
 @piece
-def putter_stick(g):                                    # hockey stick cut down to a putter: wood, tape, curved blade
-    L, lie = 1.0, 66; w, d = .0145, .0105
+def putter_stick_v2(g):                                 # hockey stick cut down to a putter: wood, tape, a low curved blade the ball shows over
+    L, lie = .90, 66; w, d = .0145, .0105
     def ring(c, x, y, a=w, b=d, e=4.5, k=16): return [V(c) + x * sup(2 * pi * j / k, e)[0] * a + y * sup(2 * pi * j / k, e)[1] * b for j in range(k)]
     X, Y = V((1, 0, 0)), V((0, 1, 0)); uv = lambda s: (lambda i, j: (i * s, j / 16))
     # the wide side of the shaft lies along the blade, the thin side faces the target
@@ -168,10 +168,10 @@ def putter_stick(g):                                    # hockey stick cut down 
     grid(g, rows, "fabwhite", True, lambda i, j: (i * .1, j / 16)); kn = [(-.012, .004), (-.008, .0062), (-.002, .0066), (.002, .005), (.004, .0)]; grid(g, [ring((0, 0, z - .004), X, Y, max(d + k, .001) if k else .001, max(w + k, .001) if k else .001) for z, k in kn], "fabwhite", True)
     with head(g, L, lie):
         c, s = math.cos(math.radians(lie)), math.sin(math.radians(lie)); ax = V((0, c, s)); side = V((0, s, -c)); rows, mats = [], []
-        path = [(ax * .135, ax, .0145, .0105)] + [(ax * .10, ax, .0150, .0100), (ax * .075 + V((0, -.001, 0)), (ax + V((0, .25, 0))).normalized(), .0185, .0092), (V((0, .008, .042)), V((0, .8, .55)).normalized(), .0265, .0082), (V((0, -.018, .0325)), V((0, 1, .12)).normalized(), .0310, .0075)]
+        path = [(ax * .135, ax, .0145, .0105)] + [(ax * .10, ax, .0150, .0100), (ax * .075 + V((0, -.001, 0)), (ax + V((0, .25, 0))).normalized(), .0165, .0092), (V((0, .008, .031)), V((0, .8, .55)).normalized(), .0180, .0082), (V((0, -.018, .0200)), V((0, 1, .12)).normalized(), .0185, .0075)]
         n = 10
-        for i in range(1, n + 1): t = i / n; path.append((V((.020 * t ** 2.2, -.018 - .205 * t, .0325 + .002 * t)), V((-.16 * t, 1, 0)).normalized(), .0315 + .001 * t - (.010 * max(0, t - .85) / .15) ** 1, .0068 - .001 * t))
-        path.append((V((.0212, -.2275, .0345)), V((-.16, 1, 0)).normalized(), .012, .003))
+        for i in range(1, n + 1): t = i / n; path.append((V((.020 * t ** 2.2, -.018 - .205 * t, .0195 + .001 * t)), V((-.16 * t, 1, 0)).normalized(), .0185 + .0005 * t - (.006 * max(0, t - .85) / .15) ** 1, .0068 - .001 * t))
+        path.append((V((.0212, -.2275, .0205)), V((-.16, 1, 0)).normalized(), .008, .003))
         cr = lambda a, b, c, d, t: .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3); fine = []
         for i in range(5):                              # round off the bend
             q = [path[max(i - 1, 0)], path[i], path[i + 1], path[i + 2]]
@@ -184,7 +184,7 @@ def putter_stick(g):                                    # hockey stick cut down 
         for i in range(16, 24):                         # black tape wound round the blade
             for q in (0, .5):
                 a, b = rows[i], rows[min(i + 1, m - 1)]; cc = path[i][0].lerp(path[min(i + 1, m - 1)][0], q); rows2.append([pa.lerp(pb, q) + (pa.lerp(pb, q) - cc) * (.03 + (.03 if q else 0)) + V((math.copysign(.0008, (pa - cc).x), 0, 0)) for pa, pb in zip(a, b)])
-        grid(g, rows2[:-2], "rubber", True, flip=e); return [mark_node(V((.008, -.12, .033)), g.m[-1].copy())]
+        grid(g, rows2[:-2], "rubber", True, flip=e); return [mark_node(V((.008, -.12, .020)), g.m[-1].copy())]
 
 # ---------- small golf things ----------
 @piece

@@ -207,6 +207,9 @@ pub(super) fn everybody(check: impl Fn(&Golfer, &str, &Skeleton) + Sync) {
                 if worn.is_empty() {
                     worn.push(&g.id);
                 }
+                // ONLY=juno looks at one model.
+                let only = std::env::var("ONLY").unwrap_or_default();
+                worn.retain(|n| only.is_empty() || *n == only);
                 for name in worn {
                     match model(name) {
                         Some(skel) => check(g, name, &skel),

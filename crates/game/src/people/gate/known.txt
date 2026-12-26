@@ -1,360 +1,77 @@
 # Faults at address that are known and still to be repaired, one a line: model, kind of club, what is measured.
 # This list only ever gets shorter. A pose that is repaired has to be struck out here, or the test fails.
-crappy_v3_b driver: angle between trunk and thighs
-crappy_v3_b driver: bend of the back from hips to chest
 crappy_v3_b driver: bend of the lead elbow
-crappy_v3_b driver: bend of the lead knee
-crappy_v3_b driver: bend of the trail knee
-crappy_v3_b driver: butt of the club ahead of the knees
-crappy_v3_b driver: butt of the club to the legs
 crappy_v3_b driver: feet apart, in widths of the shoulders
-crappy_v3_b driver: lead knee before the ankle
 crappy_v3_b driver: lead knee beside the line of its foot
-crappy_v3_b driver: lean of the chest
 crappy_v3_b driver: lean of the trail shin outwards
-crappy_v3_b driver: top hand to the legs
 crappy_v3_b driver: trail knee beside the line of its foot
-crappy_v3_b driver: trail wrist bent back
 crappy_v3_b driver: trail wrist sideways, to the thumb
-crappy_v3_b driver: turn of the lead forearm, past its range
-crappy_v3_b iron: angle between trunk and thighs
-crappy_v3_b iron: bend of the back from hips to chest
 crappy_v3_b iron: bend of the lead elbow
-crappy_v3_b iron: bend of the lead knee
-crappy_v3_b iron: bend of the trail knee
-crappy_v3_b iron: butt of the club ahead of the knees
-crappy_v3_b iron: butt of the club to the legs
-crappy_v3_b iron: lead knee before the ankle
-crappy_v3_b iron: lead knee beside the line of its foot
-crappy_v3_b iron: lead wrist bent back
-crappy_v3_b iron: lean of the chest
-crappy_v3_b iron: lean of the lead shin outwards
-crappy_v3_b iron: top hand to the legs
-crappy_v3_b iron: trail knee before the ankle
-crappy_v3_b iron: trail knee beside the line of its foot
 crappy_v3_b iron: trail wrist sideways, to the thumb
-crappy_v3_b iron: turn of the lead forearm, past its range
-crappy_v3_b putter: angle between trunk and thighs
-crappy_v3_b putter: bend of the back from hips to chest
-crappy_v3_b putter: bend of the lead elbow
-crappy_v3_b putter: bend of the lead knee
-crappy_v3_b putter: bend of the trail knee
-crappy_v3_b putter: butt of the club ahead of the knees
-crappy_v3_b putter: butt of the club to the legs
-crappy_v3_b putter: gap from face to ball
-crappy_v3_b putter: lead wrist bent back
-crappy_v3_b putter: lean of the lead shin outwards
-crappy_v3_b putter: top hand to the legs
-crappy_v3_b putter: trail knee beside the line of its foot
-crappy_v3_b putter: trail wrist sideways, to the thumb
-crappy_v3_b putter: turn of the lead forearm, past its range
-crappy_v3_b wedge: angle between trunk and thighs
-crappy_v3_b wedge: bend of the back from hips to chest
-crappy_v3_b wedge: bend of the lead elbow
-crappy_v3_b wedge: bend of the lead knee
-crappy_v3_b wedge: bend of the trail knee
-crappy_v3_b wedge: butt of the club ahead of the knees
-crappy_v3_b wedge: butt of the club to the legs
-crappy_v3_b wedge: lead knee before the ankle
-crappy_v3_b wedge: lead knee beside the line of its foot
-crappy_v3_b wedge: lead wrist bent back
-crappy_v3_b wedge: lean of the chest
-crappy_v3_b wedge: lean of the lead shin outwards
-crappy_v3_b wedge: top hand to the legs
-crappy_v3_b wedge: trail knee before the ankle
-crappy_v3_b wedge: trail knee beside the line of its foot
 crappy_v3_b wedge: trail wrist sideways, to the thumb
-crappy_v3_b wedge: turn of the lead forearm, past its range
-crappy_v3_c driver: angle between trunk and thighs
-crappy_v3_c driver: bend of the back from hips to chest
 crappy_v3_c driver: bend of the lead elbow
-crappy_v3_c driver: bend of the lead knee
-crappy_v3_c driver: bend of the trail knee
-crappy_v3_c driver: butt of the club ahead of the knees
-crappy_v3_c driver: butt of the club to the legs
 crappy_v3_c driver: feet apart, in widths of the shoulders
-crappy_v3_c driver: lead knee before the ankle
 crappy_v3_c driver: lead knee beside the line of its foot
-crappy_v3_c driver: lean of the chest
 crappy_v3_c driver: lean of the trail shin outwards
-crappy_v3_c driver: top hand to the legs
 crappy_v3_c driver: trail knee beside the line of its foot
-crappy_v3_c driver: trail wrist bent back
 crappy_v3_c driver: trail wrist sideways, to the thumb
-crappy_v3_c driver: turn of the lead forearm, past its range
-crappy_v3_c iron: angle between trunk and thighs
-crappy_v3_c iron: bend of the back from hips to chest
 crappy_v3_c iron: bend of the lead elbow
-crappy_v3_c iron: bend of the lead knee
-crappy_v3_c iron: bend of the trail knee
-crappy_v3_c iron: butt of the club ahead of the knees
-crappy_v3_c iron: lead knee before the ankle
-crappy_v3_c iron: lead knee beside the line of its foot
-crappy_v3_c iron: lead wrist bent back
-crappy_v3_c iron: lean of the chest
-crappy_v3_c iron: lean of the lead shin outwards
-crappy_v3_c iron: trail knee before the ankle
-crappy_v3_c iron: trail knee beside the line of its foot
 crappy_v3_c iron: trail wrist sideways, to the thumb
-crappy_v3_c iron: turn of the lead forearm, past its range
-crappy_v3_c putter: angle between trunk and thighs
-crappy_v3_c putter: bend of the back from hips to chest
-crappy_v3_c putter: bend of the lead elbow
-crappy_v3_c putter: bend of the lead knee
-crappy_v3_c putter: bend of the trail knee
-crappy_v3_c putter: butt of the club ahead of the knees
-crappy_v3_c putter: gap from face to ball
-crappy_v3_c putter: lead wrist bent back
-crappy_v3_c putter: lean of the lead shin outwards
-crappy_v3_c putter: trail knee beside the line of its foot
-crappy_v3_c putter: trail wrist sideways, to the thumb
-crappy_v3_c putter: turn of the lead forearm, past its range
-crappy_v3_c wedge: angle between trunk and thighs
-crappy_v3_c wedge: bend of the back from hips to chest
-crappy_v3_c wedge: bend of the lead elbow
-crappy_v3_c wedge: bend of the lead knee
-crappy_v3_c wedge: bend of the trail knee
-crappy_v3_c wedge: butt of the club ahead of the knees
-crappy_v3_c wedge: lead knee before the ankle
-crappy_v3_c wedge: lead knee beside the line of its foot
-crappy_v3_c wedge: lead wrist bent back
-crappy_v3_c wedge: lean of the chest
-crappy_v3_c wedge: lean of the lead shin outwards
-crappy_v3_c wedge: trail knee before the ankle
-crappy_v3_c wedge: trail knee beside the line of its foot
 crappy_v3_c wedge: trail wrist sideways, to the thumb
-crappy_v3_c wedge: turn of the lead forearm, past its range
-crappy_v3 driver: angle between trunk and thighs
-crappy_v3 driver: bend of the back from hips to chest
 crappy_v3 driver: bend of the lead elbow
-crappy_v3 driver: bend of the lead knee
-crappy_v3 driver: bend of the trail knee
-crappy_v3 driver: butt of the club ahead of the knees
-crappy_v3 driver: butt of the club to the legs
 crappy_v3 driver: feet apart, in widths of the shoulders
-crappy_v3 driver: lead knee before the ankle
 crappy_v3 driver: lead knee beside the line of its foot
-crappy_v3 driver: lean of the chest
 crappy_v3 driver: lean of the trail shin outwards
-crappy_v3 driver: top hand to the legs
 crappy_v3 driver: trail knee beside the line of its foot
-crappy_v3 driver: trail wrist bent back
 crappy_v3 driver: trail wrist sideways, to the thumb
-crappy_v3 driver: turn of the lead forearm, past its range
-crappy_v3 iron: angle between trunk and thighs
-crappy_v3 iron: bend of the back from hips to chest
 crappy_v3 iron: bend of the lead elbow
-crappy_v3 iron: bend of the lead knee
-crappy_v3 iron: bend of the trail knee
-crappy_v3 iron: butt of the club ahead of the knees
-crappy_v3 iron: butt of the club to the legs
-crappy_v3 iron: lead knee before the ankle
-crappy_v3 iron: lead knee beside the line of its foot
-crappy_v3 iron: lead wrist bent back
-crappy_v3 iron: lean of the chest
-crappy_v3 iron: lean of the lead shin outwards
-crappy_v3 iron: top hand to the legs
-crappy_v3 iron: trail knee before the ankle
-crappy_v3 iron: trail knee beside the line of its foot
 crappy_v3 iron: trail wrist sideways, to the thumb
-crappy_v3 iron: turn of the lead forearm, past its range
-crappy_v3 putter: angle between trunk and thighs
-crappy_v3 putter: bend of the back from hips to chest
-crappy_v3 putter: bend of the lead elbow
-crappy_v3 putter: bend of the lead knee
-crappy_v3 putter: bend of the trail knee
-crappy_v3 putter: butt of the club ahead of the knees
-crappy_v3 putter: butt of the club to the legs
-crappy_v3 putter: gap from face to ball
-crappy_v3 putter: lead wrist bent back
-crappy_v3 putter: lean of the lead shin outwards
-crappy_v3 putter: top hand to the legs
-crappy_v3 putter: trail knee beside the line of its foot
-crappy_v3 putter: trail wrist sideways, to the thumb
-crappy_v3 putter: turn of the lead forearm, past its range
-crappy_v3 wedge: angle between trunk and thighs
-crappy_v3 wedge: bend of the back from hips to chest
-crappy_v3 wedge: bend of the lead elbow
-crappy_v3 wedge: bend of the lead knee
-crappy_v3 wedge: bend of the trail knee
-crappy_v3 wedge: butt of the club ahead of the knees
-crappy_v3 wedge: butt of the club to the legs
-crappy_v3 wedge: lead knee before the ankle
-crappy_v3 wedge: lead knee beside the line of its foot
-crappy_v3 wedge: lead wrist bent back
-crappy_v3 wedge: lean of the chest
-crappy_v3 wedge: lean of the lead shin outwards
-crappy_v3 wedge: top hand to the legs
-crappy_v3 wedge: trail knee before the ankle
-crappy_v3 wedge: trail knee beside the line of its foot
 crappy_v3 wedge: trail wrist sideways, to the thumb
-crappy_v3 wedge: turn of the lead forearm, past its range
 juno driver: arms ahead of hanging straight down
-juno driver: ball off the middle of the face
 juno driver: bend of the lead elbow
-juno driver: bend of the lead knee
-juno driver: bend of the trail knee
-juno driver: lead wrist sideways, to the thumb
 juno driver: lean of the chest
-juno driver: lean of the lead shin outwards
-juno driver: lean of the trail shin outwards
-juno driver: trail knee before the ankle
-juno driver: trail knee beside the line of its foot
 juno driver: trail wrist sideways, to the thumb
 juno driver: width of the shoulders, of what it is at rest
 juno iron: arms ahead of hanging straight down
-juno iron: ball off the middle of the face
-juno iron: bend of the lead elbow
-juno iron: bend of the lead knee
-juno iron: bend of the trail knee
 juno iron: lead wrist sideways, to the thumb
 juno iron: lean of the chest
 juno iron: lean of the lead shin outwards
-juno iron: trail knee beside the line of its foot
 juno iron: trail wrist sideways, to the thumb
 juno iron: width of the shoulders, of what it is at rest
 juno putter: arms ahead of hanging straight down
-juno putter: ball off the middle of the face
-juno putter: lead knee before the ankle
 juno putter: lead wrist sideways, to the thumb
-juno putter: lean of the chest
-juno putter: lean of the lead shin outwards
-juno putter: nod of the head
-juno putter: trail knee before the ankle
 juno putter: trail wrist sideways, to the thumb
 juno putter: width of the shoulders, of what it is at rest
 juno wedge: arms ahead of hanging straight down
-juno wedge: ball off the middle of the face
-juno wedge: bend of the lead elbow
-juno wedge: bend of the lead knee
-juno wedge: bend of the trail elbow
-juno wedge: bend of the trail knee
 juno wedge: lead wrist sideways, to the thumb
-juno wedge: lean of the chest
 juno wedge: lean of the lead shin outwards
 juno wedge: trail wrist sideways, to the thumb
 juno wedge: width of the shoulders, of what it is at rest
-saige_v3_b driver: ball off the middle of the face
-saige_v3_b driver: bend of the lead elbow
-saige_v3_b driver: bend of the lead knee
-saige_v3_b driver: bend of the trail elbow
-saige_v3_b driver: bend of the trail knee
-saige_v3_b driver: lead knee before the ankle
-saige_v3_b driver: lead wrist sideways, to the thumb
-saige_v3_b driver: lean of the lead shin outwards
-saige_v3_b driver: lean of the trail shin outwards
-saige_v3_b driver: trail knee before the ankle
 saige_v3_b driver: trail knee beside the line of its foot
-saige_v3_b driver: trail wrist sideways, to the thumb
 saige_v3_b driver: width of the shoulders, of what it is at rest
-saige_v3_b iron: bend of the lead elbow
-saige_v3_b iron: bend of the lead knee
-saige_v3_b iron: bend of the trail elbow
-saige_v3_b iron: bend of the trail knee
-saige_v3_b iron: lead wrist sideways, to the thumb
-saige_v3_b iron: lean of the lead shin outwards
-saige_v3_b iron: trail knee before the ankle
-saige_v3_b iron: trail knee beside the line of its foot
 saige_v3_b iron: trail wrist sideways, to the thumb
 saige_v3_b iron: width of the shoulders, of what it is at rest
-saige_v3_b putter: bend of the back from hips to chest
-saige_v3_b putter: lead knee before the ankle
 saige_v3_b putter: lead wrist sideways, to the thumb
-saige_v3_b putter: lean of the lead shin outwards
-saige_v3_b putter: trail knee before the ankle
 saige_v3_b putter: trail wrist sideways, to the thumb
-saige_v3_b putter: weight on the lead foot
 saige_v3_b putter: width of the shoulders, of what it is at rest
-saige_v3_b wedge: bend of the back from hips to chest
-saige_v3_b wedge: bend of the lead elbow
-saige_v3_b wedge: bend of the lead knee
-saige_v3_b wedge: bend of the trail elbow
-saige_v3_b wedge: lead wrist sideways, to the thumb
-saige_v3_b wedge: lean of the chest
 saige_v3_b wedge: lean of the lead shin outwards
-saige_v3_b wedge: trail knee before the ankle
 saige_v3_b wedge: trail wrist sideways, to the thumb
 saige_v3_b wedge: width of the shoulders, of what it is at rest
-saige_v3_c driver: ball off the middle of the face
-saige_v3_c driver: bend of the lead elbow
-saige_v3_c driver: bend of the lead knee
-saige_v3_c driver: bend of the trail elbow
-saige_v3_c driver: bend of the trail knee
-saige_v3_c driver: lead knee before the ankle
-saige_v3_c driver: lead wrist sideways, to the thumb
-saige_v3_c driver: lean of the lead shin outwards
-saige_v3_c driver: lean of the trail shin outwards
-saige_v3_c driver: trail knee before the ankle
 saige_v3_c driver: trail knee beside the line of its foot
-saige_v3_c driver: trail wrist sideways, to the thumb
 saige_v3_c driver: width of the shoulders, of what it is at rest
-saige_v3_c iron: bend of the lead elbow
-saige_v3_c iron: bend of the lead knee
-saige_v3_c iron: bend of the trail elbow
-saige_v3_c iron: bend of the trail knee
-saige_v3_c iron: lead wrist sideways, to the thumb
-saige_v3_c iron: lean of the lead shin outwards
-saige_v3_c iron: trail knee before the ankle
-saige_v3_c iron: trail knee beside the line of its foot
 saige_v3_c iron: trail wrist sideways, to the thumb
 saige_v3_c iron: width of the shoulders, of what it is at rest
-saige_v3_c putter: bend of the back from hips to chest
-saige_v3_c putter: lead knee before the ankle
 saige_v3_c putter: lead wrist sideways, to the thumb
-saige_v3_c putter: lean of the lead shin outwards
-saige_v3_c putter: trail knee before the ankle
-saige_v3_c putter: trail wrist sideways, to the thumb
-saige_v3_c putter: weight on the lead foot
 saige_v3_c putter: width of the shoulders, of what it is at rest
-saige_v3_c wedge: bend of the back from hips to chest
-saige_v3_c wedge: bend of the lead elbow
-saige_v3_c wedge: bend of the lead knee
-saige_v3_c wedge: bend of the trail elbow
-saige_v3_c wedge: lead wrist sideways, to the thumb
-saige_v3_c wedge: lean of the chest
 saige_v3_c wedge: lean of the lead shin outwards
-saige_v3_c wedge: trail knee before the ankle
 saige_v3_c wedge: trail wrist sideways, to the thumb
 saige_v3_c wedge: width of the shoulders, of what it is at rest
-saige_v3 driver: ball off the middle of the face
-saige_v3 driver: bend of the lead elbow
-saige_v3 driver: bend of the lead knee
-saige_v3 driver: bend of the trail elbow
-saige_v3 driver: bend of the trail knee
-saige_v3 driver: lead knee before the ankle
-saige_v3 driver: lead wrist sideways, to the thumb
-saige_v3 driver: lean of the lead shin outwards
-saige_v3 driver: lean of the trail shin outwards
-saige_v3 driver: trail knee before the ankle
 saige_v3 driver: trail knee beside the line of its foot
-saige_v3 driver: trail wrist sideways, to the thumb
 saige_v3 driver: width of the shoulders, of what it is at rest
-saige_v3 iron: bend of the lead elbow
-saige_v3 iron: bend of the lead knee
-saige_v3 iron: bend of the trail elbow
-saige_v3 iron: bend of the trail knee
-saige_v3 iron: lead wrist sideways, to the thumb
-saige_v3 iron: lean of the lead shin outwards
-saige_v3 iron: trail knee before the ankle
-saige_v3 iron: trail knee beside the line of its foot
 saige_v3 iron: trail wrist sideways, to the thumb
 saige_v3 iron: width of the shoulders, of what it is at rest
-saige_v3 putter: bend of the back from hips to chest
-saige_v3 putter: lead knee before the ankle
 saige_v3 putter: lead wrist sideways, to the thumb
-saige_v3 putter: lean of the lead shin outwards
-saige_v3 putter: trail knee before the ankle
-saige_v3 putter: trail wrist sideways, to the thumb
-saige_v3 putter: weight on the lead foot
 saige_v3 putter: width of the shoulders, of what it is at rest
-saige_v3 wedge: bend of the back from hips to chest
-saige_v3 wedge: bend of the lead elbow
-saige_v3 wedge: bend of the lead knee
-saige_v3 wedge: bend of the trail elbow
-saige_v3 wedge: bend of the trail knee
-saige_v3 wedge: lead wrist sideways, to the thumb
-saige_v3 wedge: lean of the chest
 saige_v3 wedge: lean of the lead shin outwards
-saige_v3 wedge: trail knee before the ankle
 saige_v3 wedge: trail wrist sideways, to the thumb
 saige_v3 wedge: width of the shoulders, of what it is at rest

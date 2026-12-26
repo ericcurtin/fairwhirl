@@ -692,6 +692,14 @@ fn catwalk(t: f32) -> Pose {
         p.grip = v(0.26, 1.04, 0.44);
         p.hands[0].elbow = v(1.0, 0.0, 0.3);
     });
+    // The hand leaves the club round the outside.
+    let lets_go = lean.mix(&look, 0.5).with(|p| {
+        p.hands[1].lock = 0.0;
+        p.hands[1].at = v(-0.38, 1.00, 0.36);
+        p.hands[1].elbow = v(-1.0, 0.0, 0.0);
+        p.shaft = v(0.15, -0.95, 0.28);
+        p.grip = v(0.20, 0.98, 0.34);
+    });
     let u = t.rem_euclid(17.0);
     let turn = |k: f32| look.mix(&turned, k);
     if (6.4..9.6).contains(&u) {
@@ -712,6 +720,7 @@ fn catwalk(t: f32) -> Pose {
             (13.0, round),
             (13.4, lean),
             (15.6, lean),
+            (16.2, lets_go),
             (17.0, look),
         ],
         u,

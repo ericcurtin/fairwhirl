@@ -25,7 +25,7 @@
         id: "crappy", name: "Crappy Gilmoor", title: "The Slap Shot", home: "Rustport",
         bio: "Fourteen years in the minor hockey leagues, nine teams, two goals, one of them into the right net. Then somebody bet him he could not hit a golf ball over the harbour. He hit it over the harbour, the fish market and the town hall.",
         story: "Gran is behind on her little yellow house and Mr. Lapp wants the keys by autumn. The Tour pays prize money, and it cannot skate away. So Crappy runs at golf balls, says sorry to the flowers and sends every cheque home.",
-        model: "people/crappy_v3.glb", putter: "putter_stick", style: SlapShot, favourite: Driver, height: 1.88, colour: (14, 124, 128),
+        model: "people/crappy_v3.glb", putter: "putter_stick_v2", style: SlapShot, favourite: Driver, height: 1.88, colour: (14, 124, 128),
         start: (strength: 1.10, control: 0.08, spin: 0.20, recovery: 0.60, putting: 0.0),
         peak: (strength: 1.17, control: 0.50, spin: 0.45, recovery: 0.90, putting: 0.72),
         lines: (

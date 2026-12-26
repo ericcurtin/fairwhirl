@@ -149,7 +149,7 @@ source = []
 made_by = "tools/props/build.sh"
 
 [[file]]
-path = "props/putter_stick.glb"
+path = "props/putter_stick_v2.glb"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []

@@ -141,7 +141,7 @@ fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
 }
 
 /// The camera behind the ball for a full shot and for a putt: metres back, to the side and up, and the angle of view.
-pub const ADDRESS: [(f32, f32, f32, f32); 2] = [(4.0, 0.28, 1.60, FOV), (3.5, 0.60, 1.50, 0.80)];
+pub const ADDRESS: [(f32, f32, f32, f32); 2] = [(4.0, 0.28, 1.60, FOV), (3.75, 0.60, 1.50, 0.80)];
 
 /// How far the camera has gone round the golfer `t` seconds after a shot, from the way of the shot.
 pub fn turned(putt: bool, t: f32) -> f32 {
@@ -177,7 +177,7 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool) -> Vie
 }
 
 /// How far below the middle the ball is at address, of the way to the lower edge.
-const LOW: f32 = 0.465;
+const LOW: f32 = 0.473;
 
 /// How far below the horizon `p` is seen, in radians.
 fn below(eye: Vec3, p: Vec3) -> f32 {

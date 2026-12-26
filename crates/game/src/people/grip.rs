@@ -282,22 +282,35 @@ impl Shape {
     /// as a hand holds the end of a hockey stick.
     pub fn lead(&self, side: f32, top: Vec3, kind: Kind, apart: f32) -> Hold {
         // A finger's breadth of club shows above the hand.
-        let down = 0.010 + 0.37 * self.long;
+        let down = 0.010 + if matches!(kind, Kind::Putt) { 0.70 } else { 0.47 } * self.long;
         let lie = match kind {
-            Kind::Swing => Lie { down, over: 14.0, slant: 48.0, along: 1.00, thumb: (-20.0, -14.0, 0.95), trigger: 0.0 },
-            Kind::Putt => Lie { down, over: 10.0, slant: 58.0, along: 0.98, thumb: (-8.0, 0.0, 0.95), trigger: 0.0 },
+            Kind::Swing => Lie { down, over: 14.0, slant: 57.0, along: 1.05, thumb: (-20.0, -14.0, 0.95), trigger: 0.0 },
+            Kind::Putt => Lie { down, over: 10.0, slant: 68.0, along: 1.13, thumb: (-8.0, 0.0, 0.95), trigger: 0.0 },
         };
-        let to = Lie { over: -36.0, thumb: (38.0, 44.0, 0.92), ..lie };
+        let to = Lie { down: down + 0.004, over: -36.0, slant: 66.0, along: 1.10, thumb: (38.0, 44.0, 0.92), ..lie };
         let mix = |a: f32, b: f32| a + (b - a) * apart;
         let thumb = (mix(lie.thumb.0, to.thumb.0), mix(lie.thumb.1, to.thumb.1), mix(lie.thumb.2, to.thumb.2));
-        self.close(side, true, top, Lie { over: mix(lie.over, to.over), thumb, ..lie }, 0.0)
+        self.close(
+            side,
+            true,
+            top,
+            Lie {
+                over: mix(lie.over, to.over),
+                down: mix(lie.down, to.down),
+                slant: mix(lie.slant, to.slant),
+                along: mix(lie.along, to.along),
+                thumb,
+                ..lie
+            },
+            0.0,
+        )
     }
 
     /// The trail hand below the lead hand, moved up until they touch.
     pub fn trail(&self, side: f32, top: Vec3, kind: Kind, above: (&Shape, &Hold)) -> Hold {
         let lie = |down: f32| match kind {
-            Kind::Swing => Lie { down, over: 8.0, slant: 50.0, along: 1.00, thumb: (12.0, 58.0, 0.95), trigger: 0.030 },
-            Kind::Putt => Lie { down, over: 6.0, slant: 62.0, along: 0.98, thumb: (6.0, 12.0, 0.92), trigger: 0.015 },
+            Kind::Swing => Lie { down, over: 8.0, slant: 58.0, along: 1.02, thumb: (12.0, 58.0, 0.95), trigger: 0.030 },
+            Kind::Putt => Lie { down, over: 6.0, slant: 74.0, along: 1.00, thumb: (6.0, 12.0, 0.92), trigger: 0.015 },
         };
         let lead = above.0.parts(above.1, &[1]);
         let free = |down: f32| {
@@ -315,7 +328,7 @@ impl Shape {
 
     /// The trail hand by itself, `down` metres from the end.
     pub fn split(&self, side: f32, top: Vec3, down: f32) -> Hold {
-        let lie = Lie { down, over: 24.0, slant: 44.0, along: 1.00, thumb: (20.0, 50.0, 0.90), trigger: 0.0 };
+        let lie = Lie { down, over: 24.0, slant: 52.0, along: 1.02, thumb: (20.0, 50.0, 0.90), trigger: 0.0 };
         self.close(side, false, top, lie, 0.0)
     }
 }
