@@ -93,7 +93,6 @@ pub fn guard() {
         if UP.load(Relaxed) || std::thread::current().name() != Some("main") {
             return;
         }
-        note(why);
         let next = match std::env::var(AGAIN).as_deref() {
             Err(_) if std::env::var_os("WGPU_BACKEND").is_none() => Some("vulkan"),
             Ok("vulkan") => Some("dx12"),
@@ -106,6 +105,7 @@ pub fn guard() {
                 std::process::exit(101);
             }
         }
+        note(why);
         let place = file().map_or(String::new(), |f| format!("\n\nWhat happened is in {}", f.display()));
         say(&format!(
             "Fairwhirl cannot use the graphics of this computer. Install the newest driver of your graphics card, then try again.{place}"
