@@ -15,8 +15,8 @@ use bevy::{
 };
 
 const LIGHT: &str = include_str!("shaders/cheap.wesl");
-const ORIGINAL: &str = "fn apply_pbr_lighting(";
-const ASIDE: &str = "fn full_pbr_lighting(";
+/// The functions it replaces, and what those are called meanwhile.
+const SWAPPED: [[&str; 2]; 2] = [["fn apply_pbr_lighting(", "fn full_pbr_lighting("], ["fn apply_fog(", "fn full_fog("]];
 
 pub struct CheapPlugin;
 
@@ -55,14 +55,15 @@ pub fn lean(app: &mut App, sort: bool) {
         && let Some(r) = app.get_sub_app_mut(RenderApp)
     {
         r.add_systems(RenderStartup, unsorted.after(init_gpu_resource::<GpuPreprocessingSupport>));
+        crate::order::near_first(app);
     }
 }
 
 /// The engine's file for this quality, if it is another one than `now`.
 fn wanted(now: &str, low: bool) -> Option<String> {
     match (low, now.strip_suffix(LIGHT)) {
-        (true, None) => Some(now.replacen(ORIGINAL, ASIDE, 1) + LIGHT),
-        (false, Some(rest)) => Some(rest.replacen(ASIDE, ORIGINAL, 1)),
+        (true, None) => Some(SWAPPED.iter().fold(now.to_string(), |t, [a, b]| t.replacen(a, b, 1)) + LIGHT),
+        (false, Some(rest)) => Some(SWAPPED.iter().fold(rest.to_string(), |t, [a, b]| t.replacen(b, a, 1))),
         _ => None,
     }
 }
@@ -103,9 +104,9 @@ mod tests {
 
     #[test]
     fn light_is_swapped_and_back() {
-        let full = "// top\nfn apply_pbr_lighting(\n    in: X,\n) {}\n";
+        let full = "// top\nfn apply_fog(\n) {}\nfn apply_pbr_lighting(\n    in: X,\n) {}\n";
         let low = wanted(full, true).unwrap();
-        assert!(low.contains(ASIDE) && low.ends_with(LIGHT));
+        assert!(SWAPPED.iter().all(|[a, b]| low.matches(a).count() == 1 && low.contains(b)) && low.ends_with(LIGHT));
         assert_eq!(wanted(&low, true), None);
         assert_eq!(wanted(&low, false).unwrap(), full);
         assert_eq!(wanted(full, false), None);

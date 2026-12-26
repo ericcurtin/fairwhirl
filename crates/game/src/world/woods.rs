@@ -162,6 +162,7 @@ impl Sheet {
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material.clone()),
+            crate::order::Order::Behind(0),
             NoFrustumCulling,
             NotShadowCaster,
             super::water::mirrored(),

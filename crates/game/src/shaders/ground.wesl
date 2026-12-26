@@ -80,9 +80,16 @@ struct Slopes {
 
 // Bumps are only looked up where they can be seen.
 var<private> bumpy: bool = true;
+// The level of a layer that repeats every metre.
+@if(LOW)
+var<private> fine: f32 = 0.0;
 
 fn layer(i: i32, uv: vec2<f32>, scale: f32, d: Slopes) -> Layer {
     let q = uv / scale;
+    // Without extra care for slanted looks both ways give the same picture, and this one is quicker.
+@if(LOW)
+    let c = textureSampleLevel(colours, layer_s, q, i, fine - log2(scale));
+@if(!LOW)
     let c = textureSampleGrad(colours, layer_s, q, i, d.dx / scale, d.dy / scale);
     var r = vec4(0.5, 0.5, 0.92, 0.92);
     if bumpy {
@@ -224,7 +231,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 }
     }
 
+@if(LOW)
+    fine = log2(px * f32(textureDimensions(colours).x));
+@if(LOW)
+    let grain = log2(px * f32(textureDimensions(noise_t).x));
+@if(LOW)
+    let n1 = textureSampleLevel(noise_t, layer_s, xz / 61.0, grain - 5.93);
+@if(LOW)
+    let n2 = textureSampleLevel(noise_t, layer_s, xz.yx / 13.0, grain - 3.70);
+@if(!LOW)
     let n1 = textureSampleGrad(noise_t, layer_s, xz / 61.0, d.dx / 61.0, d.dy / 61.0);
+@if(!LOW)
     let n2 = textureSampleGrad(noise_t, layer_s, xz.yx / 13.0, d.dx.yx / 13.0, d.dy.yx / 13.0);
 @if(!LOW)
     let n3 = textureSampleGrad(noise_t, layer_s, xz / 190.0, d.dx / 190.0, d.dy / 190.0);
