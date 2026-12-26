@@ -4,7 +4,9 @@
 
 use bevy::{
     core_pipeline::core_3d::{AlphaMask3d, Opaque3d},
+    math::FloatOrd,
     pbr::RenderMeshInstances,
+    platform::collections::HashMap,
     prelude::*,
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
@@ -14,7 +16,6 @@ use bevy::{
         view::ExtractedView,
     },
 };
-use std::collections::HashMap;
 
 /// For things whose own place says little about how near they are.
 #[derive(Component, Clone, Copy)]
@@ -68,16 +69,22 @@ fn sort<T: BinnedPhaseItem>(
             (None, Some(m)) => m.transforms.world_from_local.translation.distance_squared(eye),
             _ => 1e11,
         };
-        let mut groups = HashMap::new();
-        let mut bins = HashMap::new();
+        // How near each group and each of its members is, looked up once and not in every comparison.
+        let mut groups = HashMap::<_, (f32, usize)>::default();
+        let mut bins = Vec::with_capacity(phase.batchable_meshes.len());
         for (key, bin) in &phase.batchable_meshes {
             let d = bin.entities().keys().map(away).fold(f32::MAX, f32::min);
-            let g = groups.entry(key.0.clone()).or_insert(d);
-            *g = g.min(d);
-            bins.insert(key.clone(), d);
+            let n = groups.len();
+            let g = groups.entry(key.0.clone()).or_insert((d, n));
+            g.0 = g.0.min(d);
+            bins.push((g.1, d));
         }
-        phase.batchable_meshes.sort_by(|a, _, b, _| {
-            groups[&a.0].total_cmp(&groups[&b.0]).then_with(|| a.0.cmp(&b.0)).then_with(|| bins[a].total_cmp(&bins[b]))
+        let mut near = vec![0.0; groups.len()];
+        groups.values().for_each(|(d, n)| near[*n] = *d);
+        let mut bins = bins.into_iter();
+        phase.batchable_meshes.sort_by_cached_key(|_, _| {
+            let (group, d) = bins.next().unwrap_or_default();
+            (FloatOrd(near[group]), group, FloatOrd(d))
         });
     }
 }

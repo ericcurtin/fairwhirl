@@ -240,7 +240,8 @@ fn threads() -> TaskPoolPlugin {
     let task_pool_options = TaskPoolOptions {
         io: own((cores / 2).clamp(1, 8)),
         async_compute: own((cores / 2).clamp(1, 8)),
-        compute: own((cores / 2).max(2)),
+        // The many small lists of a frame take a phone longer to share out than to go through.
+        compute: own(if crate::bundle::lean() { 1 } else { (cores / 2).max(2) }),
         ..default()
     };
     TaskPoolPlugin { task_pool_options }

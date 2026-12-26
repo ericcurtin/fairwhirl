@@ -10,7 +10,7 @@ use bevy::{
         prepass::DepthPrepass,
         tonemapping::{DebandDither, Tonemapping},
     },
-    light::ShadowFilteringMethod,
+    light::{ShadowFilteringMethod, cluster::ClusterConfig},
     pbr::ScreenSpaceAmbientOcclusion,
     post_process::bloom::Bloom,
     prelude::*,
@@ -123,6 +123,10 @@ pub fn spawn(
         ))
         .id();
     let mut eye = commands.entity(eye_id);
+    if crate::bundle::lean() {
+        // There is one lamp at most, and working out which part of the view it reaches costs more than it saves.
+        eye.insert(ClusterConfig::Single);
+    }
     // Bright colours need a picture of their own, and steps that phones can do without.
     let plain = crate::bundle::lean() && !(q.bloom || q.ao || q.mirror > 0.0);
     if plain {

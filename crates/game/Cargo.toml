@@ -16,7 +16,7 @@ default = ["desktop"]
 # them, see `platform.rs`, and this one only draws pictures with `--headless`.
 desktop = [
     "bevy/default_platform", "bevy/audio", "bevy/system_font_discovery",
-    "dep:chrono", "dep:fontique", "dep:windows-sys", "fairwhirl-sensors/default",
+    "dep:chrono", "dep:fontique", "dep:lewton", "dep:windows-sys", "fairwhirl-sensors/default",
 ]
 # Android loads a library, not a program: the same code, built only on request.
 android = []
@@ -30,6 +30,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"], opti
 fairwhirl-sensors.workspace = true
 half = "2"
 fairwhirl-content.workspace = true
+lewton = { version = "0.10", optional = true }
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true, features = ["std"] }
 wgpu.workspace = true
