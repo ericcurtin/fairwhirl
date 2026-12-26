@@ -10,13 +10,14 @@ use crate::{
 };
 use bevy::{
     core_pipeline::core_3d::{AlphaMask3d, Opaque3d, Transparent3d},
-    diagnostic::DiagnosticsStore,
+    diagnostic::{Diagnostic, DiagnosticsStore},
     pbr::Shadow,
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
         diagnostic::RenderDiagnosticsPlugin,
         render_phase::{BinnedPhaseItem, ViewBinnedRenderPhases, ViewSortedRenderPhases},
+        render_resource::WgpuFeatures,
         renderer::RenderDevice,
     },
 };
@@ -80,11 +81,7 @@ pub fn costs(store: &DiagnosticsStore) {
     if crate::bundle::lean() && all > MOST {
         warn!("more than {MOST} draws are too many for a phone");
     }
-    let mut all: Vec<_> = store
-        .iter()
-        .filter(|d| d.measurement().is_some_and(|m| m.time.elapsed().as_secs_f32() < 1.0))
-        .filter_map(|d| Some((d.average()?, d.path().to_string())))
-        .collect();
+    let mut all: Vec<_> = store.iter().filter_map(|d| Some((lately(d, 60)?, d.path().to_string()))).collect();
     all.sort_by(|a, b| b.0.total_cmp(&a.0));
     let work = |n: &str| ["elapsed_gpu", "elapsed_cpu", "count"].iter().any(|k| n.ends_with(k));
     all.iter().filter(|d| d.0 > 0.05 && work(&d.1)).take(26).for_each(|(v, n)| info!("{v:8.2} {n}"));
@@ -92,20 +89,26 @@ pub fn costs(store: &DiagnosticsStore) {
     all.iter().filter(|d| d.0 > 2000.0 && size(&d.1)).take(16).for_each(|(v, n)| info!("{:8.0} thousand {n}", v / 1000.0));
 }
 
+/// What the next line about the frames since the last one is called, from the script word `sum`.
+pub static CALLED: Mutex<Option<String>> = Mutex::new(None);
+
 /// The numbers that matter on a small computer, in one line. `all` are the times of the frames, in order.
-fn sum_up(all: &[f32], busy: f32, store: &DiagnosticsStore, card: Option<&RenderDevice>) {
+fn sum_up(name: &str, all: &[f32], busy: f32, store: &DiagnosticsStore, card: Option<&RenderDevice>) {
+    if all.is_empty() {
+        return;
+    }
     let at = |k: f32| all[((all.len() - 1) as f32 * k) as usize];
     let count = |what: &str| -> f64 {
-        let fresh = store.iter().filter(|d| d.measurement().is_some_and(|m| m.time.elapsed().as_secs_f32() < 1.0));
-        fresh.filter(|d| d.path().as_str().ends_with(what)).filter_map(|d| d.average()).sum()
+        store.iter().filter(|d| d.path().as_str().ends_with(what)).filter_map(|d| lately(d, all.len())).sum()
     };
     let mb = |b: u64| b as f64 / 1e6;
     let (own, most) = memory::own().unwrap_or_default();
     let graphics = card.and_then(|c| c.wgpu_device().generate_allocator_report()).map_or(0, |r| r.total_reserved_bytes);
     let [game, draw, picture] = beat::parts();
     info!(
-        "sum: frame {:.1} ms, one in twenty over {:.1}; processor {busy:.1} ms (game {game:.1}, drawing {draw:.1}), graphics {picture:.1} ms; \
-         {} draws, {:.0} thousand triangles, {:.2} million pixels; program {:.0} MB (at most {:.0}), graphics {:.0} MB",
+        "sum{name}: frame {:.1} ms, one in twenty over {:.1}; processor {busy:.1} ms (game {game:.1}, drawing {draw:.1}), graphics {picture:.1} ms; \
+         {} draws, {:.0} thousand triangles, {:.2} million pixels; program {:.0} MB (at most {:.0}), graphics {:.0} MB; \
+         {:.1} frames a second, one in a hundred over {:.0} ms, longest {:.0}",
         at(0.5),
         at(0.95),
         DRAWS.iter().map(|d| d.load(Ordering::Relaxed)).sum::<usize>(),
@@ -114,6 +117,47 @@ fn sum_up(all: &[f32], busy: f32, store: &DiagnosticsStore, card: Option<&Render
         mb(own),
         mb(most),
         mb(graphics),
+        1000.0 * all.len() as f32 / all.iter().sum::<f32>(),
+        at(0.99),
+        at(1.0),
+    );
+}
+
+/// The usual value in the last frames, if it was measured there.
+fn lately(d: &Diagnostic, frames: usize) -> Option<f64> {
+    d.measurement().filter(|m| m.time.elapsed().as_secs_f32() < 1.0)?;
+    let all: Vec<f64> = d.values().copied().collect();
+    let mut v = all[all.len().saturating_sub(frames.max(8))..].to_vec();
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied()
+}
+
+/// Processor time in a frame by kind of thread, longest first, since `before`.
+fn busy(before: &BTreeMap<String, f32>, frames: usize) -> Vec<(f32, String)> {
+    let part = |(n, t): (String, f32)| ((t - before.get(&n).unwrap_or(&0.0)) / frames.max(1) as f32, n);
+    let mut all: Vec<_> = threads().into_iter().map(part).filter(|b| b.0 > 0.1).collect();
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    all
+}
+
+fn say(busy: &[(f32, String)]) {
+    let list: Vec<_> = busy.iter().map(|(t, n)| format!("{n} {t:.1}")).collect();
+    info!("processor time in a frame: {}", list.join(", "));
+}
+
+/// What the graphics card of this device can do for the numbers here.
+fn skills(card: Option<Res<RenderDevice>>) {
+    use WgpuFeatures as F;
+    let Some(card) = card else { return };
+    let f = card.features();
+    let has = |n: &str, what: F| format!("{n} {}", if f.contains(what) { "yes" } else { "no" });
+    info!(
+        "{}, {}, {}, {}, {}",
+        has("times", F::TIMESTAMP_QUERY),
+        has("times between passes", F::TIMESTAMP_QUERY_INSIDE_ENCODERS),
+        has("times within passes", F::TIMESTAMP_QUERY_INSIDE_PASSES),
+        has("counts", F::PIPELINE_STATISTICS_QUERY),
+        has("many materials at once", F::PARTIALLY_BOUND_BINDING_ARRAY),
     );
 }
 
@@ -171,6 +215,7 @@ impl Plugin for PacePlugin {
         let (mut last, mut told) = (born, born);
         let mut all: Vec<f32> = vec![];
         let mut before = threads();
+        let (mut part, mut then): (Vec<f32>, _) = (vec![], threads());
         // On a phone every frame may take this long.
         let late = if crate::bundle::lean() { 50.0 } else { 25.0 };
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
@@ -179,7 +224,7 @@ impl Plugin for PacePlugin {
         if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
             app.add_plugins(RenderDiagnosticsPlugin);
         }
-        app.add_systems(Last, waits);
+        app.add_systems(Last, waits).add_systems(Startup, skills);
         app.add_systems(
             Last,
             move |screen: Res<State<Screen>>,
@@ -189,6 +234,18 @@ impl Plugin for PacePlugin {
                 let now = Instant::now();
                 let ms = (now - last).as_secs_f32() * 1000.0;
                 last = now;
+                part.push(ms);
+                if let Some(name) = CALLED.lock().ok().and_then(|mut c| c.take()) {
+                    part.sort_by(f32::total_cmp);
+                    let busy = busy(&then, part.len());
+                    if name != "-" {
+                        sum_up(&format!(" {name}"), &part, busy.iter().map(|b| b.0).sum(), &store, card.as_deref());
+                        say(&busy);
+                        costs(&store);
+                    }
+                    then = threads();
+                    part.clear();
+                }
                 let mut work = WORK.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default();
                 all.push(ms);
                 if (now - told).as_secs() >= 10 {
@@ -202,17 +259,10 @@ impl Plugin for PacePlugin {
                         at(0.95),
                         all.len()
                     );
-                    let now = threads();
-                    let mut busy: Vec<_> = now
-                        .iter()
-                        .map(|(n, t)| ((t - before.get(n).unwrap_or(&0.0)) / all.len() as f32, n))
-                        .filter(|b| b.0 > 0.1)
-                        .collect();
-                    busy.sort_by(|a, b| b.0.total_cmp(&a.0));
-                    let list: Vec<_> = busy.iter().map(|(t, n)| format!("{n} {t:.1}")).collect();
-                    info!("processor time in a frame: {}", list.join(", "));
-                    sum_up(&all, busy.iter().map(|b| b.0).sum(), &store, card.as_deref());
-                    before = now;
+                    let busy = busy(&before, all.len());
+                    say(&busy);
+                    before = threads();
+                    sum_up("", &all, busy.iter().map(|b| b.0).sum(), &store, card.as_deref());
                     costs(&store);
                     all.clear();
                 }

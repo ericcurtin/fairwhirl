@@ -868,6 +868,23 @@ fn run(
         // Which models have the most corners on the screen.
         "census" => commands.queue(census),
         // Takes one kind of thing away, to see what it costs.
+        // `sum -` begins, `sum NAME` writes what frames cost since then (with `--pace`).
+        "sum" => _ = crate::pace::CALLED.lock().map(|mut c| *c = Some(words.get(1).unwrap_or(&"-").to_string())),
+        // Parts of the quality one by one: `try pixels=0.3 edges=1 shadow=0 models=20 trees=0.2 crowd=0 grass=0`.
+        "try" => {
+            let v = ["pixels", "edges", "shadow", "models", "trees", "crowd", "grass"].map(&knum);
+            commands.queue(move |w: &mut World| {
+                let mut q = w.resource_mut::<Quality>();
+                let [pixels, edges, shadow, models, trees, crowd, grass] = v.map(|v| v.map(|v| v as f32));
+                q.pixels = pixels.unwrap_or(q.pixels);
+                q.msaa = edges.map_or(q.msaa, |e| e as u32);
+                q.shadow_size = shadow.map_or(q.shadow_size, |s| s as usize);
+                q.models = models.unwrap_or(q.models);
+                q.trees = trees.unwrap_or(q.trees);
+                q.crowd = crowd.unwrap_or(q.crowd);
+                q.grass_reach = grass.unwrap_or(q.grass_reach);
+            });
+        }
         "hide" => {
             let what = words.get(1).unwrap_or(&"").to_string();
             commands.queue(move |w: &mut World| hide(w, &what));
