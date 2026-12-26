@@ -26,6 +26,11 @@ const PATIENCE: u32 = 2400;
 const SLIDES: f64 = 0.866;
 /// How fast that is where it just begins to slide, m/s.
 const TRICKLE: f64 = 0.7;
+/// Hops slower than this, m/s, count as low. A ball that runs flat and fast makes a new one of its speed
+/// each time it lands, for the turf tips against it, and a slope gives the speed back: that never ended.
+const LOW: f64 = 1.2;
+/// After so many low hops in a row, some seven seconds, the grass has it and it rolls. Our own number.
+const HOPS: u32 = 60;
 /// No shot runs longer than this.
 const LIMIT: f64 = 60.0;
 
@@ -165,6 +170,8 @@ pub struct Sim {
     /// Last point over dry, in-bounds land.
     pub last_dry: DVec3,
     in_leaves: bool,
+    /// Low hops in a row.
+    hops: u32,
     /// How long it has been knocking about on roofs and against walls.
     knocks: u32,
 }
@@ -190,6 +197,7 @@ impl Sim {
             descent: 0.0,
             last_dry: start,
             in_leaves: false,
+            hops: 0,
             knocks: 0,
         }
     }
@@ -424,7 +432,8 @@ impl Sim {
         self.ball.spin += n.cross(dir) * push / (0.4 * RADIUS);
 
         let up = ground.normal(p.x, p.z);
-        if self.ball.vel.dot(up) < 0.45 {
+        self.hops = if self.ball.vel.dot(up) < LOW { self.hops + 1 } else { 0 };
+        if self.ball.vel.dot(up) < 0.45 || self.hops > HOPS {
             self.ball.vel -= up * self.ball.vel.dot(up);
             self.ball.phase = Phase::Rolling;
         }
@@ -701,6 +710,23 @@ mod tests {
             let (z, time) = rests(Surface::Sand, degrees);
             assert!((-0.3..0.3).contains(&z) && time < 7.0, "{degrees} degrees: at {z:.2} after {time:.1} s");
         }
+    }
+
+    #[test]
+    fn no_ball_hops_down_a_fairway_for_ever() {
+        struct Slope;
+        impl Ground for Slope {
+            fn height(&self, _: f64, z: f64) -> f64 {
+                z * 6.0f64.to_radians().tan()
+            }
+            fn surface(&self, _: f64, _: f64) -> Surface {
+                Surface::Fairway
+            }
+        }
+        let l = Launch { speed: 9.0, angle: 6.0, ..Default::default() };
+        let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+        s.finish(&Slope);
+        assert!(s.time < 30.0, "{:.0} s, {:.0} m", s.time, s.total());
     }
 
     #[test]
