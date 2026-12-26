@@ -45,10 +45,11 @@ use crate::{
 use bevy::{
     camera::visibility::NoFrustumCulling,
     gltf::Gltf,
+    light::NotShadowCaster,
     mesh::{VertexAttributeValues, morph::MorphWeights, skinning::SkinnedMesh},
     platform::collections::HashMap,
     prelude::*,
-    tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future::yield_now, poll_once},
+    tasks::{AsyncComputeTaskPool, Task, block_on},
 };
 use fairwhirl_content::golfers::SwingStyle;
 use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
@@ -112,8 +113,8 @@ pub struct Actor {
     stance: Option<Stance>,
     /// How they stand with every club.
     stances: Vec<Stance>,
-    /// The same, still being worked out.
-    suits: Option<Task<Vec<Stance>>>,
+    /// The same, still being worked out, one for each club.
+    suits: Vec<Task<Stance>>,
     hair: [(Vec2, Vec2); 2],
     cloth: cloth::Cloth,
     /// Stands on the ground beside the caddie.
@@ -138,36 +139,41 @@ pub struct Actor {
     spare: Option<Entity>,
 }
 
+fn suited(club: Club, putter: &str, style: SwingStyle, skel: &Skeleton) -> Stance {
+    let mut s = Stance::new(club, putter, skel.size, style);
+    s.suit(skel);
+    s
+}
+
 impl Actor {
     /// Built, and can move.
     pub fn stands(&self) -> bool {
         self.skel.is_some()
     }
-    /// The stance that suits them with a club. To find it takes a phone more than a frame, so with the
-    /// first club all the others are worked out beside the game.
+    /// Looks for the stance with every club, beside the game: one of them takes a phone more than a frame.
+    fn try_clubs(&mut self, putter: &str, skel: &Skeleton) {
+        self.suits = Club::ALL
+            .into_iter()
+            .map(|club| {
+                let (putter, style, skel) = (putter.to_string(), self.style, skel.clone());
+                AsyncComputeTaskPool::get().spawn(async move { suited(club, &putter, style, &skel) })
+            })
+            .collect();
+    }
+    /// Nothing is left to find out about them.
+    fn ready(&self) -> bool {
+        self.skel.is_some() && self.suits.iter().all(Task::is_finished)
+    }
+    /// The stance that suits them with a club.
     fn stand_with(&mut self, club: Club, putter: &str, skel: &Skeleton) -> Stance {
-        let suited = |club: Club, putter: &str, style: SwingStyle, skel: &Skeleton| {
-            let mut s = Stance::new(club, putter, skel.size, style);
-            s.suit(skel);
-            s
-        };
-        if let Some(all) = self.suits.as_mut().and_then(|task| block_on(poll_once(task))) {
-            (self.stances, self.suits) = (all, None);
-        }
+        let (done, open) = std::mem::take(&mut self.suits).into_iter().partition::<Vec<_>, _>(Task::is_finished);
+        self.suits = open;
+        self.stances.extend(done.into_iter().map(block_on));
         if let Some(s) = self.stances.iter().find(|s| s.club == club) {
             return *s;
         }
-        if self.suits.is_none() {
-            let (putter, style, skel) = (putter.to_string(), self.style, skel.clone());
-            self.suits = Some(AsyncComputeTaskPool::get().spawn(async move {
-                let mut all = vec![];
-                for club in Club::ALL {
-                    all.push(suited(club, &putter, style, &skel));
-                    // Other work may come between.
-                    yield_now().await;
-                }
-                all
-            }));
+        if self.suits.is_empty() {
+            self.try_clubs(putter, skel);
         }
         suited(club, putter, self.style, skel)
     }
@@ -190,7 +196,7 @@ impl Actor {
             phone: None,
             stance: None,
             stances: vec![],
-            suits: None,
+            suits: vec![],
             hair: default(),
             cloth: default(),
             bag: None,
@@ -367,11 +373,11 @@ fn wake(
     morphs: Query<&MorphWeights>,
     skins: Query<(&Mesh3d, &SkinnedMesh)>,
     meshes: Res<Assets<Mesh>>,
-    mut crew: ResMut<Crew>,
+    (mut crew, book): (ResMut<Crew>, Res<Book>),
     mut girths: Local<HashMap<String, (Skeleton, girth::Girth)>>,
 ) {
     let _t = crate::pace::took("wake");
-    if crew.called && !crew.here && actors.iter().all(|(_, a)| a.skel.is_some()) {
+    if crew.called && !crew.here && actors.iter().all(|(_, a)| a.ready()) {
         crew.here = true;
     }
     for (root, mut a) in &mut actors {
@@ -431,12 +437,21 @@ fn wake(
             }
             Who::Caddie => {}
         }
+        if let Who::Golfer(_) = a.who {
+            let putter = &book.golfer(&a.id).putter;
+            a.try_clubs(putter, &skel);
+        }
         a.skel = Some(skel);
         a.bones = bones;
         a.faces = kids.iter_descendants(root).filter(|e| morphs.get(*e).is_ok_and(|m| m.weights().len() == FACE.len())).collect();
         if !matches!(a.who, Who::Fan { .. }) {
             for e in kids.iter_descendants(root).filter(|e| skins.contains(*e)) {
                 commands.entity(e).try_insert(NoFrustumCulling);
+                // Their shadow lies within that of the head.
+                let small = |n: &Name| ["brows", "lashes", "eyes", "mouth"].iter().any(|s| n.starts_with(s));
+                if names.get(e).is_ok_and(|n| small(n.0)) {
+                    commands.entity(e).try_insert(NotShadowCaster);
+                }
             }
         }
     }

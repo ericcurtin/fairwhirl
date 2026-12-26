@@ -6,7 +6,7 @@ use crate::party::Cheer;
 use crate::people::act::{calm, says, stay};
 use crate::roster::Roster;
 use crate::world::{Loaded, Whole};
-use bevy::tasks::{AsyncComputeTaskPool, block_on, poll_once};
+use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use fairwhirl_core::{
     Ground, STEP,
     bests::{Feat, Scene, Size, rule_key},
@@ -87,10 +87,11 @@ pub fn open_hole(
     book: Res<Book>,
     (profile, roster): (Res<Profile>, Res<Roster>),
     mut hud: ResMut<Hud>,
-    mut calm: Local<u32>,
+    (mut calm, mut making): (Local<u32>, Local<Option<(Entity, Task<Game>)>>),
 ) {
     let (Some(round), Some(loaded), Some(want)) = (round, loaded, want) else { return };
     if game.is_some() {
+        *making = None;
         return;
     }
     hud.stage = Stage::Loading;
@@ -101,31 +102,47 @@ pub fn open_hole(
     hud.length = loaded.map.length_from(round.players[round.turn].tees as usize);
     let ready = whole.ready() && change.is_none_or(|c| !c.waits());
     *calm = if want.hole == round.hole && ready { *calm + 1 } else { 0 };
+    if loaded.order != *want {
+        return;
+    }
+    // How far every club goes takes a phone two frames, so it is worked out while people still come.
+    if making.as_ref().is_none_or(|m| m.0 != loaded.root) {
+        *making = Some((loaded.root, make_game(&round, &loaded, &book, &profile, &roster)));
+    }
     if *calm < 6 {
         return;
     }
-    let _t = crate::pace::took("open the hole");
-    *calm = 0;
+    let Some(game) = making.as_mut().and_then(|m| block_on(poll_once(&mut m.1))) else { return };
+    (*calm, *making) = (0, None);
+    commands.insert_resource(game);
+}
+
+fn make_game(round: &Round, loaded: &Loaded, book: &Book, profile: &Profile, roster: &Roster) -> Task<Game> {
     let map = loaded.map.clone();
     let course = &book.courses[round.plan.course];
-    let bags = round.players.iter().map(|p| {
-        let who = roster.find(&profile, p.who);
-        if round.with_sensor {
-            // For the caddie's advice only, from the player's own shots: a real shot is never changed.
-            Bag::real(who.and_then(|o| o.progress.pace).unwrap_or(USUAL_PACE), profile.settings.conditions.lies)
-        } else {
-            Bag::new(book.golfer(&p.golfer).skill(who.map_or(1, |o| o.progress.golfer_level(&p.golfer))))
-        }
-    });
-    let bags: Vec<_> = bags.collect();
+    // For the caddie's advice only, from the player's own shots: a real shot is never changed.
+    let real =
+        |who: Option<&Profile>| (who.and_then(|o| o.progress.pace).unwrap_or(USUAL_PACE), profile.settings.conditions.lies);
+    let owners = round.players.iter().map(|p| (p, roster.find(profile, p.who)));
+    let measured: Vec<_> = owners.clone().map(|(_, who)| round.with_sensor.then(|| real(who))).collect();
+    let skills: Vec<_> =
+        owners.map(|(p, who)| book.golfer(&p.golfer).skill(who.map_or(1, |o| o.progress.golfer_level(&p.golfer)))).collect();
     let wind = DVec2::new(loaded.order.wind.x as f64, loaded.order.wind.y as f64);
     let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5);
     let tees: Vec<_> = round.players.iter().map(|p| p.tees).collect();
-    let mut game = Game::new(map, bags, &tees, Air::at(course.altitude, course.celsius, wind), rng);
-    if round.with_sensor {
-        game.prepare(&profile.settings.conditions, wind);
-    }
-    commands.insert_resource(game);
+    let air = Air::at(course.altitude, course.celsius, wind);
+    let conditions = round.with_sensor.then_some(profile.settings.conditions);
+    AsyncComputeTaskPool::get().spawn(async move {
+        let bags = measured.into_iter().zip(skills).map(|(m, skill)| match m {
+            Some((pace, lies)) => Bag::real(pace, lies),
+            None => Bag::new(skill),
+        });
+        let mut game = Game::new(map, bags.collect(), &tees, air, rng);
+        if let Some(c) = conditions {
+            game.prepare(&c, wind);
+        }
+        game
+    })
 }
 
 impl Game {
