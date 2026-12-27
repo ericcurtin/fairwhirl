@@ -819,11 +819,18 @@ fn replay(g: &Game, now: View) -> (Kind, View, f32) {
     }
     let land = l.land_time as f32;
     if t - 0.8 < land - 1.3 {
-        let eye = above(&g.map, from.lerp(l.land.as_vec3(), 0.45) + r * 26.0 + Vec3::Y * 7.0, 3.0);
-        return (Kind::Replay(1), View { eye, look: at, fov: 0.62 }, 0.0);
+        return (Kind::Replay(1), beside(&g.map, from.lerp(l.land.as_vec3(), 0.45) + r * 38.0, at), 0.0);
     }
     let v = landing(&g.map, l);
     (Kind::Replay(2), View { look: at, fov: close_up(v.eye, at, 6.0).min(0.5), ..v }, 0.0)
+}
+
+/// A flight from the side: the ball high in the picture and the edge of the land low in it, never only sky.
+fn beside(map: &HoleMap, stand: Vec3, ball: Vec3) -> View {
+    let eye = above(map, stand + Vec3::Y * 8.0, 3.0);
+    let half = eye + (ball - eye) * Vec3::new(1.0, 0.5, 1.0);
+    let up = ((half.y - eye.y) / (half - eye).with_y(0.0).length().max(1.0)).atan();
+    View { eye, look: half, fov: (2.0 * up.abs() + 0.16).clamp(0.62, 1.4) }
 }
 
 /// The angle that shows `high` metres at the ball, so that a ball of real size is never lost.
@@ -1108,6 +1115,30 @@ mod tests {
             faults.push(worst.into_iter().map(say).collect());
         }
         faults
+    }
+
+    #[test]
+    fn a_flight_from_the_side_is_never_only_sky() {
+        for course in fairwhirl_content::courses() {
+            for (i, hole) in course.holes.iter().enumerate() {
+                let map = HoleMap::new(hole, fairwhirl_content::hole_seed(&course, i), 0);
+                let from = map.land.axis().at(0.0);
+                let to = map.first_look(0) - from;
+                let start = glam::DVec3::new(from.x, map.height(from.x, from.y) + 0.03, from.y);
+                let sim = Sim::new(start, Club::Driver.usual(1.0), to.x.atan2(-to.y), Air::default(), Some(map.pin));
+                let l = Live::new(sim, &map);
+                let ahead = Vec3::new(to.x as f32, 0.0, to.y as f32).normalize();
+                let stand = start.as_vec3().lerp(l.land.as_vec3(), 0.45) + Vec3::new(-ahead.z, 0.0, ahead.x) * 38.0;
+                for k in 8..40 {
+                    let at = at_time(&l, l.land_time as f32 * k as f32 / 44.0);
+                    let v = beside(&map, stand, at);
+                    let seen = |p: Vec3| v.sees(p, 1.78).map_or(9.0, |q| q.y);
+                    let edge = seen(v.eye + (v.look - v.eye).with_y(0.0) * 9.0);
+                    assert!(seen(at).abs() < 0.97, "hole {}: the ball is at {:.2}", i + 1, seen(at));
+                    assert!((-0.99..0.9).contains(&edge), "hole {}: the land ends at {edge:.2}", i + 1);
+                }
+            }
+        }
     }
 
     /// The pass over a hole looks over the land, not at a wall of it, and never jumps.
