@@ -227,7 +227,7 @@ fn unfold(data: &[u8], w: usize, n: usize) -> Option<Vec<u16>> {
 
 /// What a point is likely to be, from its neighbours before it. The writer uses the same.
 pub fn guess(v: &[u16], w: usize, k: usize) -> u16 {
-    match (k % w > 0, k >= w) {
+    match (!k.is_multiple_of(w), k >= w) {
         (true, true) => v[k - 1].wrapping_add(v[k - w]).wrapping_sub(v[k - w - 1]),
         (true, false) => v[k - 1],
         (false, true) => v[k - w],

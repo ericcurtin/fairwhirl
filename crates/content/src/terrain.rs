@@ -186,7 +186,7 @@ fn ridges(p: DVec2, seed: u64) -> f64 {
 }
 
 /// Mountain ridges, about 0 to 1.3.
-fn crags(p: DVec2, seed: u64) -> f64 {
+pub fn crags(p: DVec2, seed: u64) -> f64 {
     let (mut sum, mut amp, mut q, mut last) = (0.0, 0.62, p, 1.0);
     for i in 0..5 {
         let n = sq((1.0 - noise(q, seed + i * 7).abs() * 1.5).max(0.0));
@@ -748,6 +748,9 @@ pub struct HoleMap {
     near: BTreeMap<(i32, i32), Vec<u32>>,
 }
 
+/// A house: model, place, heading, size.
+pub type Home = (String, DVec3, f64, f64);
+
 const HASH_CELL: f64 = 8.0;
 
 /// Whether a site stands for a whole town, which is put up house by house.
@@ -884,101 +887,103 @@ impl HoleMap {
         }
     }
 
-    /// Puts up the houses of each town in rows along the slope, with gardens between them and a church above.
     fn settle_towns(&mut self, seed: u64) {
+        let mut r = Rng::new(seed).fork(0x7083);
+        for (at, ahead, _) in if self.land.baked.is_some() { vec![] } else { self.land.towns.clone() } {
+            let (homes, gardens) = self.town(at, ahead, &mut r);
+            self.homes.extend(homes);
+            self.gardens.extend(gardens);
+        }
+    }
+
+    /// The houses of a town in rows along the slope, with gardens between them and a church above.
+    pub fn town(&self, at: DVec2, ahead: DVec2, r: &mut Rng) -> (Vec<Home>, Vec<Plant>) {
         const WIDE: [f64; 12] = [8.4, 6.4, 10.5, 7.4, 9.6, 6.8, 11.5, 5.6, 8.2, 9.0, 7.2, 12.5];
         const ROWS: [(f64, f64); 7] =
             [(30.0, 26.0), (19.0, 40.0), (8.0, 47.0), (-3.0, 44.0), (-14.0, 36.0), (-25.0, 26.0), (-36.0, 15.0)];
-        let mut r = Rng::new(seed).fork(0x7083);
-        for (at, ahead, _) in if self.land.baked.is_some() { vec![] } else { self.land.towns.clone() } {
-            let mut taken: Vec<(DVec2, f64)> = Vec::new();
-            let height = |p: DVec2| self.spot(p.x, p.y).height as f64;
-            let uphill = |p: DVec2| {
-                DVec2::new(
-                    height(p + DVec2::X * 4.0) - height(p - DVec2::X * 4.0),
-                    height(p + DVec2::Y * 4.0) - height(p - DVec2::Y * 4.0),
-                ) / 8.0
-            };
-            let heading = |look: DVec2| libm::atan2(look.x, -look.y);
-            let mut homes = Vec::new();
-            let mut gardens = Vec::new();
-            let church = at - ahead * 26.0;
-            if self.land.spot(church).shore > 12.0 && self.land.spot(church).from_mown() > 85.0 {
-                taken.push((church, 11.0));
-                homes.push(("town_church".into(), DVec3::new(church.x, height(church) + 0.4, church.y), heading(ahead), 1.0));
-            }
-            let mut last = 99;
-            for (front, reach) in ROWS {
-                let start = at + ahead * (front + r.range(-1.5, 1.5)) + ahead.perp() * r.range(-7.0, 7.0);
-                for side in [1.0, -1.0] {
-                    let (mut p, mut along) = (start + ahead.perp() * side * 2.0, 0.0);
-                    let end = reach * r.range(0.75, 1.2);
-                    while along < end {
-                        let (model, pause, lone, by, lean) = (r.below(12), r.unit(), r.unit(), r.unit(), r.range(-0.30, 0.30));
-                        let model = if model == last { (model + 5) % 12 } else { model };
-                        let half = WIDE[model] * 0.5;
-                        let up = uphill(p);
-                        // Along the slope, but not away from the rest of the row.
-                        let level = up.perp() * (up.perp().dot(ahead.perp()) * side).signum();
-                        let step = (level.normalize_or_zero() * (up.length() * 5.0).min(1.3) + ahead.perp() * side)
-                            .normalize_or(DVec2::X);
-                        p += step * half;
-                        along += half;
-                        let s = self.spot(p.x, p.y);
-                        let look = (ahead - up.normalize_or_zero() * (up.length() * 2.0).min(1.0)).normalize_or(ahead);
-                        let fits = s.shore > 10.0 && s.height > 2.5 && up.length() < 0.95 && s.from_mown() > 75.0;
-                        let free = taken.iter().all(|(q, room)| q.distance(p) > room + half - 0.4)
-                            && self.sites.iter().all(|s| is_town(&s.0) || DVec2::new(s.1.x, s.1.z).distance(p) > 15.0)
-                            && self.plants.iter().all(|t| {
-                                let room = if t.kind.is_tree() { t.kind.build().crown * t.scale * 0.6 } else { 0.0 };
-                                DVec2::new(t.pos.x, t.pos.z).distance(p) > half + 1.0 + room
-                            });
-                        if fits && free && pause > 0.16 + 0.55 * sq(along / end) {
-                            taken.push((p, half));
-                            last = model;
-                            homes.push((
-                                format!("town_{model:02}"),
-                                DVec3::new(p.x, s.height as f64 + 0.3, p.y),
-                                heading(look) + lean,
-                                0.94 + 0.16 * by,
-                            ));
-                            // A tree by the door, or in the garden next to it.
-                            if lone < 0.4 {
-                                gardens.push((p + look * 5.4 + look.perp() * (half * (by - 0.5) * 1.6), by));
-                            }
-                        } else if fits && free && by < 0.6 {
-                            let q = p + look * 3.0;
-                            gardens.push((p - look * 0.5, lone));
-                            gardens.push((p + look.perp() * half * 0.9 + look, by));
-                            homes.push((
-                                "town_wall".into(),
-                                DVec3::new(q.x, height(q) + 0.2, q.y),
-                                heading(look),
-                                0.8 + 0.4 * lone,
-                            ));
-                        }
-                        let gap = if lone < 0.5 { 0.2 } else { 0.6 + 5.0 * (lone - 0.5) };
-                        p += step * (half + gap);
-                        along += half + gap;
-                    }
-                }
-            }
-            for (p, by) in gardens {
-                let s = self.spot(p.x, p.y);
-                if s.shore < 8.0 || taken.iter().any(|(q, room)| q.distance(p) < room.min(5.0)) {
-                    continue;
-                }
-                let of = |k: Kind| self.hole.scenery.iter().any(|s| s.0 == k);
-                let (kind, scale) = match () {
-                    _ if by < 0.35 && of(Kind::Cypress) => (Kind::Cypress, 0.50 + by),
-                    _ if by < 0.75 && of(Kind::Olive) => (Kind::Olive, 0.55 + by * 0.3),
-                    _ => (Kind::Bush, 1.1),
-                };
-                let (pos, off) = (DVec3::new(p.x, s.height as f64, p.y), s.off as f64);
-                self.gardens.push(Plant { kind, pos, scale, turn: by * 40.0, variant: (by * 1e4) as u32, off });
-            }
-            self.homes.extend(homes);
+        let mut green = Vec::new();
+        let mut taken: Vec<(DVec2, f64)> = Vec::new();
+        let height = |p: DVec2| self.spot(p.x, p.y).height as f64;
+        let uphill = |p: DVec2| {
+            DVec2::new(
+                height(p + DVec2::X * 4.0) - height(p - DVec2::X * 4.0),
+                height(p + DVec2::Y * 4.0) - height(p - DVec2::Y * 4.0),
+            ) / 8.0
+        };
+        let heading = |look: DVec2| libm::atan2(look.x, -look.y);
+        let mut homes = Vec::new();
+        let mut gardens = Vec::new();
+        let church = at - ahead * 26.0;
+        if self.land.spot(church).shore > 12.0 && self.land.spot(church).from_mown() > 85.0 {
+            taken.push((church, 11.0));
+            homes.push(("town_church".into(), DVec3::new(church.x, height(church) + 0.4, church.y), heading(ahead), 1.0));
         }
+        let mut last = 99;
+        for (front, reach) in ROWS {
+            let start = at + ahead * (front + r.range(-1.5, 1.5)) + ahead.perp() * r.range(-7.0, 7.0);
+            for side in [1.0, -1.0] {
+                let (mut p, mut along) = (start + ahead.perp() * side * 2.0, 0.0);
+                let end = reach * r.range(0.75, 1.2);
+                while along < end {
+                    let (model, pause, lone, by, lean) = (r.below(12), r.unit(), r.unit(), r.unit(), r.range(-0.30, 0.30));
+                    let model = if model == last { (model + 5) % 12 } else { model };
+                    let half = WIDE[model] * 0.5;
+                    let up = uphill(p);
+                    // Along the slope, but not away from the rest of the row.
+                    let level = up.perp() * (up.perp().dot(ahead.perp()) * side).signum();
+                    let step =
+                        (level.normalize_or_zero() * (up.length() * 5.0).min(1.3) + ahead.perp() * side).normalize_or(DVec2::X);
+                    p += step * half;
+                    along += half;
+                    let s = self.spot(p.x, p.y);
+                    let look = (ahead - up.normalize_or_zero() * (up.length() * 2.0).min(1.0)).normalize_or(ahead);
+                    let fits = s.shore > 10.0 && s.height > 2.5 && up.length() < 0.95 && s.from_mown() > 75.0;
+                    let free = taken.iter().all(|(q, room)| q.distance(p) > room + half - 0.4)
+                        && self.sites.iter().all(|s| is_town(&s.0) || DVec2::new(s.1.x, s.1.z).distance(p) > 15.0)
+                        && self.plants.iter().all(|t| {
+                            let room = if t.kind.is_tree() { t.kind.build().crown * t.scale * 0.6 } else { 0.0 };
+                            DVec2::new(t.pos.x, t.pos.z).distance(p) > half + 1.0 + room
+                        });
+                    if fits && free && pause > 0.16 + 0.55 * sq(along / end) {
+                        taken.push((p, half));
+                        last = model;
+                        homes.push((
+                            format!("town_{model:02}"),
+                            DVec3::new(p.x, s.height as f64 + 0.3, p.y),
+                            heading(look) + lean,
+                            0.94 + 0.16 * by,
+                        ));
+                        // A tree by the door, or in the garden next to it.
+                        if lone < 0.4 {
+                            gardens.push((p + look * 5.4 + look.perp() * (half * (by - 0.5) * 1.6), by));
+                        }
+                    } else if fits && free && by < 0.6 {
+                        let q = p + look * 3.0;
+                        gardens.push((p - look * 0.5, lone));
+                        gardens.push((p + look.perp() * half * 0.9 + look, by));
+                        homes.push(("town_wall".into(), DVec3::new(q.x, height(q) + 0.2, q.y), heading(look), 0.8 + 0.4 * lone));
+                    }
+                    let gap = if lone < 0.5 { 0.2 } else { 0.6 + 5.0 * (lone - 0.5) };
+                    p += step * (half + gap);
+                    along += half + gap;
+                }
+            }
+        }
+        for (p, by) in gardens {
+            let s = self.spot(p.x, p.y);
+            if s.shore < 8.0 || taken.iter().any(|(q, room)| q.distance(p) < room.min(5.0)) {
+                continue;
+            }
+            let of = |k: Kind| self.hole.scenery.iter().any(|s| s.0 == k);
+            let (kind, scale) = match () {
+                _ if by < 0.35 && of(Kind::Cypress) => (Kind::Cypress, 0.50 + by),
+                _ if by < 0.75 && of(Kind::Olive) => (Kind::Olive, 0.55 + by * 0.3),
+                _ => (Kind::Bush, 1.1),
+            };
+            let (pos, off) = (DVec3::new(p.x, s.height as f64, p.y), s.off as f64);
+            green.push(Plant { kind, pos, scale, turn: by * 40.0, variant: (by * 1e4) as u32, off });
+        }
+        (homes, green)
     }
 
     /// The authored spot, or the flattest one close by.
@@ -1324,6 +1329,11 @@ impl HoleMap {
         if self.land.baked.is_some() {
             return self.gardens.clone();
         }
+        self.wild_plants(reach, step, seed, |_| true)
+    }
+
+    /// The same, only where `keep` says so. The packing of a course needs it once.
+    pub fn wild_plants(&self, reach: f64, step: f64, seed: u64, keep: impl Fn(DVec2) -> bool + Sync) -> Vec<Plant> {
         let mut r = Rng::new(seed).fork(0x5CE7);
         let mut out = self.gardens.clone();
         let mid = self.land.axis.at(self.length() * 0.5);
@@ -1337,7 +1347,7 @@ impl HoleMap {
                     let (variant, scale) = (r.next_u64() as u32, r.range(0.45, 1.05));
                     let p = at + DVec2::from_angle(way) * far;
                     let s = self.spot(p.x, p.y);
-                    if on < much && s.from_mown() > 9.0 && s.bunker > 5.0 && s.path > 1.5 && s.shore > 4.0 {
+                    if on < much && keep(p) && s.from_mown() > 9.0 && s.bunker > 5.0 && s.path > 1.5 && s.shore > 4.0 {
                         let pos = DVec3::new(p.x, s.height as f64, p.y);
                         out.push(Plant { kind: Kind::Bush, pos, scale, turn: way, variant, off: s.off as f64 });
                     }
@@ -1351,6 +1361,7 @@ impl HoleMap {
             let (s, up) = (self.spot(p.x, p.y), self.normal(p.x, p.y).y);
             let w = self.land.wild(p, s.from_mown(), up);
             if s.from_mown() > 24.0
+                && keep(p)
                 && s.shore > 8.0
                 && s.path > 2.5
                 && up > 0.72
@@ -1367,7 +1378,7 @@ impl HoleMap {
             let [x, y, a, b, variant, size, turn] = luck[j * wide + i];
             let (variant, size, turn) = ((variant * 1e9) as u32, mix(0.82, 1.22, size), turn * core::f64::consts::TAU);
             let p = mid + (DVec2::new(i as f64, j as f64) - n as f64 + DVec2::new(x, y) - 0.5) * step;
-            if p.distance(mid) > reach || self.covers(p.x, p.y) {
+            if p.distance(mid) > reach || self.covers(p.x, p.y) || !keep(p) {
                 return None;
             }
             let guess = self.land.wild(p, 99.0, 0.97);

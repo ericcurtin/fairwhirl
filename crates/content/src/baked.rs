@@ -88,7 +88,7 @@ impl Edges {
                         for id in &self.cells[j as usize * self.cols + i as usize] {
                             let (a, b) = self.edges[*id as usize];
                             let (ab, ap) = (b - a, p - a);
-                            let t = (ap.dot(ab) / ab.length_squared().max(1e-12)).max(0.0).min(1.0);
+                            let t = (ap.dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
                             best = best.min((ap - ab * t).length_squared());
                         }
                     }
