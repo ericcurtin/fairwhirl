@@ -1184,7 +1184,7 @@ fn toasts(
     time: Res<Time<Real>>,
     mut sounds: MessageWriter<Play>,
     mut queue: Local<Vec<Toast>>,
-    game: Option<Res<Game>>,
+    (game, hud): (Option<Res<Game>>, Res<Hud>),
 ) {
     news.read().for_each(|n| add_toast(&mut queue, n.clone()));
     // Whoever goes on to another page has seen enough of the round, and wants to see the page.
@@ -1201,7 +1201,12 @@ fn toasts(
         return;
     };
     // A golfer's thoughts stand in the same corner: notices wait for the end of them.
-    let want = if dream.is_empty() { Visibility::Inherited } else { Visibility::Hidden };
+    // At a short putt the golfer stands there, too: nobody plays with a notice for a head.
+    let at_ball = *screen.get() == Screen::Play && matches!(hud.stage, Stage::Aim | Stage::Swing);
+    let spot = Rect::new(t.left(), t.rim.top + 150.0, t.left() + 480.0, t.rim.top + 250.0);
+    let on = |r: Rect| !Rect { min: r.min / t.unit, max: r.max / t.unit }.intersect(spot).is_empty();
+    let head = at_ball && hud.face.is_some_and(on);
+    let want = if dream.is_empty() && !head { Visibility::Inherited } else { Visibility::Hidden };
     seen.set_if_neq(want);
     if want == Visibility::Hidden {
         return;

@@ -533,6 +533,13 @@ pub fn nav(
         return;
     }
     let Some(x) = found else { return };
+    // Whoever comes from elsewhere finds the one that is chosen: on the way past nothing else is.
+    let own = match x.tap {
+        Tap::Hole(_) if !matches!(now.tap, Tap::Hole(_)) => Some(Tap::Hole(desk.hole)),
+        Tap::Golfer(_) if !matches!(now.tap, Tap::Golfer(_)) => Some(Tap::Golfer(desk.golfer)),
+        _ => None,
+    };
+    let x = own.and_then(|t| items.iter().find(|x| x.tap == t)).unwrap_or(x);
     f.set(x);
     board.show(x, &items, &mut places);
     match x.tap {

@@ -63,6 +63,9 @@ pub struct Director {
     pub friend: Option<Vec3>,
     /// The golfer's hips, and how far the close picture has gone after them.
     hips: Option<Vec3>,
+    helper: Option<Vec3>,
+    /// How far the close picture has gone along with the golfer, and how long round them.
+    round: (Vec3, f32),
     after: Vec3,
     /// Seconds a landed ball has been out of sight.
     blind: f32,
@@ -177,9 +180,20 @@ fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
     clear_with(map, look, eye, None)
 }
 
-/// The same for a picture in which a ball must be seen, too.
-fn clear_with(map: &HoleMap, look: Vec3, eye: Vec3, ball: Option<Vec3>) -> Vec3 {
-    let hidden = |eye: Vec3| if ball.is_some_and(|b| !sees(map, eye, b)) { 4.5 } else { 0.0 };
+/// How much of whoever stands at `foot` is behind leaves, 0 to 1. Leaves they stand in themselves do not count.
+fn covered(map: &HoleMap, eye: Vec3, foot: Vec3) -> f32 {
+    let hidden = |up: &&f32| {
+        let p = foot + Vec3::Y * **up;
+        let far = eye.distance(p);
+        (3..(far / 0.3) as usize).any(|i| map.twigs(p.lerp(eye, i as f32 * 0.3 / far).as_dvec3()) > 0.0)
+    };
+    [0.4, 0.8, 1.2, 1.6].iter().filter(hidden).count() as f32 / 4.0
+}
+
+/// The same for a picture in which a ball must be seen, and whoever stands at it.
+fn clear_with(map: &HoleMap, look: Vec3, eye: Vec3, ball: Option<(Vec3, Vec3)>) -> Vec3 {
+    let hidden =
+        |eye: Vec3| ball.map_or(0.0, |(b, foot)| if sees(map, eye, b) { 0.0 } else { 4.5 } + covered(map, eye, foot) * 6.0);
     let shut = |map: &HoleMap, look: Vec3, eye: Vec3| shut(map, look, eye) + dark(map, look, eye) * 7.0 + hidden(eye);
     let now = shut(map, look, eye);
     if now <= 0.0 {
@@ -188,7 +202,7 @@ fn clear_with(map: &HoleMap, look: Vec3, eye: Vec3, ball: Option<Vec3>) -> Vec3 
     let from = eye - look;
     let mut best = (now + 2.0, eye);
     for near in [1.0, 0.85, 0.7, 0.55] {
-        for turn in [0.0f32, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4] {
+        for turn in [0.0f32, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4, 0.6, -0.6] {
             for up in [0.0f32, -0.3, -0.6, 0.5, 1.0, 1.7, 2.5, 3.5, 4.5] {
                 let cost = (1.0 - near) * 3.0 + turn.abs() * 1.5 + up.abs() * 0.5;
                 if cost >= best.0 {
@@ -234,7 +248,10 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool) -> Vie
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.
     let tilt = if putt { 0.0 } else { ((map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
-    let mut v = View { eye: clear_with(map, ball - r * 0.4 + Vec3::Y * 1.1, eye, Some(ball)), look: far + Vec3::Y * tilt, fov };
+    let foot = ball - r * 0.75 - f * 0.15;
+    let foot = foot.with_y(map.height(foot.x as f64, foot.z as f64) as f32);
+    let mut v =
+        View { eye: clear_with(map, ball - r * 0.4 + Vec3::Y * 1.1, eye, Some((ball, foot))), look: far + Vec3::Y * tilt, fov };
     if v.eye != eye {
         // Past a tree it looks from another side: whoever plays stays in the picture.
         let way = |eye: Vec3| (ball - eye).x.atan2((ball - eye).z);
@@ -243,8 +260,7 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool) -> Vie
     let v = over_the_edge(map, ball, v);
     // Feet stay above the panels at the bottom.
     let v = ball_in_picture(ball, v, if putt { LOW + 0.045 } else { LOW });
-    let foot = ball - r * 0.75 - f * 0.15;
-    ball_in_picture(foot.with_y(map.height(foot.x as f64, foot.z as f64) as f32), v, LOW + 0.055)
+    ball_in_picture(foot, v, LOW + 0.055)
 }
 
 /// How far below the middle the ball is at address, of the way to the lower edge.
@@ -556,6 +572,7 @@ pub fn direct(
         d.tall = book.golfer(&r.players[r.turn].golfer).height as f32;
     }
     d.hips = hud.as_ref().and_then(|h| h.hips);
+    d.helper = hud.as_ref().and_then(|h| h.helper);
     d.pace = 1.0;
     let playing = screen.is_some_and(|s| *s.get() == Screen::Play);
     let view = if let Some(v) = d.hold {
@@ -612,8 +629,8 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
         if g.cheer.is_some_and(|s| s > Size::Short) {
             party(g, d, turn, left)
         } else {
-            let v = reaction(g, turn, left, d.tall, g.clock - 1.0);
-            goes_along(d, v, stand(g, turn, left), dt)
+            let own = goes_along(d, stand(g, turn, left), dt);
+            goes_round(d, own, g.clock - 1.0, |d, own, t| moved(reaction(g, turn, left, d.tall, t), own))
         }
     };
     let (kind, want, speed) = match g.stage {
@@ -666,13 +683,13 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
         Stage::Rest if g.clock > 1.1 => (Kind::Rest, joy(d), 0.0),
         Stage::Rest => (d.kind, d.now, 0.0),
         Stage::HoleOver => {
-            let v = reaction(g, turn, left, d.tall, g.clock + 1.0);
-            let mut v = goes_along(d, v, stand(g, turn, left), dt);
-            if d.aspect > 1.2 {
+            let own = goes_along(d, stand(g, turn, left), dt);
+            let v = goes_round(d, own, g.clock + 1.0, |d, own, t| {
+                let v = moved(reaction(g, turn, left, d.tall, t), own);
                 // The card is on the right.
                 let aside = (v.look - v.eye).cross(Vec3::Y).normalize_or_zero() * 0.42;
-                (v.eye, v.look) = (v.eye + aside, v.look + aside);
-            }
+                if d.aspect > 1.2 { moved(v, aside) } else { v }
+            });
             (Kind::Card, v, 0.0)
         }
         Stage::Replay => replay(g, d.now),
@@ -796,13 +813,40 @@ fn stand(g: &Game, turn: usize, left: bool) -> Vec3 {
 }
 
 /// Somebody who runs or slides away takes the picture with them, gently.
-fn goes_along(d: &mut Director, v: View, stand: Vec3, dt: f32) -> View {
+fn goes_along(d: &mut Director, stand: Vec3, dt: f32) -> Vec3 {
     let gone = d.hips.map_or(Vec3::ZERO, |h| (h - stand).with_y(0.0)).clamp_length_max(2.5);
     // A step to and fro is no reason.
     let want = gone * ((gone.length() - 0.25) / 0.35).clamp(0.0, 1.0);
     let close = matches!(d.kind, Kind::Rest | Kind::Card);
     d.after = if close { d.after.lerp(want, 1.0 - (-dt * 5.0).exp()) } else { want };
-    View { eye: v.eye + d.after, look: v.look + d.after, ..v }
+    d.after
+}
+
+fn moved(v: View, by: Vec3) -> View {
+    View { eye: v.eye + by, look: v.look + by, ..v }
+}
+
+/// The close picture goes round the golfer, and along with them, until the caddie would be cut by its edge. There it stays.
+fn goes_round(d: &mut Director, own: Vec3, t: f32, at: impl Fn(&Director, Vec3, f32) -> View) -> View {
+    let cut = |v: View| {
+        let on = |up: f32| v.sees(d.helper? + Vec3::Y * up, d.aspect).filter(|p| p.y.abs() < 1.0).map(|p| p.x.abs());
+        // Half of his width, elbows and all.
+        let far = d.helper.map_or(1.0, |h| v.eye.distance(h));
+        let wide = 0.42 / (far * (lens(v.fov, d.aspect) * 0.5).tan() * d.aspect);
+        [0.4, 1.0, 1.5].iter().any(|up| on(*up).is_some_and(|x| (1.0 - wide..1.0 + wide).contains(&x)))
+    };
+    let close = matches!(d.kind, Kind::Rest | Kind::Card);
+    let last = at(d, d.round.0, d.round.1);
+    let good = |(own, t): &(Vec3, f32)| {
+        let v = at(d, *own, *t);
+        !cut(v) && v.eye.distance(last.eye) < 0.12
+    };
+    if !close || cut(last) {
+        d.round = (own, t);
+    } else if let Some(way) = [(own, t), (own, d.round.1), (d.round.0, t)].into_iter().find(good) {
+        d.round = way;
+    }
+    at(d, d.round.0, d.round.1)
 }
 
 /// The golfer from head to feet after the shot. They turn to this side, and their people stand behind.
@@ -1000,7 +1044,7 @@ mod tests {
     #[test]
     fn the_camera_at_address_is_not_in_a_tree() {
         for c in fairwhirl_content::courses() {
-            let (mut all, mut inside, mut dark, mut hidden) = (0, 0, 0, 0);
+            let (mut all, mut inside, mut dark, mut hidden, mut lost) = (0, 0, 0, 0, 0);
             for (i, h) in c.holes.iter().enumerate() {
                 let map = HoleMap::new(h, fairwhirl_content::hole_seed(&c, i), 0);
                 let mut rng = Rng::new(i as u64 + 40);
@@ -1030,18 +1074,22 @@ mod tests {
                         all += 1;
                         inside += leaves(v.eye) as u32;
                         dark += (rays.filter(near).count() > 11) as u32;
+                        let foot = ball - Vec3::new(-f.z, 0.0, f.x) * 0.75 - f * 0.15;
+                        // So is a golfer who stands in it.
+                        let free = !leaves(foot + Vec3::Y * 0.4) && !leaves(foot + Vec3::Y * 1.2);
+                        lost += (free && covered(&map, v.eye, foot) > 0.6) as u32;
                         // A ball among the leaves of a bush is seen from nowhere.
                         hidden += (!leaves(ball + Vec3::Y * 0.2) && !sees(&map, v.eye, ball)) as u32;
                     }
                 }
             }
             println!(
-                "{}: {all} lies, {inside} in leaves, {dark} with leaves close before a quarter, {hidden} without the ball",
+                "{}: {all} lies, {inside} in leaves, {dark} with leaves close before a quarter, {hidden} without the ball, {lost} without the golfer",
                 c.name
             );
             assert!(
-                inside * 500 <= all && dark * 25 <= all && hidden * 50 <= all,
-                "{}: {inside} {dark} {hidden} of {all}",
+                inside * 500 <= all && dark * 25 <= all && hidden * 50 <= all && lost * 100 <= all,
+                "{}: {inside} {dark} {hidden} {lost} of {all}",
                 c.name
             );
         }

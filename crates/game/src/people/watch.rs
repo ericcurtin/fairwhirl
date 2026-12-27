@@ -388,6 +388,14 @@ impl Solid {
     }
 }
 
+/// Those that are in the body without their own arm, too: the right one's, then the left one's.
+fn out_of_sleeves<'a>(inside: Vec<&'a (Vec3, &'static str)>, without: &[Solid; 2]) -> Vec<&'a (Vec3, &'static str)> {
+    let there: Vec<_> = inside.iter().map(|l| l.0).collect();
+    let bare = without.each_ref().map(|s| s.holds(&there));
+    let stays = |(i, l): (usize, &'a (Vec3, &'static str))| bare[l.1.starts_with("left") as usize][i].then_some(l);
+    inside.into_iter().enumerate().filter_map(stays).collect()
+}
+
 /// The point of a triangle nearest to `p`.
 fn closest(p: Vec3, [a, b, c]: [Vec3; 3]) -> Vec3 {
     let n = (b - a).cross(c - a);
@@ -436,6 +444,8 @@ fn arms(
         let skins = skin(root, &kids, &pieces, &meshes, &binds, &bones, |_| true);
         let body = Solid::new(&skins, |n| n != "hair");
         let hair = Solid::new(&skins, |n| n == "hair");
+        // A forearm in its own wide sleeve is in no body.
+        let without = ["right arm", "left arm"].map(|own| Solid::new(&skins, |n| n != "hair" && n != own));
         // A model with holes would never report anything: its own bones must be in it.
         let id = a.id.as_str();
         known.entry_ref(id).or_insert_with(|| {
@@ -452,13 +462,16 @@ fn arms(
         });
         let joint = |n: &str| skins.iter().find_map(|s| Some(s.joints[s.names.iter().position(|x| x == n)?])).unwrap_or_default();
         let uppers = [["upperarm_r", "lowerarm_r"].map(joint), ["upperarm_l", "lowerarm_l"].map(joint)];
-        all.push((a, at.translation(), limbs(&skins), body, hair, uppers));
+        all.push((a, at.translation(), limbs(&skins), body, hair, uppers, without));
     }
-    for (a, at, limbs, body, hair, uppers) in &all {
+    for (a, at, limbs, body, hair, uppers, without) in &all {
         let points: Vec<_> = limbs.iter().map(|l| l.0).collect();
         let others = all.iter().filter(|o| o.1 != *at && o.1.distance(*at) < 1.6).map(|o| (Some(o.0.id.as_str()), &o.3));
         for (whose, solid) in [(None, body), (None, hair)].into_iter().chain(others) {
-            let inside: Vec<_> = limbs.iter().zip(solid.holds(&points)).filter(|x| x.1).map(|x| x.0).collect();
+            let mut inside: Vec<_> = limbs.iter().zip(solid.holds(&points)).filter(|x| x.1).map(|x| x.0).collect();
+            if whose.is_none() && !inside.is_empty() {
+                inside = out_of_sleeves(inside, without);
+            }
             let mut worst: HashMap<(&str, &str), Vec<f32>> = default();
             for (p, limb) in inside.iter().step_by(1 + inside.len() / 80) {
                 let left = limb.starts_with("left");
@@ -713,6 +726,17 @@ mod tests {
             &[Skin { piece: "top".into(), at, bone, names: vec!["spine_01".into()], joints: vec![Vec3::ZERO], faces }],
             |_| true,
         )
+    }
+
+    #[test]
+    fn a_forearm_in_its_own_sleeve_is_in_no_body() {
+        // The sleeve is a box of its own beside the body, and reaches into it.
+        let mut both = block();
+        both.0.extend(block().0.iter().map(|(t, _)| (t.map(|p| p + Vec3::X * 1.5), "right arm")));
+        let points = [(Vec3::new(1.8, 0.1, 0.0), "right forearm"), (Vec3::new(0.8, 0.1, 0.0), "right forearm")];
+        assert_eq!(both.holds(&points.map(|p| p.0)), [true, true]);
+        let left = out_of_sleeves(points.iter().collect(), &[block(), block()]);
+        assert_eq!(left, [&points[1]]);
     }
 
     #[test]

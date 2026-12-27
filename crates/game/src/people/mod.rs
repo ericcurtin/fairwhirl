@@ -613,6 +613,7 @@ fn outline(
         let (a, ..) = find(Who::Golfer(r.turn))?;
         Some(bones.get(*a.bones.get(a.skel.as_ref()?.hips())?).ok()?.translation())
     });
+    hud.helper = find(Who::Caddie).map(|(_, t, _)| t.translation());
     hud.face = round.as_ref().and_then(|r| {
         let (a, ..) = find(Who::Golfer(r.turn))?;
         let (c, t) = eye.single().ok()?;

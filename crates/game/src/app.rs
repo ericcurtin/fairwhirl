@@ -468,8 +468,9 @@ pub struct Hud {
     pub golfer: Option<Rect>,
     /// The golfer has had the time to bend down to the ball.
     pub settled: bool,
-    /// The golfer's hips, in the world.
+    /// The golfer's hips, in the world, and where the caddie stands.
     pub hips: Option<Vec3>,
+    pub helper: Option<Vec3>,
     /// The golfer's face on screen, up to the hair.
     pub face: Option<Rect>,
     /// The caddie while he is in the picture.

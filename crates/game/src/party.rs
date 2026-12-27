@@ -100,6 +100,7 @@ pub struct Party {
     long: f32,
     next: f32,
     made: bool,
+    wait: bool,
 }
 
 impl Party {
@@ -217,6 +218,7 @@ fn banner(
     mut party: ResMut<Party>,
     t: Option<Res<Theme>>,
     mut old: Query<(Entity, &mut UiTransform), With<Banner>>,
+    word: Option<Res<crate::ui::hud::Word>>,
 ) {
     let Some(t) = t else { return };
     if t.is_changed() {
@@ -224,6 +226,15 @@ fn banner(
     }
     if party.show.is_none() || !party.made {
         old.iter().for_each(|(e, _)| commands.entity(e).despawn());
+    }
+    // A line about the ball waits until the word for the strike is gone: both have the same place.
+    if !party.made && party.age < 2.0 && word.is_some_and(|w| w.0) && party.show.as_ref().is_some_and(|c| c.size() == Size::Short)
+    {
+        party.wait = true;
+        return;
+    }
+    if std::mem::take(&mut party.wait) {
+        party.age = 0.0;
     }
     let age = party.age;
     if let Some(c) = party.show.clone() {

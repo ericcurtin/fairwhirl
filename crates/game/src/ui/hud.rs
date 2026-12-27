@@ -22,7 +22,9 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Pop>().add_systems(Update, (build, letters, over, follow, pop, aside).chain().after(super::pages));
+        app.init_resource::<Pop>()
+            .init_resource::<Word>()
+            .add_systems(Update, (build, letters, over, follow, pop, aside).chain().after(super::pages));
     }
 }
 
@@ -83,6 +85,10 @@ struct Pop {
 }
 #[derive(Component)]
 struct PopText;
+
+/// Whether that word is on the screen.
+#[derive(Resource, Default)]
+pub struct Word(pub bool);
 
 /// Words in the middle that go to one side while the golfer's face is behind them.
 #[derive(Component, Default)]
@@ -1728,6 +1734,7 @@ fn pop(
     time: Res<Time>,
     t: Res<Theme>,
     monitor: Res<Monitor>,
+    mut word: ResMut<Word>,
 ) {
     for m in moments.read() {
         let (s, ink) = match m {
@@ -1752,6 +1759,7 @@ fn pop(
     p.age += time.delta_secs();
     let Ok((kids, mut tr)) = root.single_mut() else { return };
     let on = p.age < 1.5 && !p.text.is_empty();
+    word.0 = on;
     for k in kids {
         if let Ok((mut w, mut c)) = words.get_mut(*k) {
             let want = if on { p.text.as_str() } else { "" };
