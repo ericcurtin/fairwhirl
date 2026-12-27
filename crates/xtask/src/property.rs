@@ -379,8 +379,8 @@ fn settle(f: &mut Folder, land: &Property, plan: &Plan) -> Result {
     Ok(())
 }
 
-/// The land around, 8 m apart. Far away the game draws a corner every 48 m only, so what is smaller goes:
-/// ridges would be seen as rows of pyramids.
+/// The land around, 8 m apart. Far away the game draws a corner every 24 m only, so what is smaller goes:
+/// ridges would be rows of pyramids.
 fn far(land: &Property) -> Grid {
     const N: usize = 1025;
     let low = DVec2::splat(-4096.0);
@@ -391,7 +391,7 @@ fn far(land: &Property) -> Grid {
     for (x, y) in [(1i64, 0i64), (0, 1), (1, 0), (0, 1)] {
         let mean = |k: usize| {
             let (i, j) = ((k % N) as i64, (k / N) as i64);
-            (-3..=3).map(|d| at(&soft, i + x * d, j + y * d)).sum::<f64>() / 7.0
+            (-1..=1).map(|d| at(&soft, i + x * d, j + y * d)).sum::<f64>() / 3.0
         };
         soft = (0..N * N).map(mean).collect();
     }

@@ -116,7 +116,9 @@ impl Rise {
     fn relief(&self, p: DVec2, seed: u64) -> f64 {
         let s = self.size[0].min(self.size[1]) * 0.95;
         let q = wander(p, s * 0.25, s * 0.6, seed + 7);
-        0.30 + 0.62 * crags(q / s, seed + 11) + 0.20 * crags(q / (s * 0.33), seed + 23) + 0.16 * fbm(q / (s * 0.5), 3, seed + 31)
+        // Large ones have more than one top.
+        let tops = 0.24 * fbm(q / (s * 0.8), 2, seed + 41);
+        0.32 + tops + 0.66 * crags(q / s, seed + 11) + 0.26 * crags(q / (s * 0.36).min(150.0), seed + 23)
     }
 }
 
@@ -208,8 +210,8 @@ impl Country {
         };
         let isle = |(i, r): (usize, &Rise)| {
             let d = r.away(p, SEED + 100 + i as u64 * 17);
-            let up = 1.0 - smooth(0.0, 1.05, d);
-            if up > 0.0 { r.high * up.powf(0.8) * r.relief(p, SEED + 500 + i as u64 * 29) } else { 0.0 }
+            let up = (-1.7 * d * d).exp() * (1.0 - smooth(0.8, 1.3, d));
+            if up > 0.0 { r.high * up * r.relief(p, SEED + 500 + i as u64 * 29) } else { 0.0 }
         };
         self.sketch.hills.iter().enumerate().map(hill).sum::<f64>()
             + self.sketch.islands.iter().enumerate().map(isle).fold(0.0, f64::max)

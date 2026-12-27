@@ -18,6 +18,10 @@ Launch monitor support:
 - Fira Mono (subset, the engine's built-in font): Copyright 2012-2015 The Mozilla Foundation and Telefonica S.A., SIL Open Font License 1.1, text in `packaging/OFL.txt`.
 - Some of Bevy's shaders come from others under MIT, BSD or Apache-2.0 licences. Their notices are in `LICENCES.txt`.
 
+## Courses
+
+- The fills of a course drawing (`crates/course/src/files.rs`) are those of `styles.json` in osm2svg4opcd, Copyright 2025 csites, MIT. No code of it is used.
+
 ## Assets
 
 Assets are not in this repository. Each one is listed with its source, author, licence and sha256 in `assets.toml`. Only CC0 or self-made files are used.

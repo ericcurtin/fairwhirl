@@ -106,29 +106,29 @@ size = [230, 200]
 high = 70.0
 
 [[country.island]]
-at = [850, 1850]
-size = [430, 330]
-high = 270.0
-turn = 12.0
+at = [690, 1830]
+size = [560, 360]
+high = 250.0
+turn = 10.0
 [[country.island]]
-at = [-720, 1460]
-size = [560, 380]
-high = 350.0
+at = [-720, 1500]
+size = [660, 420]
+high = 330.0
 turn = 14.0
 [[country.island]]
-at = [-2150, -700]
-size = [560, 680]
-high = 310.0
+at = [-2200, -700]
+size = [600, 720]
+high = 330.0
 turn = -15.0
 [[country.island]]
-at = [-790, -1780]
-size = [620, 380]
-high = 340.0
+at = [-790, -1850]
+size = [700, 440]
+high = 330.0
 turn = 8.0
 [[country.island]]
-at = [760, -1420]
-size = [540, 400]
-high = 340.0
+at = [760, -1470]
+size = [620, 450]
+high = 330.0
 turn = -20.0
 [[country.island]]
 at = [104, 1330]
@@ -147,6 +147,9 @@ wide = 9.0
 [[town]]
 at = [200, 372]
 look = 128.0
+[[town]]
+at = [135, 440]
+look = 135.0
 [[town]]
 at = [1090, 560]
 look = 265.0
@@ -176,7 +179,7 @@ model = "watchtower"
 at = [-690, -760]
 [[site]]
 model = "balloon"
-at = [-300, -640]
+at = [-540, -240]
 [[site]]
 model = "bridge"
 at = [619, 840]
