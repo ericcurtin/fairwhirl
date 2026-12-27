@@ -318,6 +318,9 @@ pub struct Hole {
     /// Where it lies on the property of a packed course.
     #[serde(default)]
     pub place: Option<Place>,
+    /// Where the sun stands, degrees right of straight ahead. Without it, on the side away from the sea.
+    #[serde(default)]
+    pub sun: Option<f64>,
     /// Taken from the course when it is read.
     #[serde(skip)]
     pub country: Country,

@@ -856,11 +856,13 @@ impl HoleMap {
         let kinds: Vec<Option<Kind>> = names.iter().map(|n| Kind::ALL.into_iter().find(|k| k.file() == n)).collect();
         for t in all {
             let (p, Some(kind)) = (b.own(t.at), kinds[t.name as usize]) else { continue };
-            if p.distance(mid) > 1000.0 {
+            let variant = (t.at.x * 100.0) as i64 as u32 ^ ((t.at.y * 100.0) as i64 as u32).rotate_left(13);
+            // Far away every third tree is enough.
+            let away = p.distance(mid);
+            if away > 2400.0 || (away > 1000.0 && !(kind.is_tree() && (t.at.x as i64 + t.at.y as i64) % 3 == 0)) {
                 continue;
             }
             let near = t.solid && self.covers(p.x, p.y);
-            let variant = (t.at.x * 100.0) as i64 as u32 ^ ((t.at.y * 100.0) as i64 as u32).rotate_left(13);
             let plant = Plant {
                 kind,
                 pos: DVec3::new(p.x, self.height(p.x, p.y), p.y),
@@ -1389,7 +1391,8 @@ impl HoleMap {
                 return None;
             }
             let s = self.land.spot(p);
-            if s.shore < 5.0 || s.height < 1.5 {
+            // Beside the holes of a property only what was planted there.
+            if s.shore < 5.0 || s.height < 1.5 || (self.land.baked.is_some() && s.off < 100.0) {
                 return None;
             }
             let near = |q: &(String, DVec3, f64, f64), room: f64| DVec2::new(q.1.x, q.1.z).distance(p) < room;

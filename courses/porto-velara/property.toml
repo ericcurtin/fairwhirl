@@ -66,13 +66,18 @@ wide = 180.0
 
 # Behind the green of 7, with the old quarter on its side.
 [[country.hill]]
-at = [130, 435]
-size = [125, 105]
-high = 88.0
+at = [130, 430]
+size = [165, 125]
+high = 66.0
+turn = -15.0
+[[country.hill]]
+at = [90, 470]
+size = [70, 60]
+high = 22.0
 [[country.hill]]
 at = [-640, -680]
-size = [190, 140]
-high = 105.0
+size = [230, 170]
+high = 92.0
 [[country.hill]]
 at = [1420, 640]
 size = [430, 520]
@@ -90,36 +95,40 @@ high = 300.0
 [[country.hill]]
 at = [1500, -120]
 size = [330, 260]
-high = 120.0
+high = 130.0
+[[country.hill]]
+at = [1190, 0]
+size = [210, 170]
+high = 70.0
 [[country.hill]]
 at = [1150, 1000]
 size = [230, 200]
 high = 70.0
 
 [[country.island]]
-at = [470, 1780]
-size = [420, 270]
-high = 260.0
+at = [850, 1850]
+size = [430, 330]
+high = 270.0
 turn = 12.0
 [[country.island]]
-at = [-1050, 1030]
-size = [250, 320]
-high = 230.0
-turn = 25.0
+at = [-720, 1460]
+size = [560, 380]
+high = 350.0
+turn = 14.0
 [[country.island]]
-at = [-2050, -680]
-size = [420, 560]
-high = 290.0
+at = [-2150, -700]
+size = [560, 680]
+high = 310.0
 turn = -15.0
 [[country.island]]
-at = [-930, -1960]
-size = [480, 300]
-high = 260.0
+at = [-790, -1780]
+size = [620, 380]
+high = 340.0
 turn = 8.0
 [[country.island]]
-at = [760, -1560]
-size = [430, 330]
-high = 290.0
+at = [760, -1420]
+size = [540, 400]
+high = 340.0
 turn = -20.0
 [[country.island]]
 at = [104, 1330]
@@ -130,9 +139,14 @@ at = [-1190, -1090]
 size = [34, 30]
 high = 12.0
 
+# From the cove of 3 into the harbour, under the bridge of the path.
+[[channel]]
+line = [[623, 866], [620, 830], [612, 770]]
+wide = 9.0
+
 [[town]]
-at = [190, 395]
-look = 125.0
+at = [200, 372]
+look = 128.0
 [[town]]
 at = [1090, 560]
 look = 265.0
@@ -163,3 +177,7 @@ at = [-690, -760]
 [[site]]
 model = "balloon"
 at = [-300, -640]
+[[site]]
+model = "bridge"
+at = [619, 840]
+turn = 91.0

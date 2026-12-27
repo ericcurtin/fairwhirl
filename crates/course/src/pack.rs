@@ -162,6 +162,7 @@ pub fn course(f: &Folder) -> Result<Course, String> {
             path: vec![],
             crowd: scene.crowd.iter().map(|(x, y, n)| (own([*x, *y]), *n)).map(|(p, n)| (p.0, p.1, n)).collect(),
             sky: scene.sky,
+            sun: scene.sun.map(|s| (s - heading + 540.0).rem_euclid(360.0) - 180.0),
             wind: (scene.wind[0], (scene.wind[1] - heading + 540.0).rem_euclid(360.0) - 180.0),
             place: Some(Place {
                 at: (tee.x, tee.y),

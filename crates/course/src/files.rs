@@ -180,6 +180,9 @@ pub struct Scene {
     pub tip: String,
     #[serde(default)]
     pub sky: Sky,
+    /// Heading of the sun. Without it the game chooses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun: Option<f64>,
     /// Metres per second, and the heading it blows to.
     #[serde(default)]
     pub wind: At,

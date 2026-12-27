@@ -89,7 +89,7 @@ pub struct Country {
     beach: Field,
 }
 
-fn line_distance(l: &[[f64; 2]], p: DVec2) -> f64 {
+pub fn line_distance(l: &[[f64; 2]], p: DVec2) -> f64 {
     let one = |a: DVec2, b: DVec2| {
         let t = ((p - a).dot(b - a) / (b - a).length_squared().max(1e-9)).clamp(0.0, 1.0);
         p.distance(a.lerp(b, t))

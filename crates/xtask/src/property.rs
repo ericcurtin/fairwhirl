@@ -4,7 +4,7 @@
 
 use crate::{
     Result,
-    country::{Claim, Country, Sketch},
+    country::{Claim, Country, Sketch, line_distance},
 };
 use fairwhirl_content::{
     Course, HoleMap,
@@ -38,6 +38,9 @@ struct Plan {
     country: Sketch,
     #[serde(default, rename = "town")]
     towns: Vec<Town>,
+    /// Narrow waters with steep banks.
+    #[serde(default, rename = "channel")]
+    channels: Vec<Channel>,
     /// Set pieces that belong to no hole.
     #[serde(default, rename = "site")]
     sites: Vec<Piece>,
@@ -49,6 +52,13 @@ struct Town {
     at: [f64; 2],
     /// Heading that its houses look to.
     look: f64,
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct Channel {
+    line: Vec<[f64; 2]>,
+    wide: f64,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +101,7 @@ struct Property {
     /// How near the lines of play of two holes come.
     gaps: Vec<Vec<f64>>,
     country: Country,
+    channels: Vec<Channel>,
 }
 
 impl Property {
@@ -124,7 +135,7 @@ impl Property {
             far.into_iter().map(claim).collect()
         };
         let country = Country::new(plan.country.clone(), ask);
-        Self { lots, gaps, country }
+        Self { lots, gaps, country, channels: plan.channels.clone() }
     }
 
     /// Holes that shape this place, with their shares, and the share of the country behind them.
@@ -157,7 +168,9 @@ impl Property {
             let w = self.lots[*i].own(p);
             if *k > 0.0 { self.lots[*i].map.height(w.x, w.y) * k } else { 0.0 }
         };
-        all.iter().map(own).sum::<f64>() + if behind > 0.0 { self.country.height(p, off) * behind } else { 0.0 }
+        let h = all.iter().map(own).sum::<f64>() + if behind > 0.0 { self.country.height(p, off) * behind } else { 0.0 };
+        let bed = |c: &Channel| -2.2 + 1.1 * (line_distance(&c.line, p) - c.wide * 0.5).max(0.0);
+        self.channels.iter().map(bed).fold(h, f64::min)
     }
 
     /// Whether this hole is nearer than any other.
@@ -236,6 +249,13 @@ fn fine(land: &Property, shapes: &[Shape]) -> Vec<Grid> {
     all.iter().map(grid).collect()
 }
 
+/// Where the game puts the sun on a hole by itself: over the shoulder, away from the sea.
+fn sun(m: &HoleMap) -> f64 {
+    let mid = m.land.axis().at(m.length() * 0.5);
+    let sea = |x: f64| m.land.spot(mid + DVec2::new(x, 0.0)).shore;
+    if sea(160.0) < sea(-160.0) { -128.0 } else { 128.0 }
+}
+
 fn text(c: &Course, f: &mut Folder, land: &Property) {
     for (i, l) in land.lots.iter().enumerate() {
         let (h, m) = (&c.holes[i], &l.map);
@@ -274,6 +294,7 @@ fn text(c: &Course, f: &mut Folder, land: &Property) {
             name: h.name.clone(),
             tip: h.tip.clone(),
             sky: h.sky,
+            sun: Some((sun(m) + l.heading).rem_euclid(360.0)),
             wind: [h.wind.0, (h.wind.1 + l.heading).rem_euclid(360.0)],
             crowd: h.crowd.iter().map(|(x, d, n)| (at(DVec2::new(*x, -*d)), *n)).map(|(p, n)| (p[0], p[1], n)).collect(),
         });
@@ -289,7 +310,8 @@ fn text(c: &Course, f: &mut Folder, land: &Property) {
             let q = l.out(DVec2::new(p.x, p.z));
             let boat = ["sailboat_a", "sailboat_b", "yacht", "fishing_boat"].contains(&name.as_str());
             let alone = f.buildings.iter().all(|b| b.at.distance(q) > 35.0);
-            if if boat { alone && land.height(q) < -1.5 } else { l.off(q) < 100.0 && land.mine(i, q) } {
+            let stack = name.starts_with("stack_") && l.off(q) < 190.0 && land.height(q) < -1.0;
+            if stack || if boat { alone && land.height(q) < -1.5 } else { l.off(q) < 100.0 && land.mine(i, q) } {
                 let turn = (turn.to_degrees() + l.heading).rem_euclid(360.0);
                 f.buildings.push(Building { model: name.clone(), at: q, turn, size: *size });
             }
@@ -346,12 +368,13 @@ fn settle(f: &mut Folder, land: &Property, plan: &Plan) -> Result {
         let keep = |w: DVec2| {
             let p = b.out(w);
             let off = land.lots[i].off(p);
-            (land.mine(i, p) && off < 1000.0) && (off < 90.0 || !m.covers(w.x, w.y) || off > 104.0)
+            land.mine(i, p) && off < 1000.0
         };
         let seen = m.scenery(0.0, 1.0, 0).len();
         let all = m.wild_plants(1000.0, 8.0, hole_seed(&c, i), keep);
         f.plants.extend(all[seen..].iter().map(|p| plant(b, p, land.lots[i].heading)));
     }
+    isles(f, &c, land)?;
     println!("{} plants between the holes", f.plants.len() - old);
     Ok(())
 }
@@ -380,6 +403,37 @@ fn far(land: &Property) -> Grid {
         first[k] + (soft[k] - first[k]) * w
     })
     .coarser(0.02)
+}
+
+/// Trees on what is only seen from far away, further apart and a little larger.
+fn isles(f: &mut Folder, c: &Course, land: &Property) -> Result {
+    let m = HoleMap::of(c, 0, 0);
+    let b = m.land.baked().ok_or("no land")?;
+    let mut r = Rng::new(4711);
+    let kinds: Vec<_> = c.holes[0].scenery.iter().filter(|k| k.0.is_tree()).copied().collect();
+    let all: f64 = kinds.iter().map(|k| k.1).sum();
+    let half = (3000.0 / 13.0) as i32;
+    for (i, j) in (-half..=half).flat_map(|i| (-half..=half).map(move |j| (i, j))) {
+        let p = DVec2::new(f64::from(i) + r.unit(), f64::from(j) + r.unit()) * 13.0;
+        let (luck, mut kin, size, turn) = (r.unit(), r.unit() * all, r.range(1.0, 1.5), r.range(0.0, 360.0));
+        if land.lots.iter().any(|l| l.off(p) < 1000.0) || p.length() > 3000.0 {
+            continue;
+        }
+        let h = land.country.height(p, 999.0);
+        let fall = [DVec2::X, DVec2::Y].map(|d| (land.country.height(p + d * 6.0, 999.0) - h) / 6.0);
+        let steep = DVec2::from(fall).length();
+        let wood = m.land.wild(b.own(p), 99.0, 1.0 / (1.0 + steep * steep).sqrt()).wood;
+        if h < 3.0 || steep > 0.8 || luck > 0.75 * wood + 0.04 {
+            continue;
+        }
+        let kind = kinds.iter().find(|k| {
+            kin -= k.1;
+            kin <= 0.0
+        });
+        let Some((kind, _)) = kind.or(kinds.last()) else { continue };
+        f.plants.push(Plant { kind: kind.file().into(), at: p, height: kind.build().height * size, turn, low: true });
+    }
+    Ok(())
 }
 
 pub fn run(plan: &str, out: &str) -> Result {

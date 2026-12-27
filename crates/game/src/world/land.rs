@@ -413,6 +413,8 @@ impl Sheet {
 
 /// Metres from the middle of the hole to the end of the nearer far land.
 const REACH: f64 = 1056.0;
+/// The same of the land behind that, for a property.
+const MIDDLE: f64 = 2496.0;
 const CHUNK: usize = fairwhirl_content::terrain::TILE;
 
 /// One square of land. `step` is the vertex spacing in metres.
@@ -594,8 +596,8 @@ pub struct LandParts {
     joined: Vec<(Vec3, usize, [f32; 2], Mesh)>,
     /// Which larger pieces there are, by squares in a row and corner.
     there: std::collections::HashSet<(usize, IVec2)>,
-    /// The nearer ring, then the one behind it.
-    far: [Vec<Mesh>; 2],
+    /// The nearer ring, then those behind it.
+    far: Vec<Vec<Mesh>>,
     far_picture: Image,
     wild: Image,
     far_origin: Vec2,
@@ -674,7 +676,15 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
     let mid = middle(map);
     let wide = if light { 2.0 } else { 1.0 };
     let (a, heights, n) = distant(map, mid, REACH, 8.0 * wide, None);
-    let (b, _, _) = distant(map, mid, 7200.0, 48.0 * wide, Some((mid, REACH)));
+    // Islands and mountains of a property are drawn finer than the plain sea and land behind them, with
+    // fewer corners in all.
+    let behind = match map.land.baked() {
+        Some(_) => vec![
+            distant(map, mid, MIDDLE, 24.0 * wide, Some((mid, REACH))).0,
+            distant(map, mid, 7200.0, 96.0 * wide, Some((mid, MIDDLE))).0,
+        ],
+        None => vec![distant(map, mid, 7200.0, 48.0 * wide, Some((mid, REACH))).0],
+    };
     let wild = wild_picture(map, mid, &heights, n, if light { 8.0 } else { 4.0 });
     let far_picture = Image::new(
         Extent3d { width: n as u32, height: n as u32, depth_or_array_layers: 1 },
@@ -688,11 +698,11 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
         chunks,
         there: joined.iter().map(|(at, k, ..)| (*k, at.xz().as_ivec2())).collect(),
         joined,
-        far: if light {
-            [a.blocks(4), b.blocks(3)].map(|all| all.into_iter().map(small).collect())
-        } else {
-            [a.blocks(1), b.blocks(1)]
-        },
+        far: [(a, 4)]
+            .into_iter()
+            .chain(behind.into_iter().map(|b| (b, 3)))
+            .map(|(s, k)| if light { s.blocks(k).into_iter().map(small).collect() } else { s.blocks(1) })
+            .collect(),
         far_picture,
         far_origin: (mid - DVec2::splat(REACH)).as_vec2(),
         far_size: Vec2::splat((n - 1) as f32 * 8.0 * wide as f32),

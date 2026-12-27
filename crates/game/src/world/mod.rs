@@ -525,6 +525,9 @@ fn settle_light(
 /// Puts the sun behind the player's shoulder, on the side away from the sea,
 /// so the hole is lit from the front and water sparkles.
 fn sun_side(map: &HoleMap) -> f32 {
+    if let Some(s) = map.hole.sun {
+        return s as f32;
+    }
     let mid = map.land.axis().at(map.length() * 0.5);
     let sea = |x: f64| map.land.spot(mid + glam::DVec2::new(x, 0.0)).shore;
     if sea(160.0) < sea(-160.0) { -128.0 } else { 128.0 }
