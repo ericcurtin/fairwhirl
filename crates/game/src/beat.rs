@@ -2,7 +2,7 @@
 //! The game and the beat of the screen: when the next picture of the window is asked for, how
 //! long that takes, and how much work a frame is without the waiting.
 
-use crate::{app::Profile, display::median, handheld, pipes::Pipes, studio::Args};
+use crate::{app::Profile, display::median, even::Even, handheld, pipes::Pipes, studio::Args};
 use bevy::{
     prelude::*,
     render::{
@@ -174,7 +174,8 @@ fn drawn(mut turn: ResMut<Turn>) {
 }
 
 /// Some drivers wait when they are asked for a picture, others when they get it back.
-fn returned(turn: Res<Turn>) {
+fn returned(turn: Res<Turn>, even: Res<Even>) {
+    even.handed_over();
     let wait = turn.wait + since(turn.drawn);
     WAIT.store(wait, Relaxed);
     HELD.store(since(turn.got), Relaxed);
@@ -269,8 +270,13 @@ fn step(hz: Option<f32>, free: bool, most: Option<f32>) -> Option<f32> {
 
 /// Without a driver that waits, the game would draw as many pictures as it can. In handheld mode
 /// it draws every second one on most screens.
-fn keep(b: Res<Beat>, w: Query<&Window, With<PrimaryWindow>>, mut next: Local<Option<Instant>>) {
+fn keep(b: Res<Beat>, even: Res<Even>, w: Query<&Window, With<PrimaryWindow>>, mut next: Local<Option<Instant>>) {
     let free = w.single().is_ok_and(|w| w.present_mode == PresentMode::Mailbox);
+    if let Some(ms) = handheld::on().then(|| even.wait(handheld::MOST)).flatten() {
+        std::thread::sleep(Duration::from_secs_f32(ms.max(0.0) / 1000.0));
+        *next = Some(Instant::now() + Duration::from_secs_f32(1.0 / handheld::MOST));
+        return;
+    }
     let Some(step) = step(b.hz, free, handheld::on().then_some(handheld::MOST)) else { return };
     let (step, now) = (Duration::from_secs_f32(step), Instant::now());
     let due = next.filter(|t| *t + step > now && *t < now + step).unwrap_or(now);

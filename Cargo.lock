@@ -2904,6 +2904,8 @@ dependencies = [
  "ndk-sys",
  "serde",
  "serde_json",
+ "wayland-client",
+ "wayland-protocols",
  "wgpu",
  "windows-sys 0.61.2",
 ]

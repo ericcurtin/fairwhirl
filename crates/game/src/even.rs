@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every picture stays on the screen of a phone for the same number of its beats. A picture that is
-//! handed over without a time appears at the first beat after it is ready, so at 30 a second on a
-//! screen of 90 Hz some stay for two beats and some for four, and that looks uneven. Here each one
-//! is meant for a beat, and its frame begins early enough for it.
+//! Every picture stays on the screen for the same number of its beats, on phones and in handheld
+//! mode. A picture that is handed over without a time appears at the first beat after it is ready,
+//! so at 30 a second on a screen of 90 Hz some stay for two beats and some for four, and that looks
+//! uneven. Here each one is meant for a beat, and its frame begins early enough for it.
 
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
@@ -14,6 +14,8 @@ use std::{
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+mod wayland;
 
 /// The plan for the pictures, shared by the game and the drawing.
 #[derive(Resource, Clone, Default)]
@@ -26,9 +28,24 @@ impl Even {
         let now = android::now();
         self.0.lock().ok()?.next(now, most).map(|t| (t - now) as f32 / 1e6)
     }
+    /// The same on a computer, where only a Wayland desktop tells its beats. It takes every picture as
+    /// soon as it is ready, so that has to be in the middle between two of them.
     #[cfg(not(target_os = "android"))]
-    pub fn wait(&self, _: f32) -> Option<f32> {
-        None
+    pub fn wait(&self, most: f32) -> Option<f32> {
+        let now = now()?;
+        let mut p = self.0.lock().ok()?;
+        // Between two shorter ones there is not enough room for work that is not always the same.
+        p.beat().filter(|b| *b > 12 * MS)?;
+        p.next(now, most).map(|t| (t - now) as f32 / 1e6)
+    }
+
+    /// The desktop has the next picture.
+    pub fn handed_over(&self) {
+        #[cfg(not(target_os = "android"))]
+        if let (Some(now), Ok(mut p)) = (now(), self.0.lock()) {
+            p.handed.push_back(now);
+            keep(&mut p.handed, 8);
+        }
     }
 
     /// See `Plan::gaps`.
@@ -51,7 +68,53 @@ impl Plugin for EvenPlugin {
         app.insert_resource(even.clone());
         #[cfg(target_os = "android")]
         android::build(app, even);
+        #[cfg(not(target_os = "android"))]
+        if let Some(r) = app.get_sub_app_mut(bevy::render::RenderApp) {
+            r.insert_resource(even);
+        }
+        #[cfg(all(target_os = "linux", feature = "desktop"))]
+        if crate::handheld::on() {
+            app.add_systems(Update, wayland);
+        }
     }
+}
+
+/// Asks the desktop when it showed the pictures of the window.
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+fn wayland(
+    even: Res<Even>,
+    windows: Query<&bevy::window::RawHandleWrapper>,
+    mut desktop: Local<Option<Option<wayland::Desktop>>>,
+) {
+    use wgpu::rwh::{RawDisplayHandle as Display, RawWindowHandle as Window};
+    let Ok(w) = windows.single() else { return };
+    let desktop = desktop.get_or_insert_with(|| {
+        let (Display::Wayland(d), Window::Wayland(w)) = (w.get_display_handle(), w.get_window_handle()) else { return None };
+        // SAFETY: the window is there.
+        let new = unsafe { wayland::Desktop::new(d.display.as_ptr(), w.surface.as_ptr()) };
+        new.inspect_err(|e| info!("the desktop does not tell the beat of the screen: {e}")).ok()
+    });
+    if let (Some(d), Ok(mut p)) = (desktop, even.0.lock()) {
+        d.ask().into_iter().for_each(|(about, at, asked)| p.tell(about, at, asked));
+    }
+}
+
+/// The clock by which the system tells the times of the screen.
+#[cfg(target_os = "linux")]
+fn now() -> Option<Ns> {
+    read(libc::CLOCK_MONOTONIC)
+}
+
+#[cfg(target_os = "linux")]
+fn read(clock: libc::clockid_t) -> Option<Ns> {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: only writes to `t`.
+    let done = unsafe { libc::clock_gettime(clock, &mut t) };
+    (done == 0).then(|| t.tv_sec as Ns * 1_000_000_000 + t.tv_nsec as Ns)
+}
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+fn now() -> Option<Ns> {
+    None
 }
 
 /// Nanoseconds by the clock of the system, which the screen uses too.
@@ -98,6 +161,14 @@ pub struct Plan {
     made: VecDeque<Ns>,
     late: VecDeque<bool>,
     before: Option<(u32, Ns)>,
+    /// From the start of drawing until the picture is ready, where the screen does not hold it back.
+    work: Option<Ns>,
+    /// Times when the last pictures were handed over.
+    handed: VecDeque<Ns>,
+    /// So long before a beat the screen must have a picture at the latest.
+    need: Ns,
+    /// Times of the last pictures on the screen.
+    heard: VecDeque<Ns>,
     /// Milliseconds from one picture on the screen to the next.
     gaps: Vec<f32>,
     /// The screen does not do as it is told, so it is left alone.
@@ -134,7 +205,48 @@ impl Plan {
         self.seen - (self.seen - t).div_euclid(self.beat) * self.beat
     }
 
+    /// When a picture was on the screen of a computer, and about how long its beats are. It is the
+    /// first one that was handed over after `asked`.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    pub fn tell(&mut self, about: Ns, at: Ns, asked: Ns) {
+        let gap = self.heard.back().map(|before| at - before);
+        // Some do not know, and two questions may get one answer.
+        if about <= 0 || gap.is_some_and(|g| (0..about / 2).contains(&g)) {
+            return;
+        }
+        if let Some(gap) = gap {
+            let n = (gap + about / 2).div_euclid(about);
+            if !(1..=12).contains(&n) {
+                self.heard.clear();
+            }
+        }
+        self.heard.push_back(at);
+        keep(&mut self.heard, 64);
+        if let (Some(beat), Some(from)) = (self.beat(), self.handed.iter().find(|t| **t > asked)) {
+            let took = at - from;
+            // One that was just in time took `need`, one that just missed its beat took a beat more.
+            let off = (took - self.need).min(0) + (took - self.need - beat).max(0);
+            self.need = (self.need + off.clamp(-beat / 4, beat / 4) / 5).clamp(0, 5 * beat);
+            let work = self.work.get_or_insert(USUAL / 3);
+            *work += (self.need + beat / 2 - took).clamp(-beat, beat) / 20;
+            // A beat more or less is the same place between two of them.
+            if *work < MS {
+                *work += beat;
+            } else if *work > MOST - beat / 2 {
+                *work -= beat;
+            }
+        }
+        let Some((beat, at)) = fit(&self.heard, about) else { return };
+        if self.beat == 0 {
+            info!("the screen tells its beat: {:.2} ms", beat as f32 / 1e6);
+        }
+        self.hear(beat, Some(at));
+    }
+
     fn usual(&self) -> Ns {
+        if let Some(w) = self.work {
+            return w;
+        }
         let mut v: Vec<_> = self.made.iter().copied().collect();
         v.sort_unstable();
         v.get(v.len() / 2).copied().unwrap_or(USUAL).clamp(10 * MS, MOST)
@@ -145,17 +257,19 @@ impl Plan {
         let before = self.last.at;
         self.most = most;
         self.last = Due { id: self.last.id.wrapping_add(1), at: None };
-        if self.off || self.beat == 0 || (now - self.seen).abs() > STALE {
+        if self.off || self.beat == 0 || (now - self.seen).abs() > if self.work.is_some() { STALE / 4 } else { STALE } {
             self.send(now);
             return None;
         }
         let (step, usual) = (beats(self.beat, most) * self.beat, self.usual());
-        let lead = (usual + SPARE).min(MOST);
+        // Without anybody who holds it back it must not be ready before the beat before.
+        let spare = if self.work.is_some() { self.beat / 2 } else { SPARE };
+        let lead = (usual + spare).min(MOST);
         let soonest = self.from(now + usual);
         // Half a beat to the side keeps small errors from choosing the wrong one.
         let own = before.map(|t| self.from(t + step - self.beat / 2)).filter(|t| *t < now + lead + 2 * step);
         // After a slow frame the new time leaves room, or the next one would be late as well.
-        let at = own.filter(|t| *t >= soonest).unwrap_or_else(|| self.from(now + usual + SPARE / 2));
+        let at = own.filter(|t| *t >= soonest).unwrap_or_else(|| self.from(now + usual + spare / 2));
         self.last.at = Some(at);
         let start = now.max(at - lead);
         self.send(start);
@@ -213,6 +327,32 @@ impl Plan {
     }
 }
 
+/// Length and time of the last beat, from times that are each some milliseconds off. `about` only
+/// has to be good enough to count the beats from one to the next.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn fit(times: &VecDeque<Ns>, about: Ns) -> Option<(Ns, Ns)> {
+    let first = *times.front().filter(|_| times.len() >= 16)?;
+    let (mut n, mut before) = (0, first);
+    let points: Vec<(f64, f64)> = times
+        .iter()
+        .map(|t| {
+            n += (t - before + about / 2).div_euclid(about);
+            before = *t;
+            (n as f64, (t - first) as f64)
+        })
+        .collect();
+    let mean = |f: &dyn Fn(&(f64, f64)) -> f64| points.iter().map(f).sum::<f64>() / points.len() as f64;
+    let (x, y) = (mean(&|p| p.0), mean(&|p| p.1));
+    let beat = mean(&|p| (p.0 - x) * (p.1 - y)) / mean(&|p| (p.0 - x).powi(2));
+    // A clock that is not that of a real screen wanders, so where the beats are only the last say.
+    let rest: Vec<f64> = points.iter().rev().take(8).map(|p| p.1 - y - (p.0 - x) * beat).collect();
+    let side = rest.iter().sum::<f64>() / rest.len() as f64;
+    let off = (rest.iter().map(|r| (r - side).powi(2)).sum::<f64>() / rest.len() as f64).sqrt();
+    // Times anywhere between two beats would be 0.29 beats off.
+    let good = (0.8..1.25).contains(&(beat / about as f64)) && off < 0.18 * beat;
+    good.then(|| (beat as Ns, first + (y + side + (n as f64 - x) * beat) as Ns))
+}
+
 /// Only the last `n` stay.
 fn keep<T>(list: &mut VecDeque<T>, n: usize) {
     list.drain(..list.len().saturating_sub(n));
@@ -244,6 +384,8 @@ mod tests {
         Clock,
         /// The screen holds pictures back and tells when it showed them.
         Told,
+        /// The screen takes a picture as soon as it is ready and tells afterwards, as on computers.
+        Heard,
         /// The system takes a picture only at every second, third or fourth beat, and tells no more.
         Paced,
     }
@@ -251,13 +393,18 @@ mod tests {
     /// A game on a made-up phone: game, drawing and graphics card work side by side, and the screen
     /// takes a picture at the first beat it is ready for. The answer is the beats each one stayed.
     fn play(way: Way, hz: f64, jitter: f64, hitch: Option<usize>, frames: usize, seed: u64) -> Vec<Ns> {
+        play_on(way, hz, jitter, hitch, frames, seed, 5.0)
+    }
+
+    /// `takes`: milliseconds that the screen needs before its beat.
+    fn play_on(way: Way, hz: f64, jitter: f64, hitch: Option<usize>, frames: usize, seed: u64, takes: f64) -> Vec<Ns> {
         // The screen is never quite as fast as it says.
         let (mut dice, beat) = (Dice(seed), 1e9 / (hz * 1.0004));
         let at = |i: Ns| (i as f64 * beat) as Ns + 3 * MS;
         let mut plan = Plan::default();
         let pictures = if way == Way::Clock { 3 } else { 4 };
         let (mut now, mut drawn, mut card, mut due) = (0, 0, 0, 0);
-        let (mut on, mut done): (Vec<Ns>, Vec<Ns>) = default();
+        let (mut on, mut done, mut given): (Vec<Ns>, Vec<Ns>, Vec<Ns>) = default();
         let mut told = 0;
         let usual = beats(beat as Ns, 30.0);
         for k in 0..frames {
@@ -267,7 +414,15 @@ mod tests {
                 let i = (now as f64 / beat) as Ns / usual * usual;
                 plan.hear((beat * usual as f64) as Ns, Some(at(i)));
             }
-            let step = 1_000_000_000 / 30;
+            if way == Way::Heard {
+                while told < k && at(on[told]) < now {
+                    // The screen of the test bench said 60 Hz and had 57, and times were off by up to 3 ms.
+                    plan.tell((beat * 0.95) as Ns, at(on[told]) + dice.about(0.0, 1.5), given[told] - 1);
+                    told += 1;
+                }
+            }
+            // Whole beats, as the screen says.
+            let step = (usual as f64 * 1e9 / hz) as Ns;
             let start = if way == Way::Clock {
                 let to = if due + step > now { due } else { now };
                 due = to + step;
@@ -284,8 +439,10 @@ mod tests {
             drawn = begun + dice.about(20.0, jitter);
             card = card.max(drawn) + dice.about(24.0, jitter);
             // The screen takes a picture some time before its beat.
-            let ready = card + 5 * MS;
+            let ready = card + (takes * 1e6) as Ns;
             let wish = if way == Way::Told { plan.wish(plan.last) } else { None };
+            plan.handed.push_back(drawn);
+            given.push(drawn);
             let mut i = on.last().map_or(0, |l| l + 1);
             while at(i) < ready || (way == Way::Paced && i % usual != 0) || wish.is_some_and(|w| w >= at(i)) {
                 i += 1;
@@ -307,7 +464,10 @@ mod tests {
 
     /// Share of pictures that stayed for another time than the usual one, after the first second.
     fn uneven(on: &[Ns], usual: Ns) -> f64 {
-        let on = &on[30..];
+        odd(&on[30..], usual)
+    }
+
+    fn odd(on: &[Ns], usual: Ns) -> f64 {
         on.iter().filter(|b| **b != usual).count() as f64 / on.len() as f64
     }
 
@@ -335,6 +495,35 @@ mod tests {
                 assert_eq!(uneven(&on, usual), 0.0, "{hz} Hz, {seed}");
             }
         }
+    }
+
+    #[test]
+    fn a_picture_that_is_ready_between_two_beats_needs_nobody_to_hold_it() {
+        for hz in [50.0, 60.0, 75.0] {
+            for (jitter, takes) in [(2.0, 0.0), (2.0, 5.0), (2.0, 10.0), (6.0, 5.0)] {
+                let usual = beats((1e9 / hz) as Ns, 30.0);
+                // The first ten seconds are there to learn what the screen needs.
+                let all = |way| {
+                    (1..=20).map(|s| odd(&play_on(way, hz, jitter, None, 3600, s, takes)[300..], usual)).sum::<f64>() / 20.0
+                };
+                let (own, heard) = (all(Way::Clock), all(Way::Heard));
+                assert!(heard < own + 0.002 && (jitter > 2.0 || heard < 0.003), "{hz} Hz, {jitter}, {takes}: {own} {heard}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_beat_is_only_believed_where_there_is_one() {
+        let mut dice = Dice(5);
+        let even = (0..40).map(|i| i * 2 * 17_300_000 + dice.about(9.0, 2.0)).collect();
+        let (beat, at) = fit(&even, 16_667_000).unwrap();
+        assert!((beat - 17_300_000).abs() < 100_000 && (at - 78 * 17_300_000 - 9 * MS).abs() < 1_500_000, "{beat} {at}");
+        let mut t = 0;
+        let own = (0..40).map(|_| {
+            t += dice.about(41.0, 8.0);
+            t
+        });
+        assert_eq!(fit(&own.collect(), 16_667_000), None);
     }
 
     #[test]

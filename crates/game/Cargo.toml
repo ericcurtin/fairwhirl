@@ -16,7 +16,8 @@ default = ["desktop"]
 # them, see `platform.rs`, and this one only draws pictures with `--headless`.
 desktop = [
     "bevy/default_platform", "bevy/audio", "bevy/system_font_discovery",
-    "dep:chrono", "dep:fontique", "dep:lewton", "dep:windows-sys", "fairwhirl-sensors/default",
+    "dep:chrono", "dep:fontique", "dep:lewton", "dep:windows-sys", "dep:wayland-client", "dep:wayland-protocols",
+    "fairwhirl-sensors/default",
 ]
 # Android loads a library, not a program: the same code, built only on request.
 android = []
@@ -43,6 +44,9 @@ gltf = { version = "1.4", default-features = false, features = ["names", "utils"
 [target.'cfg(target_os = "linux")'.dependencies]
 fontique = { version = "0.11", default-features = false, features = ["fontconfig-dlopen"], optional = true }
 libc = "0.2"
+# When pictures were on the screen. The window library brings both anyway.
+wayland-client = { version = "0.31", features = ["dlopen", "system"], optional = true }
+wayland-protocols = { version = "0.32", features = ["client"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"], optional = true }
