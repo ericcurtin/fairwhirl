@@ -128,6 +128,7 @@ When a building, wall or rock of a course has changed, run `cargo xtask solids F
 There is nothing to do by hand. When every job of a CI run on `main` is green, the packages of that run become a release of that commit. One failed or cancelled job, and there is none.
 
 - **Version:** one more than the last release. To begin a new series, raise `version` in `Cargo.toml`, for example to `0.2.0`. `FAIRWHIRL_VERSION` tells the build, and `.github/version.sh` works it out.
+- **Manual:** [manual.md](manual.md) describes what players see. A test compares its tables and names with the game; the words around them are yours to keep true.
 - **Notes:** `.github/release-notes.md`. Keep the known faults true in the same commit that changes them.
 - **Android key:** the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASS`. It has to stay the same for ever, or phones refuse the update. CI compares its fingerprint.
 - **A rerun** never makes a second release, and never puts an older commit in front.

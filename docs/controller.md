@@ -1,5 +1,7 @@
 # Playing with a controller
 
+A part of [the manual](manual.md).
+
 Nothing in the game needs a mouse, a keyboard or a touch screen. Press any button and the line at the bottom of the screen shows what the buttons do at that moment. It goes away as soon as the mouse, a finger or a key is used.
 
 Buttons are named by where they are, because every maker prints something else on them.

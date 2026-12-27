@@ -260,10 +260,11 @@ fn medals(p: &mut Kids, c: &Ctx) {
 }
 
 /// A count or a distance, in the player's units.
-fn amount(m: Metric, v: f64, u: Units) -> String {
+pub(super) fn amount(m: Metric, v: f64, u: Units) -> String {
     match m {
         Metric::LongestDrive | Metric::LongestHoleOut => format!("{:.0} {}", u.distance(v), u.short()),
-        Metric::LongestPutt | Metric::ClosestPin => u.putt(v),
+        Metric::LongestPutt => u.putt(v),
+        Metric::ClosestPin => u.putt(v / 100.0),
         Metric::TotalDistance => {
             if u == Units::Yards {
                 format!("{:.0} miles", v / 1609.344)

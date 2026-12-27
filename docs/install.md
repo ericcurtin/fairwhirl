@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Install Fairwhirl
 
-Each link always gets the newest version.
+Each link always gets the newest version. How to play is in [the manual](manual.md).
 
 | You have | Download |
 | --- | --- |

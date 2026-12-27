@@ -4,6 +4,8 @@ Arcade golf in 3D with real ball physics, written in Rust. Play with a mouse, to
 
 No accounts, no ads, no purchases.
 
+**[The manual](docs/manual.md)**: how to play, the golfers, every hole with a tip, records, and playing with your real clubs.
+
 **Download and play** ([how to install it, step by step](docs/install.md))
 
 | System | Download |

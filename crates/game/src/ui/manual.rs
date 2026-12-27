@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Holds docs/manual.md against the game: numbers and names of the tables, and what stands on the pages.
+//! After a change the test prints the lines as they have to be.
+
+use super::{fits::*, *};
+use fairwhirl_content::{HoleMap, bot::Bag, golfers::MAX_LEVEL, hole_seed};
+use fairwhirl_core::{Club, Surface, progress::Metric, swing::Skill, units::YARD};
+use std::collections::BTreeSet;
+
+const BOOK: &str = include_str!("../../../../docs/manual.md");
+
+/// Lines that have to begin like this, but do not.
+fn missing(want: impl IntoIterator<Item = String>) -> String {
+    want.into_iter().filter(|w| !BOOK.lines().any(|l| l.starts_with(w.as_str()))).collect::<Vec<_>>().join("\n")
+}
+
+/// The first cell of each row under a heading.
+fn names(heading: &str) -> Vec<&'static str> {
+    let part = BOOK.split(heading).nth(1).unwrap_or_else(|| panic!("no {heading}"));
+    let part = part.split("\n#").next().unwrap_or_default();
+    let rows = part.lines().filter_map(|l| l.strip_prefix("| ")?.split(" | ").next());
+    rows.map(|n| n.trim_matches('*')).filter(|n| !n.is_empty() && !n.starts_with(['|', '-'])).collect()
+}
+
+#[test]
+fn the_manual_has_the_numbers_of_the_game() {
+    let (golfers, course) = (fairwhirl_content::golfers(), &fairwhirl_content::courses()[0]);
+    let mut want = vec![format!("| Club | {} |", golfers.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(" | "))];
+    let bags: Vec<Bag> = golfers.iter().map(|g| Bag::new(g.skill(1))).collect();
+    for c in Club::ALL.into_iter().filter(|c| *c != Club::Putter) {
+        let far = bags.iter().map(|b| format!("{:.0}", b.carry(c, 1.0) / YARD)).collect::<Vec<_>>();
+        want.push(format!("| {} | {} |", c.name(), far.join(" | ")));
+    }
+    for g in &golfers {
+        let shown = |s: Skill| [(s.strength - 0.80) / 0.40, s.control, s.spin, s.recovery, s.putting].map(|v| v as f32 * 100.0);
+        let both = shown(g.skill(1)).into_iter().zip(shown(g.skill(MAX_LEVEL)));
+        let cells = both.map(|(a, b)| format!("{a:.0} to {b:.0}")).collect::<Vec<_>>();
+        want.push(format!("| {} | {} |", g.name, cells.join(" | ")));
+        want.push(format!("**{}, {}.**", g.name, g.title));
+        want.push(format!("- Favourite: {}. Caddie: {}.", g.favourite.name().to_lowercase(), g.caddie_name()));
+    }
+    let mut long = [0.0; 3];
+    for (i, h) in course.holes.iter().enumerate() {
+        let map = HoleMap::new(h, hole_seed(course, i), 0);
+        let far @ [back, middle, front] = [0, 1, 2].map(|t| map.length_from(t) / YARD);
+        (0..3).for_each(|t| long[t] += far[t]);
+        let (n, name, par, index) = (i + 1, &h.name, h.par, h.index);
+        want.push(format!("**{n}. {name}** · par {par} · {back:.0} / {middle:.0} / {front:.0} yd · index {index}"));
+    }
+    let [back, middle, front] = long;
+    want.push(format!("- **Back, middle or front tees.** The whole course is {back:.0}, {middle:.0} or {front:.0} yards long."));
+    for s in [Surface::FirstCut, Surface::Rough, Surface::Sand, Surface::DeepRough] {
+        want.push(format!("| {} | {:.0}% |", s.label(), (1.0 - s.feel().speed) * 100.0));
+    }
+    want.extend(Putting::CHOICES.map(|p| format!("| {} | {} |", p.label(), p.rule(Units::Yards))));
+    let never = [Metric::TourWins, Metric::MatchWins, Metric::DailyEvents, Metric::Photos];
+    let medals = fairwhirl_content::awards::achievements();
+    for a in medals.iter().filter(|a| !never.contains(&a.metric)) {
+        let tiers = a.tiers.iter().map(|t| progress::amount(a.metric, *t, Units::Yards)).collect::<Vec<_>>();
+        want.push(format!("| {} | {} | {} |", a.name, a.text.replace("{}", "…"), tiers.join(", ")));
+    }
+    want.push(format!("There are {} medals", medals.len()));
+    let bad = missing(want);
+    assert!(bad.is_empty(), "docs/manual.md needs these lines:\n{bad}");
+}
+
+/// The first words in everything of one kind that can be chosen on the page.
+fn labels<C: Component>(app: &mut App, keep: impl Fn(&C) -> bool) -> Vec<String> {
+    (0..3).for_each(|_| app.update());
+    let w = app.world_mut();
+    let all: Vec<Entity> = w.query::<(Entity, &C)>().iter(w).filter(|x| keep(x.1)).map(|x| x.0).collect();
+    let first = |top: Entity| {
+        let mut todo = vec![top];
+        while let Some(e) = todo.pop() {
+            if let Some(t) = w.get::<Text>(e) {
+                return Some(t.0.clone());
+            }
+            todo.extend(w.get::<Children>(e).into_iter().flat_map(|c| c.iter()).rev());
+        }
+        None
+    };
+    all.into_iter().filter_map(first).collect()
+}
+
+#[test]
+fn the_manual_names_what_is_on_the_pages() {
+    let mut app = phone(UVec2::new(1920, 1080), 1.0, default());
+    app.world_mut().resource_mut::<Profile>().taught = true;
+    let check = |heading: &str, seen: Vec<String>| {
+        let book: BTreeSet<String> = names(heading).into_iter().map(String::from).collect();
+        let seen: BTreeSet<String> = seen.into_iter().collect();
+        assert_eq!(book, seen, "docs/manual.md on the left, the game on the right, under {heading}");
+    };
+    go(&mut app, Screen::Home);
+    let menu = |p: &Press| matches!(p.tap, Tap::Lesson | Tap::Go(_));
+    // The one at the bottom has the name of the player.
+    let seen = labels(&mut app, menu).into_iter().filter(|n| n != "Eric").collect();
+    check("\n## The main menu", seen);
+    for (tab, name) in ["Play", "Picture", "Sound", "Comfort", "Goals"].into_iter().enumerate() {
+        go(&mut app, Screen::Settings);
+        app.world_mut().resource_mut::<Desk>().tab = tab as u8;
+        check(&format!("\n### {name}"), labels(&mut app, |_: &Dial| true));
+    }
+    app.world_mut().resource_mut::<Profile>().settings.sensor = SensorKind::R10;
+    go(&mut app, Screen::Sensor);
+    check("\n### The monitor page", labels(&mut app, |_: &Dial| true));
+}

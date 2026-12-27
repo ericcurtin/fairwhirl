@@ -13,6 +13,8 @@ mod hints;
 pub mod hud;
 pub mod ink;
 pub mod kit;
+#[cfg(test)]
+mod manual;
 mod menus;
 mod players;
 mod progress;

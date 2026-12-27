@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Launch monitors
 
-Fairwhirl can take real shots from a launch monitor. The real shot decides the result: there are no stat boosts.
+How to connect one, what has been tested, and how measured shots are treated. How to play with it is in [the manual](manual.md#playing-with-a-launch-monitor).
 
 **One device has measured real shots:** an Approach R10, in a round with real balls on a Windows 11 laptop. Nobody has compared its numbers with another monitor yet. Everything else was tested with synthetic data, or frames recorded by the authors of the drivers.
 
@@ -72,23 +72,15 @@ Ball speed, launch angle, direction, spin and spin axis go into the flight as th
 - **Air:** density comes from altitude, temperature and humidity. Wind is stronger higher up.
 - **Lies:** a bad lie takes a fixed share, shown before the shot. First cut 3% of ball speed and 10% of spin, rough 10% and 35%, sand 20% and 20%, deep rough 24% and 55%. The setting has Realistic, Light (half) and Off.
 - **Ground:** firmness changes bounce and run. Green speed is given in feet on the stimpmeter.
-- **The day:** wind, temperature, altitude, humidity, ground, green speed and lies are on the Launch monitor page. The standard day is 24 °C (75 °F) at sea level with the wind of the course.
+- **The day:** you set it on the Launch monitor page. The standard day is 24 °C (75 °F) at sea level with the wind of the course.
 
 Checked against published averages from driver to pitching wedge, for tour players and amateurs (`crates/core/tests/published.rs`, with sources): carry within 4%, height within 3 yards, landing angle within 6 degrees, total distance within 3%. Tops, thin and fat shots, shanks, hooks, slices and shots with too little spin have tests too.
 
-After each shot the screen shows carry, total, offline, ball speed, launch angle, direction, height, spin, spin axis and landing angle, and club speed, smash, path and face when the monitor sends them. Estimated values are marked ≈. **Mulligan** (or the M key) takes a shot back.
-
-After a ball in the water you play on from where it crossed. **Drop past the water** (or the X key) takes you to the far side instead, for the same penalty, and a second press brings you back.
-
-Once the game has seen a few of your shots, the course page says which tees suit your carries. You choose.
+After each shot the screen shows carry, total, offline, ball speed, launch angle, direction, height, spin, spin axis and landing angle, and club speed, smash, path and face when the monitor sends them.
 
 ## Which club
 
-A monitor sees the ball, not the club, and nothing about the shot depends on the club on the screen. The game suggests one, as advice only.
-
-After the shot it says which club that probably was, worked out from ball speed, launch angle, spin and club speed. Neighbouring clubs give nearly the same numbers, so this is a guess. The arrows beside it (or the up and down keys) put it right, the tick confirms it. A club you picked by hand counts as confirmed, unless the numbers cannot be its.
-
-Numbers for each club are only kept for shots with a confirmed or unmistakable club. All others appear under **Any club**. A slow, low ball on the green is a putt, without being told.
+A monitor sees the ball, not the club. After the shot the game works out which one it probably was from ball speed, launch angle, spin and club speed. Neighbouring clubs give nearly the same numbers, so this is a guess that you can correct. A club you picked by hand counts as confirmed, unless the numbers cannot be its. A slow, low ball on the green is a putt, without being told.
 
 ## Phones and tablets
 
