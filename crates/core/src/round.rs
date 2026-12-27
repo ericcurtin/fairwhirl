@@ -337,15 +337,27 @@ fn can_drop(p: DVec2, ground: &impl Ground) -> bool {
         && has_room(p, ground)
 }
 
-/// No wall in the way of a swing, of whoever stands at the ball or of a look at it.
+/// How far from the ball whoever plays it stands, metres, on either side and whatever they aim at.
+const STANCE: f64 = 0.75;
+
+/// No bush at the ball or where somebody would stand to play it.
+fn can_stand(p: DVec2, ground: &impl Ground) -> bool {
+    let round = (0..16).map(|i| DVec2::from_angle(i as f64 * core::f64::consts::FRAC_PI_8) * STANCE);
+    let free = |q: DVec2| [0.6, 0.9, 1.2].iter().all(|up| !ground.thicket(DVec3::new(q.x, ground.height(q.x, q.y) + up, q.y)));
+    free(p) && round.into_iter().all(|d| free(p + d))
+}
+
+/// No wall in the way of a swing, of whoever stands at the ball or of a look at it, and no bush to stand in.
 pub fn has_room(p: DVec2, ground: &impl Ground) -> bool {
     let floor = DVec3::new(p.x, ground.height(p.x, p.y), p.y);
     let free = |up: f64, way: DVec3| ground.wall(floor + DVec3::Y * up, floor + DVec3::Y * up + way).is_none();
     let round = (0..16).map(|i| DVec2::from_angle(i as f64 * core::f64::consts::FRAC_PI_8) * 2.2);
-    free(0.25, DVec3::Y * 3.0) && round.into_iter().all(|d| [0.25, 1.2].iter().all(|up| free(*up, DVec3::new(d.x, 0.0, d.y))))
+    free(0.25, DVec3::Y * 3.0)
+        && round.into_iter().all(|d| [0.25, 1.2].iter().all(|up| free(*up, DVec3::new(d.x, 0.0, d.y))))
+        && can_stand(p, ground)
 }
 
-/// The nearest place with room to play a ball that lies against a wall, no nearer the hole.
+/// The nearest place with room to play a ball that lies against a wall or in a bush, no nearer the hole.
 /// `None` where the ball can be played as it lies.
 pub fn relief(ball: DVec3, pin: DVec2, ground: &impl Ground) -> Option<DVec3> {
     let at = DVec2::new(ball.x, ball.z);
@@ -586,6 +598,32 @@ mod tests {
             let cut = (a.z + 40.0) * (b.z + 40.0) < 0.0 && a.y.min(b.y) < 1.5;
             cut.then(|| Wall { at: a.lerp(b, (a.z + 40.0) / (a.z - b.z)) + normal * 1e-3, normal, off: DVec2::X })
         }
+    }
+
+    /// A round bush as wide as a man is tall, 40 m on.
+    struct Bush;
+    impl Ground for Bush {
+        fn height(&self, _: f64, _: f64) -> f64 {
+            0.0
+        }
+        fn surface(&self, _: f64, _: f64) -> Surface {
+            Surface::Rough
+        }
+        fn thicket(&self, p: DVec3) -> bool {
+            p.y < 2.0 && DVec2::new(p.x, p.z + 40.0).length() < 1.0
+        }
+    }
+
+    #[test]
+    fn a_ball_in_a_bush_is_dropped_beside_it() {
+        let pin = DVec2::new(0.0, -150.0);
+        for (x, z) in [(0.0, -40.0), (1.5, -40.0), (-0.9, -41.2), (0.4, -38.6)] {
+            let to = relief(DVec3::new(x, 0.0, z), pin, &Bush).expect("no room");
+            let far = DVec2::new(to.x, to.z + 40.0).length();
+            assert!((1.6..3.2).contains(&far), "{far:.2} m from the middle");
+            assert!(DVec2::new(to.x, to.z).distance(pin) >= DVec2::new(x, z).distance(pin), "nearer the hole");
+        }
+        assert_eq!(relief(DVec3::new(2.0, 0.0, -40.0), pin, &Bush), None, "there is room beside it");
     }
 
     #[test]

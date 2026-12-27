@@ -166,6 +166,10 @@ pub trait Ground {
     fn leaves(&self, _p: DVec3) -> f64 {
         0.0
     }
+    /// Whether a bush grows here, too thick to stand in.
+    fn thicket(&self, _p: DVec3) -> bool {
+        false
+    }
     fn post(&self, _p: DVec3) -> Option<Post> {
         None
     }

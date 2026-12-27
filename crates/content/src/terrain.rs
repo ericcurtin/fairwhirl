@@ -1397,6 +1397,10 @@ impl Ground for HoleMap {
     fn leaves(&self, p: DVec3) -> f64 {
         self.crowns(p, |_| 0.0, |r, v| r * r + v * v < 0.86)
     }
+    fn thicket(&self, p: DVec3) -> bool {
+        // A hand's width of twigs around what stops a ball.
+        self.crowns(p, |k| if k.build().bushy() { 0.2 } else { f64::NEG_INFINITY }, |r, v| r * r + v * v < 1.0) > 0.0
+    }
     fn post(&self, p: DVec3) -> Option<Post> {
         let key = (libm::floor(p.x / HASH_CELL) as i32, libm::floor(p.z / HASH_CELL) as i32);
         let at = DVec2::new(p.x, p.z);

@@ -213,6 +213,45 @@ fn nothing_solid_lets_a_ball_through() {
     assert!(missed.is_empty(), "never hit: {missed:?}");
 }
 
+/// A ball beside or in a bush of any hole: whoever plays it, from either side, does not stand in the bush.
+#[test]
+fn nobody_stands_in_a_bush() {
+    let (mut all, mut moved, mut furthest, mut stuck) = (0, 0, 0.0f64, vec![]);
+    for (hole, map) in maps() {
+        let bushes: Vec<_> = map.plants.iter().filter(|p| p.kind.build().bushy()).collect();
+        for b in bushes.iter().step_by(bushes.len().div_ceil(150).max(1)) {
+            for i in 0..16 {
+                let p = b.pos.xz() + DVec2::from_angle(i as f64 * 2.4) * (i as f64 * 0.25);
+                let lie = map.surface(p.x, p.y);
+                if !map.covers(p.x, p.y) || map.out_of_bounds(p.x, p.y) || lie == Surface::Water {
+                    continue;
+                }
+                let ball = DVec3::new(p.x, map.height(p.x, p.y), p.y);
+                all += 1;
+                let on = relief(ball, map.pin, &map);
+                let q = on.map_or(p, |o| o.xz());
+                if !has_room(q, &map) {
+                    stuck.push(format!("{hole} at {p:.1}"));
+                    continue;
+                }
+                moved += u32::from(on.is_some());
+                furthest = furthest.max(q.distance(p));
+                assert!(q.distance(map.pin) >= p.distance(map.pin) - 1e-9, "{hole}: nearer the hole");
+                for left in [-1.0, 1.0] {
+                    let way = (map.pin - q).normalize_or(DVec2::NEG_Y);
+                    let foot = q + way.perp() * 0.75 * left;
+                    // A twig at the elbow is no harm.
+                    let foot = foot + (q - foot) * 0.1;
+                    let up = DVec3::new(foot.x, map.height(foot.x, foot.y) + 0.9, foot.y);
+                    assert!(!map.thicket(up), "{hole}: stands in a bush at {foot:.1}");
+                }
+            }
+        }
+    }
+    println!("{all} balls, {moved} moved, at most {furthest:.1} m, {} without a place: {stuck:?}", stuck.len());
+    assert!(all > 1000 && moved * 10 > all && stuck.len() * 200 <= all as usize, "{all}, {moved}, {stuck:?}");
+}
+
 /// The same land, with or without its walls, and whether a ball met one.
 struct Land<'a>(&'a HoleMap, bool, std::cell::Cell<bool>);
 
@@ -239,6 +278,9 @@ impl Ground for Land<'_> {
     }
     fn post(&self, p: DVec3) -> Option<fairwhirl_core::ground::Post> {
         self.0.post(p)
+    }
+    fn thicket(&self, p: DVec3) -> bool {
+        self.0.thicket(p)
     }
 }
 
