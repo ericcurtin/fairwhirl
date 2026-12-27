@@ -7,7 +7,10 @@ use super::{
     water::mirrored,
 };
 use crate::quality::{Quality, Tier};
-use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, platform::collections::HashMap, prelude::*};
+use bevy::{
+    camera::visibility::VisibilityRange, light::NotShadowCaster, platform::collections::HashMap, prelude::*,
+    render::render_resource::Face,
+};
 use fairwhirl_content::{HoleMap, course::file_name, terrain::is_town};
 use std::collections::BTreeSet;
 
@@ -26,6 +29,19 @@ pub struct Yard {
     flows: Flows,
     /// Metres from which plainer versions are shown.
     plain: f32,
+}
+
+/// At the end of the name of a club for a left-handed player: the same model mirrored.
+pub const LEFT: &str = "_left";
+
+/// A mirrored shape shows its other faces: the engine leaves out those in front and one looks into it.
+fn inside_out(made: &Made, plain: &mut Assets<StandardMaterial>) -> Made {
+    let turned = |mat: &Handle<StandardMaterial>, plain: &mut Assets<StandardMaterial>| {
+        let mut m = plain.get(mat).cloned().unwrap_or_default();
+        m.cull_mode = m.cull_mode.map(|f| if f == Face::Back { Face::Front } else { Face::Back });
+        plain.add(m)
+    };
+    made.iter().map(|(mesh, mat, t)| (mesh.clone(), turned(mat, plain), *t)).collect()
 }
 
 /// The models that a site needs.
@@ -67,7 +83,11 @@ impl Yard {
                     moves.insert((site.to_string(), i), m);
                 }
             }
-            models.insert(site.to_string(), parts.standard(kit, name, plain));
+            let made = parts.standard(kit, name, plain);
+            if ["club_", "putter_", "flagstick"].iter().any(|n| site.starts_with(n)) {
+                models.insert(format!("{site}{LEFT}"), inside_out(&made, plain));
+            }
+            models.insert(site.to_string(), made);
         }
         Self { models, moves, flows: Flows::new(flow), plain: self::plain(q) }
     }

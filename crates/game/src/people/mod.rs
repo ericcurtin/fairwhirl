@@ -996,6 +996,7 @@ fn act(
         // The club in hand.
         if let Some(c) = club {
             let name = if wrestles { "flagstick".into() } else { club_model(c, &book.golfer(&a.id).putter) };
+            let name = if left { format!("{name}{}", crate::world::sites::LEFT) } else { name };
             let mut held = base * club_place(&s, left);
             if wrestles {
                 held = held * Transform::from_xyz(0.0, -POLE, 0.0);
