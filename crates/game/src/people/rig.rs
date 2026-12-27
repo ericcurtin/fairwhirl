@@ -46,6 +46,9 @@ pub struct Hand {
     pub lock: f32,
     /// Moves the elbow: added to its usual direction.
     pub elbow: Vec3,
+    /// 1 goes along with the head, wherever that is: `by` from the chin, in the axes of the head.
+    pub chin: f32,
+    pub by: Vec3,
 }
 
 impl Hand {
@@ -134,6 +137,8 @@ impl Pose {
             a.point += b.point * w;
             a.lock += b.lock * w;
             a.elbow += b.elbow * w;
+            a.chin += b.chin * w;
+            a.by += b.by * w;
         }
         self.grip += o.grip * w;
         self.shaft += o.shaft * w;
@@ -253,7 +258,7 @@ impl Pose {
         let x = |v: Vec3| Vec3::new(-v.x, v.y, v.z);
         let a = |v: Vec3| Vec3::new(-v.x, v.y, -v.z);
         let foot = |f: Foot| Foot { at: x(f.at), yaw: -f.yaw, heel: f.heel };
-        let hand = |h: Hand| Hand { at: x(h.at), palm: x(h.palm), fingers: x(h.fingers), elbow: x(h.elbow), ..h };
+        let hand = |h: Hand| Hand { at: x(h.at), palm: x(h.palm), fingers: x(h.fingers), elbow: x(h.elbow), by: x(h.by), ..h };
         let mut face = self.face;
         face.swap(0, 1);
         Pose {
@@ -349,6 +354,8 @@ pub struct Skeleton {
     body: Vec<Tube>,
     /// The underside of each shoe from the ball of the foot, and what goes with the toes.
     soles: [Vec<(Vec3, bool)>; 2],
+    /// The chin, from the joint of the head.
+    chin: Vec3,
 }
 
 /// Both hands at rest, and on the club: lead and trail hand for right and left
@@ -499,7 +506,17 @@ impl Skeleton {
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
         let fit = (1.0 - (0.885 - (bones[ids.upper[0]].pos.y - arm)) / 0.35).clamp(0.86, 1.05);
-        let mut me = Self { bones, size, arm, fit, ids, hands: None, body: vec![], soles: default() };
+        let mut me = Self {
+            bones,
+            size,
+            arm,
+            fit,
+            ids,
+            hands: None,
+            body: vec![],
+            soles: default(),
+            chin: Vec3::new(0.0, -0.10, 0.08) * size,
+        };
         me.hands = me.ids.fingers.map(|all| {
             Hands::new([0, 1].map(|s| {
                 let (f, a, n, long) = me.palm(s);
@@ -540,6 +557,9 @@ impl Skeleton {
         for h in id.hair.iter().flatten() {
             parts.push(((Part::Bone(*h), *h), "hair", b[*h].rot * Vec3::Y, vec![*h]));
         }
+        let ahead =
+            skin.iter().filter(|p| p.1 == id.head).map(|p| p.0 - b[id.head].pos).filter(|p| p.x.abs() < 0.012 && p.z > 0.07);
+        self.chin = ahead.reduce(|a, b| if b.y < a.y { b } else { a }).unwrap_or(self.chin);
         for s in 0..2 {
             // The lowest points of the shoe, one for each two centimetres.
             let mut low = std::collections::HashMap::new();
@@ -863,6 +883,13 @@ impl Skeleton {
         d[id.neck] = Some(chest.slerp(head, 0.42));
         place(&mut at, &d, id.head);
         d[id.head] = Some(head);
+        // A hand at the chin.
+        let chin = at[id.head] + head * self.chin;
+        let pose = &pose.with(|p| {
+            for h in &mut p.hands {
+                h.at = h.at.lerp((chin + head * h.by * k) / k, h.chin.clamp(0.0, 1.0));
+            }
+        });
         for (chain, i, h) in id.hair.iter().flat_map(|c| c.iter().enumerate().map(move |(i, h)| (c, i, h))) {
             let s = [0.35, 0.65, 0.85, 1.0].get(i).copied().unwrap_or(1.0);
             // The ends come after the roots.

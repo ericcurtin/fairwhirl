@@ -1096,6 +1096,16 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
     p
 }
 
+/// The same with less motion: a nod, or a shake of the head.
+pub fn little(style: SwingStyle, f: Feeling, t: f32) -> Pose {
+    let mut p = if matches!(f, Feeling::Cross | Feeling::Furious) { shake_head(t) } else { nod(t) };
+    if matches!(f, Feeling::Record | Feeling::Thrilled | Feeling::Pleased) {
+        p.face[SMILE] = 0.9;
+    }
+    manner(style, &mut p);
+    p
+}
+
 /// Whether the club flies this time.
 pub fn hurls(style: SwingStyle, f: Feeling, n: u32) -> bool {
     style == SwingStyle::SlapShot && f == Feeling::Furious && n.is_multiple_of(2)
@@ -1103,7 +1113,7 @@ pub fn hurls(style: SwingStyle, f: Feeling, n: u32) -> bool {
 
 /// Whether the bag is kicked this time.
 pub fn boots(style: SwingStyle, f: Feeling, n: u32) -> bool {
-    style == SwingStyle::SlapShot && f == Feeling::Cross && n % 2 == 1
+    style == SwingStyle::SlapShot && f == Feeling::Cross && n % 3 == 1
 }
 
 /// A run in place with a fist wheeling, then both arms up.

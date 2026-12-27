@@ -3,7 +3,7 @@ use super::*;
 use crate::app::{Conditions, Here, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
-use crate::people::act::{calm, count, says, stay};
+use crate::people::act::{calm, draw, says, stay};
 use crate::roster::Roster;
 use crate::world::{Loaded, Whole};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
@@ -44,6 +44,7 @@ pub fn begin(
             whole: true,
             rules: Vec::new(),
             tees: p.settings.rule.tees,
+            felt: default(),
         });
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
@@ -172,6 +173,7 @@ impl Game {
             live: None,
             tape: None,
             feeling: Feeling::Calm,
+            way: 0,
             cheer: None,
             clean: vec![true; n],
             line: None,
@@ -607,7 +609,7 @@ pub fn advance(
             let wait: f32 = if g.plays[turn].finished.is_some() {
                 2.4
             } else {
-                stay(book.golfer(&round.players[turn].golfer), g.feeling, count(&g, &round)).max(2.0)
+                stay(book.golfer(&round.players[turn].golfer), &g, &round, profile.settings.calm).max(2.0)
             };
             // Time to enjoy a record. Any press, or the next real shot, cuts it short.
             let wait = wait.max(g.cheer.map_or(0.0, crate::party::length));
@@ -679,7 +681,7 @@ impl Desk<'_, '_> {
             let size = c.size();
             g.cheer = Some(size.max(g.cheer.unwrap_or(size)));
             if size > Size::Short {
-                g.feeling = Feeling::Record;
+                (g.feeling, g.way) = (Feeling::Record, 0);
                 g.motion = Motion::Feel(Feeling::Record, 0.0);
             }
             moments.write(Moment::Cheer(size));
@@ -845,6 +847,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         _ => Feeling::Calm,
     };
     g.feeling = feeling;
+    g.way = draw(desk.book.golfer(&round.players[turn].golfer).style, feeling, round);
     g.motion = Motion::Feel(feeling, 0.0);
     g.tape = Some(Tape { live: l });
     moments.write(Moment::Rest { outcome, left: left as f32, feeling });
@@ -1192,6 +1195,7 @@ mod tests {
             whole: true,
             rules: vec![],
             tees: Tees::Back,
+            felt: default(),
         };
         let rule = me.settings.rule;
         app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, rule, with_sensor: sensor, plan });

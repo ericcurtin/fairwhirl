@@ -132,6 +132,8 @@ pub struct Actor {
     going: going::Going,
     /// How they stood when the shot was over.
     stood: Option<Pose>,
+    /// How much higher the ground is where they have gone since, metres.
+    higher: f32,
     last: Vec3,
     blink: f32,
     skip: u8,
@@ -220,6 +222,7 @@ impl Actor {
             since: None,
             going: default(),
             stood: None,
+            higher: 0.0,
             last: Vec3::ZERO,
             blink: 1.0,
             skip: 0,
@@ -746,7 +749,7 @@ fn act(
                 }
                 (want, rate) = swing_pose(&st, a.style, motion, t);
                 let under = |p: Vec3| (ground(at + turn * mirror(p) * k) - at.y) / k;
-                if let Some((p, s)) = act::before(a.style, g, round, st.ball, under) {
+                if let Some((p, s)) = act::before(a.style, g, round, st.ball, under).filter(|_| !profile.settings.calm) {
                     (want, spare, rate) = (p, s, 14.0);
                     a.going.stop();
                 } else if !replay {
@@ -758,23 +761,31 @@ fn act(
                     (want.look, want.face) = (Quat::from_rotation_y(-turn.to_radians()) * Vec3::X, face);
                 }
                 if let Motion::Feel(f, since) = motion {
-                    let (n, s) = (act::count(g, round), act::felt(g, round, since));
+                    let (n, s) = (g.way, act::felt(g, round, since));
+                    let acting = act::acting(round, profile.settings.calm, f);
+                    let full = acting == act::Acting::Full;
                     let now = a.pose.map_or_else(moves::hold_club, |p| if left { p.mirror() } else { p });
                     let from = *a.stood.get_or_insert(now);
-                    (want, rate) = score::feels(a.style, f, s, n, &from);
-                    if a.style == SwingStyle::Elegant && f == Feeling::Pleased && n % 3 == 2 {
+                    (want, rate) = match acting {
+                        act::Acting::Full => score::feels(a.style, f, s, n, &from),
+                        act::Acting::Little => {
+                            (moves::little(a.style, f, s).with(|p| p.root_yaw += score::CAMERA), moves::settle(s))
+                        }
+                        act::Acting::No => (moves::hold_club().with(|p| p.root_yaw += score::CAMERA), moves::settle(s)),
+                    };
+                    if full && a.style == SwingStyle::Elegant && f == Feeling::Pleased && n % 3 == 2 {
                         (want, spare) = show::autograph(s);
                         want.root_yaw += score::CAMERA;
                     }
-                    wrestles = act::wrestles(a.style, g, round, &director);
+                    wrestles = act::wrestles(a.style, g, round, &director, profile.settings.calm);
                     if wrestles {
                         // He is at it when the camera comes to him.
                         want = show::wrestle((since - 1.1).max(0.0)).with(|p| p.root_yaw += score::CAMERA);
                     }
-                    if a.style == SwingStyle::Elegant && f == Feeling::Calm {
+                    if full && a.style == SwingStyle::Elegant && f == Feeling::Calm {
                         show_phone = (PHONE.0..PHONE.1).contains(&s);
                     }
-                    if !wrestles && moves::hurls(a.style, f, n) && s > THROW.0 {
+                    if full && !wrestles && moves::hurls(a.style, f, n) && s > THROW.0 {
                         thrown = Some(s - THROW.0);
                     }
                 }
@@ -961,15 +972,20 @@ fn act(
             _ => want,
         };
         // The ground under the feet where they are now, not where they are going.
+        let who = a.who;
         let under = |f: &rig::Foot, off: Vec3| {
-            if matches!(a.who, Who::Fan { .. } | Who::Model) {
+            if matches!(who, Who::Fan { .. } | Who::Model) {
                 return 0.0;
             }
             let p = (pose.root + Quat::from_rotation_y(pose.root_yaw.to_radians()) * f.at) * k;
             let off = Quat::from_rotation_y(pose.root_yaw.to_radians()) * off;
             (ground(place.translation + place.rotation * (p + off)) - place.translation.y).clamp(-0.4, 0.4)
         };
-        let feet = [0, 1].map(|s| under(&pose.feet[s], Vec3::ZERO));
+        let mut feet = [0, 1].map(|s| under(&pose.feet[s], Vec3::ZERO));
+        // Whoever goes a few steps goes up and down with the ground, hands and club and all.
+        let goal = if a.stood.is_some() { feet[0].midpoint(feet[1]) } else { 0.0 };
+        a.higher = if a.pose.is_none() { goal } else { a.higher + (goal - a.higher) * (1.0 - (-dt * 7.0).exp()) };
+        feet = feet.map(|f| f - a.higher);
         let slope = [0, 1].map(|s| {
             let rise = |way: Vec3| (under(&pose.feet[s], way * 0.1) - under(&pose.feet[s], way * -0.1)) / 0.2;
             Vec2::new(rise(Vec3::X), rise(Vec3::Z)).clamp_length_max(0.6)
@@ -1005,8 +1021,11 @@ fn act(
             }
         }
 
-        let base =
-            Transform { translation: pose.root * k, rotation: Quat::from_rotation_y(pose.root_yaw.to_radians()), ..default() };
+        let base = Transform {
+            translation: pose.root * k + Vec3::Y * a.higher,
+            rotation: Quat::from_rotation_y(pose.root_yaw.to_radians()),
+            ..default()
+        };
         let mut s = skel.go_on(&whole, &mut pose, feet, slope, a.hair.map(|h| h.0), rate, dt);
         a.pose = Some(pose);
         if !s.hem.is_empty() {

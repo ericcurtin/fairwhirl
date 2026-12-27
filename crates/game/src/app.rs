@@ -322,6 +322,8 @@ pub struct Player {
     /// The putting rule of each hole played.
     pub rules: Vec<String>,
     pub tees: Tees,
+    /// How often they have felt each way in this round.
+    pub felt: [u32; 6],
 }
 
 /// The round being played, or the last one played.

@@ -188,6 +188,8 @@ pub struct Game {
     pub live: Option<Live>,
     pub tape: Option<Tape>,
     pub feeling: Feeling,
+    /// Which of several ways to show it.
+    pub way: u32,
     /// The celebration that runs, if one does.
     pub cheer: Option<Size>,
     /// Off after a mulligan on this hole, for each player.
@@ -470,6 +472,7 @@ mod tests {
                 whole: true,
                 rules: vec![],
                 tees: default(),
+                felt: default(),
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {

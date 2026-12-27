@@ -119,6 +119,7 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
             whole: true,
             rules: vec![],
             tees: Tees::Back,
+            felt: default(),
         })
         .collect();
     let seats = players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();

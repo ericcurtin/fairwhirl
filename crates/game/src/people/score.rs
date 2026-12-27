@@ -154,7 +154,19 @@ const WAIST: f32 = 1.08;
 pub fn of(style: SwingStyle, f: Feeling, n: u32) -> Option<&'static Score> {
     match (style, f) {
         (SwingStyle::SlapShot, Feeling::Thrilled) if n % 3 == 2 => Some(&RIFF),
+        (SwingStyle::SlapShot, Feeling::Cross) if n % 3 == BOX => Some(&SIN_BIN),
         _ => None,
+    }
+}
+
+/// How many ways somebody has to show a feeling.
+pub fn ways(style: SwingStyle, f: Feeling) -> u32 {
+    match (style, f) {
+        (SwingStyle::SlapShot, Feeling::Thrilled | Feeling::Cross) => 3,
+        (SwingStyle::SlapShot, Feeling::Furious) => 2,
+        (SwingStyle::Elegant, Feeling::Pleased) => 3,
+        (SwingStyle::Elegant, Feeling::Thrilled) => 2,
+        _ => 1,
     }
 }
 
@@ -298,7 +310,8 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
     // One eye open, the one on the side of the camera.
     let peeks = stays.with(|p| {
         p.look = v(-0.75, 0.12, 0.8);
-        p.face = face(&[(1, 1.0), (SMILE, 0.5), (JAW, 0.2), (BROWS, 0.9)]);
+        p.tilt = 9.0;
+        p.face = face(&[(1, 1.0), (SURPRISE, 0.5), (SMILE, 0.4), (JAW, 0.15), (BROWS, 1.0)]);
     });
     let caught = base.with(|p| {
         p.hips.y = -0.03;
@@ -322,24 +335,24 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
         plays(beat(3.55), Flow, low),
         plays(beat(3.82), Flow, falls.with(|p| p.hips.y = 0.05)),
         plays(beat(4.05), Out, air),
-        plays(beat(4.2), Flow, air),
-        plays(beat(4.55), Flow, falls.with(|p| p.hips.y = 0.02)),
-        plays(beat(4.80), Flow, lands),
+        plays(beat(4.32), Flow, air),
+        plays(beat(4.67), Flow, falls.with(|p| p.hips.y = 0.02)),
+        plays(beat(4.92), Flow, lands),
         plays(
-            beat(5.06),
+            beat(5.18),
             Flow,
             lands.with(|p| p.hands[1] = hand(v(-0.50, 1.10, 0.46), past.hands[1].palm, past.hands[1].fingers)),
         ),
-        plays(beat(5.50), Flow, ends.with(|p| p.hands[1] = round.hands[1])),
-        plays(beat(6.00), Out, ends),
-        plays(beat(6.7), Flow, stays),
-        plays(beat(7.0), Out, peeks),
-        plays(beat(7.7), Flow, peeks),
-        key(beat(8.3), Flow, caught),
-        key(beat(8.9), Flow, caught),
-        key(beat(9.6), Out, coughs),
-        key(beat(10.0), Flow, coughs),
-        key(beat(10.8), Flow, done),
+        plays(beat(5.62), Flow, ends.with(|p| p.hands[1] = round.hands[1])),
+        plays(beat(6.12), Out, ends),
+        plays(beat(6.82), Flow, stays),
+        plays(beat(7.12), Out, peeks),
+        plays(beat(7.82), Flow, peeks),
+        key(beat(8.42), Flow, caught),
+        key(beat(9.02), Flow, caught),
+        key(beat(9.72), Out, coughs),
+        key(beat(10.12), Flow, coughs),
+        key(beat(10.92), Flow, done),
     ]);
     let step = |foot, at, long, to, yaw, high| Step { foot, at, long, to, yaw, high };
     let steps = vec![
@@ -353,10 +366,198 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
         step(0, beat(3.02), 0.15, v(0.24, 0.0, 0.12), 16.0, 0.06),
         step(1, beat(3.25), 0.16, v(-0.29, 0.0, 0.02), -18.0, 0.02),
         // The leap.
-        step(0, beat(3.75), 0.36, v(0.42, 0.0, 0.10), 26.0, 0.30),
-        step(1, beat(3.75), 0.36, v(-0.42, 0.0, 0.02), -26.0, 0.30),
-        step(1, beat(7.85), 0.24, v(-0.17, 0.0, 0.08), -14.0, 0.05),
-        step(0, beat(8.35), 0.24, v(0.17, 0.0, 0.10), 14.0, 0.05),
+        step(0, beat(3.75), 0.41, v(0.42, 0.0, 0.10), 26.0, 0.30),
+        step(1, beat(3.75), 0.41, v(-0.42, 0.0, 0.02), -26.0, 0.30),
+        step(1, beat(7.97), 0.24, v(-0.17, 0.0, 0.08), -14.0, 0.05),
+        step(0, beat(8.47), 0.24, v(0.17, 0.0, 0.10), 14.0, 0.05),
     ];
-    Score { long: beat(10.8), turns: (0.30, 0.80), keys, steps }
+    Score { long: beat(10.3), turns: (0.30, 0.80), keys, steps }
+});
+
+/// The way of being cross in which he sends himself off.
+pub const BOX: u32 = 2;
+/// Seconds in which he sits out his two minutes, and what is heard in the box.
+pub const SITS: (f32, f32) = (2.80, 4.62);
+pub const BOXED: [(f32, &str); 3] = [(2.80, "trunk_knock"), (4.62, "clock_alarm"), (5.20, "land_turf")];
+
+/// He is his own referee: out! Two steps to a box that is not there, the door shut, two minutes, and over the boards.
+static SIN_BIN: LazyLock<Score> = LazyLock::new(|| {
+    use Pace::*;
+    let key = |at, pace, pose| Key { at, pace, pose };
+    let angry = face(&[(ANGRY, 1.0), (JAW, 0.3)]);
+    let hand = |at, palm, fingers, curl| Hand { at, palm, fingers, curl, ..default() };
+    let base = hold_club().with(|p| {
+        p.look = v(0.4, -0.2, 0.9);
+        p.face = angry;
+    });
+    let me = base.with(|p| {
+        p.chest = v(0.0, -7.0, 0.0);
+        p.look = v(0.0, 0.05, 1.0);
+        p.hands[1] = hand(v(-0.10, 1.26, 0.34), v(0.1, 0.0, -1.0), v(0.8, 0.45, 0.0), 0.5);
+        p.face = face(&[(SURPRISE, 0.8), (BROWS, 1.0), (JAW, 0.4)]);
+    });
+    let out = base.with(|p| {
+        p.chest = v(-14.0, -5.0, 0.0);
+        p.look = v(-0.7, 0.0, 0.7);
+        p.hands[1] = Hand { point: 1.0, ..hand(v(-0.66, 1.42, 0.28), v(0.0, -1.0, 0.1), v(-1.0, 0.05, 0.25), 1.0) };
+        p.face = face(&[(ANGRY, 1.0), (JAW, 0.75)]);
+    });
+    let sulky = face(&[(SAD, 0.8), (FROWN, 0.7)]);
+    // Shoulders down, off he goes.
+    let goes = base.with(|p| {
+        p.root = v(-0.30, 0.0, 0.0);
+        p.root_yaw = -42.0;
+        p.hips.y = -0.03;
+        p.chest = v(0.0, 13.0, 0.0);
+        p.look = v(0.0, -0.45, 0.9);
+        p.hands[1] = hand(v(-0.34, 0.86, 0.14), v(1.0, 0.0, -0.2), v(-0.05, -1.0, 0.2), 0.3);
+        p.face = sulky;
+    });
+    let turns = goes.with(|p| {
+        p.root = v(-0.80, 0.0, 0.0);
+        p.root_yaw = 10.0;
+        p.chest = v(0.0, 8.0, 0.0);
+        // The club forward, out of the way of the seat.
+        p.shaft = v(0.35, -0.50, 0.80);
+        p.grip = v(0.38, 0.90, 0.16);
+        p.look = v(0.2, -0.3, 0.9);
+    });
+    // On a bench that nobody else can see.
+    let sits = turns.with(|p| {
+        p.root = v(-0.84, 0.0, 0.0);
+        p.root_yaw = 22.0;
+        p.hips = v(0.0, -0.40, -0.16);
+        p.hip = v(0.0, -4.0, 0.0);
+        p.chest = v(0.0, 14.0, 0.0);
+        p.look = v(0.3, -0.15, 0.9);
+        p.grip = v(0.44, 0.62, 0.16);
+        p.shaft = v(0.35, -0.52, 0.78);
+        p.hands[1] = hand(v(-0.36, 0.66, 0.36), v(0.2, -1.0, 0.0), v(0.1, -0.2, 1.0), 0.3);
+    });
+    let reaches = sits.with(|p| {
+        p.chest = v(-16.0, 8.0, -4.0);
+        p.look = v(-0.7, -0.1, 0.8);
+        p.hands[1] = hand(v(-0.66, 0.98, 0.34), v(0.6, 0.0, -0.7), v(-0.4, 0.5, 0.8), 0.9);
+    });
+    let slams = sits.with(|p| {
+        p.chest = v(16.0, 18.0, 4.0);
+        p.look = v(0.1, -0.1, 1.0);
+        p.hands[1] = hand(v(-0.06, 0.96, 0.54), v(0.8, 0.0, -0.5), v(0.4, 0.5, 0.8), 0.9);
+        p.face = face(&[(ANGRY, 0.9), (FROWN, 0.5), (0, 0.8), (1, 0.8)]);
+    });
+    let jolt = slams.with(|p| {
+        p.hips.y = -0.37;
+        p.chest.y = 10.0;
+        p.hands[1].at.z -= 0.05;
+    });
+    // Elbow on the knee, chin on the fist, and nobody is looked at.
+    let sulks = sits.with(|p| {
+        // That shoulder back, or the arm has no room to fold.
+        p.chest = v(-16.0, 26.0, -8.0);
+        p.look = v(0.36, -0.08, 0.9);
+        p.tilt = -10.0;
+        p.hands[1] = Hand {
+            elbow: v(-0.5, -0.8, 0.2),
+            chin: 1.0,
+            by: v(0.01, -0.035, 0.025),
+            ..fist(v(-0.02, 0.88, 0.30), v(0.35, 0.9, 0.1))
+        };
+        p.face = face(&[(FROWN, 1.0), (ANGRY, 0.45)]);
+    });
+    let tap = |up: f32, p: Pose| p.with(|p| p.feet[0].heel = 24.0 * up);
+    let sighs = sulks.with(|p| {
+        p.chest.y = 31.0;
+        p.look = v(0.3, -0.35, 0.9);
+        p.face = face(&[(SAD, 0.8), (FROWN, 0.6), (JAW, 0.25), (0, 0.7), (1, 0.7)]);
+    });
+    // Up to the clock.
+    let looks = sits.with(|p| {
+        p.chest = v(0.0, 6.0, 0.0);
+        p.look = v(0.1, 0.55, 0.8);
+        p.tilt = 6.0;
+        p.face = face(&[(BROWS, 1.0), (SURPRISE, 0.3)]);
+    });
+    let fists = |p: Pose, at: Vec3| p.with(|p| p.hands[1] = Hand { palm: v(0.9, 0.0, -0.35), ..fist(at, v(-0.1, 1.0, 0.1)) });
+    let crouch = fists(looks, v(-0.44, 0.88, 0.40)).with(|p| {
+        p.hips = v(0.0, -0.30, 0.02);
+        p.chest.y = 26.0;
+        p.look = v(0.0, 0.1, 1.0);
+        p.face = face(&[(LAUGH, 0.8), (BROWS, 1.0), (SURPRISE, 0.3)]);
+    });
+    let over = fists(base, v(-0.46, 1.60, 0.34)).with(|p| {
+        p.root = v(-0.78, 0.0, 0.40);
+        p.root_yaw = 26.0;
+        p.hips.y = 0.16;
+        p.chest.y = 0.0;
+        p.look = v(0.0, 0.1, 1.0);
+        p.face = face(&[(LAUGH, 1.0), (JAW, 0.8), (BROWS, 0.8)]);
+    });
+    let lands = fists(over, v(-0.44, 1.24, 0.36)).with(|p| {
+        p.root = v(-0.76, 0.0, 0.66);
+        p.hips.y = -0.13;
+        p.chest.y = 17.0;
+    });
+    let ready = fists(lands, v(-0.42, 1.40, 0.36)).with(|p| {
+        p.hips.y = -0.02;
+        p.chest.y = -3.0;
+        p.face = face(&[(SMIRK, 1.0), (SMILE, 0.8), (BROWS, 0.4)]);
+    });
+    let keys = vec![
+        key(0.0, Flow, base),
+        key(0.34, Flow, me),
+        key(0.72, Flow, me),
+        // The hand turns over on the way.
+        key(
+            0.90,
+            Flow,
+            me.mix(&out, 0.5).with(|p| {
+                p.hands[1] = Hand { point: 0.6, ..hand(v(-0.38, 1.34, 0.50), v(0.8, -0.6, 0.0), v(-0.05, 0.3, 1.0), 0.8) }
+            }),
+        ),
+        key(1.12, Out, out),
+        key(1.28, Flow, out),
+        key(1.66, Flow, goes),
+        key(2.02, Flow, turns),
+        key(2.30, In, sits.with(|p| p.hips.y = -0.44)),
+        key(2.42, Out, sits),
+        key(2.62, Flow, reaches),
+        key(2.80, In, slams),
+        key(2.90, Out, jolt),
+        key(3.20, Flow, sulks),
+        key(3.34, Out, tap(1.0, sulks)),
+        key(3.46, In, tap(0.0, sulks)),
+        key(3.58, Out, tap(1.0, sulks)),
+        key(3.70, In, tap(0.0, sulks)),
+        key(3.90, Flow, sighs),
+        key(4.08, Flow, sighs),
+        key(
+            4.20,
+            Flow,
+            sighs.with(|p| {
+                p.hands[1] = Hand { curl: 1.0, ..hand(v(-0.24, 0.76, 0.46), v(0.6, -0.6, -0.3), v(0.2, 0.5, 0.8), 1.0) }
+            }),
+        ),
+        key(4.40, Flow, looks),
+        key(4.56, Flow, looks),
+        key(
+            4.68,
+            Flow,
+            looks.mix(&crouch, 0.5).with(|p| (p.hands[1].palm, p.hands[1].fingers) = (v(0.6, -0.7, 0.0), v(0.0, 0.5, 0.85))),
+        ),
+        key(4.82, Flow, crouch),
+        key(5.00, Flow, over),
+        key(5.20, Flow, lands),
+        key(5.46, Flow, ready),
+    ];
+    let step = |foot, at, long, to, yaw, high| Step { foot, at, long, to, yaw, high };
+    let steps = vec![
+        step(1, 1.22, 0.26, v(-0.44, 0.0, 0.10), -46.0, 0.06),
+        step(0, 1.46, 0.28, v(-0.40, 0.0, 0.20), -30.0, 0.06),
+        step(1, 1.70, 0.24, v(-1.06, 0.0, 0.20), 0.0, 0.08),
+        step(0, 1.92, 0.24, v(-0.58, 0.0, 0.34), 38.0, 0.08),
+        // Over the boards with both.
+        step(1, 4.80, 0.34, v(-0.94, 0.0, 0.70), 8.0, 0.38),
+        step(0, 4.84, 0.35, v(-0.54, 0.0, 0.84), 40.0, 0.38),
+    ];
+    Score { long: 5.46, turns: (0.05, 0.5), keys, steps }
 });

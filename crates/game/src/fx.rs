@@ -510,12 +510,12 @@ fn flag(
     eye: Query<&Transform, (With<Eye>, Without<Flag>)>,
     loaded: Option<Res<Loaded>>,
     d: Res<director::Director>,
-    (game, round, book): (Option<Res<Game>>, Option<Res<Round>>, Res<Book>),
+    (game, round, book, me): (Option<Res<Game>>, Option<Res<Round>>, Res<Book>, Res<Profile>),
 ) {
     let (Ok(eye), Some(l)) = (eye.single(), loaded) else { return };
     let taken = game.zip(round).is_some_and(|(g, r)| {
         let style = book.golfer(&r.players[r.turn].golfer).style;
-        crate::people::act::wrestles(style, &g, &r, &d)
+        crate::people::act::wrestles(style, &g, &r, &d, me.settings.calm)
     });
     let t = time.elapsed_secs();
     let speed = l.order.wind.length();

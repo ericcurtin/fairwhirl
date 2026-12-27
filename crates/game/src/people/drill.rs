@@ -541,6 +541,12 @@ pub(super) fn asides(st: &Stance) -> Vec<Script> {
             s
         })
         .collect();
+    for (name, f) in [("a nod", Pleased), ("a shake", Cross)] {
+        let mut s = vec![];
+        add(&mut s, DT, "finish", 0.3, |t| swing_pose(st, st.style, Motion::Through(3.3 + t, 1.0), t));
+        add(&mut s, DT, name, 3.0, |t| (moves::little(st.style, f, (t - HUSH).max(0.0)), moves::settle((t - HUSH).max(0.0))));
+        all.push(s);
+    }
     let mut way = Player::new(st, DT, None);
     way.does("to the ball", 0.5, |_| Motion::Wait);
     way.does("to the ball", 1.4, |_| Motion::Address);

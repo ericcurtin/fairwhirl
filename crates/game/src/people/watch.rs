@@ -492,7 +492,7 @@ fn doing(a: &Actor, game: Option<&Game>, round: Option<&Round>) -> String {
     match (&a.who, game, round) {
         (Who::Golfer(_), Some(g), Some(r)) => {
             let felt = if let Motion::Feel(_, s) = g.motion { super::act::felt(g, r, s) } else { 0.0 };
-            format!("{:?} {:?} {:?} felt {felt:.2} way {}", g.stage, g.club, g.motion, super::act::count(g, r))
+            format!("{:?} {:?} {:?} felt {felt:.2} way {}", g.stage, g.club, g.motion, g.way)
         }
         (Who::Model, ..) => format!("menu, {:.2} s after coming", a.since.unwrap_or(0.0)),
         (w, g, _) => format!("{w:?} {:?}", g.map(|g| (g.stage, g.motion))),

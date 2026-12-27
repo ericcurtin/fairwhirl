@@ -1150,7 +1150,7 @@ fn run(
                         g.plays[turn].finished = Some(Outcome::Holed);
                     }
                     if let Some(n) = way {
-                        g.plays[turn].strokes = n as u32;
+                        g.way = n as u32;
                     }
                 }
                 w.write_message(Moment::Rest { outcome: Outcome::InPlay, left: 1.0, feeling: f });

@@ -33,7 +33,7 @@ impl Plugin for ActPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Bag>()
             .init_resource::<Queue>()
-            .add_systems(Update, (gather, kick, listen, float, dream).chain().run_if(in_state(Screen::Play)))
+            .add_systems(Update, (gather, kick, listen, float, count_down, dream).chain().run_if(in_state(Screen::Play)))
             .add_systems(OnExit(Screen::Play), clear);
     }
 }
@@ -351,7 +351,7 @@ fn kick(
     time: Res<Time>,
     game: Option<Res<Game>>,
     round: Option<Res<Round>>,
-    book: Res<Book>,
+    (book, me): (Res<Book>, Res<Profile>),
     mut bag: ResMut<Bag>,
     mut sounds: MessageWriter<Play>,
     mut q: Query<(&Stood, &Children)>,
@@ -359,7 +359,8 @@ fn kick(
 ) {
     let (Some(g), Some(round)) = (game, round) else { return };
     if let Motion::Feel(f, s) = g.motion
-        && boots(book.golfer(&round.players[round.turn].golfer).style, f, count(&g, &round))
+        && acting(&round, me.settings.calm, f) == Acting::Full
+        && boots(book.golfer(&round.players[round.turn].golfer).style, f, g.way)
         && felt(&g, &round, s) > show::KICK
         && bag.kicked.is_none()
     {
@@ -386,8 +387,40 @@ fn kick(
     }
 }
 
-/// Which of several ways to feel something this time.
-pub fn count(g: &Game, round: &Round) -> u32 {
+/// Which of several ways to feel something this time: none comes again in a round before all others had their turn.
+pub fn draw(style: SwingStyle, f: Feeling, round: &mut Round) -> u32 {
+    let before = &mut round.players[round.turn].felt[f as usize];
+    *before += 1;
+    turn_of(round.id * 7 + round.turn as u64 * 3 + f as u64, *before - 1, score::ways(style, f))
+}
+
+/// Number `n` of a row that goes round all `ways`, forwards or backwards, from a place that `seed` tells.
+fn turn_of(seed: u64, n: u32, ways: u32) -> u32 {
+    let all = ways as u64;
+    let step = if (seed / all).is_multiple_of(2) { 1 } else { all - 1 };
+    ((seed + n as u64 * step) % all) as u32
+}
+
+/// How much golfers act after a shot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acting {
+    Full,
+    /// Less motion: a nod or a shake of the head.
+    Little,
+    /// With a launch monitor nothing comes between two shots but a record.
+    No,
+}
+
+pub fn acting(round: &Round, less: bool, f: Feeling) -> Acting {
+    match f {
+        _ if round.with_sensor && f != Feeling::Record => Acting::No,
+        _ if less => Acting::Little,
+        _ => Acting::Full,
+    }
+}
+
+/// Another way for a routine before each shot.
+fn tries(g: &Game, round: &Round) -> u32 {
     g.play(round.turn).strokes + round.hole as u32
 }
 
@@ -405,17 +438,23 @@ pub fn felt(g: &Game, round: &Round, s: f32) -> f32 {
 
 /// Whether he has taken the flagstick out of the hole to wrestle with it. His hands change from the putter to it, and the
 /// hole is left without one, at the moment the camera cuts to him.
-pub fn wrestles(style: SwingStyle, g: &Game, round: &Round, d: &Director) -> bool {
-    let cross = matches!(g.motion, Motion::Feel(Feeling::Cross, _)) && g.play(round.turn).finished.is_some();
+pub fn wrestles(style: SwingStyle, g: &Game, round: &Round, d: &Director, less: bool) -> bool {
+    let cross = matches!(g.motion, Motion::Feel(Feeling::Cross, _))
+        && g.play(round.turn).finished.is_some()
+        && acting(round, less, Feeling::Cross) == Acting::Full
+        && score::of(style, Feeling::Cross, g.way).is_none();
     style == SwingStyle::SlapShot && cross && d.on_golfer()
 }
 
 /// How long to stay with a golfer after a shot. Any press goes on.
-pub fn stay(golfer: &Golfer, f: Feeling, n: u32) -> f32 {
-    if let Some(s) = score::of(golfer.style, f, n) {
+pub fn stay(golfer: &Golfer, g: &Game, round: &Round, less: bool) -> f32 {
+    if acting(round, less, g.feeling) != Acting::Full {
+        return 0.0;
+    }
+    if let Some(s) = score::of(golfer.style, g.feeling, g.way) {
         return HUSH + s.long;
     }
-    match (golfer.style, f) {
+    match (golfer.style, g.feeling) {
         (SwingStyle::SlapShot, Feeling::Cross | Feeling::Furious) => 4.0,
         (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Thrilled) => 3.6,
         (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Pleased | Feeling::Furious) => 3.0,
@@ -491,7 +530,7 @@ pub fn before(
             })
         }
         SwingStyle::Elegant if g.club.is_wedge() && lie != Surface::Sand && u < show::JUGGLE => {
-            Some(if count(g, round).is_multiple_of(2) { show::juggle(u) } else { show::dribble(u) })
+            Some(if tries(g, round).is_multiple_of(2) { show::juggle(u) } else { show::dribble(u) })
         }
         SwingStyle::Elegant if g.club != Club::Putter && first && u < 2.1 => Some((show::hair_flick(u), None)),
         _ => None,
@@ -609,11 +648,21 @@ struct Queue {
 
 #[derive(Clone, Debug)]
 enum Note {
-    Chat { name: String, text: String, rude: bool },
+    Chat {
+        name: String,
+        text: String,
+        rude: bool,
+    },
     Heart(f32),
     Bleep,
     Sound(&'static str),
-    Fine { what: String, much: u32, total: u32 },
+    /// Two minutes in the box, which pass quickly.
+    Clock,
+    Fine {
+        what: String,
+        much: u32,
+        total: u32,
+    },
 }
 
 #[derive(Component, Default)]
@@ -689,11 +738,18 @@ fn listen(
         }
         if let Moment::Rest { feeling: feeling @ (Feeling::Cross | Feeling::Furious), .. } = m
             && !golfer.fines.is_empty()
+            && acting(&round, calm, *feeling) == Acting::Full
         {
+            if golfer.style == SwingStyle::SlapShot && *feeling == Feeling::Cross && g.way == score::BOX {
+                let late = if g.play(round.turn).finished.is_some() { 2.2 } else { HUSH };
+                q.next.extend(score::BOXED.map(|(t, n)| (late + t, Note::Sound(n))));
+                q.next.push((late + score::SITS.0, Note::Clock));
+                continue;
+            }
             // What he really said was cut.
             q.next.extend([(1.25, Note::Bleep), (1.75, Note::Bleep)]);
-            let n = count(&g, &round);
-            let pick = if hurls(golfer.style, *feeling, n) { 2 } else { [0, 3, 1, 5, 6, 4][n as usize % 6] };
+            let n = tries(&g, &round);
+            let pick = if hurls(golfer.style, *feeling, g.way) { 2 } else { [0, 3, 1, 5, 6, 4][n as usize % 6] };
             let (what, much) = golfer.fines[pick % golfer.fines.len()].clone();
             if q.fined.0 != round.id {
                 q.fined = (round.id, 0);
@@ -807,6 +863,28 @@ fn float(
                 });
             }
             Note::Sound(name) => _ = sounds.write(Play(name)),
+            Note::Clock => {
+                let place =
+                    pinned(Node { width: percent(100), top: percent(20), justify_content: JustifyContent::Center, ..row(0.0) });
+                commands.spawn((floats(score::SITS.1 - score::SITS.0 + 0.5, 0.0, 0.0, false), place)).with_children(|p| {
+                    p.spawn((
+                        Node {
+                            padding: UiRect::axes(px(24), px(10)),
+                            border: UiRect::all(px(3)),
+                            border_radius: round(8.0),
+                            align_items: AlignItems::Center,
+                            ..col(0.0)
+                        },
+                        BackgroundColor(hue(0x0B0B0D)),
+                        BorderColor::all(hue(0x3A3D45)),
+                    ))
+                    .with_children(|p| {
+                        text(p, &t, "PENALTY BOX", SMALL, Face::Heavy, Color::WHITE);
+                        let e = text(p, &t, "2:00", HEAD, Face::Heavy, hue(0xFF8A2A));
+                        p.commands_mut().entity(e).insert(Counts(0.0));
+                    });
+                });
+            }
             Note::Bleep => {
                 sounds.write(Play("ui_back"));
                 let place =
@@ -845,6 +923,22 @@ fn float(
                     });
                 });
             }
+        }
+    }
+}
+
+/// Seconds a clock over the picture has run.
+#[derive(Component)]
+struct Counts(f32);
+
+/// Two minutes in the time he has for them.
+fn count_down(time: Res<Time>, mut all: Query<(&mut Counts, &mut Text)>) {
+    for (mut c, mut text) in &mut all {
+        c.0 += time.delta_secs();
+        let left = (120.0 * (1.0 - c.0 / (score::SITS.1 - score::SITS.0)).max(0.0)).ceil() as u32;
+        let now = format!("{}:{:02}", left / 60, left % 60);
+        if text.0 != now {
+            text.0 = now;
         }
     }
 }
@@ -963,6 +1057,19 @@ mod tests {
     use crate::director::ADDRESS;
 
     const ROOM: f32 = 5.0;
+
+    /// Whatever the round, all ways come before one comes again.
+    #[test]
+    fn no_way_comes_twice_too_soon() {
+        for seed in 0..60 {
+            for ways in 1..7 {
+                let row: Vec<u32> = (0..24).map(|n| turn_of(seed, n, ways)).collect();
+                for some in row.windows(ways as usize) {
+                    assert!((0..ways).all(|w| some.contains(&w)), "seed {seed}: {some:?} of {ways}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn own_people_and_props_keep_out_of_the_way() {
