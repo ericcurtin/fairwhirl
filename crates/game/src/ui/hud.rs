@@ -112,63 +112,84 @@ fn over_text(p: &mut Kids, t: &Theme, size: f32, f: Face, c: Color) -> Entity {
 
 const DIM: f32 = 0.78;
 
+/// The display of a hole has all of its parts. While it is made only the loading picture has to be there.
+#[derive(Component)]
+struct Complete;
+
+/// To lay out all of it takes a phone four frames, so behind the loading picture it comes part by part.
 fn build(
     mut commands: Commands,
-    screen: Res<State<Screen>>,
+    (screen, hud): (Res<State<Screen>>, Res<Hud>),
     t: Res<Theme>,
     old: Query<Entity, With<HudRoot>>,
     round: Option<Res<Round>>,
     mut made: Local<Option<(u64, u32, u32, Insets)>>,
+    mut next: Local<Option<(Entity, usize)>>,
 ) {
     let playing = *screen.get() == Screen::Play;
     let key = round
         .as_ref()
         .filter(|_| playing)
         .map(|r| (r.id, (t.unit * 1000.0) as u32 ^ (t.size.x as u32) << 12, (t.text * 100.0) as u32 + t.safe as u32, t.rim));
-    if *made == key {
-        return;
+    if *made != key {
+        *made = key;
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        *next = key.map(|_| (commands.spawn((HudRoot, GlobalZIndex(2), t.area())).id(), 0));
     }
-    *made = key;
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    let (Some(_), Some(round)) = (key, round) else { return };
-    let t = &*t;
+    let (Some((root, from)), Some(round)) = (*next, round) else { return };
+    let to = if hud.stage == Stage::Loading { from + 1 } else { PARTS };
+    commands.entity(root).with_children(|p| (from..to).for_each(|n| part(n, p, &t, &round)));
+    *next = (to < PARTS).then_some((root, to));
+    if next.is_none() {
+        commands.entity(root).insert(Complete);
+    }
+}
+
+const PARTS: usize = 15;
+
+/// What comes later lies on top.
+fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
     let (edge, low) = (t.edge, if t.small { 12.0 } else { 22.0 });
-    commands.spawn((HudRoot, GlobalZIndex(2), t.area())).with_children(|p| {
-        loading(p, t);
-        markers(p, t);
+    match n {
+        0 => loading(p, t),
+        1 => markers(p, t),
         // Hole and score.
-        p.spawn((
-            pinned(Node { left: px(edge), top: px(low), align_items: AlignItems::Start, ..col(8.0) }),
-            Firm,
-            When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver | Stage::Replay)),
-        ))
-        .with_children(|p| corner(p, t, &round));
-        wind(p, t, edge, low);
-        side(p, t, edge, low);
-        club(p, t, edge, low);
-        gauge(p, t);
-        spin(p, t, edge, low);
-        flight(p, t, low);
-        intro(p, t, edge, low);
-        speech(p, t, low);
-        lesson(p, t, low);
-        sensor(p, t, low);
-        skip(p, t, edge, low);
-        p.spawn((
-            pinned(Node {
-                width: percent(100),
-                top: percent(WORD_TOP * 100.0),
-                justify_content: JustifyContent::Center,
-                ..row(0.0)
-            }),
-            UiTransform::default(),
-            PopText,
-            Aside::default(),
-        ))
-        .with_children(|p| {
-            over_text(p, t, HUGE, Face::Slant, hue(SUN));
-        });
-    });
+        2 => {
+            p.spawn((
+                pinned(Node { left: px(edge), top: px(low), align_items: AlignItems::Start, ..col(8.0) }),
+                Firm,
+                When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver | Stage::Replay)),
+            ))
+            .with_children(|p| corner(p, t, round));
+        }
+        3 => wind(p, t, edge, low),
+        4 => side(p, t, edge, low),
+        5 => club(p, t, edge, low),
+        6 => gauge(p, t),
+        7 => spin(p, t, edge, low),
+        8 => flight(p, t, low),
+        9 => intro(p, t, edge, low),
+        10 => speech(p, t, low),
+        11 => lesson(p, t, low),
+        12 => sensor(p, t, low),
+        13 => skip(p, t, edge, low),
+        _ => {
+            p.spawn((
+                pinned(Node {
+                    width: percent(100),
+                    top: percent(WORD_TOP * 100.0),
+                    justify_content: JustifyContent::Center,
+                    ..row(0.0)
+                }),
+                UiTransform::default(),
+                PopText,
+                Aside::default(),
+            ))
+            .with_children(|p| {
+                over_text(p, t, HUGE, Face::Slant, hue(SUN));
+            });
+        }
+    }
 }
 
 /// All that may stand in a line, in pieces that a phone draws in a frame.
@@ -207,7 +228,7 @@ const KINDS: [(Face, f32); 21] = [
 fn letters(
     mut commands: Commands,
     (screen, hud, t): (Res<State<Screen>>, Res<Hud>, Res<Theme>),
-    root: Query<Entity, With<HudRoot>>,
+    root: Query<Entity, (With<HudRoot>, With<Complete>)>,
     (kids, fonts): (Query<&Children>, Query<&TextFont>),
     mut of: Local<Option<Option<Entity>>>,
     mut left: Local<Vec<(TextFont, &'static str)>>,
