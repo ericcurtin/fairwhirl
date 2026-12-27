@@ -3,7 +3,7 @@
 //! messages from people who watch, fines, and what they do before a shot.
 
 use super::{
-    Actor, Who,
+    Actor, Who, cut,
     gallery::after_shot,
     girth::Girth,
     moves::*,
@@ -161,7 +161,7 @@ fn gather(
     (game, round, loaded, yard): (Option<Res<Game>>, Option<Res<Round>>, Option<Res<Loaded>>, Option<Res<Yard>>),
     (book, kit, q, profile): (Res<Book>, Res<Kit>, Res<Quality>, Res<Profile>),
     gltfs: Res<Assets<Gltf>>,
-    mut bag: ResMut<Bag>,
+    (mut bag, mut director): (ResMut<Bag>, ResMut<Director>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut old: Query<(Entity, &Stood, &mut Transform, &mut Visibility, Option<&mut Actor>)>,
@@ -239,6 +239,7 @@ fn gather(
     bag.kicked = None;
     let f = g.aim_dir();
     let r = Vec3::new(-f.z, 0.0, f.x) * if profile.settings.left_handed { -1.0 } else { 1.0 };
+    let mut shocked: Vec<Vec3> = vec![];
     for (_, s, mut t, mut vis, actor) in &mut old {
         let person = actor.is_some() || s.0 == Thing::Boards;
         // Nothing lies about on a green.
@@ -249,12 +250,16 @@ fn gather(
             *vis = if place.is_some() { Visibility::Inherited } else { Visibility::Hidden };
         }
         let Some(p) = place else { continue };
+        if matches!(s.0, Thing::Fan(_, Manner::Shocked)) && shocked.first().is_none_or(|q| q.distance(p) < 2.0) {
+            shocked.push(p);
+        }
         let to = (ball - p).with_y(0.0).normalize_or(Vec3::Z);
         *t = Transform::from_translation(p).with_rotation(Quat::from_rotation_y(to.x.atan2(to.z)));
         if let Some(mut a) = actor {
             a.stand_at(&t);
         }
     }
+    director.shocked = (!shocked.is_empty()).then(|| shocked.iter().sum::<Vec3>() / shocked.len() as f32);
 }
 
 fn paint(c: u32, rough: f32) -> StandardMaterial {
@@ -452,7 +457,7 @@ pub fn stay(golfer: &Golfer, g: &Game, round: &Round, less: bool) -> f32 {
         return 0.0;
     }
     if let Some(s) = score::of(golfer.style, g.feeling, g.way) {
-        return HUSH + s.long;
+        return HUSH + s.long + cut::away(golfer.style, g.feeling, g.way).map_or(0.0, |c| c.1);
     }
     match (golfer.style, g.feeling) {
         (SwingStyle::SlapShot, Feeling::Cross | Feeling::Furious) => 4.0,

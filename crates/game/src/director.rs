@@ -5,12 +5,13 @@
 use crate::{
     app::{Book, Hud, Profile, Round, Screen, Stage},
     camera::{Eye, FOV},
-    play::{Game, Live, Moment, Motion},
+    people::{act, cut},
+    play::{Feeling, Game, Live, Moment, Motion},
     world::Loaded,
 };
 use bevy::prelude::*;
-use fairwhirl_content::HoleMap;
-use fairwhirl_core::{BallEvent, Club, Ground, bests::Size};
+use fairwhirl_content::{HoleMap, golfers::Golfer};
+use fairwhirl_core::{BallEvent, Club, Ground, bests::Size, round::Outcome};
 
 /// A place to look from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -67,6 +68,11 @@ pub struct Director {
     blind: f32,
     /// The camera at the landing went to another place for it.
     moved: bool,
+    /// Where the people stand who are not used to this golfer, and a look at them if a move has one and it is free.
+    pub shocked: Option<Vec3>,
+    pub aside: Option<View>,
+    /// How fast time runs.
+    pace: f32,
 }
 
 /// A soft lamp beside the camera for close views against the sun.
@@ -86,6 +92,8 @@ enum Kind {
     Rest,
     Replay(u8),
     Card,
+    /// Somebody else, in the middle of a move.
+    Aside,
 }
 
 impl Director {
@@ -502,6 +510,7 @@ pub fn direct(
     time: Res<Time>,
     mut moments: MessageReader<Moment>,
     (loaded, book): (Option<Res<Loaded>>, Res<Book>),
+    mut clock: ResMut<Time<Virtual>>,
     mut eye: Query<(&mut Transform, &mut Projection), With<Eye>>,
 ) {
     let Ok((mut t, mut lens)) = eye.single_mut() else { return };
@@ -524,16 +533,24 @@ pub fn direct(
         d.tall = book.golfer(&r.players[r.turn].golfer).height as f32;
     }
     d.hips = hud.as_ref().and_then(|h| h.hips);
+    d.pace = 1.0;
     let playing = screen.is_some_and(|s| *s.get() == Screen::Play);
     let view = if let Some(v) = d.hold {
         d.kind = Kind::None;
         Some(v)
     } else if let (Some(g), Some(round), true) = (game, round, playing) {
-        if hud.is_some_and(|h| h.paused) { Some(d.now) } else { Some(pick(&mut d, &g, &round, profile.as_deref(), dt)) }
+        if hud.is_some_and(|h| h.paused) {
+            Some(d.now)
+        } else {
+            Some(pick(&mut d, &g, &round, profile.as_deref(), book.golfer(&round.players[round.turn].golfer), dt))
+        }
     } else {
         d.kind = Kind::None;
         d.menu
     };
+    if clock.relative_speed() != d.pace {
+        clock.set_relative_speed(d.pace);
+    }
     let Some(v) = view else { return };
     d.now = v;
     let s = d.shake * d.shake * 0.05;
@@ -549,13 +566,25 @@ pub fn direct(
     }
 }
 
-fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt: f32) -> View {
+fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, golfer: &Golfer, dt: f32) -> View {
     let turn = round.turn;
     let left = profile.is_some_and(|p| p.settings.left_handed);
     let calm = profile.is_some_and(|p| p.settings.calm);
     let base = address(g, turn, left);
     d.clock += dt;
     d.friend = None;
+    let style = golfer.style;
+    let felt = |f| (g.way, act::felt(g, round, f));
+    let mood = if let Motion::Feel(f, t) = g.motion { Some((f, felt(t))) } else { None };
+    let own = mood.filter(|_| !calm && !round.with_sensor && matches!(g.stage, Stage::Rest | Stage::HoleOver));
+    // The great ones are seen slowly, for a moment.
+    let play = g.play(turn);
+    let great =
+        g.feeling == Feeling::Record || matches!(play.finished, Some(Outcome::Holed)) && play.score() + 2 <= play.facts.par;
+    d.pace = own.filter(|_| great && d.on_golfer()).map_or(1.0, |(f, (n, t))| cut::pace(style, f, n, t));
+    let away = own.filter(|_| g.cheer.is_none()).and_then(|(f, (n, t))| Some((cut::away(style, f, n)?, t)));
+    d.aside = away.and(d.shocked).and_then(|p| look_at(&g.map, p, stand(g, turn, left), d.aspect, g.stage));
+    let gone = away.is_some_and(|((at, long), t)| (at..at + long).contains(&t));
     let joy = |d: &mut Director| {
         if g.cheer.is_some_and(|s| s > Size::Short) {
             party(g, d, turn, left)
@@ -565,6 +594,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, dt
         }
     };
     let (kind, want, speed) = match g.stage {
+        _ if gone && d.aside.is_some() => (Kind::Aside, d.aside.unwrap_or(d.now), 0.0),
         Stage::Flyover if calm => (Kind::Address, base, 0.0),
         Stage::Flyover => (Kind::Fly, flyover(&g.map, g.clock / 7.4, base), 0.0),
         Stage::Aim | Stage::Swing | Stage::Loading => match g.view {
@@ -711,6 +741,16 @@ fn party(g: &Game, d: &mut Director, turn: usize, left: bool) -> View {
     let wide = far * (fov * 0.5).tan() * d.aspect;
     let look = if d.aspect > 1.2 { body - right * wide * 0.24 + Vec3::Y * 0.98 } else { body + right * 0.7 + Vec3::Y * 2.1 };
     View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look, fov }
+}
+
+/// A look at people beside the course from where the ball lies, waist up. None with something in the way.
+fn look_at(map: &HoleMap, p: Vec3, ball: Vec3, wide: f32, stage: Stage) -> Option<View> {
+    let to = (ball - p).with_y(0.0).normalize_or(Vec3::Z);
+    let look = p + Vec3::Y * 1.33;
+    let eye = above(map, p + to * 4.1 + Vec3::Y * 1.5, 1.0);
+    // The card is on the right.
+    let by = if stage == Stage::HoleOver && wide > 1.2 { to.cross(Vec3::Y) * -0.5 } else { Vec3::ZERO };
+    (shut(map, look, eye) < 0.05).then_some(View { eye: eye + by, look: look + by, fov: 0.52 })
 }
 
 /// Metres a putt runs at most with the camera behind the golfer.

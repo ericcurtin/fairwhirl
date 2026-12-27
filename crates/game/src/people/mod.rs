@@ -5,6 +5,7 @@ pub mod act;
 mod body;
 mod caddie;
 mod cloth;
+pub mod cut;
 #[cfg(test)]
 mod drill;
 #[cfg(test)]
@@ -761,9 +762,12 @@ fn act(
                     (want.look, want.face) = (Quat::from_rotation_y(-turn.to_radians()) * Vec3::X, face);
                 }
                 if let Motion::Feel(f, since) = motion {
-                    let (n, s) = (g.way, act::felt(g, round, since));
+                    let (n, mut s) = (g.way, act::felt(g, round, since));
                     let acting = act::acting(round, profile.settings.calm, f);
                     let full = acting == act::Acting::Full;
+                    if let Some(c) = cut::away(a.style, f, n).filter(|_| director.aside.is_some()) {
+                        s = cut::waits(c, s);
+                    }
                     let now = a.pose.map_or_else(moves::hold_club, |p| if left { p.mirror() } else { p });
                     let from = *a.stood.get_or_insert(now);
                     (want, rate) = match acting {
