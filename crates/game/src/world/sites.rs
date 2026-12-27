@@ -91,33 +91,32 @@ fn small(made: &Made, meshes: &Assets<Mesh>) -> Vec<AssetId<Mesh>> {
 }
 
 impl Yard {
-    pub fn new(
-        kit: &Kit,
-        parts: &Parts,
-        plain: &mut Assets<StandardMaterial>,
-        flow: &mut Assets<FlowMaterial>,
-        q: &Quality,
-    ) -> Self {
-        let (mut models, mut moves, mut small) = (HashMap::default(), HashMap::default(), HashSet::default());
-        for name in kit.models.keys().filter(|n| !n.starts_with("plants/") && !n.starts_with("people/")) {
-            let site = name.rsplit('/').next().unwrap_or(name);
-            for (i, p) in parts.of(kit, name).iter().enumerate() {
-                if let Some(m) = p.path.rsplit('/').next().and_then(|part| Motion::of(site, part)) {
-                    moves.insert((site.to_string(), i), m);
-                }
-            }
-            let made = parts.standard(kit, name, plain);
-            let thin = ["club_", "putter_", "flagstick"].iter().any(|n| site.starts_with(n));
-            // The shadow of a club on the grass is always in view.
-            if crate::bundle::lean() && !thin {
-                small.extend(self::small(&made, &parts.meshes));
-            }
-            if thin {
-                models.insert(format!("{site}{LEFT}"), inside_out(&made, plain));
-            }
-            models.insert(site.to_string(), made);
-        }
+    pub fn new(flow: &mut Assets<FlowMaterial>, q: &Quality) -> Self {
+        let (models, moves, small) = default();
         Self { models, moves, flows: Flows::new(flow), plain: self::plain(q), small }
+    }
+
+    /// Takes up a model, unless it is a plant or a person.
+    pub fn learn(&mut self, name: &str, kit: &Kit, parts: &Parts, plain: &mut Assets<StandardMaterial>) {
+        if name.starts_with("plants/") || name.starts_with("people/") {
+            return;
+        }
+        let site = name.rsplit('/').next().unwrap_or(name);
+        for (i, p) in parts.of(kit, name).iter().enumerate() {
+            if let Some(m) = p.path.rsplit('/').next().and_then(|part| Motion::of(site, part)) {
+                self.moves.insert((site.to_string(), i), m);
+            }
+        }
+        let made = parts.standard(kit, name, plain);
+        let thin = ["club_", "putter_", "flagstick"].iter().any(|n| site.starts_with(n));
+        // The shadow of a club on the grass is always in view.
+        if crate::bundle::lean() && !thin {
+            self.small.extend(small(&made, &parts.meshes));
+        }
+        if thin {
+            self.models.insert(format!("{site}{LEFT}"), inside_out(&made, plain));
+        }
+        self.models.insert(site.to_string(), made);
     }
 
     pub fn parts(&self, name: &str) -> Option<&Made> {

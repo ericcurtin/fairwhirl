@@ -182,8 +182,17 @@ fn stock(
     }
 }
 
+/// Plants and set pieces that are taken up, as many in a picture as fit into it.
+struct Learning {
+    nursery: plants::Nursery,
+    yard: sites::Yard,
+    kinds: Vec<Kind>,
+    names: Vec<String>,
+}
+
 fn prepare(
     mut commands: Commands,
+    mut learning: Local<Option<Learning>>,
     mut ready: ResMut<Ready>,
     kit: Res<kit::Kit>,
     server: Res<AssetServer>,
@@ -197,17 +206,40 @@ fn prepare(
     (mut plain, mut flow): (ResMut<Assets<StandardMaterial>>, ResMut<Assets<moving::FlowMaterial>>),
 ) {
     let (Some(lights), Some(mut art)) = (lights, art) else { return };
+    // It holds other models now.
+    if ready.0 || kit.is_changed() {
+        *learning = None;
+    }
     if ready.0 {
         return;
     }
     art.pack(&server, &mut images, q.layer_size, q.aniso);
     if art.ready && lights.0.iter().all(|l| images.contains(&l.1)) && kit.loaded(&server) {
         let _t = crate::pace::took("nursery and yard");
-        let mut nursery = plants::Nursery::new(&kit, &parts, &mut foliage);
-        nursery.papers = woods::papers(&server, &mut woods, nursery.cards());
-        commands.insert_resource(nursery);
-        commands.insert_resource(sites::Yard::new(&kit, &parts, &mut plain, &mut flow, &q));
-        ready.0 = true;
+        let start = Instant::now();
+        let l = learning.get_or_insert_with(|| Learning {
+            nursery: default(),
+            yard: sites::Yard::new(&mut flow, &q),
+            kinds: Kind::ALL.into_iter().rev().collect(),
+            names: kit.models.keys().cloned().collect(),
+        });
+        while start.elapsed().as_secs_f32() < SPELL {
+            if let Some(kind) = l.kinds.pop() {
+                l.nursery.learn(kind, &kit, &parts, &mut foliage);
+            } else if let Some(name) = l.names.pop() {
+                l.yard.learn(&name, &kit, &parts, &mut plain);
+            } else {
+                break;
+            }
+        }
+        if l.names.is_empty()
+            && let Some(mut l) = learning.take()
+        {
+            l.nursery.papers = woods::papers(&server, &mut woods, l.nursery.cards());
+            commands.insert_resource(l.nursery);
+            commands.insert_resource(l.yard);
+            ready.0 = true;
+        }
     }
 }
 
@@ -293,7 +325,11 @@ impl Whole<'_, '_> {
         let here = matches!((&self.loaded, &self.order), (Some(l), Some(o)) if l.order == **o);
         // New cameras have no light at first, and every shader is made once more when it comes.
         let light = self.glow.is_empty() || self.eyes.iter().all(|lit| lit);
-        here && self.making.is_none() && self.later.as_ref().is_none_or(|l| l.0.is_empty()) && light && self.pipes.waiting() == 0
+        here && self.making.is_none()
+            && self.later.as_ref().is_none_or(|l| l.0.is_empty())
+            && light
+            && self.pipes.waiting() == 0
+            && self.pipes.pictures() == 0
     }
 }
 

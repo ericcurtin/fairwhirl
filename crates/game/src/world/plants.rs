@@ -94,57 +94,54 @@ pub struct Nursery {
 }
 
 impl Nursery {
-    pub fn new(kit: &Kit, parts: &Parts, foliage: &mut Assets<FoliageMaterial>) -> Self {
-        let mut out = Self::default();
-        for kind in Kind::ALL {
-            let fans = if kind == Kind::Palm { kit.named("plants/fanpalm") } else { vec![] };
-            for name in kit.named(&format!("plants/{}", kind.file())).into_iter().chain(fans) {
-                let mut model = Model { card: card(name.trim_start_matches("plants/")), ..default() };
-                let mut done: HashMap<AssetId<GltfMaterial>, Handle<FoliageMaterial>> = default();
-                for p in parts.of(kit, &name) {
-                    let Some(mh) = &p.material else { continue };
-                    let Some(src) = parts.gmats.get(mh) else { continue };
-                    let mat = done.entry(mh.id()).or_insert_with(|| {
-                        let mut base = engine_material(src);
-                        let leaf = !matches!(base.alpha_mode, AlphaMode::Opaque) || base.double_sided || !kind.is_tree();
-                        if leaf {
-                            base.alpha_mode = AlphaMode::Mask(0.42);
-                            base.double_sided = false;
-                            base.cull_mode = None;
-                            base.perceptual_roughness = base.perceptual_roughness.max(0.62);
-                        }
-                        base.metallic = 0.0;
-                        let tint = Vec4::new(1.0, 1.0, 1.0, if leaf { 0.22 } else { 0.1 });
-                        let h = foliage.add(ExtendedMaterial {
-                            base,
-                            extension: FoliageExt { wind: Vec4::new(1.0, 0.0, 0.6, leaf as u32 as f32), tint },
-                        });
-                        out.materials.push(h.clone());
-                        h
-                    });
-                    if let Some(m) = parts.meshes.get(&p.mesh)
-                        && let Some(pos) = m.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3())
-                    {
-                        let top = pos.iter().map(|v| p.place.transform_point3(Vec3::from_array(*v)).y).fold(0.0, f32::max);
-                        model.height = model.height.max(top);
+    /// Takes up the models of a kind of plant.
+    pub fn learn(&mut self, kind: Kind, kit: &Kit, parts: &Parts, foliage: &mut Assets<FoliageMaterial>) {
+        let fans = if kind == Kind::Palm { kit.named("plants/fanpalm") } else { vec![] };
+        for name in kit.named(&format!("plants/{}", kind.file())).into_iter().chain(fans) {
+            let mut model = Model { card: card(name.trim_start_matches("plants/")), ..default() };
+            let mut done: HashMap<AssetId<GltfMaterial>, Handle<FoliageMaterial>> = default();
+            for p in parts.of(kit, &name) {
+                let Some(mh) = &p.material else { continue };
+                let Some(src) = parts.gmats.get(mh) else { continue };
+                let mat = done.entry(mh.id()).or_insert_with(|| {
+                    let mut base = engine_material(src);
+                    let leaf = !matches!(base.alpha_mode, AlphaMode::Opaque) || base.double_sided || !kind.is_tree();
+                    if leaf {
+                        base.alpha_mode = AlphaMode::Mask(0.42);
+                        base.double_sided = false;
+                        base.cull_mode = None;
+                        base.perceptual_roughness = base.perceptual_roughness.max(0.62);
                     }
-                    let lod = p.path.contains("lod1") as usize;
-                    model.lods[lod].push((p.mesh.clone(), mat.clone(), Transform::from_matrix(p.place)));
+                    base.metallic = 0.0;
+                    let tint = Vec4::new(1.0, 1.0, 1.0, if leaf { 0.22 } else { 0.1 });
+                    let h = foliage.add(ExtendedMaterial {
+                        base,
+                        extension: FoliageExt { wind: Vec4::new(1.0, 0.0, 0.6, leaf as u32 as f32), tint },
+                    });
+                    self.materials.push(h.clone());
+                    h
+                });
+                if let Some(m) = parts.meshes.get(&p.mesh)
+                    && let Some(pos) = m.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3())
+                {
+                    let top = pos.iter().map(|v| p.place.transform_point3(Vec3::from_array(*v)).y).fold(0.0, f32::max);
+                    model.height = model.height.max(top);
                 }
-                if model.lods[0].is_empty() && model.lods[1].is_empty() {
-                    continue;
-                }
-                if model.height <= 0.0 {
-                    model.height = kind.build().height as f32;
-                }
-                // A young one as high as a grown tree would lie on the ground with leaves as large as a car.
-                if kind.is_tree() && model.height < kind.build().height as f32 * 0.4 {
-                    continue;
-                }
-                out.models.entry(kind).or_default().push(model);
+                let lod = p.path.contains("lod1") as usize;
+                model.lods[lod].push((p.mesh.clone(), mat.clone(), Transform::from_matrix(p.place)));
             }
+            if model.lods[0].is_empty() && model.lods[1].is_empty() {
+                continue;
+            }
+            if model.height <= 0.0 {
+                model.height = kind.build().height as f32;
+            }
+            // A young one as high as a grown tree would lie on the ground with leaves as large as a car.
+            if kind.is_tree() && model.height < kind.build().height as f32 * 0.4 {
+                continue;
+            }
+            self.models.entry(kind).or_default().push(model);
         }
-        out
     }
 
     pub fn cards(&self) -> impl Iterator<Item = Card> + '_ {

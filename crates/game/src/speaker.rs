@@ -78,6 +78,8 @@ fn begin(
             None => warn!("{} does not play, it needs two channels at {RATE} Hz", l.file),
         }
         commands.entity(e).insert(Loud(loud));
+        // To open one takes a phone half a picture.
+        break;
     }
 }
 

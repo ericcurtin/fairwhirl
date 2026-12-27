@@ -121,6 +121,22 @@ pub fn loading(p: &mut Kids, c: &Ctx) {
     p.spawn(pinned(Node { right: px(t.edge), top: px(14), ..default() })).with_children(|p| quit(p, t));
 }
 
+const NAME: &str = "Fairwhirl";
+const WORDS: &str = "Big swings. Real physics. Sea views.";
+
+fn name_size(t: &Theme) -> f32 {
+    if t.small { 78.0 } else { 116.0 }
+}
+
+/// Letters that only the title has, so that they are drawn before it comes, a few at a time.
+pub fn title_letters(t: &Theme) -> Vec<(TextFont, String)> {
+    let name = t.font(Face::Slant, name_size(t));
+    let words = t.font(Face::Semi, LEAD + 3.0);
+    let parts = |s: &str, n: usize| s.chars().collect::<Vec<_>>().chunks(n).map(|c| c.iter().collect()).collect::<Vec<String>>();
+    let all = parts(NAME, 3).into_iter().map(|s| (name.clone(), s));
+    all.chain(parts(WORDS, 18).into_iter().map(|s| (words.clone(), s))).collect()
+}
+
 pub fn title(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     shade(p, t, Side::Left, 0.62, 62.0);
@@ -133,9 +149,9 @@ pub fn title(p: &mut Kids, c: &Ctx) {
             p.spawn(row(20.0)).with_children(|p| {
                 let s = if t.small { 92.0 } else { 128.0 };
                 image(p, t.emblem.clone(), s, s);
-                over(p, t, "Fairwhirl", if t.small { 78.0 } else { 116.0 }, Face::Slant, Color::WHITE);
+                over(p, t, NAME, name_size(t), Face::Slant, Color::WHITE);
             });
-            over(p, t, "Big swings. Real physics. Sea views.", LEAD + 3.0, Face::Semi, Color::WHITE);
+            over(p, t, WORDS, LEAD + 3.0, Face::Semi, Color::WHITE);
             gap(p, 18.0);
             p.spawn(row(14.0)).with_children(|p| {
                 let n = Node {

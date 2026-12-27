@@ -201,11 +201,22 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
     }
 }
 
-/// All that may stand in a line, in pieces that a phone draws in a frame.
-const LETTERS: [&str; 3] =
-    ["abcdefghijklmnopqrstuvwxyz ", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789.,:;!?%+-/'()\u{b7}\u{b0}\u{2019}"];
+/// All that may stand in a line.
+const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?%+-/'()\u{b7}\u{b0}\u{2019}";
 /// The same for the largest ones, which only `pop` and the length of a shot use.
-const LARGE: [&str; 3] = ["Perfct!Gasikodpl", "InthewabuOfFM ", "0123456789 ydm.WMu"];
+const LARGE: &str = "Perfct!GasikodplInthewbuOFM 0123456789ydm.W";
+
+/// Those letters in portions for one picture each. The larger a letter, the longer it takes.
+fn portions(font: &TextFont) -> Vec<String> {
+    let size = if let FontSize::Px(s) = font.font_size { s } else { BODY };
+    let (all, n) = match size {
+        s if s >= 50.0 => (LARGE, 5),
+        s if s >= 30.0 => (LETTERS, 7),
+        _ => (LETTERS, 27),
+    };
+    all.chars().collect::<Vec<_>>().chunks(n).map(|c| c.iter().collect()).collect()
+}
+
 /// The kinds of letters in the display and the menus, those that are needed first at the end.
 const KINDS: [(Face, f32); 21] = [
     (Face::Slant, HEAD),
@@ -240,7 +251,7 @@ fn letters(
     root: Query<Entity, (With<HudRoot>, With<Complete>)>,
     (kids, fonts): (Query<&Children>, Query<&TextFont>),
     mut of: Local<Option<Option<Entity>>>,
-    mut left: Local<Vec<(TextFont, &'static str)>>,
+    mut left: Local<Vec<(TextFont, String)>>,
     mut now: Local<Option<Entity>>,
 ) {
     if let Some(e) = now.take() {
@@ -262,8 +273,10 @@ fn letters(
         } else {
             all.extend(KINDS.map(|(f, size)| t.font(f, size)));
         }
-        let set = |f: &TextFont| if matches!(f.font_size, FontSize::Px(s) if s >= 50.0) { LARGE } else { LETTERS };
-        *left = all.into_iter().flat_map(|f| set(&f).map(|l| (f.clone(), l))).collect();
+        *left = all.into_iter().flat_map(|f| portions(&f).into_iter().map(move |l| (f.clone(), l))).collect();
+        if root.is_none() {
+            left.extend(super::menus::title_letters(&t));
+        }
     }
     if let Some((font, letters)) = left.pop() {
         let hidden = pinned(Node { display: Display::None, ..default() });
@@ -2017,8 +2030,7 @@ mod letters {
             "What a shot!",
         ];
         let said = said.into_iter().chain([Contact::Poor, Contact::Fair].map(Contact::label));
-        let has = |c: char| LARGE.iter().any(|l| l.contains(c));
-        let missing: String = said.flat_map(|s| s.chars()).filter(|c| !has(*c)).collect();
+        let missing: String = said.flat_map(|s| s.chars()).filter(|c| !LARGE.contains(*c)).collect();
         assert_eq!(missing, "");
     }
 }

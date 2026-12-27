@@ -95,6 +95,8 @@ pub struct GroundArt {
     work: Vec<(usize, Task<Option<[Vec<u8>; 2]>>)>,
     /// All layers one behind the other, as far as they are made.
     stacks: [Vec<u8>; 2],
+    /// The same for a phone, where the pictures come ready.
+    pile: Option<Task<[Image; 2]>>,
 }
 
 impl GroundArt {
@@ -107,7 +109,7 @@ impl GroundArt {
             return;
         }
         (self.names, self.parts, self.ready) = (names.to_vec(), vec![], false);
-        (self.work, self.stacks) = (vec![], default());
+        (self.work, self.stacks, self.pile) = (vec![], default(), None);
         self.noise = server.load("ground/noise.png");
         self.ask(server);
     }
@@ -132,6 +134,13 @@ impl GroundArt {
             return;
         }
         if crate::bundle::phone() {
+            if let Some(pile) = &mut self.pile {
+                if let Some(two) = block_on(poll_once(pile)) {
+                    [self.colours, self.reliefs] = two.map(|i| images.add(i));
+                    (self.pile, self.ready) = (None, true);
+                }
+                return;
+            }
             if !self.parts.iter().flatten().chain([&self.noise]).all(|h| images.contains(h)) {
                 return;
             }
@@ -139,8 +148,10 @@ impl GroundArt {
             let ids: Vec<Vec<_>> = self.parts.iter().map(|p| p.iter().map(Handle::id).collect()).collect();
             let art: HashMap<_, _> = ids.iter().flatten().filter_map(|id| Some((*id, images.remove(*id)?))).collect();
             self.parts.clear();
-            [self.colours, self.reliefs] = [0, 1].map(|k| images.add(stack(ids.iter().map(|p| art.get(&p[k])), aniso)));
-            self.ready = true;
+            self.pile = Some(
+                AsyncComputeTaskPool::get()
+                    .spawn(async move { [0, 1].map(|k| stack(ids.iter().map(|p| art.get(&p[k])), aniso)) }),
+            );
             return;
         }
         for k in 0..self.parts.len() {
