@@ -378,6 +378,15 @@ pub fn grade(s: &Strike) -> Contact {
     }
 }
 
+/// What a good player misses by in two swings of three: degrees of slant, and tempo.
+const GOOD_HANDS: (f64, f64) = (3.05, 0.30);
+
+/// The word for a strike. The ball forgives more than that: a good player hears Perfect about once in eight full shots.
+pub fn word(s: &Strike, contact: Contact) -> Contact {
+    let miss = libm::hypot(s.line / GOOD_HANDS.0, s.tempo / GOOD_HANDS.1) * (1.0 + RISK * s.boosted());
+    if contact == Contact::Perfect && miss > 0.517 { Contact::Great } else { contact }
+}
+
 /// Spread a golfer adds even to a good swing. A pure strike nearly removes it.
 fn wobble(skill: f64, contact: Contact) -> f64 {
     let loose = 1.0 - skill.clamp(0.0, 1.0);
@@ -524,6 +533,26 @@ mod tests {
             assert!((a.line - b.line).abs() < 0.3, "{a:?} {b:?}");
             assert!((a.tempo - b.tempo).abs() < 0.12, "{a:?} {b:?}");
         }
+    }
+
+    /// Words for people of the bot's three kinds: a beginner, a good and a very good player.
+    #[test]
+    fn perfect_is_a_word_worth_hearing() {
+        let share = |form: f64| {
+            let (mut r, loose) = (Rng::new(5), 1.0 - form);
+            let mut n = [[0u32; 5]; 2];
+            for _ in 0..40_000 {
+                let (tempo, line, bend) = (r.normal() * 0.6 * loose, r.normal() * (0.8 + 4.5 * loose), r.normal() * 5.0 * loose);
+                let s = Strike { power: 1.0, tempo, line, bend, boost: 0.0 };
+                n[0][grade(&s) as usize] += 1;
+                n[1][word(&s, grade(&s)) as usize] += 1;
+            }
+            n.map(|k| k.map(|v| v as f64 / 40_000.0))
+        };
+        let all = [0.0, 0.5, 0.8].map(share);
+        std::println!("mishit, fair, good, great, perfect; ball and word: {all:.3?}");
+        let [new, good, best] = all.map(|a| a[1][4]);
+        assert!(new < 0.07 && (0.10..0.15).contains(&good) && (0.3..0.6).contains(&best), "{new:.3} {good:.3} {best:.3}");
     }
 
     #[test]

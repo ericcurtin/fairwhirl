@@ -13,7 +13,7 @@ use fairwhirl_core::{
     likely::{Clues, Numbers, USUAL_PACE},
     progress::ClubShot,
     round::{Card, HolePlay, Putting, Tees, score_name},
-    swing::{FULL, LONG_PUTT, Situation, putt_power, putt_speed, resolve},
+    swing::{FULL, LONG_PUTT, Situation, putt_power, putt_speed, resolve, word},
     units::MPH,
 };
 
@@ -847,7 +847,9 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         g.guess = None;
     }
     let at = g.play(turn).ball.as_vec3();
-    moments.write(Moment::Strike { club: g.club, contact, lie: sit.lie, speed: launch.speed as f32, at });
+    // The words are for people: Perfect is rare. The ball does not know them.
+    let said = if measured.is_none() && g.club != Club::Putter { word(&strike, contact) } else { contact };
+    moments.write(Moment::Strike { club: g.club, contact: said, lie: sit.lie, speed: launch.speed as f32, at });
     g.motion = Motion::Through(0.0, strike.power as f32);
     g.launch(launch, contact, &strike, measured, turn);
     if round.plan.mode != Mode::Lesson {
@@ -856,7 +858,7 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         let gain = desk.add(round, &Fact::Struck { club: g.club, speed: launch.speed, at });
         desk.cheer(g, round, &gain.feats, moments);
     }
-    if contact == Contact::Perfect
+    if said == Contact::Perfect
         && !desk.profile.settings.calm
         && g.club != Club::Putter
         && measured.is_none()
