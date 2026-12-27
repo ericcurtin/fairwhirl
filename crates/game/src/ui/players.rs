@@ -67,7 +67,7 @@ fn small_button(p: &mut Kids, t: &Theme, i: Icon, tap: Tap) {
 
 pub fn who(p: &mut Kids, c: &Ctx) {
     let t = c.t;
-    shade(p, t, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    shade(p, t, Side::Top, 0.5, 60.0);
     frame(p, t, |p| {
         top(p, t, "Who's playing?", |p| {
             button(p, t, Style::Light, Some(Icon::Chart), "Everybody's numbers", Tap::Go(Screen::Players));
@@ -245,7 +245,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
     let first = c.me.name.is_empty();
     // The keyboard of a phone covers more than half of it.
     let low = t.size.y < 400.0;
-    shade(p, t, LinearGradient::TO_LEFT, 0.55, 60.0);
+    shade(p, t, Side::Right, 0.55, 60.0);
     frame(p, t, |p| {
         let head = if first && c.me.progress.xp == 0 {
             "Welcome"
@@ -502,7 +502,7 @@ pub fn tally(o: &Profile, sensor: bool) -> Tally {
 
 pub fn players(p: &mut Kids, c: &Ctx) {
     let t = c.t;
-    shade(p, t, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    shade(p, t, Side::Top, 0.5, 60.0);
     frame(p, t, |p| {
         if let Some(o) = c.desk.look.and_then(|id| c.crew.find(c.me, id)) {
             top(p, t, o.called(), |p| tabs(p, t, c.desk.tab.min(1), &["On screen", "Launch monitor"]));

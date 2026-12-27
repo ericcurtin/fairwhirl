@@ -23,14 +23,29 @@ fn full(p: &mut Kids, t: &Theme, n: Node, fill: impl FnOnce(&mut Kids)) {
 }
 
 /// Darkens one side of the picture so light text can be read on it.
-pub fn shade(p: &mut Kids, t: &Theme, from: f32, a: f32, to: f32) {
-    p.spawn((
-        t.whole(),
-        BackgroundGradient(vec![Gradient::Linear(LinearGradient::new(
-            from,
-            vec![ColorStop::new(fade(INK, a), percent(0)), ColorStop::new(fade(INK, 0.0), percent(to))],
-        ))]),
-    ));
+pub fn shade(p: &mut Kids, t: &Theme, from: Side, a: f32, to: f32) {
+    let (i, back) = match from {
+        Side::Left => (0, false),
+        Side::Right => (0, true),
+        Side::Top => (1, false),
+    };
+    let across = i == 0;
+    let node = pinned(Node {
+        left: if back { Val::Auto } else { px(0) },
+        right: if back { px(0) } else { Val::Auto },
+        top: px(0),
+        width: percent(if across { to } else { 100.0 }),
+        height: percent(if across { 100.0 } else { to }),
+        ..default()
+    });
+    let image = ImageNode {
+        image: t.fades[i].clone(),
+        color: fade(INK, a),
+        flip_x: back,
+        image_mode: NodeImageMode::Stretch,
+        ..default()
+    };
+    p.spawn(t.whole()).with_child((node, image));
 }
 
 const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
@@ -107,7 +122,7 @@ pub fn loading(p: &mut Kids, c: &Ctx) {
 
 pub fn title(p: &mut Kids, c: &Ctx) {
     let t = c.t;
-    shade(p, t, LinearGradient::TO_RIGHT, 0.62, 62.0);
+    shade(p, t, Side::Left, 0.62, 62.0);
     full(p, t, Node { justify_content: JustifyContent::Center, align_items: AlignItems::Start, ..col(14.0) }, |p| {
         p.spawn((
             Node { margin: UiRect::left(px(if t.small { 6.0 } else { 40.0 })), align_items: AlignItems::Start, ..col(10.0) },
@@ -183,8 +198,8 @@ pub fn level_chip(p: &mut Kids, c: &Ctx) {
 
 pub fn home(p: &mut Kids, c: &Ctx) {
     let t = c.t;
-    shade(p, t, LinearGradient::TO_RIGHT, 0.55, 45.0);
-    shade(p, t, LinearGradient::TO_LEFT, 0.35, 45.0);
+    shade(p, t, Side::Left, 0.55, 45.0);
+    shade(p, t, Side::Right, 0.35, 45.0);
     full(p, t, Node { justify_content: JustifyContent::SpaceBetween, ..col(if t.small { 6.0 } else { 12.0 }) }, |p| {
         p.spawn((
             Node { width: percent(100), justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(16.0) },
@@ -417,7 +432,7 @@ pub fn challenge(p: &mut Kids, t: &Theme, words: &str, have: f64, goal: f64, don
 pub fn golfers(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let g = &c.book.golfers[c.desk.golfer];
-    shade(p, t, LinearGradient::TO_LEFT, 0.55, 60.0);
+    shade(p, t, Side::Right, 0.55, 60.0);
     full(p, t, Node { justify_content: JustifyContent::SpaceBetween, ..col(if t.small { 6.0 } else { 10.0 }) }, |p| {
         top(p, t, "Golfers", |p| level_chip(p, c));
         p.spawn(Node { flex_grow: 1.0, justify_content: JustifyContent::End, align_items: AlignItems::Center, ..row(0.0) })
@@ -658,7 +673,7 @@ fn share(v: f32) -> String {
 pub fn settings(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let s = &c.me.settings;
-    shade(p, t, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    shade(p, t, Side::Top, 0.5, 60.0);
     full(p, t, Node { ..col(14.0) }, |p| {
         top(p, t, "Settings", |p| tabs(p, t, c.desk.tab, &["Play", "Picture", "Sound", "Comfort", "Goals"]));
         sheet(p, t, "settings", 860.0, |p| {
@@ -758,7 +773,7 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let s = &c.me.settings;
     let m = c.monitor;
-    shade(p, t, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    shade(p, t, Side::Top, 0.5, 60.0);
     full(p, t, Node { ..col(14.0) }, |p| {
         top(p, t, "Launch monitor", |_| {});
         p.spawn(Node { flex_grow: 1.0, min_height: px(0), justify_content: JustifyContent::Center, align_items: AlignItems::Start, ..row(16.0) }).with_children(|p| {

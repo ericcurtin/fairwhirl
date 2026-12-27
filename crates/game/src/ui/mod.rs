@@ -315,6 +315,9 @@ fn theme(
         dial,
         needle,
         ball,
+        fades: [UVec2::new(256, 1), UVec2::new(1, 256)]
+            .map(|s| images.add(draw::fading(s, Color::WHITE, Color::WHITE.with_alpha(0.0)))),
+        deep: images.add(draw::fading(UVec2::new(1, 256), hue(0x1B3A6B), hue(INK))),
         size: Vec2::new(1280.0, 800.0),
         unit: 1.0,
         small: false,

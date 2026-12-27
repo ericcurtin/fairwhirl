@@ -36,6 +36,17 @@ pub fn pictures(file: &str, all: &[Piece], course: &Course, blocks: bool) -> Vec
     super::gallery::spread(all.len(), |i| image(&all[i].draw(course)))
 }
 
+/// One colour that turns into another along the longer side, a stretched picture in place of a gradient
+/// where that would cover the screen: the engine works those out anew for every dot.
+pub fn fading(size: UVec2, from: Color, to: Color) -> Image {
+    let n = size.max_element();
+    let (from, to) = (Oklaba::from(from), Oklaba::from(to));
+    let dot = |i: u32| Srgba::from(from.mix(&to, (i as f32 + 0.5) / n as f32)).to_u8_array();
+    let size = Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 };
+    let data = (0..n).flat_map(dot).collect();
+    Image::new(size, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

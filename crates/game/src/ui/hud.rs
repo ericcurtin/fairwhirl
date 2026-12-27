@@ -255,7 +255,8 @@ fn loading(p: &mut Kids, t: &Theme) {
         When(|s| s.h.stage == Stage::Loading),
     ))
     .with_children(|p| {
-        p.spawn((t.whole(), slope(0x1B3A6B, INK)));
+        let deep = ImageNode { image: t.deep.clone(), image_mode: NodeImageMode::Stretch, ..default() };
+        p.spawn((t.whole(), deep));
         let e = image(p, t.emblem.clone(), 120.0, 120.0);
         p.commands_mut().entity(e).insert((UiTransform::default(), Turn(|s| if s.t.calm { 0.0 } else { spin_clock() })));
         live(p, t, TITLE, Face::Slant, Color::WHITE, |s| s.h.hole_name.clone());

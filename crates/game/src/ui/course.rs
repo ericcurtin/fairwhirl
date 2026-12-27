@@ -23,7 +23,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
     let v = if t.small { 14.0 } else { 26.0 };
     let units = c.me.settings.units;
     let far = |i: usize| c.g.lengths.get(i).map_or(0.0, |l| l[c.me.settings.rule.tees as usize]);
-    shade(p, t, LinearGradient::TO_BOTTOM, 0.5, 60.0);
+    shade(p, t, Side::Top, 0.5, 60.0);
     p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(14.0) })
         .with_children(|p| {
             top(p, t, &course.name, |p| level_chip(p, c));
@@ -612,7 +612,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let Some(r) = c.round else { return };
     let v = if t.small { 14.0 } else { 26.0 };
-    shade(p, t, LinearGradient::TO_LEFT, 0.5, 70.0);
+    shade(p, t, Side::Right, 0.5, 70.0);
     p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(12.0) })
         .with_children(|p| {
             top(p, t, "Round over", |p| level_chip(p, c));

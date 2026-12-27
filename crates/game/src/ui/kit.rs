@@ -49,6 +49,14 @@ pub enum Face {
     Slant,
 }
 
+/// Where a shade is darkest.
+#[derive(Clone, Copy)]
+pub enum Side {
+    Left,
+    Right,
+    Top,
+}
+
 /// Everything needed to draw the interface.
 #[derive(Resource, Clone)]
 pub struct Theme {
@@ -58,6 +66,10 @@ pub struct Theme {
     pub dial: Handle<Image>,
     pub needle: Handle<Image>,
     pub ball: Handle<Image>,
+    /// White that fades away to the right, and downwards.
+    pub fades: [Handle<Image>; 2],
+    /// Behind the words while a hole is made.
+    pub deep: Handle<Image>,
     /// Size of the free part of the screen in design units, and how large one unit is.
     pub size: Vec2,
     pub unit: f32,
