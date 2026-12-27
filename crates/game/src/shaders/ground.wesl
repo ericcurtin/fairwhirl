@@ -245,11 +245,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 }
     }
 
-    let n1 = textureSampleGrad(noise_t, layer_s, xz / 61.0, d.dx / 61.0, d.dy / 61.0);
+    // Every hole begins at zero: each has patches of its own. Long grass does the same.
+    let own = xz + g.origin * 7.3;
+    let n1 = textureSampleGrad(noise_t, layer_s, own / 61.0, d.dx / 61.0, d.dy / 61.0);
     // Shifted by the broad ones, or a small picture shows its repeats from above.
-    let n2 = textureSampleGrad(noise_t, layer_s, xz.yx / 13.0 + n1.xz * 0.4, d.dx.yx / 13.0, d.dy.yx / 13.0);
-    let n3 = textureSampleGrad(noise_t, layer_s, xz / 190.0, d.dx / 190.0, d.dy / 190.0);
-    let n4 = textureSampleGrad(noise_t, layer_s, xz / 4.7 + n1.zx + n2.xz * 0.3, d.dx / 4.7, d.dy / 4.7).x;
+    let n2 = textureSampleGrad(noise_t, layer_s, own.yx / 13.0 + n1.xz * 0.4, d.dx.yx / 13.0, d.dy.yx / 13.0);
+    let n3 = textureSampleGrad(noise_t, layer_s, own / 190.0, d.dx / 190.0, d.dy / 190.0);
+    let n4 = textureSampleGrad(noise_t, layer_s, own / 4.7 + n1.zx + n2.xz * 0.3, d.dx / 4.7, d.dy / 4.7).x;
     let soft = max(0.05, px * 0.75);
     let frayed = (n2.x - 0.5) * 0.35;
     let normal = normalize(in.world_normal);

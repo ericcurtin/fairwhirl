@@ -102,7 +102,7 @@ fn vertex(input: Vertex) -> Out {
     }
     let to = view.world_position - p;
     let away = length(to);
-    let broad = textureSampleLevel(noise_t, layer_s, p.xz / 61.0, 1.0 + log2(1.0 + away * 0.05));
+    let broad = textureSampleLevel(noise_t, layer_s, (p.xz + g.origin * 7.3) / 61.0, 1.0 + log2(1.0 + away * 0.05));
     out.p = vec4(p, broad.x);
     // The land is never turned.
     out.n = vec4(v.normal, broad.z);
@@ -169,7 +169,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     // The level of a picture that repeats every metre
     let across = f32(textureDimensions(colours).x);
     let fine = 0.5 * log2(wide * across * across);
-    let n2 = textureSample(noise_t, layer_s, xz.yx / 13.0 + vec2(in.p.w, n3) * 0.4).x - 0.5;
+    let n2 = textureSample(noise_t, layer_s, (xz + g.origin * 7.3).yx / 13.0 + vec2(in.p.w, n3) * 0.4).x - 0.5;
     // How quickly an edge goes from one side to the other
     let quick = 0.5 / max(0.05, px * 0.75);
     let frayed = n2 * 0.35;
