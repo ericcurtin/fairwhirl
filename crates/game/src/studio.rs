@@ -263,7 +263,7 @@ pub fn engine(app: &mut App, args: &mut Args) {
     }
     if crate::bundle::lean() {
         // Blocks of graphics memory are up to 256 MB otherwise, and mostly empty.
-        card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 2 << 20..4 << 20 };
+        card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
         // computer that shows the bundle for phones should do the same.
         let mut without = WgpuFeatures::DEPTH_CLIP_CONTROL;
