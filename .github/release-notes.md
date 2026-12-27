@@ -11,6 +11,8 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **[The manual](https://github.com/ericcurtin/fairwhirl/blob/vVERSION/docs/manual.md)** says how to play. **[How to install, update and remove it](https://github.com/ericcurtin/fairwhirl/blob/vVERSION/docs/install.md).** The files are not signed with a paid certificate, so most systems warn you the first time. Your players and records stay when you update. On Android, version 0.1.0 has to be removed first, which deletes its players.
 
+**New controls.** Pull down a meter for power and flick back up through the ball; a slanted flick bends the shot. Hold at the bottom until the meter turns red for a power boost, and swipe while the ball is in the air to give it spin. Aim with a sideways drag. On a controller the left stick swings now; the old layout and a three-click swing are in the settings. The [manual](https://github.com/ericcurtin/fairwhirl/blob/vVERSION/docs/manual.md) explains it all. Scores on screen start a new book, because spin in the air makes them lower; the old marks stay visible.
+
 **Known faults**
 
 - **Android:** a build of 27 December was measured on a Redmi 13, the only phone we have, over three whole holes with the plainest picture: 30 pictures a second in every part. Single pictures still stay too long, one to nine on a hole, the longest 89 thousandths of a second, so our goal of never less than 30 is not reached yet. Once Android closed the game while it started, right after installing, because memory was short. This exact version has not been run on a phone.
