@@ -46,6 +46,7 @@ pub struct GroundLook {
     pub reach: Vec4,
     /// Corner of the picture of the wild land, then 1 / its size.
     pub wild: Vec4,
+    pub path: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
@@ -352,6 +353,34 @@ fn wild_picture(map: &HoleMap, mid: DVec2, heights: &[f32], n: usize, step: f64)
     img
 }
 
+/// White water round the hole, if the course has any.
+fn surf_picture(map: &HoleMap, mid: DVec2, step: f64) -> Option<Image> {
+    let land = map.land.baked().filter(|b| b.has_surf())?;
+    let m = (2.0 * REACH / step) as usize;
+    let mut px = vec![0u8; m * m];
+    let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).min(12);
+    std::thread::scope(|s| {
+        for (part, rows) in px.chunks_mut(m * m.div_ceil(jobs)).enumerate() {
+            let first = part * m.div_ceil(jobs);
+            s.spawn(move || {
+                for (k, out) in rows.iter_mut().enumerate() {
+                    let at = DVec2::new((k % m) as f64 + 0.5, (first + k / m) as f64 + 0.5) * step;
+                    *out = (land.surf(mid - DVec2::splat(REACH) + at) * 255.0) as u8;
+                }
+            });
+        }
+    });
+    let mut img = Image::new(
+        Extent3d { width: m as u32, height: m as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        px,
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = smooth_sampler(true, 1);
+    Some(img)
+}
+
 /// Ground heights as a texture. Water and grass read it.
 pub fn height_picture(map: &HoleMap) -> Image {
     Image::new(
@@ -369,6 +398,8 @@ pub struct Fields {
     pub field: Handle<Image>,
     pub height: Handle<Image>,
     pub far: Handle<Image>,
+    /// White water, as wide as the far picture.
+    pub surf: Option<Handle<Image>>,
     pub origin: Vec2,
     pub size: Vec2,
     pub far_origin: Vec2,
@@ -613,6 +644,7 @@ pub struct LandParts {
     wild: Image,
     far_origin: Vec2,
     far_size: Vec2,
+    surf: Option<Image>,
     field: Image,
     height: Image,
 }
@@ -704,6 +736,7 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
         RenderAssetUsages::RENDER_WORLD,
     );
     LandParts {
+        surf: surf_picture(map, mid, if light { 4.0 } else { 2.0 }),
         wild,
         chunks,
         there: joined.iter().map(|(at, k, ..)| (*k, at.xz().as_ivec2())).collect(),
@@ -752,6 +785,7 @@ pub fn fields(
         cover: palette.cover.extend(1.0),
         reach: palette.reach,
         wild: parts.far_origin.extend(1.0 / parts.far_size.x).extend(0.0),
+        path: palette.path.extend(1.0),
     };
     let ground = grounds.add(ExtendedMaterial {
         base: StandardMaterial::default(),
@@ -768,6 +802,7 @@ pub fn fields(
         field,
         height: add(&mut parts.height),
         far: add(&mut parts.far_picture),
+        surf: parts.surf.as_mut().map(&mut add),
         origin,
         size,
         far_origin: parts.far_origin,

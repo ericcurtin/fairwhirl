@@ -23,6 +23,8 @@ pub struct WaterLook {
     pub look: Vec4,
     pub shallow: Vec4,
     pub deep: Vec4,
+    /// Corner of the picture of the white water, 1 / its size, 1 where there is any.
+    pub surf: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
@@ -43,6 +45,8 @@ pub struct WaterMaterial {
     pub pano: Handle<Image>,
     #[texture(8)]
     pub mirror: Handle<Image>,
+    #[texture(9)]
+    pub surf: Handle<Image>,
 }
 
 impl Material for WaterMaterial {
@@ -113,8 +117,9 @@ pub fn spawn(
                 sun: w.to_sun().extend(w.mood.sky),
                 sun_colour: Vec4::new(sr, sg, sb, 1.0),
                 look: Vec4::new(w.turn, w.mood.haze_reach, pond as u32 as f32, (mirror.is_some() && !pond) as u32 as f32),
-                shallow: shallow.extend(1.0),
+                shallow: shallow.extend(if pond { 1.0 } else { palette.murk }),
                 deep: deep.extend(1.0),
+                surf: f.far_origin.extend(1.0 / f.far_size.x.max(1.0)).extend((f.surf.is_some() && !pond) as u32 as f32),
             },
             near: f.height.clone(),
             far: f.far.clone(),
@@ -122,6 +127,7 @@ pub fn spawn(
             foam: server.load("ground/foam.png"),
             pano: server.load(format!("sky/{}_low.jpg", w.mood.file)),
             mirror: mirror.clone().unwrap_or_else(|| server.load("ground/foam.png")),
+            surf: f.surf.clone().unwrap_or_else(|| server.load("ground/foam.png")),
         }
     };
     let still = (NotShadowCaster, NotShadowReceiver, bevy::camera::visibility::RenderLayers::layer(MAIN_ONLY));

@@ -13,7 +13,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use fairwhirl_content::{HoleMap, golfers::Golfer};
-use fairwhirl_core::{BallEvent, Club, Ground, bests::Size, round::Outcome};
+use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
 
 /// A place to look from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -282,10 +282,22 @@ pub fn address(g: &Game, turn: usize, left: bool, wide: f32) -> View {
     behind(&g.map, g.play(turn).ball.as_vec3(), g.aim_dir(), left, g.club == Club::Putter, wide)
 }
 
+/// On a short hole that drops one looks down on the green over the edge of the tee: metres higher than usual.
+fn down_to_the_green(map: &HoleMap, ball: Vec3) -> f32 {
+    let far = map.pin.distance(glam::DVec2::new(ball.x as f64, ball.z as f64)) as f32;
+    if map.land.baked().is_none() || far > 210.0 || map.surface(ball.x as f64, ball.z as f64) != Surface::Tee {
+        return 0.0;
+    }
+    let drop = (ball.y - map.height(map.pin.x, map.pin.y) as f32) / far.max(1.0);
+    ((drop - 0.055) / 0.03).clamp(0.0, 1.0) * 2.2
+}
+
 /// Behind whoever plays the ball along `f`, in a picture of this shape.
 pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool, wide: f32) -> View {
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
     let (back, side, up, fov) = stands(putt, wide);
+    let high = if putt { 0.0 } else { down_to_the_green(map, ball) };
+    let (back, up) = (back + high * 0.5, up + high);
     // A flag behind the golfer's head comes out beside it when the camera goes to the other side.
     let flag = Vec3::new(map.pin.x as f32, 0.0, map.pin.y as f32) - ball;
     let off = flag.dot(r).atan2(flag.dot(f));

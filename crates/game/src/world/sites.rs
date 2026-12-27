@@ -28,6 +28,7 @@ fn plain(q: &Quality) -> f32 {
 #[derive(Resource)]
 pub struct Yard {
     models: HashMap<String, Made>,
+    sizes: HashMap<String, f32>,
     /// Moving parts by building and place in its list.
     moves: HashMap<(String, usize), Motion>,
     flows: Flows,
@@ -60,6 +61,23 @@ pub fn models(site: &str) -> Vec<String> {
     } else {
         vec![model(site).to_string()]
     }
+}
+
+/// How many times its own size away a set piece of a property is still drawn. There one sees those of all
+/// holes, and further away it is smaller than a letter.
+fn reach() -> f32 {
+    if crate::bundle::lean() { 85.0 } else { 260.0 }
+}
+
+/// Metres across.
+fn size(made: &Made, meshes: &Assets<Mesh>) -> f32 {
+    let of = |(mesh, _, t): &(Handle<Mesh>, Handle<StandardMaterial>, Transform)| {
+        let all = meshes.get(mesh)?.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?.iter();
+        let all = all.map(|p| t.transform_point(Vec3::from(*p)));
+        Some(all.fold((Vec3::MAX, Vec3::MIN), |(l, h), p| (l.min(p), h.max(p))))
+    };
+    let all = made.iter().filter_map(of).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+    all.map_or(0.0, |(low, high)| low.distance(high))
 }
 
 /// Phones get by with the plainer half of the houses.
@@ -104,8 +122,8 @@ fn wide(made: &Made, meshes: &Assets<Mesh>) -> f32 {
 
 impl Yard {
     pub fn new(flow: &mut Assets<FlowMaterial>, q: &Quality) -> Self {
-        let (models, moves, small, plainer) = default();
-        Self { models, moves, flows: Flows::new(flow), plain: self::plain(q), small, plainer }
+        let (models, sizes, moves, small, plainer) = default();
+        Self { models, sizes, moves, flows: Flows::new(flow), plain: self::plain(q), small, plainer }
     }
 
     /// Takes up a model, unless it is a plant or a person.
@@ -138,6 +156,7 @@ impl Yard {
         if thin {
             self.models.insert(format!("{site}{LEFT}"), inside_out(&made, plain));
         }
+        self.sizes.insert(site.to_string(), size(&made, &parts.meshes));
         self.models.insert(site.to_string(), made);
     }
 
@@ -155,7 +174,7 @@ impl Yard {
     }
 
     pub fn put(&self, commands: &mut Commands, parent: Entity, name: &str, at: Transform) -> Option<Entity> {
-        self.set(commands, parent, name, at, false, false)
+        self.set(commands, parent, name, at, false, false, f32::MAX)
     }
 
     /// With `shows` the water mirrors it. What `floats` has no shadow: in clear water that would lie on the bottom,
@@ -168,13 +187,15 @@ impl Yard {
         at: Transform,
         shows: bool,
         floats: bool,
+        end: f32,
     ) -> Option<Entity> {
         let made = self.models.get(name)?;
         let plain = format!("{name}_lod1");
         let far = self.models.get(&plain);
         let e = commands.spawn((at, Visibility::default(), Name::new(name.to_string()), ChildOf(parent))).id();
-        let near = far.map(|_| VisibilityRange::abrupt(0.0, self.plain));
-        let sets = [(name, Some(made), near), (&plain, far, Some(VisibilityRange::abrupt(self.plain, f32::MAX)))];
+        let near = if far.is_some() { self.plain } else { end };
+        let near = (near < f32::MAX).then(|| VisibilityRange::abrupt(0.0, near));
+        let sets = [(name, Some(made), near), (&plain, far, Some(VisibilityRange::abrupt(self.plain, end.max(self.plain))))];
         for (own, made, range) in sets {
             let Some(made) = made else { continue };
             for (shape, shown) in self.shapes(own) {
@@ -208,6 +229,7 @@ impl Yard {
         // Phones leave out every third house.
         let lean = crate::bundle::lean();
         let homes = map.homes.iter().enumerate().filter(|(i, _)| !lean || i % 3 < 2).map(|h| h.1);
+        let property = map.land.baked().is_some();
         let mut more = false;
         for (name, at, turn, scale) in map.sites.iter().filter(|s| !is_town(&s.0)).chain(homes).skip(from).take(most) {
             more = true;
@@ -219,7 +241,10 @@ impl Yard {
             };
             let moves = super::life::afloat(name, place, map);
             let floats = moves.as_ref().is_some_and(|a| a.floats());
-            let Some(e) = self.set(commands, root, model(name), place, true, floats) else {
+            // A whole harbour full of boats is too much for a phone.
+            let far = if lean && moves.is_some() { reach() * 0.55 } else { reach() };
+            let end = self.sizes.get(model(name)).filter(|s| property && **s > 0.0).map_or(f32::MAX, |s| s * place.scale.x * far);
+            let Some(e) = self.set(commands, root, model(name), place, true, floats, end) else {
                 debug!("no model for {name}");
                 continue;
             };

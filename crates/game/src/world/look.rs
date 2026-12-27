@@ -20,12 +20,14 @@ pub struct Palette {
     pub rock: Vec3,
     /// How strongly the rock is layered.
     pub bands: f32,
+    pub path: Vec3,
     pub cover: Vec3,
     /// Metres from the fairway where the cover begins and where it is complete, how much of it, how patchy.
     pub reach: Vec4,
     /// Shallow and deep, linear light.
     pub sea: (Vec3, Vec3),
     pub pond: (Vec3, Vec3),
+    pub murk: f32,
     pub haze: Vec3,
     pub far: f32,
     /// Snow lies above this height.
@@ -47,9 +49,12 @@ impl Palette {
         set(&mut p.sand, l.sand);
         set(&mut p.rock, l.rock);
         set(&mut p.cover, l.cover);
+        set(&mut p.path, l.path);
+        p.bands = l.bands.unwrap_or(p.bands);
         p.mowing = l.mowing.unwrap_or(p.mowing);
         p.sea = l.sea.map_or(p.sea, |s| (v(s.0), v(s.1)));
         p.pond = l.pond.map_or(p.pond, |s| (v(s.0), v(s.1)));
+        p.murk = l.murk.unwrap_or(p.murk);
         (p.haze, p.far) = l.haze.map_or((p.haze, p.far), |h| (v(h.0), h.1));
         p.snow = l.snow.unwrap_or(p.snow);
         // Bare country ends sharply, grass and heather fade in.
@@ -99,10 +104,12 @@ impl Palette {
             sand: Vec3::ONE,
             rock: Vec3::ONE,
             bands: 1.0,
+            path: Vec3::ONE,
             cover: Vec3::ONE,
             reach: Vec4::new(14.0, 34.0, 0.45, 1.0),
             sea: (Vec3::new(0.03, 0.60, 0.62), Vec3::new(0.004, 0.13, 0.36)),
             pond: (Vec3::new(0.10, 0.36, 0.26), Vec3::new(0.02, 0.11, 0.09)),
+            murk: 1.0,
             haze: Vec3::ONE,
             far: 1.0,
             snow: NO_SNOW,

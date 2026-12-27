@@ -17,14 +17,19 @@ struct Water {
     sun: vec4<f32>,
     sun_colour: vec4<f32>,
     look: vec4<f32>,
+    // Colour, then how soon the bottom is lost from sight
     shallow: vec4<f32>,
     deep: vec4<f32>,
+    // Corner of the picture of the white water, 1 / its size, 1 where there is any
+    surf: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> w: Water;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var near_h: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var waves: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var wave_s: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var foam_t: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(9) var surf_t: texture_2d<f32>;
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
@@ -65,7 +70,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let glass = mix(w.haze.rgb, w.haze.rgb * vec3(0.42, 0.62, 0.92), sqrt(up)) * w.sun.w;
     let shine = max(dot(n, normalize(v + w.sun.xyz)), 0.0);
     var colour = mix(body, glass, fresnel) + w.sun_colour.rgb * (exp2((shine - 1.0) * 420.0) * 7.0);
-    var alpha = 1.0 - 0.93 * exp(-depth * mix(0.55, 0.88, pond));
+    var alpha = 1.0 - 0.93 * exp(-depth * mix(0.55, 0.88, pond) * w.shallow.w);
 
     // A wash that breathes on the shore, and a line rolling in.
     if depth < 2.4 {
@@ -76,6 +81,20 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let foam = clamp(wash + line, 0.0, 1.0) * mix(1.0, 0.12, pond);
         colour = mix(colour, vec3(1.1), foam);
         alpha = max(alpha, foam);
+    }
+    // White water on the rocks. Its pictures are only looked up where there is any.
+    let at = (p.xz - w.surf.xy) * w.surf.z;
+    if w.surf.w > 0.5 && all(abs(at - 0.5) < vec2(0.5)) {
+        let much = textureSampleLevel(surf_t, wave_s, at, 0.0).r;
+        if much > 0.01 {
+            let lace = textureSampleLevel(foam_t, wave_s, p.xz / 9.0 + wave * 0.3, clamp(log2(away * 0.02), 0.0, 5.0)).r;
+            let beat = sin(t * 0.7 + broad.x * 14.0 + depth * 0.8) * 0.19 + 0.81;
+            let full = much * beat;
+            // From far away the lace is one white.
+            let broken = mix(clamp((lace + wave.x * 0.25 + full - 0.80) * 3.3, 0.0, 1.0) * clamp(much * 4.0, 0.0, 1.0), full * full, clamp(away * 0.004 - 0.2, 0.0, 0.8));
+            colour = mix(mix(colour, vec3(0.30, 0.52, 0.52), much * 0.45), vec3(1.1), broken);
+            alpha = max(alpha, max(much * 0.7, broken));
+        }
     }
     // Melt into the beach.
     alpha = max(alpha, fresnel) * clamp(depth * 28.0, 0.0, 1.0);

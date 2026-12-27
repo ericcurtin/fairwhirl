@@ -44,6 +44,9 @@ impl Edges {
                 e.add(r[i], r[(i + 1) % r.len()]);
             }
         }
+        if e.edges.is_empty() {
+            (e.cells, e.strips) = (vec![], vec![]);
+        }
         e
     }
     fn add(&mut self, a: DVec2, b: DVec2) {
@@ -68,10 +71,11 @@ impl Edges {
     }
     /// Metres to the nearest edge, less than 0 inside, at most `NEAR`.
     fn distance(&self, p: DVec2) -> f64 {
-        if self.edges.is_empty() {
+        let q = p - self.low;
+        let out = (-q).max(q - DVec2::new(self.cols as f64, self.rows as f64) * CELL).max_element();
+        if self.edges.is_empty() || out > NEAR {
             return NEAR;
         }
-        let q = p - self.low;
         let (ci, cj) = (libm::floor(q.x / CELL) as i64, libm::floor(q.y / CELL) as i64);
         let mut best = NEAR * NEAR;
         for ring in 0..=(NEAR / CELL) as i64 + 1 {
@@ -120,6 +124,7 @@ pub(crate) struct Found {
     pub tee: f64,
     pub path: f64,
     pub shore: f64,
+    /// 1 on a beach, -1 on bare rock.
     pub beach: f64,
 }
 
@@ -131,7 +136,7 @@ pub struct Baked {
     /// Heights round the hole, then the finer pieces.
     land: Grid,
     fine: Vec<Grid>,
-    fields: [Edges; 8],
+    fields: [Edges; Field::ALL.len()],
     pub sea: bool,
     /// The property has a drawn edge.
     edge: bool,
@@ -162,7 +167,9 @@ impl Baked {
             }
         }
         let all = &out.pack.outlines;
+        let whole = out.pack.inner.bounds();
         for (f, e) in Field::ALL.iter().zip(&mut out.fields) {
+            let (l, h) = if f.wide() { whole } else { (l, h) };
             *e = Edges::new(all.iter().filter(|o| o.field == *f).flat_map(|o| &o.rings), l, h);
         }
         out.sea = all.iter().any(|o| o.field == Field::Water && o.level == 0.0);
@@ -220,13 +227,48 @@ impl Baked {
         }
     }
 
+    fn drawn(&self, f: Field) -> bool {
+        !self.fields[f as usize].edges.is_empty()
+    }
+    fn far(&self, f: Field, p: DVec2) -> f64 {
+        self.fields[f as usize].distance(p)
+    }
+
+    /// How much of the ground past the rough was drawn here, if the property has any.
+    pub fn waste(&self, own: DVec2) -> Option<f64> {
+        self.drawn(Field::Waste).then(|| 1.0 - smooth(-3.0, 3.0, self.far(Field::Waste, self.out(own))))
+    }
+
+    /// Whether there is any white water.
+    pub fn has_surf(&self) -> bool {
+        self.sea && (self.drawn(Field::Surf) || self.drawn(Field::Rock))
+    }
+    /// White water from 0 to 1: where it was drawn, and a little round every rock.
+    pub fn surf(&self, own: DVec2) -> f64 {
+        let p = self.out(own);
+        let shore = self.shore(p);
+        if !(-NEAR * 4.0..6.0).contains(&shore) {
+            return 0.0;
+        }
+        let drawn = 1.0 - smooth(-3.0, 7.0, self.far(Field::Surf, p));
+        let rock = 0.85 * (1.0 - smooth(0.5, 13.0, self.far(Field::Rock, p)));
+        drawn.max(rock)
+    }
+
     pub(crate) fn find(&self, own: DVec2) -> Found {
         let p = self.out(own);
         let height = self.height(own);
         let coarse = self.shore(p);
         if self.land.within(p) < 0.0 {
             let mown = if self.pack.mown.within(p) < 0.0 { 200.0 } else { self.pack.mown.straight(p) };
-            let beach = if height > 0.0 && height < 2.5 && coarse < 30.0 { 1.0 } else { 0.0 };
+            let low = height > 0.0 && height < 2.5 && coarse < 30.0;
+            let beach = if coarse < 60.0 && (self.drawn(Field::Rock) || self.drawn(Field::Beach)) {
+                self.beach(p)
+            } else if low {
+                1.0
+            } else {
+                0.0
+            };
             let far = 199.0;
             return Found { height, fairway: mown, green: far, bunker: 99.0, tee: far, path: 99.0, shore: coarse, beach };
         }
@@ -245,9 +287,15 @@ impl Baked {
             tee: rest(d(Field::Tee)),
             path: rest(d(Field::Path)),
             shore: long(d(Field::Water), coarse),
-            beach: 1.0 - smooth(-10.0, 10.0, d(Field::Beach)),
+            beach: self.beach(p),
         }
     }
+    fn beach(&self, p: DVec2) -> f64 {
+        let sand = 1.0 - smooth(-10.0, 10.0, self.far(Field::Beach, p));
+        let rock = 1.0 - smooth(-1.5, 1.5, self.far(Field::Rock, p));
+        mix(sand, -1.0, rock)
+    }
+
     /// Ponds of the property near this hole: outline in the hole's frame, height of the water.
     pub fn ponds(&self) -> Vec<(Vec<DVec2>, f64)> {
         let near = |o: &&Outline| o.field == Field::Water && o.level != 0.0;

@@ -86,7 +86,7 @@ fn vertex(in: In) -> Out {
     let bare = smoothstep(g.reach.x, g.reach.y, fairway + (n1.x - 0.5) * 3.0) * smoothstep(7.0, 8.0, green) * smoothstep(5.0, 6.5, a.w);
     tall *= 1.0 - bare * (1.0 - g.reach.w) * step(0.6, g.reach.z);
     tall = mix(tall, 0.013, smoothstep(0.15, -0.15, min(fairway, a.w)));
-    tall *= smoothstep(1.35, 1.6, green) * smoothstep(0.02, 0.22, a.z) * smoothstep(0.0, 0.25, b.x) * smoothstep(3.5, 6.0, b.y + (1.0 - b.w) * 4.0);
+    tall *= smoothstep(1.35, 1.6, green) * smoothstep(0.02, 0.22, a.z) * smoothstep(0.0, 0.25, b.x) * smoothstep(3.5, 6.0, b.y + (1.0 - b.w) * 4.0) * clamp(1.0 + b.w * 2.0, 0.0, 1.0);
     let e = 0.5;
     let h = height(xz);
     let ground = normalize(vec3(h - height(xz + vec2(e, 0.0)), e, h - height(xz + vec2(0.0, e))));

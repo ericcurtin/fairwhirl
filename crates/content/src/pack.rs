@@ -249,11 +249,32 @@ pub enum Field {
     Beach,
     /// Outside of it a ball is out of bounds.
     Bounds,
+    /// Bare rock.
+    Rock,
+    /// White water.
+    Surf,
+    /// The ground past the rough.
+    Waste,
 }
 
 impl Field {
-    pub const ALL: [Field; 8] =
-        [Field::Fairway, Field::Green, Field::Bunker, Field::Tee, Field::Path, Field::Water, Field::Beach, Field::Bounds];
+    pub const ALL: [Field; 11] = [
+        Field::Fairway,
+        Field::Green,
+        Field::Bunker,
+        Field::Tee,
+        Field::Path,
+        Field::Water,
+        Field::Beach,
+        Field::Bounds,
+        Field::Rock,
+        Field::Surf,
+        Field::Waste,
+    ];
+    /// These are known on the whole property, not only round the hole.
+    pub(crate) fn wide(self) -> bool {
+        matches!(self, Field::Beach | Field::Rock | Field::Surf | Field::Waste)
+    }
 }
 
 /// An outline on the property. Rings inside others are gaps.

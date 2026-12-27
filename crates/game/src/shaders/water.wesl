@@ -17,8 +17,11 @@ struct Water {
     sun_colour: vec4<f32>,
     // turn of the sky, haze reach, 1 for a pond, share of mirror
     look: vec4<f32>,
+    // Colour, then how soon the bottom is lost from sight
     shallow: vec4<f32>,
     deep: vec4<f32>,
+    // Corner of the picture of the white water, 1 / its size, 1 where there is any
+    surf: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> w: Water;
@@ -30,6 +33,7 @@ struct Water {
 @group(constants::MATERIAL_BIND_GROUP) @binding(6) var pano: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(7) var pano_s: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(8) var mirror: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(9) var surf_t: texture_2d<f32>;
 
 const PI = 3.14159265;
 
@@ -88,7 +92,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let n = normalize(vec3(tilt.x * 0.8 * flat_far, 1.0, tilt.y * 0.8 * flat_far));
 
     // Clear and turquoise in the shallows, deep blue further out.
-    let clear = exp(-depth * vec3(0.95, 0.30, 0.22) * mix(1.0, 1.6, pond));
+    let clear = exp(-depth * vec3(0.95, 0.30, 0.22) * (mix(1.0, 1.6, pond) * w.shallow.w));
     let shallow = w.shallow.rgb;
     let deep = w.deep.rgb;
     let patches = textureSample(waves, wave_s, p.xz / 260.0).x - 0.5;
@@ -136,6 +140,21 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var foam = clamp(wash * (0.55 + grain) + lines * (0.3 + grain * 1.2), 0.0, 1.0) * mix(1.0, 0.12, pond);
     let crest = smoothstep(0.62, 0.78, a.x + b.y * 0.35 + patches * 0.3) * grain2 * 0.35 * (1.0 - pond) * flat_far;
     foam = max(foam, crest * smoothstep(3.0, 9.0, depth));
+    // White water: waves break on the rocks one after the other, and lace drifts between them.
+    let at = (p.xz - w.surf.xy) * w.surf.z;
+    if w.surf.w > 0.5 && all(at > vec2(0.0)) && all(at < vec2(1.0)) {
+        let much = textureSampleLevel(surf_t, pano_s, at, 0.0).r;
+        if much > 0.01 {
+            let beat = sin(t * 0.7 + patches * 14.0 + grain2 * 3.0 + depth * 0.8) * 0.5 + 0.5;
+            let full = much * (0.74 + 0.26 * beat);
+            let lace = grain * 0.62 + grain2 * 0.38;
+            // From far away the lace is one white.
+            let broken = mix(smoothstep(0.92 - full, 1.22 - full, lace + a.x * 0.25), full * full, smoothstep(50.0, 260.0, away) * 0.8);
+            colour = mix(colour, vec3(0.30, 0.52, 0.52) * mix(0.5, 1.0, lit), much * 0.45);
+            alpha = max(alpha, much * 0.7);
+            foam = max(foam, broken * smoothstep(0.02, 0.30, much));
+        }
+    }
     let white = vec3(1.0, 1.0, 0.99) * mix(0.62, 1.12, lit);
     colour = mix(colour, white, foam);
     alpha = max(max(alpha, foam), fresnel);

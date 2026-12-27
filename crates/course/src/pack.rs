@@ -64,6 +64,9 @@ fn field(w: What) -> Option<Field> {
         What::Water => Field::Water,
         What::Beach => Field::Beach,
         What::Bounds => Field::Bounds,
+        What::Rock => Field::Rock,
+        What::Surf => Field::Surf,
+        What::Waste => Field::Waste,
         _ => return None,
     })
 }

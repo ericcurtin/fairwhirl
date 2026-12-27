@@ -44,6 +44,7 @@ struct Ground {
     reach: vec4<f32>,
     // Corner of the picture of the wild land, 1 / its size
     wild: vec4<f32>,
+    path: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> g: Ground;
@@ -366,12 +367,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let on_path = edge(path + frayed + (n4 - 0.5) * 0.5, soft + 0.20);
     if on_path > 0.0 {
         var gravel = layer(PATH, xz, 2.5, d);
-        gravel.colour *= vec3(0.80, 0.72, 0.60) * (0.80 + n3.x * 0.22 + n4 * 0.18);
+        gravel.colour *= vec3(0.80, 0.72, 0.60) * g.path.rgb * (0.80 + n3.x * 0.22 + n4 * 0.18);
         o = blend(o, gravel, on_path * edge(-green + 1.0, 0.2) * edge(-tee, 0.2));
     }
 
     // The bed of a pond, with bare earth at the edge.
-    if shore < 1.2 && p.y > 0.05 && beach < 0.01 {
+    if shore < 1.2 && p.y > 0.05 && abs(beach) < 0.01 {
         var mud = layer(WET, xz, 4.0, d);
         mud.colour *= mix(vec3(0.40, 0.40, 0.30), vec3(0.18, 0.22, 0.13), smoothstep(-0.2, -1.4, shore));
         o = blend(o, mud, edge(shore + 0.1 + (n2.x - 0.5) * 0.9, 0.35));
@@ -381,7 +382,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Its edge is broken, with turf in the gaps.
     let rugged = (n2.x - 0.5) * 0.10 + (n4 - 0.5) * 0.14;
     let cliff = 1.0 - smoothstep(0.72, 0.755, normal.y + rugged);
-    let bare_rock = wild.g + rugged * 2.5;
+    let bare_rock = max(wild.g, -beach) + rugged * 2.5;
     // Beside a fairway only a real cliff is bare.
     let steep = max(cliff, smoothstep(0.50, 0.60, bare_rock)) * edge(-fairway + 5.0, 2.0);
     let wild_side = edge(-fairway + 7.0, 3.0) * edge(-green + 4.0, 1.5) * edge(-tee + 11.0, 4.0) * edge(-bunker + 1.4, 0.6);
@@ -416,7 +417,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         }
         if g.has_sea > 0.5 && p.y < 0.1 {
             let floor_l = layer(SEABED, xz, 7.0, d);
-            o = blend(o, floor_l, smoothstep(0.1, -0.6, p.y) * mix(0.35, 1.0, beach));
+            o = blend(o, floor_l, smoothstep(0.1, -0.6, p.y) * mix(0.35, 1.0, max(beach, 0.0)));
         }
     }
 

@@ -234,9 +234,14 @@ pub struct Look {
     pub rock: Option<Tint>,
     /// Colour of what lies past the rough.
     pub cover: Option<Tint>,
+    pub path: Option<Tint>,
+    /// How strongly the rock is layered, 1 is usual.
+    pub bands: Option<f32>,
     /// Colour of shallow and of deep water, sea first and then ponds. Linear light.
     pub sea: Option<(Tint, Tint)>,
     pub pond: Option<(Tint, Tint)>,
+    /// How soon the bottom of the sea is lost from sight, 1 is usual, cold seas have 3.
+    pub murk: Option<f32>,
     /// Factor on the colour of the haze, and on how far one sees.
     pub haze: Option<(Tint, f32)>,
     /// Snow lies above this height, metres.
@@ -456,6 +461,8 @@ pub enum Kind {
     Bracken,
     Alder,
     Iris,
+    /// Broad, dark and flat on top, bent by the wind of a cold coast.
+    WindCypress,
 }
 
 /// The parts of a plant the ball can hit, metres at scale 1.
@@ -478,7 +485,7 @@ impl Build {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 57] = [
+    pub const ALL: [Kind; 58] = [
         Kind::Pine,
         Kind::Cypress,
         Kind::Olive,
@@ -536,6 +543,7 @@ impl Kind {
         Kind::Bracken,
         Kind::Alder,
         Kind::Iris,
+        Kind::WindCypress,
     ];
     pub fn build(self) -> Build {
         let b = |height, crown, base, trunk, leaves| Build { height, crown, base, trunk, leaves };
@@ -597,6 +605,7 @@ impl Kind {
             Kind::Bracken => b(1.1, 0.9, 0.0, 0.0, 0.15),
             Kind::Alder => b(11.0, 3.4, 2.0, 0.24, 0.8),
             Kind::Iris => b(1.1, 0.6, 0.0, 0.0, 0.15),
+            Kind::WindCypress => b(15.0, 7.2, 4.0, 0.45, 0.9),
         }
     }
     pub fn is_tree(self) -> bool {
@@ -662,6 +671,7 @@ impl Kind {
             Kind::Bracken => "bracken",
             Kind::Alder => "alder",
             Kind::Iris => "iris",
+            Kind::WindCypress => "windcypress",
         }
     }
 }

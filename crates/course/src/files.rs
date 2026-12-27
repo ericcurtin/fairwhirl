@@ -205,6 +205,10 @@ pub enum What {
     Water,
     /// Sand by the sea.
     Beach,
+    /// Bare rock, on land and in the sea.
+    Rock,
+    /// White water: where waves break on rocks and in coves.
+    Surf,
     /// Ground past the rough of the kind in game.toml.
     Waste,
     /// The edge of the course: a shape with the name `boundary`, whatever its fill.
@@ -214,7 +218,7 @@ pub enum What {
 }
 
 impl What {
-    pub const ALL: [(What, &str); 13] = [
+    pub const ALL: [(What, &str); 15] = [
         (What::Rough, "rough"),
         (What::DeepRough, "deep rough"),
         (What::SemiRough, "semi rough"),
@@ -225,6 +229,8 @@ impl What {
         (What::Bunker, "bunker"),
         (What::Water, "water"),
         (What::Beach, "beach"),
+        (What::Rock, "rock"),
+        (What::Surf, "surf"),
         (What::Waste, "waste"),
         (What::Bounds, "boundary"),
         (What::Other, "other"),
@@ -250,9 +256,13 @@ impl What {
     pub fn named(s: &str) -> Option<Self> {
         Self::ALL.iter().find(|w| w.1 == s).map(|w| w.0)
     }
-    /// The fill we write for it. Beaches and waste have none of their own there.
+    /// Fills of our own for what has none there. They are named in course.toml.
+    const OURS: [(&str, What); 4] =
+        [("#f2e6c0", What::Beach), ("#8a8278", What::Rock), ("#e6f2f6", What::Surf), ("#c8a878", What::Waste)];
+
+    /// The fill we write for it.
     pub fn fill(self) -> &'static str {
-        Self::FILLS.iter().find(|f| f.1 == self).map_or(if self == What::Beach { "#f2e6c0" } else { "#c8a878" }, |f| f.0)
+        Self::FILLS.iter().chain(&Self::OURS).find(|f| f.1 == self).map_or("#c8a878", |f| f.0)
     }
 }
 

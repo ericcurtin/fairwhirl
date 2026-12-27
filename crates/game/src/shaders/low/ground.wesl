@@ -33,6 +33,7 @@ struct Ground {
     reach: vec4<f32>,
     // Corner of the picture of the wild land, 1 / its size
     wild: vec4<f32>,
+    path: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> g: Ground;
@@ -224,11 +225,11 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     if b.x < 1.0 {
         let on = clamp(0.5 - (b.x + n2 * 0.8) * quick, 0.0, 1.0) * step(1.0, green) * step(0.0, tee);
         if on > 0.0 {
-            put(PATH, vec3(0.80, 0.72, 0.60) * (0.98 + n2 * 0.24), xz * 0.4, fine - 1.32, on);
+            put(PATH, vec3(0.80, 0.72, 0.60) * g.path.rgb * (0.98 + n2 * 0.24), xz * 0.4, fine - 1.32, on);
         }
     }
     // The bed of a pond, with bare earth at the edge.
-    if shore < 1.2 && p.y > 0.05 && beach < 0.01 {
+    if shore < 1.2 && p.y > 0.05 && abs(beach) < 0.01 {
         put(WET, mix(vec3(0.18, 0.22, 0.13), vec3(0.40, 0.40, 0.30), step_down(-0.2, -1.4, -shore - 1.6)), xz * 0.25, fine - 2.0, step_down(-0.25, 0.45, shore + n2 * 0.9));
     }
     let sandy = clamp((beach + n2 * 0.2 - 0.48) * 8.0 + 0.5, 0.0, 1.0) * step_down(-0.9, 0.9, shore - 13.0 + n1 * 9.0) * step_down(2.2, 3.0, p.y + n2 * 1.6);
@@ -240,7 +241,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         }
     }
     // Rock wherever it is steep. Its picture lies on it from the side that suits best.
-    let steep = max(step_down(0.71, 0.765, in.n.y + n2 * 0.16), clamp(-in.e.w * 6.0 - 5.0 + n2 * 4.0, 0.0, 1.0)) * clamp(bunker * 1.25 - 0.75, 0.0, 1.0) * clamp(green * 0.83 - 1.17, 0.0, 1.0) * clamp(min(fairway * 0.4 - 1.2, tee * 0.7), 0.0, 1.0) * (1.0 - sandy * 0.6);
+    let steep = max(step_down(0.71, 0.765, in.n.y + n2 * 0.16), clamp(max(-in.e.w * 6.0 - 5.0, -beach * 8.0 - 4.0) + n2 * 4.0, 0.0, 1.0)) * clamp(bunker * 1.25 - 0.75, 0.0, 1.0) * clamp(green * 0.83 - 1.17, 0.0, 1.0) * clamp(min(fairway * 0.4 - 1.2, tee * 0.7), 0.0, 1.0) * (1.0 - sandy * 0.6);
     if steep > 0.0 {
         let k = abs(in.n.xyz);
         let far = away > 110.0;

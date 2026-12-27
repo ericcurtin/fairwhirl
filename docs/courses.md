@@ -47,6 +47,7 @@ One millimetre is one metre: a property of 2048 m is a page of 2048 mm. The top 
 - Layers `Hole01` to `Hole18` with the tees, fairways, green and bunkers of each hole, `Hole98` for paths, `Hole99` for all else.
 - Only closed shapes with a fill count. A path is drawn as a ribbon, not as a line.
 - Fills: tee `#A0E5B8`, green `#BCE5A4`, fairway `#43E561`, semi rough `#36B74D`, rough `#278438`, deep rough and woods `#164B20`, bunker `#E5E5AA`, water `#0000C0`, path `#BEBEBB`, not needed `#FCA328`.
+- Four kinds of ground have no fill of their own there. Name a fill for them under `[colours]`: `beach` is sand by the sea, `rock` is bare rock on the shore and in the sea, where a ball bounces as on a cliff, `surf` is white water where waves break, and `waste` is the ground past the rough: dry grass, sand or heather, as `game.toml` has it. Rocks get a little white water round them by themselves.
 - The sea is one large shape up to the edge of the page.
 - Two holes may share a green or a tee: draw it once, in the layer of either.
 - A shape with the name `boundary` is the edge of the course. Without one, a ball is out of bounds 85 m from the line of play (`beside` in `holes.toml`).
@@ -90,11 +91,23 @@ The length of a hole is measured from the tee over the points of `via` to the mi
 ```toml
 scenery = [["Pine", 0.6], ["Oak", 0.4]]
 
+[look]                          # all optional: factors on red, green and blue of the pictures
+fairway = [0.8, 0.84, 1.1]
+rough = [0.8, 0.8, 1.15]
+cover = [1.35, 1.05, 0.72]      # what is drawn as waste
+path = [0.62, 0.68, 0.84]       # grey asphalt instead of gravel
+rock = [0.8, 0.74, 0.66]
+bands = 0.25                    # how strongly the rock is layered, 1 is usual
+sea = [[0.03, 0.3, 0.31], [0.006, 0.055, 0.105]]   # shallow and deep
+haze = [[0.95, 1.0, 1.03], 0.85]                   # colour, and how far one sees
+ground = [["rock", "rock_grey"], ["scrub", "links"]]   # other pictures: rock, waste
+
 [[hole]]
 number = 1
 name = "First Light"
 tip = "Plenty of room on the right."
 sky = "Day"                     # Day, Bright or Gold
+sun = 262.0                     # where the sun stands, if it matters
 wind = [2.5, 95.0]              # metres per second, and the heading it blows to
 crowd = [[-120.0, 590.0, 16]]   # east, north, how many
 ```

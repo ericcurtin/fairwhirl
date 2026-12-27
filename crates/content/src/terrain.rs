@@ -44,7 +44,7 @@ pub struct Spot {
     pub side: f32,
     /// Distance from the line of play.
     pub off: f32,
-    /// 1 on a beach, 0 on a cliff.
+    /// 1 on a beach, 0 on a cliff, -1 on rock that was drawn.
     pub beach: f32,
 }
 
@@ -560,6 +560,8 @@ impl Land {
             * far
             * (1.0 - wood * 0.7);
         let dry = smooth(-0.22, 0.20, noise(p / 120.0, seed + 65) + noise(p / 33.0, seed + 66) * 0.3) * far * (1.0 - wood);
+        // Where it was drawn there is little of it elsewhere.
+        let dry = self.baked.as_ref().and_then(|b| b.waste(own)).map_or(dry, |w| (dry * 0.3).max(w));
         let tilt = smooth(0.995, 0.975, up) * smooth(0.80, 0.88, up);
         let terrace =
             if self.terraced { smooth(0.02, 0.16, noise(p / 210.0, seed + 67)) * tilt * far * (1.0 - wood) } else { 0.0 };
@@ -1518,7 +1520,7 @@ impl Ground for HoleMap {
             _ if s.tee < 0.0 => Surface::Tee,
             _ if s.path < 0.0 => Surface::Path,
             _ if s.fairway < 0.0 && s.shore > 3.0 => Surface::Fairway,
-            _ if self.normal(x, z).y < 0.74 => Surface::Rock,
+            _ if self.normal(x, z).y < 0.74 || s.beach < -0.5 => Surface::Rock,
             _ if s.beach > 0.5 && s.shore < 15.0 => Surface::Beach,
             _ if s.fairway < FIRST_CUT as f32 => Surface::FirstCut,
             _ if self.on_cover(&s) => match self.hole.country.cover.kind {

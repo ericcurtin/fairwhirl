@@ -181,6 +181,19 @@ fn a_packed_course_is_the_same_land() {
         e.out_of_bounds(at(-300.0, -505.0).x, at(-300.0, -505.0).y)
             && !e.out_of_bounds(at(-300.0, -300.0).x, at(-300.0, -300.0).y)
     );
+    // Rock, white water and dry grass where they were drawn.
+    let mut coast = f.clone();
+    coast.holes.waters[0].level = 0.0;
+    let rock = DVec2::new(-250.0, -395.0);
+    for (what, at) in [(What::Rock, rock), (What::Surf, DVec2::new(400.0, -315.0)), (What::Waste, DVec2::new(-250.0, -385.0))] {
+        coast.drawing.shapes.push(oval(what, 99, at, DVec2::new(9.0, 6.0)));
+    }
+    let w = HoleMap::of(&fairwhirl_content::course::open(&pack::pack(&coast).unwrap()).unwrap(), 0, 0);
+    let l = w.land.baked().unwrap();
+    let (stone, wave) = (l.own(rock), l.own(DVec2::new(400.0, -315.0)));
+    assert!(w.surface(stone.x, stone.y) == Surface::Rock && w.land.spot(stone).beach < -0.99);
+    assert!(l.has_surf() && !b.has_surf() && l.surf(wave) > 0.8 && l.surf(stone) == 0.0);
+    assert!(l.waste(l.own(DVec2::new(-250.0, -382.0))) > Some(0.4) && l.waste(wave) == Some(0.0) && b.waste(stone).is_none());
     let far = b.own(DVec2::new(400.0, -300.0));
     assert!(m.land.spot(far).shore < -20.0 && m.land.spot(b.own(DVec2::new(400.0, -200.0))).shore > 50.0);
     // Any damage is found.
