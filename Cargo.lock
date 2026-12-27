@@ -2941,6 +2941,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "fairwhirl-course"
+version = "0.1.0"
+dependencies = [
+ "fairwhirl-content",
+ "fairwhirl-core",
+ "flate2",
+ "glam",
+ "libm",
+ "ron",
+ "roxmltree",
+ "serde",
+ "toml",
+ "zip",
+]
+
+[[package]]
 name = "fairwhirl-sensors"
 version = "0.1.0"
 dependencies = [
@@ -7447,6 +7463,7 @@ dependencies = [
  "bevy_shader",
  "fairwhirl-content",
  "fairwhirl-core",
+ "fairwhirl-course",
  "fairwhirl-texels",
  "flate2",
  "glam",

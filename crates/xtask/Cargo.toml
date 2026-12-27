@@ -13,6 +13,7 @@ publish.workspace = true
 [dependencies]
 bevy_shader = "0.20.1"
 fairwhirl-content.workspace = true
+fairwhirl-course.workspace = true
 fairwhirl-core.workspace = true
 fairwhirl-texels.workspace = true
 flate2 = "1"

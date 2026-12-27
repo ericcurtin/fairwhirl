@@ -17,6 +17,7 @@ publish = false
 [workspace.dependencies]
 fairwhirl-core = { path = "crates/core" }
 fairwhirl-content = { path = "crates/content" }
+fairwhirl-course = { path = "crates/course" }
 fairwhirl-sensors = { path = "crates/sensors", default-features = false }
 fairwhirl-texels = { path = "crates/texels" }
 # Window, controllers and sound come with the feature `desktop` of the game.

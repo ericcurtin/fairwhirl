@@ -6,6 +6,7 @@ mod assets;
 mod capture;
 mod check;
 mod drawn;
+mod folder;
 mod icon;
 #[path = "../../game/src/ui/ink.rs"]
 #[expect(dead_code, reason = "the game draws the rest while it runs")]
@@ -37,6 +38,10 @@ const HELP: &str = "cargo xtask <task>
            Draw a plan of each hole as a PPM picture
   course FILE.ron [dir]
            Check one course file and draw its plans
+  course make FOLDER
+           Fill in the tees, pins and card of a course folder from its drawing and heights
+  course check FOLDER
+           Say what is wrong with a course folder
   assets [--from FOLDER|ARCHIVE] [--check]
            Fetch the asset bundle into ./assets and check every file
   assets --write FOLDER
@@ -68,6 +73,11 @@ fn main() -> ExitCode {
         Some("check") => check::run(),
         Some("map") => map::run(args.get(1).map_or("out/maps", String::as_str), args.get(2).and_then(|n| n.parse().ok())),
         Some("course") => match args.get(1) {
+            Some(f) if ["make", "check"].contains(&f.as_str()) => match (f.as_str(), args.get(2)) {
+                ("make", Some(dir)) => folder::make(dir),
+                (_, Some(dir)) => folder::check(dir),
+                _ => Err(format!("usage: cargo xtask course {f} FOLDER").into()),
+            },
             Some(f) => map::course(f, args.get(2).map_or("out/maps", String::as_str)),
             None => Err("usage: cargo xtask course FILE.ron [dir]".into()),
         },

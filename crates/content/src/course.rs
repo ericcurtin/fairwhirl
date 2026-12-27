@@ -9,12 +9,12 @@ use alloc::{
     vec,
     vec::Vec,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// A point seen from the tee: (right, ahead).
 pub type At = (f64, f64);
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Course {
     pub id: String,
@@ -38,7 +38,7 @@ pub struct Course {
 }
 
 /// The kind of country a course lies in. It chooses ground pictures, colours and defaults.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Setting {
     #[default]
     Coast,
@@ -124,7 +124,7 @@ impl Setting {
 }
 
 /// What lies past the rough.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CoverKind {
     /// Long grass with dry patches.
     #[default]
@@ -143,7 +143,7 @@ pub enum CoverKind {
     Needles,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cover {
     pub kind: CoverKind,
@@ -158,7 +158,7 @@ impl Default for Cover {
 }
 
 /// How the land of a whole course is shaped. What is left out comes from the setting.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Shape {
     /// How hilly the wild land is, 1 is usual.
@@ -202,7 +202,7 @@ impl Country {
 }
 
 /// How the fairways are mown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mowing {
     /// Bands along the hole.
     #[default]
@@ -219,7 +219,7 @@ pub enum Mowing {
 pub type Tint = (f32, f32, f32);
 
 /// How a course looks where it differs from its setting. Only for the eye.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Look {
     pub mowing: Option<Mowing>,
@@ -240,7 +240,7 @@ pub struct Look {
     pub ground: Vec<(String, String)>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sky {
     #[default]
     Day,
@@ -261,7 +261,7 @@ pub enum Sky {
     Haze,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hole {
     pub name: String,
@@ -324,7 +324,7 @@ impl Hole {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Green {
     pub at: At,
@@ -344,7 +344,7 @@ pub struct Green {
     pub pins: Vec<At>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Bunker(pub f64, pub f64, pub f64, pub f64, pub f64, pub f64);
 
 impl Bunker {
@@ -363,14 +363,14 @@ impl Bunker {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pond {
     pub level: f64,
     pub edge: Vec<At>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Kind {
     Pine,
     Cypress,
@@ -640,7 +640,7 @@ impl Kind {
 }
 
 /// A loose group of plants inside an ellipse.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Wood {
     pub mix: Vec<Kind>,
     pub at: At,
@@ -651,7 +651,7 @@ pub struct Wood {
 }
 
 /// Plants in a line.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Row {
     pub kind: Kind,
     pub from: At,
@@ -660,7 +660,7 @@ pub struct Row {
 }
 
 /// A building or prop: model name, where, turn in degrees, scale.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Site(pub String, pub f64, pub f64, pub f64, pub f64);
 
 /// The model of a site, where a course calls it by another name.
