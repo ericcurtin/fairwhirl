@@ -5,9 +5,9 @@ pub mod act;
 mod body;
 mod caddie;
 mod cloth;
-pub mod cut;
 #[cfg(test)]
 mod cover;
+pub mod cut;
 #[cfg(test)]
 mod drill;
 #[cfg(test)]

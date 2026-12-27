@@ -1402,7 +1402,12 @@ impl Skeleton {
                     p + (v.normalize_or(out_now) + out_now * 0.5).normalize_or(out_now) * deep
                 })
             };
-            Hem { top: clear(top, carry(top, high, false)), tip: clear(tip, carry(tip, low, false)), out: out_now, skirt: shirt < 0.5 }
+            Hem {
+                top: clear(top, carry(top, high, false)),
+                tip: clear(tip, carry(tip, low, false)),
+                out: out_now,
+                skirt: shirt < 0.5,
+            }
         });
         let hem = hem.collect();
 

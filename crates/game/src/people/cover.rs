@@ -214,7 +214,10 @@ impl Dressed {
                         .min_by(|a, b| a.0.distance_squared(p).total_cmp(&b.0.distance_squared(p)));
                     let Some((q, o)) = first else { continue };
                     let high = (p - q).dot(o.3);
-                    if self.pieces[o.0].inner[o.1] && high < if low.name == "skin" { 0.0005 } else { -0.001 } && q.distance(p) < AIR {
+                    if self.pieces[o.0].inner[o.1]
+                        && high < if low.name == "skin" { 0.0005 } else { -0.001 }
+                        && q.distance(p) < AIR
+                    {
                         // Cloth of the same kind only: a vest does not hide what a skirt covers.
                         let over = near.iter().filter(|x| x.0 == o.0).map(|x| (x.0, x.1)).collect();
                         spots.push(Spot { piece: i, face: f, part, area: area / 4.0, over });
@@ -307,8 +310,8 @@ fn look(only: &str, part: &str, each: usize) -> Found {
                     t += DT;
                     let mut s = step(skel, st, &mut now, frame, DT, left);
                     let p = now.unwrap_or(frame.2);
-                    let place =
-                        Transform::from_translation(p.root * skel.size).with_rotation(Quat::from_rotation_y(p.root_yaw.to_radians()));
+                    let place = Transform::from_translation(p.root * skel.size)
+                        .with_rotation(Quat::from_rotation_y(p.root_yaw.to_radians()));
                     let by = hem.hang(&s.hem, place, Vec3::new(1.5, 0.0, 1.5), t, DT);
                     if n % each > 0 {
                         continue;
@@ -319,7 +322,8 @@ fn look(only: &str, part: &str, each: usize) -> Found {
                         let f = found.entry(format!("{name} {}: {low} through {over}", frame.0)).or_default();
                         f.1 += 1;
                         if area > f.0 {
-                            (f.0, f.2) = (area, format!("{high:.0} mm, {:?}, left {left}, {:.2} s, at {at:.2}", st.club, frame.1));
+                            (f.0, f.2) =
+                                (area, format!("{high:.0} mm, {:?}, left {left}, {:.2} s, at {at:.2}", st.club, frame.1));
                         }
                     }
                 }
