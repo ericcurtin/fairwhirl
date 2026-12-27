@@ -51,7 +51,7 @@ use bevy::{
     mesh::{VertexAttributeValues, morph::MorphWeights, skinning::SkinnedMesh},
     platform::collections::HashMap,
     prelude::*,
-    tasks::{AsyncComputeTaskPool, Task, block_on},
+    tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
 };
 use fairwhirl_content::golfers::SwingStyle;
 use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
@@ -115,6 +115,8 @@ pub struct Actor {
     tossed: Option<Vec3>,
     phone: Option<Entity>,
     stance: Option<Stance>,
+    /// The same body, still being measured.
+    fitting: Option<Task<Fit>>,
     /// How they stand with every club.
     stances: Vec<Stance>,
     /// The same, still being worked out, one for each club.
@@ -143,6 +145,9 @@ pub struct Actor {
     spare: Option<Entity>,
 }
 
+/// A body that knows how thick it is, none if its bones are unknown.
+type Fit = Option<(Skeleton, girth::Girth)>;
+
 fn suited(club: Club, putter: &str, style: SwingStyle, skel: &Skeleton) -> Stance {
     let mut s = Stance::new(club, putter, skel.size, style);
     s.suit(skel);
@@ -163,6 +168,9 @@ impl Actor {
                 AsyncComputeTaskPool::get().spawn(async move { suited(club, &putter, style, &skel) })
             })
             .collect();
+    }
+    fn is_fan(&self) -> bool {
+        matches!(self.who, Who::Fan { .. })
     }
     /// Nothing is left to find out about them.
     fn ready(&self) -> bool {
@@ -200,6 +208,7 @@ impl Actor {
             tossed: None,
             phone: None,
             stance: None,
+            fitting: None,
             stances: vec![],
             suits: vec![],
             hair: default(),
@@ -379,14 +388,26 @@ fn wake(
     skins: Query<(&Mesh3d, &SkinnedMesh)>,
     meshes: Res<Assets<Mesh>>,
     (mut crew, book): (ResMut<Crew>, Res<Book>),
-    mut girths: Local<HashMap<String, (Skeleton, girth::Girth)>>,
+    (mut fits, mut making): (Local<HashMap<String, Fit>>, Local<HashMap<String, Task<Fit>>>),
 ) {
     let _t = crate::pace::took("wake");
     if crew.called && !crew.here && actors.iter().all(|(_, a)| a.ready()) {
         crew.here = true;
     }
+    // Reading a body takes a while too: one in a frame.
+    let mut begun = false;
     for (root, mut a) in &mut actors {
         if a.skel.is_some() {
+            continue;
+        }
+        // The same people stand in many places.
+        let fan = a.is_fan();
+        if fan && let Some(done) = making.get_mut(&a.id).and_then(|t| block_on(poll_once(t))) {
+            making.remove(&a.id);
+            fits.insert(a.id.clone(), done);
+        }
+        let fit = if fan { fits.get(&a.id).cloned() } else { a.fitting.as_mut().and_then(|t| block_on(poll_once(t))) };
+        if fit.is_none() && (begun || a.fitting.is_some() || fan && making.contains_key(&a.id)) {
             continue;
         }
         let Some(start) = kids.iter_descendants(root).find(|e| names.get(*e).is_ok_and(|n| n.0.as_str() == "pelvis")) else {
@@ -404,44 +425,48 @@ fn wake(
                 todo.extend(c.iter().map(|c| (c, Some(me))));
             }
         }
-        let Some(mut skel) = Skeleton::new(&list) else {
+        let Some(fit) = fit else {
+            // How thick everybody is takes a phone longer than a frame, so it is measured beside the game.
+            begun = true;
+            // Of the gloves only one is worn, and both hands are there bare.
+            let glove = |e: &Entity| names.get(*e).is_ok_and(|n| n.0.starts_with("glove_"));
+            let parts = kids.iter_descendants(root).filter(|e| fan || !glove(e)).filter_map(|e| skins.get(e).ok());
+            let parts = parts.filter_map(|(m, s)| Some((meshes.get(&m.0)?, s)));
+            let pool = AsyncComputeTaskPool::get();
+            if fan {
+                let parts = parts.filter_map(|(m, s)| Some((points(m, s, &bones, usize::MAX), m.indices()?.iter().collect())));
+                let parts: Vec<(_, Vec<usize>)> = parts.collect();
+                let work = async move {
+                    let mut skel = Skeleton::new(&list)?;
+                    let faces = |i: &[usize]| i.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect::<Vec<_>>();
+                    let dense: Vec<_> = parts.iter().flat_map(|(at, i)| girth::fill(at, faces(i).into_iter())).collect();
+                    skel.wear(&dense);
+                    let g = girth::Girth::new(&skel, &dense, &list);
+                    Some((skel, g))
+                };
+                making.insert(a.id.clone(), pool.spawn(work));
+            } else {
+                let caddie = matches!(a.who, Who::Caddie);
+                let skin: Vec<_> = if caddie { vec![] } else { parts.flat_map(|(m, s)| points(m, s, &bones, 5000)).collect() };
+                if skin.is_empty() && !caddie {
+                    warn!("{} cannot be measured, the club may touch the body", a.id);
+                }
+                a.fitting = Some(pool.spawn(async move {
+                    let mut skel = Skeleton::new(&list)?;
+                    if !caddie {
+                        skel.wear(&skin);
+                    }
+                    Some((skel, default()))
+                }));
+            }
+            continue;
+        };
+        let Some((skel, girth)) = fit else {
             error!("{} has an unknown skeleton", a.id);
             commands.entity(root).try_despawn();
             continue;
         };
-        let skin = || -> Vec<_> {
-            // Of the gloves only one is worn, and both hands are there bare.
-            let glove = |e: &Entity| names.get(*e).is_ok_and(|n| n.0.starts_with("glove_"));
-            let parts = kids.iter_descendants(root).filter(|e| !glove(e)).filter_map(|e| skins.get(e).ok());
-            parts.flat_map(|(m, s)| meshes.get(&m.0).map(|m| points(m, s, &bones, 5000))).flatten().collect()
-        };
-        match a.who {
-            Who::Golfer(_) | Who::Model => {
-                let skin = skin();
-                if skin.is_empty() {
-                    warn!("{} cannot be measured, the club may touch the body", a.id);
-                }
-                skel.wear(&skin);
-            }
-            // The same people stand in many places.
-            Who::Fan { .. } => {
-                let (worn, girth) = girths.entry(a.id.clone()).or_insert_with(|| {
-                    let parts = kids.iter_descendants(root).filter_map(|e| skins.get(e).ok());
-                    let dense = parts.filter_map(|(m, s)| {
-                        let m = meshes.get(&m.0)?;
-                        let index: Vec<usize> = m.indices()?.iter().collect();
-                        let faces = index.chunks_exact(3).map(|c| [c[0], c[1], c[2]]);
-                        Some(girth::fill(&points(m, s, &bones, usize::MAX), faces))
-                    });
-                    let dense: Vec<_> = dense.flatten().collect();
-                    skel.wear(&dense);
-                    let g = girth::Girth::new(&skel, &dense, &list);
-                    (skel.clone(), g)
-                });
-                (skel, a.girth) = (worn.clone(), *girth);
-            }
-            Who::Caddie => {}
-        }
+        (a.fitting, a.girth) = (None, girth);
         if let Who::Golfer(_) = a.who {
             let putter = &book.golfer(&a.id).putter;
             a.try_clubs(putter, &skel);
