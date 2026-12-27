@@ -448,6 +448,19 @@ mod tests {
         fn with<T>(&self, f: impl FnOnce(&mut Fake) -> T) -> T {
             f(&mut self.0.lock().unwrap())
         }
+        /// However busy the computer is.
+        fn wait(&self, done: impl Fn(&Fake) -> bool) {
+            let end = Instant::now() + Duration::from_secs(20);
+            while !self.with(|f| done(f)) {
+                assert!(
+                    Instant::now() < end,
+                    "it never came: {} connects, heard {}",
+                    self.with(|f| f.connects),
+                    self.with(|f| f.heard.clone())
+                );
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
         fn say(&self, envelope: &[u8]) {
             self.with(|f| f.out.extend(t::chunks(7, &t::protobuf_frame(envelope), 20)));
         }
@@ -616,8 +629,7 @@ mod tests {
         d.with(|f| f.absent = true);
         let mut s = d.sensor("r10 absent");
         until(&mut s, |e| matches!(e, crate::Event::Status(x) if x.message == "not there").then_some(()));
-        thread::sleep(Duration::from_millis(80));
-        assert!(d.with(|f| f.connects) >= 3);
+        d.wait(|f| f.connects >= 3);
         d.with(|f| f.absent = false);
         state(&mut s, State::Ready);
     }
@@ -658,8 +670,7 @@ mod tests {
         let mut s = d.sensor("r10 silent");
         state(&mut s, State::Ready);
         s.update(|x| x.tee_distance_m = Some(2.1));
-        thread::sleep(Duration::from_millis(60));
-        assert_eq!(d.with(|f| f.heard.matches('e').count()), 2);
+        d.wait(|f| f.heard.matches('e').count() == 2);
         assert_eq!(d.with(|f| f.connects), 1);
         d.with(|f| f.mute = true);
         state(&mut s, State::Asleep);
