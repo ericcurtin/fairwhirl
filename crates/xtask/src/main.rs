@@ -5,6 +5,7 @@ mod android;
 mod assets;
 mod capture;
 mod check;
+mod compare;
 mod drawn;
 mod folder;
 mod icon;
@@ -45,6 +46,8 @@ const HELP: &str = "cargo xtask <task>
            Say what is wrong with a course folder
   course pack FOLDER OUT.fwcourse
            Make the file that players get
+  course compare FILE.fwcourse [ROUNDS]
+           Hold a packed course against the same course of the older kind
   course lay PLAN.toml HEIGHTS FOLDER
            Put the holes of a course of the older kind on one property
   assets [--from FOLDER|ARCHIVE] [--check]
@@ -81,6 +84,10 @@ fn main() -> ExitCode {
             Some(f) if f == "pack" => match &args[2..] {
                 [dir, out] => folder::pack(dir, out),
                 _ => Err("usage: cargo xtask course pack FOLDER OUT".into()),
+            },
+            Some(f) if f == "compare" => match args.get(2) {
+                Some(f) => compare::run(f, args.get(3).and_then(|n| n.parse().ok()).unwrap_or(4)),
+                None => Err("usage: cargo xtask course compare FILE.fwcourse [ROUNDS]".into()),
             },
             Some(f) if f == "lay" => match &args[2..] {
                 [plan, behind, out] => property::run(plan, behind, out),
