@@ -52,17 +52,19 @@ codegen-units = 1
 
 # Version 30.0.2 and the repair for phones with Mali graphics, where the driver refuses
 # descriptor sets and the picture stops: https://github.com/gfx-rs/wgpu/pull/11397
+# With the repair for drivers that end the game at the first picture (PowerVR, Android
+# emulators), taken from version 31: https://github.com/gfx-rs/wgpu/pull/10677
 [patch.crates-io]
-naga = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-naga-types = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-wgpu-core = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-wgpu-core-deps-apple = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-wgpu-core-deps-wasm = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-wgpu-core-deps-windows-linux-android = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-wgpu-hal = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-wgpu-naga-bridge = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
-wgpu-types = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+naga = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+naga-types = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+wgpu = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+wgpu-core = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+wgpu-core-deps-apple = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+wgpu-core-deps-wasm = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+wgpu-core-deps-windows-linux-android = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+wgpu-hal = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+wgpu-naga-bridge = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
+wgpu-types = { git = "https://github.com/ericcurtin/wgpu", rev = "62bdc8631b021b18407a6460cab435d9832e685e" }
 
 # Shaders on several threads, see vendor/README.md.
 bevy_shader = { path = "vendor/bevy_shader" }
