@@ -375,7 +375,7 @@ pub fn challenges(week: i32) -> [Challenge; 3] {
         ],
         &[
             (Metric::Birdies, [4.0, 7.0, 10.0]),
-            (Metric::PureStrikes, [12.0, 20.0, 30.0]),
+            (Metric::PureStrikes, [4.0, 7.0, 10.0]),
             (Metric::TotalDistance, [8000.0, 12000.0, 16000.0]),
         ],
     ];
@@ -896,7 +896,7 @@ mod tests {
         Fact::Shot { shot, sure: true, contact: Contact::Great, range: false, par: 4, stroke: 1, pin: false, before: 370.0, at }
     }
     fn scene() -> Scene {
-        Scene { course: "c".into(), hole: 0, rule: Default::default(), sensor: false, counts: true }
+        Scene { course: "c".into(), hole: 0, rule: Default::default(), sensor: false, counts: true, help: None }
     }
     fn at(n: u32, day: Day) -> Stamp {
         Stamp { round: 1, n, day }

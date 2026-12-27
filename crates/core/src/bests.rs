@@ -8,6 +8,7 @@
 use crate::{
     Club,
     round::{Card, PuttRule, Putting, Tees},
+    swing::Assist,
     units::Units,
 };
 use alloc::{
@@ -32,6 +33,9 @@ pub struct Scene {
     pub sensor: bool,
     /// Off for practice, guests and anything after a mulligan.
     pub counts: bool,
+    /// The most swing help there was in this round. None with real clubs.
+    #[serde(default)]
+    pub help: Option<Assist>,
 }
 
 /// The name a rule's scores are kept under.
@@ -248,6 +252,28 @@ pub struct CourseMarks {
     pub back: BTreeMap<String, u32>,
     /// The best round hole by hole from the first tee, to tell who is on pace.
     pub pace: BTreeMap<String, Vec<u32>>,
+    /// The swing help of each best score, by what it is and the rule.
+    pub help: BTreeMap<String, Assist>,
+}
+
+impl CourseMarks {
+    /// The swing help of the best score for a whole round, a nine or a hole. Nobody knows it of older ones.
+    pub fn helped(&self, what: What, hole: u32, rule: &str) -> Option<Assist> {
+        self.help.get(&help_key(what, hole, rule)).copied()
+    }
+    fn note(&mut self, new: bool, what: What, at: &Scene) {
+        if new {
+            let key = help_key(what, at.hole, &rule_key(at.rule));
+            match at.help {
+                Some(h) => _ = self.help.insert(key, h),
+                None => _ = self.help.remove(&key),
+            }
+        }
+    }
+}
+
+fn help_key(what: What, hole: u32, rule: &str) -> String {
+    if what == What::HoleScore { format!("{hole} {rule}") } else { format!("{what:?} {rule}") }
 }
 
 /// Something that grows until it breaks.
@@ -384,6 +410,7 @@ impl Bests {
                 front: take(&mut c.front),
                 back: take(&mut c.back),
                 pace: take(&mut c.pace),
+                help: take(&mut c.help),
             };
             for (i, h) in &mut c.holes {
                 let was = HoleMarks { score: take(&mut h.score), drive: None, pin: h.pin.take() };
@@ -453,7 +480,8 @@ impl Bests {
         let (n, key) = (at.hole + 1, rule_key(at.rule));
         let b = self.book_mut(at.sensor);
         let marks = &mut b.courses.entry(at.course.clone()).or_default().holes.entry(at.hole).or_default().score;
-        take_score(marks, &key, score, What::HoleScore, n, &mut out);
+        let new = take_score(marks, &key, score, What::HoleScore, n, &mut out);
+        b.courses.entry(at.course.clone()).or_default().note(new, What::HoleScore, at);
         let run = b.pars.entry(key.clone()).or_default();
         let beat = |what, old: Option<u32>, now: u32| {
             old.map(|o| Feat { what, kind: Kind::Beat, hole: n, new: now as f64, old: Some(o as f64) })
@@ -482,7 +510,8 @@ impl Bests {
         if at.counts {
             let c = self.book_mut(at.sensor).courses.entry(at.course.clone()).or_default();
             let (map, what) = if back { (&mut c.back, What::Back) } else { (&mut c.front, What::Front) };
-            take_score(map, &rule_key(at.rule), score, what, at.hole + 1, &mut out);
+            let new = take_score(map, &rule_key(at.rule), score, what, at.hole + 1, &mut out);
+            c.note(new, what, at);
         }
         out
     }
@@ -495,6 +524,7 @@ impl Bests {
             let c = self.book_mut(at.sensor).courses.entry(at.course.clone()).or_default();
             if take_score(&mut c.round, &key, by_hole.iter().sum(), What::Course, at.hole + 1, &mut out) {
                 c.pace.insert(key, by_hole.to_vec());
+                c.note(true, What::Course, at);
             }
         }
         out
@@ -510,7 +540,7 @@ impl Bests {
             return;
         }
         let rule = PuttRule { putting: h[0].putting, fringe: false, ..Default::default() };
-        let at = |i: usize| Scene { course: course.into(), hole: i as u32, rule, sensor, counts: true };
+        let at = |i: usize| Scene { course: course.into(), hole: i as u32, rule, sensor, counts: true, help: None };
         let all: Vec<u32> = h.iter().map(|x| x.score).collect();
         for (i, s) in all.iter().enumerate() {
             let c = self.book_mut(sensor).courses.entry(course.into()).or_default();
@@ -575,8 +605,27 @@ impl Marks {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_score_keeps_the_help_it_was_made_with() {
+        let mut b = Bests::default();
+        let with = |help| Scene { help: Some(help), ..at(3) };
+        let rule = rule_key(at(3).rule);
+        let help = |b: &Bests| b.screen.courses["c"].helped(What::HoleScore, 3, &rule);
+        b.hole(&with(Assist::Relaxed), 5, 4, 1);
+        assert_eq!(help(&b), Some(Assist::Relaxed));
+        b.hole(&with(Assist::Expert), 5, 4, 2);
+        assert_eq!(help(&b), Some(Assist::Relaxed), "the same score again is no new one");
+        b.hole(&with(Assist::Standard), 4, 4, 3);
+        assert_eq!(help(&b), Some(Assist::Standard));
+        b.round(&with(Assist::Expert), &[4; 18]);
+        assert_eq!(b.screen.courses["c"].helped(What::Course, 0, &rule), Some(Assist::Expert));
+        // A book from before knows of none.
+        let text = r#"{"round":{"screen":80}}"#;
+        assert!(serde_json::from_str::<CourseMarks>(text).is_ok_and(|c| c.help.is_empty()));
+    }
+
     fn at(hole: u32) -> Scene {
-        Scene { course: "c".into(), hole, rule: PuttRule::default(), sensor: false, counts: true }
+        Scene { course: "c".into(), hole, rule: PuttRule::default(), sensor: false, counts: true, help: None }
     }
     fn drive(total: f64) -> Hit {
         Hit {

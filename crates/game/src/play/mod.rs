@@ -168,6 +168,8 @@ pub struct Live {
     pub club: Club,
     pub launch: Launch,
     pub contact: Contact,
+    /// The word for it, which medals and XP go by.
+    pub said: Contact,
     pub heading: f64,
     pub from: Surface,
     pub power: f64,
@@ -219,6 +221,7 @@ impl Live {
             club: Club::Driver,
             launch: Launch::default(),
             contact: Contact::default(),
+            said: Contact::default(),
             heading: 0.0,
             from: Surface::Tee,
             power: 1.0,
@@ -653,10 +656,18 @@ mod tests {
                 tees: default(),
                 felt: default(),
                 previews: 0,
+                help: None,
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {
-                at: fairwhirl_core::bests::Scene { course: "c".into(), hole: 0, rule: default(), sensor: false, counts: true },
+                at: fairwhirl_core::bests::Scene {
+                    course: "c".into(),
+                    hole: 0,
+                    rule: default(),
+                    sensor: false,
+                    counts: true,
+                    help: None,
+                },
                 result: HoleResult { par: 4, score, putts: 1, penalties: 0, gir: true, fairway: None, putting: Putting::None },
             };
             for (i, score) in [(0, 4), (1, 3), (0, 5), (1, 3)] {

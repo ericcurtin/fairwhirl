@@ -358,7 +358,7 @@ mod tests {
     use fairwhirl_core::bests::Bests;
 
     fn at() -> Scene {
-        Scene { course: "c".into(), hole: 6, rule: default(), sensor: false, counts: true }
+        Scene { course: "c".into(), hole: 6, rule: default(), sensor: false, counts: true, help: None }
     }
     fn person(name: &str, hole: &[u32]) -> Profile {
         let mut p = Profile { id: name.len() as u64, name: name.into(), ..default() };

@@ -46,6 +46,7 @@ pub fn begin(
             tees: p.settings.rule.tees,
             felt: default(),
             previews: PREVIEWS,
+            help: None,
         });
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
@@ -791,7 +792,8 @@ impl Desk<'_, '_> {
     fn scene(&self, g: &Game, round: &Round, sensor: bool) -> Scene {
         let counts = round.plan.mode == Mode::Stroke && !self.profile.guest && g.clean[round.turn];
         let course = self.book.courses[round.plan.course].id.clone();
-        Scene { course, hole: round.hole as u32, rule: round.rule_of(round.turn), sensor, counts }
+        let help = round.players[round.turn].help.filter(|_| !sensor);
+        Scene { course, hole: round.hole as u32, rule: round.rule_of(round.turn), sensor, counts, help }
     }
     fn add(&mut self, round: &mut Round, fact: &Fact) -> Gain {
         let group = round.players.len() > 1;
@@ -848,10 +850,17 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     }
     let at = g.play(turn).ball.as_vec3();
     // The words are for people: Perfect is rare. The ball does not know them.
-    let said = if measured.is_none() && g.club != Club::Putter { word(&strike, contact) } else { contact };
+    let said = if measured.is_none() { word(&strike, contact) } else { contact };
+    if measured.is_none() {
+        let help = &mut round.players[turn].help;
+        *help = Some(help.map_or(sit.assist, |h| h.min(sit.assist)));
+    }
     moments.write(Moment::Strike { club: g.club, contact: said, lie: sit.lie, speed: launch.speed as f32, at });
     g.motion = Motion::Through(0.0, strike.power as f32);
     g.launch(launch, contact, &strike, measured, turn);
+    if let Some(l) = &mut g.live {
+        l.said = said;
+    }
     if round.plan.mode != Mode::Lesson {
         // The ball's speed is certain at once.
         let at = desk.scene(g, round, measured.is_some());
@@ -962,7 +971,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         let sure = guess.is_none_or(|q| q.told || q.clear);
         let marks = desk.profile.progress.bests.book(true).carry.get(&l.club).copied();
         let mark = (at.counts && !matches!(outcome, Outcome::Water | Outcome::OutOfBounds)).then_some((shot.carry, at.hole + 1));
-        let fact = Fact::Shot { shot, sure, contact: l.contact, range: practice, par, stroke, pin, before, at };
+        let fact = Fact::Shot { shot, sure, contact: l.said, range: practice, par, stroke, pin, before, at };
         feats = desk.add(round, &fact).feats;
         if let Some(q) = g.guess.as_mut().filter(|_| guess.is_some() && l.club != Club::Putter) {
             q.filed = Some(Filed {
@@ -1052,7 +1061,7 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
             }
         }
         if card.holes.len() >= whole {
-            let (id, sensor) = (at.course.clone(), at.sensor);
+            let (id, sensor, help) = (at.course.clone(), at.sensor, at.help);
             let over = Fact::Round {
                 card: card.clone(),
                 golfer: golfer.clone(),
@@ -1062,7 +1071,7 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
                 at,
             };
             gain.merge(desk.add(round, &over));
-            let past = Past { day: crate::app::today(), course: id, golfer, card, sensor };
+            let past = Past { day: crate::app::today(), course: id, golfer, card, sensor, help };
             desk.profile.history.insert(0, past);
             desk.profile.history.truncate(ROUNDS_KEPT);
         }
@@ -1367,6 +1376,7 @@ mod tests {
             tees: Tees::Back,
             felt: default(),
             previews: PREVIEWS,
+            help: None,
         };
         let rule = me.settings.rule;
         app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, rule, with_sensor: sensor, plan });
@@ -1485,6 +1495,23 @@ mod tests {
         assert!(frames as f32 * FRAME < 0.3, "{frames} frames");
         let g = a.world().resource::<Game>();
         assert_eq!((g.live.as_ref().unwrap().launch.speed, g.plays[0].strokes), (41.0, 1));
+    }
+
+    /// Medals and XP go by the word that is said, and what was won before stays.
+    #[test]
+    fn medals_follow_the_word() {
+        use fairwhirl_core::progress::Metric::PureStrikes;
+        let pure = |line: f64, tempo: f64| {
+            let mut a = app(false, None);
+            a.world_mut().resource_mut::<Profile>().progress.counts.insert(PureStrikes, 3.0);
+            let strike = Strike { power: 0.9, line, tempo, ..default() };
+            assert_eq!(fairwhirl_core::swing::grade(&strike), Contact::Perfect, "the ball knows no difference");
+            a.world_mut().resource_mut::<Game>().commit(strike, None, SwingStyle::Smooth);
+            to_rest(&mut a);
+            a.update();
+            a.world().resource::<Profile>().progress.counts[&PureStrikes]
+        };
+        assert_eq!((pure(0.0, 0.0), pure(2.0, 0.2)), (4.0, 3.0));
     }
 
     #[test]

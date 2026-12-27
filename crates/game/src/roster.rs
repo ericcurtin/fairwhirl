@@ -389,7 +389,7 @@ mod tests {
         let card = fairwhirl_core::round::Card { holes: c.holes.iter().map(hole).collect() };
         let mut p = person("Sam", 5);
         p.progress.bests.air = false;
-        p.history = vec![Past { day: 1, course: c.id.clone(), golfer: "juno".into(), card, sensor: false }];
+        p.history = vec![Past { day: 1, course: c.id.clone(), golfer: "juno".into(), card, sensor: false, help: None }];
         mend(&mut p, &courses);
         let par: u32 = c.holes.iter().map(|h| h.par).sum();
         let before = |p: &Profile| p.progress.bests.before.as_ref().map(|b| b.courses[&c.id].round["none"]);
@@ -484,7 +484,14 @@ mod tests {
     fn moving_a_player_to_another_device() {
         let d = dir("export");
         let mut p = person("Zo\u{eb} / ..", 640);
-        p.history.push(Past { day: 3, course: "c".into(), golfer: "juno".into(), card: Default::default(), sensor: true });
+        p.history.push(Past {
+            day: 3,
+            course: "c".into(),
+            golfer: "juno".into(),
+            card: Default::default(),
+            sensor: true,
+            help: None,
+        });
         let path = export(&d, &p).unwrap();
         assert_eq!(path.parent().unwrap(), d);
         assert_eq!(exports(std::slice::from_ref(&d)), std::slice::from_ref(&path));

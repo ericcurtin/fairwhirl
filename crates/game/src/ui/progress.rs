@@ -287,9 +287,10 @@ fn rounds_played(c: &Ctx, m: &Marks, rule: &String) -> Vec<Tile> {
         let par: u32 = course.holes.iter().map(|h| h.par).sum();
         let s = |v: Option<&u32>| v.map_or(none(), |v| v.to_string());
         let whole = x.round.get(rule).map_or(none(), |v| format!("{v} ({})", par_text(*v as i32 - par as i32)));
-        cells.push((Icon::Trophy, "Course record".into(), whole));
-        cells.push((Icon::Trophy, "Front nine".into(), s(x.front.get(rule))));
-        cells.push((Icon::Trophy, "Back nine".into(), s(x.back.get(rule))));
+        let name = |s: &str, what| x.helped(what, 0, rule).map_or(s.to_string(), |h| format!("{s}, {}", h.label()));
+        cells.push((Icon::Trophy, name("Course record", What::Course), whole));
+        cells.push((Icon::Trophy, name("Front nine", What::Front), s(x.front.get(rule))));
+        cells.push((Icon::Trophy, name("Back nine", What::Back), s(x.back.get(rule))));
     }
     cells
 }
@@ -337,6 +338,8 @@ fn holes_played(p: &mut Kids, c: &Ctx, m: &Marks, rule: &String) {
             ];
             hole_line(p, t, i, h.par, |p| {
                 for (v, what, name) in all.into_iter().filter(|x| drives || x.1 != What::HoleDrive) {
+                    let help = x.helped(what, i as u32, rule).filter(|_| what == What::HoleScore);
+                    let name = help.map_or(name.to_string(), |h| format!("best, {}", h.label()));
                     p.spawn(Node { width: px(130.0 * t.text), align_items: AlignItems::End, ..col(0.0) }).with_children(|p| {
                         text(p, t, v.map_or(none(), |v| what.value(v, u, false)), LEAD, Face::Slant, hue(INK));
                         text(p, t, name, SMALL, Face::Semi, hue(MUTED));
@@ -408,7 +411,7 @@ fn records(p: &mut Kids, c: &Ctx) {
             text(p, t, "Finish a round and it appears here.", BODY, Face::Regular, hue(MUTED));
         }
         let day = today();
-        for Past { day: d, course, golfer, card: holes, .. } in c.me.history.iter().take(20) {
+        for Past { day: d, course, golfer, card: holes, help, .. } in c.me.history.iter().take(20) {
             p.spawn((
                 Node { padding: UiRect::axes(px(12), px(8)), border_radius: round(14.0), flex_shrink: 0.0, ..row(14.0) },
                 BackgroundColor(hue(WHITE)),
@@ -430,7 +433,8 @@ fn records(p: &mut Kids, c: &Ctx) {
                         1 => "Yesterday".into(),
                         n => format!("{n} days ago"),
                     };
-                    text(p, t, format!("{when}  \u{b7}  {}", holes.putting_label()), SMALL, Face::Semi, hue(MUTED));
+                    let help = help.map_or(String::new(), |h| format!("  \u{b7}  {}", h.label()));
+                    text(p, t, format!("{when}  \u{b7}  {}{help}", holes.putting_label()), SMALL, Face::Semi, hue(MUTED));
                 });
                 text(p, t, holes.total().to_string(), LEAD, Face::Bold, hue(INK));
                 p.spawn(Node { width: px(52), justify_content: JustifyContent::End, ..row(0.0) }).with_children(|p| {

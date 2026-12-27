@@ -54,6 +54,7 @@ use bevy::{
 };
 use fairwhirl_core::{
     Club, Ground, Surface,
+    bests::Scene,
     round::{Outcome, PuttRule, Putting},
     swing::Assist,
     units::Units,
@@ -1104,14 +1105,24 @@ fn run(
                 g.go(Stage::Rest);
             }
         }),
-        // Earlier marks on every hole: `mark drive=200 score=5 pin=9 round=80 speed=60`.
+        // Earlier marks on every hole: `mark drive=200 score=5 pin=9 round=80 speed=60`, or `mark all=5`: a round of fives.
         "mark" => {
             let old = words.contains(&"old");
+            let all = knum("all").map(|v| v as u32);
             let (drive, pin, score, round, speed) = (knum("drive"), knum("pin"), knum("score"), knum("round"), knum("speed"));
             commands.queue(move |w: &mut World| {
                 let course = w.resource::<crate::app::Book>().courses[0].clone();
                 let mut me = w.resource_mut::<Profile>();
                 let key = fairwhirl_core::bests::rule_key(me.settings.rule);
+                if let Some(n) = all {
+                    let (rule, help) = (me.settings.rule, Some(me.settings.assist));
+                    let at = |hole| Scene { course: course.id.clone(), hole, rule, sensor: false, counts: true, help };
+                    let b = &mut me.progress.bests;
+                    (0..18).for_each(|i| _ = b.hole(&at(i), n, 4, 1));
+                    b.nine(&at(8), false, n * 9);
+                    b.nine(&at(17), true, n * 9);
+                    b.round(&at(17), &[n; 18]);
+                }
                 for sensor in [false, true] {
                     let b = me.progress.bests.book_mut(sensor);
                     (b.drive, b.pin, b.ball_speed) = (drive.or(b.drive), pin.or(b.pin), speed.or(b.ball_speed));

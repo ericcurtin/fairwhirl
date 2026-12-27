@@ -111,6 +111,8 @@ pub struct Past {
     pub card: Card,
     /// Hit with real clubs.
     pub sensor: bool,
+    /// The most swing help there was. Nobody knows it of older rounds.
+    pub help: Option<Assist>,
 }
 
 #[derive(Deserialize)]
@@ -123,6 +125,8 @@ enum AnyPast {
         card: Card,
         #[serde(default)]
         sensor: bool,
+        #[serde(default)]
+        help: Option<Assist>,
     },
     /// As the first version wrote it.
     Old(Day, String, String, Card),
@@ -131,8 +135,8 @@ enum AnyPast {
 impl From<AnyPast> for Past {
     fn from(a: AnyPast) -> Self {
         match a {
-            AnyPast::New { day, course, golfer, card, sensor } => Self { day, course, golfer, card, sensor },
-            AnyPast::Old(day, course, golfer, card) => Self { day, course, golfer, card, sensor: false },
+            AnyPast::New { day, course, golfer, card, sensor, help } => Self { day, course, golfer, card, sensor, help },
+            AnyPast::Old(day, course, golfer, card) => Self { day, course, golfer, card, sensor: false, help: None },
         }
     }
 }
@@ -355,6 +359,8 @@ pub struct Player {
     pub felt: [u32; 6],
     /// How often the way of a putt may still be shown.
     pub previews: u8,
+    /// The most swing help they had for a swing on screen in this round.
+    pub help: Option<Assist>,
 }
 
 /// How often in a round.
