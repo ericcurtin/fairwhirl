@@ -1176,17 +1176,46 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
     }
 }
 
+/// Seconds since it came, whether it is the card of a hole, and how long it stays.
 #[derive(Component)]
-struct Note(f32);
+struct Note(f32, bool, f32);
 #[derive(Component)]
 struct Notes;
 
 /// Bronze, silver and gold won with one shot are one notice, for the best of them.
 fn add_toast(queue: &mut Vec<Toast>, n: Toast) {
-    match queue.iter_mut().find(|q| n.kind == ToastKind::Award && q.kind == n.kind && q.title == n.title) {
+    // Of two levels only the higher one, for the same player.
+    let who = |t: &Toast| t.title.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+    let same = |q: &Toast| match n.kind {
+        ToastKind::Award => q.title == n.title,
+        ToastKind::Level => who(q) == who(&n),
+        _ => false,
+    };
+    match queue.iter_mut().find(|q| q.kind == n.kind && same(q)) {
         Some(q) => *q = n,
         None => queue.push(n),
     }
+}
+
+/// What was earned in a round waits for the end of the hole and comes as one card.
+fn waits(n: &Toast) -> bool {
+    n.kind != ToastKind::Note
+}
+
+/// All of it in one: the best first, and how many more there are.
+fn together(mut all: Vec<Toast>, most: usize) -> Vec<Toast> {
+    all.sort_by_key(|n| match n.kind {
+        ToastKind::Level => 0,
+        ToastKind::Challenge => 1,
+        ToastKind::Award => 2,
+        _ => 3,
+    });
+    if all.len() > most {
+        let more = all.split_off(most - 1);
+        let title = format!("And {} more", more.len());
+        all.push(Toast { kind: ToastKind::Award, title, text: "The results page has them all.".into() });
+    }
+    all
 }
 
 /// Short notices that slide in at the side.
@@ -1204,14 +1233,21 @@ fn toasts(
     (game, hud): (Option<Res<Game>>, Res<Hud>),
 ) {
     news.read().for_each(|n| add_toast(&mut queue, n.clone()));
+    let play = *screen.get() == Screen::Play;
+    let over = play && game.as_ref().is_some_and(|g| g.stage == Stage::HoleOver);
+    // The card of a hole goes with it, and nothing stands over the picture between two holes.
+    let between = *screen.get() == Screen::Loading || play && game.as_ref().is_none_or(|g| g.stage == Stage::Loading);
+    if play && !over {
+        notes.iter().filter(|n| n.1.1).for_each(|(e, ..)| commands.entity(e).despawn());
+    }
     // Whoever goes on to another page has seen enough of the round, and wants to see the page.
-    // On a small screen the results name every medal already, and a notice would hide the golfer's feet.
-    let named = t.small && *screen.get() == Screen::Results;
+    // The results name everything already, and on a small screen a notice would hide the golfer's feet.
+    let named = *screen.get() == Screen::Results;
     if named || !matches!(*screen.get(), Screen::Play | Screen::Results | Screen::Home) {
         queue.retain(|n| matches!(n.kind, ToastKind::Note));
     }
-    if named && screen.is_changed() {
-        notes.iter_mut().for_each(|(_, mut n, _)| n.0 = n.0.max(4.2));
+    if named && t.small && screen.is_changed() {
+        notes.iter_mut().for_each(|(_, mut n, _)| n.0 = n.0.max(n.2));
     }
     let Ok((root, mut place, mut seen)) = stack.single_mut() else {
         commands.spawn((Notes, GlobalZIndex(30), pinned(col(10.0))));
@@ -1223,14 +1259,12 @@ fn toasts(
     let spot = Rect::new(t.left(), t.rim.top + 150.0, t.left() + 480.0, t.rim.top + 250.0);
     let on = |r: Rect| !Rect { min: r.min / t.unit, max: r.max / t.unit }.intersect(spot).is_empty();
     let head = at_ball && hud.face.is_some_and(on);
-    let want = if dream.is_empty() && !head { Visibility::Inherited } else { Visibility::Hidden };
+    let want = if dream.is_empty() && !head && !between { Visibility::Inherited } else { Visibility::Hidden };
     seen.set_if_neq(want);
     if want == Visibility::Hidden {
         return;
     }
     // Under the score in play, clear of the golfer's face after a hole, between title and level in the menus.
-    let play = *screen.get() == Screen::Play;
-    let over = play && game.as_ref().is_some_and(|g| g.stage == Stage::HoleOver);
     // There is no room beside the level on a small screen.
     let low = over || t.small && !play && matches!(*screen.get(), Screen::Results | Screen::Home);
     let (left, right, top, bottom) = match (low, play) {
@@ -1249,7 +1283,8 @@ fn toasts(
     for (e, mut n, mut tr) in &mut notes {
         n.0 = if n.0 < 0.30 { glide(n.0, time.delta_secs(), 0.30) } else { n.0 + time.delta_secs() };
         let k = if t.calm { 1.0 } else { (n.0 / 0.30).min(1.0) };
-        let out = ((n.0 - 4.2) / 0.30).clamp(0.0, 1.0);
+        // A card with many lines takes longer to read.
+        let out = ((n.0 - n.2) / 0.30).clamp(0.0, 1.0);
         tr.translation = {
             let gone = (1.0 - k).powi(3) + out * out;
             if play || low { Val2::px(-420.0 * gone, 0.0) } else { Val2::px(0.0, -130.0 * gone) }
@@ -1259,14 +1294,23 @@ fn toasts(
         }
     }
     // A record has the screen to itself.
-    let party = game.is_some_and(|g| g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short));
+    let party = game.as_ref().is_some_and(|g| g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short));
     // Lower left is also where people write to a golfer who films herself.
     let most = if play && !t.small { 2 } else { 1 };
-    if party || notes.iter().count() >= most || queue.is_empty() {
+    if party || notes.iter().count() >= most {
         return;
     }
-    let n = queue.remove(0);
-    let (i, ink, sound) = match n.kind {
+    // In play the card comes when the hole is over, after the first joy, and only one for each hole.
+    let ready = !play || over && game.as_ref().is_some_and(|g| g.clock > 0.7) && !notes.iter().any(|n| n.1.1);
+    let list = if ready && queue.iter().any(waits) {
+        let all: Vec<_> = queue.extract_if(.., |n| waits(n)).collect();
+        together(all, if t.small { 3 } else { 5 })
+    } else if let Some(i) = queue.iter().position(|n| !waits(n)) {
+        vec![queue.remove(i)]
+    } else {
+        return;
+    };
+    let look = |k| match k {
         ToastKind::Award => (Icon::Trophy, SUN, "achievement"),
         ToastKind::Level => (Icon::Bolt, CORAL, "level_up"),
         ToastKind::Ring => (Icon::Target, TEAL, "ring_closed"),
@@ -1274,39 +1318,46 @@ fn toasts(
         ToastKind::Challenge => (Icon::Check, TEAL, "achievement"),
         ToastKind::Note => (Icon::Bell, SKY, "ui_toggle"),
     };
-    sounds.write(Play(sound));
+    sounds.write(Play(look(list[0].kind).2));
+    let (card, many) = (waits(&list[0]), list.len());
+    let disc = if many > 1 { 36.0 } else { 46.0 };
     commands.entity(root).with_children(|p| {
         p.spawn((
-            Note(0.0),
+            Note(0.0, card, 3.6 + 0.7 * many as f32),
             hud::Firm,
             Node {
                 padding: UiRect { left: px(12), right: px(20), top: px(10), bottom: px(10) },
                 border_radius: round(18.0),
                 max_width: px(380),
-                ..row(12.0)
+                ..col(8.0)
             },
             paper(),
             UiTransform::default(),
         ))
         .with_children(|p| {
-            p.spawn((
-                Node {
-                    width: px(46),
-                    height: px(46),
-                    justify_content: JustifyContent::Center,
-                    border_radius: round(23.0),
-                    flex_shrink: 0.0,
-                    ..row(0.0)
-                },
-                BackgroundColor(hue(ink)),
-            ))
-            .with_children(|p| {
-                icon(p, &t, i, 26.0, if ink == SUN { hue(INK) } else { Color::WHITE });
-            });
-            p.spawn(Node { flex_shrink: 1.0, ..col(2.0) }).with_children(|p| {
-                text(p, &t, n.title, BODY, Face::Heavy, hue(INK));
-                text(p, &t, n.text, SMALL, Face::Semi, hue(MUTED));
-            });
+            for n in list {
+                let (i, ink, _) = look(n.kind);
+                p.spawn(row(12.0)).with_children(|p| {
+                    p.spawn((
+                        Node {
+                            width: px(disc),
+                            height: px(disc),
+                            justify_content: JustifyContent::Center,
+                            border_radius: round(23.0),
+                            flex_shrink: 0.0,
+                            ..row(0.0)
+                        },
+                        BackgroundColor(hue(ink)),
+                    ))
+                    .with_children(|p| {
+                        icon(p, &t, i, disc * 0.56, if ink == SUN { hue(INK) } else { Color::WHITE });
+                    });
+                    p.spawn(Node { flex_shrink: 1.0, ..col(if many > 1 { 0.0 } else { 2.0 }) }).with_children(|p| {
+                        text(p, &t, n.title, BODY, Face::Heavy, hue(INK));
+                        text(p, &t, n.text, SMALL, Face::Semi, hue(MUTED));
+                    });
+                });
+            }
         });
     });
 }
@@ -1326,6 +1377,27 @@ mod tests {
             q.iter().map(|t| (t.title.as_str(), t.text.as_str())).collect::<Vec<_>>(),
             [("Big Stick", "Gold"), ("Clang!", "Bronze")]
         );
+    }
+
+    #[test]
+    fn a_hole_has_one_card() {
+        let n = |kind, title: &str| Toast { kind, title: title.into(), text: "Bronze".into() };
+        use ToastKind::*;
+        let mut q = vec![];
+        [
+            n(Award, "Clang!"),
+            n(Level, "Sam: Level 2"),
+            n(Ring, "Swings"),
+            n(Level, "Sam: Level 3"),
+            n(Award, "Pure"),
+            n(Award, "Steady"),
+        ]
+        .into_iter()
+        .for_each(|t| add_toast(&mut q, t));
+        assert!(q.iter().all(waits) && !waits(&n(Note, "Save")));
+        let card: Vec<_> = together(q.clone(), 3).into_iter().map(|t| t.title).collect();
+        assert_eq!(card, ["Sam: Level 3", "Clang!", "And 3 more"]);
+        assert_eq!(together(q, 5).len(), 5);
     }
 
     #[test]

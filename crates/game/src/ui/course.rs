@@ -13,7 +13,7 @@ use crate::play::binds::{Do, TABLE};
 use bevy::prelude::*;
 use fairwhirl_core::{
     bests::{Feat, Kind, What},
-    progress::Gain,
+    progress::{Gain, Unlock},
     round::{HoleResult, par_text, score_name, tees_for},
 };
 
@@ -521,8 +521,79 @@ fn gain_line(p: &mut Kids, t: &Theme, name: Option<&str>, g: &Gain, (level, have
                 .with_children(|p| name_line(p, t, n, SMALL + 1.0, Face::Heavy, hue(INK)));
         }
         chip(p, t, Some(Icon::Bolt), &format!("+{} XP", g.xp), hue(SUN), hue(INK));
-        text(p, t, format!("Level {level}"), SMALL + 1.0, Face::Bold, hue(INK));
+        let e = text(p, t, format!("Level {level}"), SMALL + 1.0, Face::Bold, hue(INK));
+        p.commands_mut().entity(e).insert(TextLayout::no_wrap());
         bar(p, have as f32 / need.max(1) as f32, 0.0, CORAL, fade(INK, 0.10), 9.0);
+    });
+}
+
+/// Medals, each in the best metal that was won, rings and challenges of a round.
+fn earned(p: &mut Kids, c: &Ctx, x: &Player, group: bool) {
+    let (t, g) = (c.t, &x.gain);
+    let mut best: Vec<&Unlock> = vec![];
+    for u in g.unlocks.iter().rev() {
+        match best.iter_mut().find(|b| b.id == u.id) {
+            Some(b) => {
+                if u.tier > b.tier {
+                    *b = u;
+                }
+            }
+            None => best.push(u),
+        }
+    }
+    let rings = ["Swings", "Good strikes", "Active minutes"].into_iter().zip(g.ring_closed).filter(|r| r.1);
+    let matched = g.feats.iter().filter(|f| f.kind == Kind::Matched).map(|f| format!("Matched: {}", f.what.name(f.hole)));
+    let others: Vec<_> = rings
+        .map(|r| format!("Ring closed: {}", r.0.to_lowercase()))
+        .chain(g.challenge.as_ref().map(|_| "Challenge done".into()))
+        .chain(matched)
+        .collect();
+    // A small screen has the level at the top already, and shows this in its place.
+    let short = t.small && !group;
+    if best.is_empty() && others.is_empty() && !short {
+        return;
+    }
+    let (disc, gap) = if group || t.small { (28.0, 6.0) } else { (40.0, 10.0) };
+    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), flex_shrink: 0.0, ..row(gap) }).with_children(|p| {
+        if group {
+            text(p, t, x.name.clone(), SMALL + 1.0, Face::Heavy, hue(INK));
+        }
+        if short && g.xp > 0 {
+            chip(p, t, Some(Icon::Bolt), &format!("+{} XP", g.xp), hue(SUN), hue(INK));
+        }
+        for u in best {
+            let Some(a) = c.book.awards.iter().find(|a| a.id == u.id) else { continue };
+            p.spawn((
+                Node {
+                    padding: UiRect {
+                        left: px(5),
+                        right: px(if group {
+                            5.0
+                        } else if disc < 40.0 {
+                            9.0
+                        } else {
+                            14.0
+                        }),
+                        top: px(3),
+                        bottom: px(3),
+                    },
+                    border_radius: round(16.0),
+                    ..row(5.0)
+                },
+                BackgroundColor(hue(SAND)),
+            ))
+            .with_children(|p| {
+                let i = c.g.medals.get(&(metric_icon(a.metric), super::progress::metal(a, u.tier))).cloned().unwrap_or_default();
+                image(p, i, disc, disc);
+                // Several people have a line each: only the medals.
+                if !group {
+                    text(p, t, a.name.clone(), SMALL, Face::Bold, hue(INK));
+                }
+            });
+        }
+        for words in others {
+            chip(p, t, Some(Icon::Check), &words, hue(TEAL), Color::WHITE);
+        }
     });
 }
 
@@ -735,29 +806,31 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                     scroller(p, "results", if t.small { 9.0 } else { 15.0 }, |p| {
                         let card = &first.card;
                         scorecard(p, c, &pars(c), &r.players);
-                        // How it was done.
-                        let h = &card.holes;
-                        let share = |n: usize, of: usize| if of == 0 { "\u{2013}".into() } else { format!("{n}/{of}") };
-                        let fair: Vec<bool> = h.iter().filter_map(|x| x.fairway).collect();
-                        p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
-                            let cells = [
-                                ("Fairways", share(fair.iter().filter(|x| **x).count(), fair.len())),
-                                ("Greens in time", share(h.iter().filter(|x| x.gir).count(), h.len())),
-                                ("Under par", h.iter().filter(|x| x.to_par() < 0).count().to_string()),
-                                ("Putts", h.iter().map(|x| x.putts).sum::<u32>().to_string()),
-                                ("Penalties", h.iter().map(|x| x.penalties).sum::<u32>().to_string()),
-                            ];
-                            for (name, v) in cells {
-                                p.spawn(Node { align_items: AlignItems::Center, ..col(0.0) }).with_children(|p| {
-                                    text(p, t, v, 25.0, Face::Slant, hue(INK));
-                                    text(p, t, name, SMALL, Face::Semi, hue(MUTED));
-                                });
-                            }
-                        });
                         let group = r.players.len() > 1;
+                        // How it was done. In a group nobody would know whose fairways these are.
+                        if !group {
+                            let h = &card.holes;
+                            let share = |n: usize, of: usize| if of == 0 { "\u{2013}".into() } else { format!("{n}/{of}") };
+                            let fair: Vec<bool> = h.iter().filter_map(|x| x.fairway).collect();
+                            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
+                                let cells = [
+                                    ("Fairways", share(fair.iter().filter(|x| **x).count(), fair.len())),
+                                    ("Greens in time", share(h.iter().filter(|x| x.gir).count(), h.len())),
+                                    ("Under par", h.iter().filter(|x| x.to_par() < 0).count().to_string()),
+                                    ("Putts", h.iter().map(|x| x.putts).sum::<u32>().to_string()),
+                                    ("Penalties", h.iter().map(|x| x.penalties).sum::<u32>().to_string()),
+                                ];
+                                for (name, v) in cells {
+                                    p.spawn(Node { align_items: AlignItems::Center, ..col(0.0) }).with_children(|p| {
+                                        text(p, t, v, 25.0, Face::Slant, hue(INK));
+                                        text(p, t, name, SMALL, Face::Semi, hue(MUTED));
+                                    });
+                                }
+                            });
+                        }
                         // On a phone two beside each other, so that four are seen without scrolling.
                         let pairs = if group && t.small { 2 } else { 1 };
-                        let gains: Vec<_> = r.players.iter().filter(|x| x.gain.xp > 0).collect();
+                        let gains: Vec<_> = r.players.iter().filter(|x| x.gain.xp > 0 && (group || !t.small)).collect();
                         for line in gains.chunks(pairs) {
                             p.spawn(row(22.0)).with_children(|p| {
                                 for x in line {
@@ -773,29 +846,9 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                             let set: Vec<Feat> = x.gain.feats.iter().filter(|f| f.kind == Kind::Beat).cloned().collect();
                             marks(p, c, &set);
                         }
-                        if !first.gain.unlocks.is_empty() {
-                            p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(10.0) }).with_children(|p| {
-                                for u in first.gain.unlocks.iter().rev().take(if t.small { 4 } else { 6 }) {
-                                    let Some(a) = c.book.awards.iter().find(|a| a.id == u.id) else { continue };
-                                    p.spawn((
-                                        Node {
-                                            padding: UiRect { left: px(5), right: px(14), top: px(4), bottom: px(4) },
-                                            border_radius: round(16.0),
-                                            ..row(7.0)
-                                        },
-                                        BackgroundColor(hue(SAND)),
-                                    ))
-                                    .with_children(|p| {
-                                        let i =
-                                            c.g.medals
-                                                .get(&(metric_icon(a.metric), super::progress::metal(a, u.tier)))
-                                                .cloned()
-                                                .unwrap_or_default();
-                                        image(p, i, 40.0, 40.0);
-                                        text(p, t, a.name.clone(), SMALL, Face::Bold, hue(INK));
-                                    });
-                                }
-                            });
+                        // Everything that was earned, of everybody.
+                        for x in &r.players {
+                            earned(p, c, x, group);
                         }
                     });
                     p.spawn(Node { justify_content: JustifyContent::End, ..row(12.0) }).with_children(|p| {
