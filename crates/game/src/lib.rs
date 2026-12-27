@@ -60,6 +60,12 @@ pub const VERSION: &str = match option_env!("FAIRWHIRL_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
+/// Where the manual of just this version is. Others read the newest one.
+pub fn manual() -> String {
+    let at = option_env!("FAIRWHIRL_VERSION").map_or("main".into(), |v| format!("v{v}"));
+    format!("https://github.com/ericcurtin/fairwhirl/blob/{at}/docs/manual.md")
+}
+
 /// Android starts here, see `main.rs`.
 #[cfg(target_os = "android")]
 pub fn on_android(android: bevy::android::android_activity::AndroidApp) {

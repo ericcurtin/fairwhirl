@@ -8,7 +8,7 @@ use fairwhirl_core::{
     Air, Club, Rng, Sim, Surface,
     ground::Flat,
     progress::Metric,
-    swing::{Intent, Situation, Skill, Stance, Strike, resolve},
+    swing::{Intent, ShotKind, Situation, Skill, Stance, Strike, resolve},
     units::YARD,
 };
 use glam::{DVec2, DVec3};
@@ -111,6 +111,27 @@ fn the_manual_tells_what_boost_and_spin_bring() {
     near(hit(0.0, 0.0, DVec2::X).1, 15.0, "| To a side | Bends that way | About 15 yards |");
     near(hit(0.0, 0.0, DVec2::Y).0 - plain, 4.0, "| Forward | Runs on | About 4 yards |");
     near(plain - hit(0.0, 0.0, -DVec2::Y).0, 8.0, "| Back | Stops sooner | About 8 yards |");
+}
+
+#[test]
+fn the_manual_knows_the_kinds_of_shot() {
+    let all = ShotKind::ALL.map(|k| {
+        let fit: Vec<Club> = Club::ALL.into_iter().filter(|c| k.fits(*c)).collect();
+        let (a, b) = (fit[0], fit[fit.len() - 1]);
+        let with = match fit.len() {
+            15 => "Every club".into(),
+            2 => "Sand and lob wedge".into(),
+            4 if a == Club::Pitching && b == Club::Lob => "The four wedges".into(),
+            _ => format!("{} to {}", a.name(), b.name().to_lowercase()),
+        };
+        format!("| {} | {with} |", k.name())
+    });
+    let bad = missing(all);
+    assert!(bad.is_empty(), "docs/manual.md needs these lines:\n{bad}");
+    for (golfer, told) in fairwhirl_content::golfers().iter().zip([65.0, 90.0]) {
+        let far = Bag::new(golfer.skill(1)).carry(Club::Pitching, ShotKind::Pitch.top()) / YARD;
+        assert!((far - told).abs() < 5.0 && BOOK.contains("about 65 yards and less, for Crappy 90"), "{}: {far:.0}", golfer.name);
+    }
 }
 
 /// The first words in everything of one kind that can be chosen on the page.

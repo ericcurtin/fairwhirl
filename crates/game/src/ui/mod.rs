@@ -120,6 +120,8 @@ pub enum Tap {
     Spin,
     /// The controls on the pause page, or the card again.
     Help,
+    /// The booklet, in the browser.
+    Manual,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1103,6 +1105,12 @@ fn serve(
             }
             Tap::Spin => {}
             Tap::Help => desk.help = !desk.help,
+            Tap::Manual => {
+                if !crate::platform::here().browse(&crate::manual()) {
+                    let text = "github.com/ericcurtin/fairwhirl, docs, manual".into();
+                    toasts.write(Toast { kind: ToastKind::Note, title: "The manual".into(), text });
+                }
+            }
         }
         if matches!(tap, Tap::Go(_) | Tap::NewPlayer | Tap::Edit(_)) {
             desk.keys |= pads.used;

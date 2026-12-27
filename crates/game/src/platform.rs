@@ -32,6 +32,10 @@ pub trait Platform: Send + Sync + 'static {
     fn window(&self, _: &mut Window) -> bool {
         false
     }
+    /// Opens a page of the web in front of the game. False: it cannot.
+    fn browse(&self, _: &str) -> bool {
+        false
+    }
     /// A graphics device that is ready. Otherwise the engine looks for one.
     fn graphics(&self) -> Option<RenderResources> {
         None
@@ -53,12 +57,33 @@ impl Platform for Desktop {
     fn window(&self, _: &mut Window) -> bool {
         true
     }
+    fn browse(&self, page: &str) -> bool {
+        browse(page)
+    }
     fn build(&self, app: &mut App) {
         app.add_plugins(crate::speaker::SpeakerPlugin);
     }
 }
 #[cfg(not(feature = "desktop"))]
 impl Platform for Desktop {}
+
+/// Asks the system, which knows the player's browser.
+#[cfg(all(feature = "desktop", not(any(target_os = "android", target_os = "ios"))))]
+fn browse(page: &str) -> bool {
+    let mut ask = if cfg!(target_os = "windows") {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else {
+        std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" })
+    };
+    ask.arg(page).spawn().is_ok()
+}
+
+#[cfg(all(feature = "desktop", any(target_os = "android", target_os = "ios")))]
+fn browse(_: &str) -> bool {
+    false
+}
 
 static HERE: OnceLock<Box<dyn Platform>> = OnceLock::new();
 

@@ -45,7 +45,7 @@ The game looks at your device and picks the picture quality itself. On a compute
 | | |
 | --- | --- |
 | **Play golf** | Choose who plays, then the holes and the rules, then tee off |
-| **Lesson** | The basics, on the first hole. It is called Learn until you have done it |
+| **Lesson** | Eight steps on the first hole, each with its own ball: swing, mark, curve, boost, spin, aim, club, putt. It is called Learn until you have done it |
 | **Golfers** | Meet all three and choose one, and what to wear |
 | **Players** | Everybody who plays on this device, with their numbers |
 | **Progress** | Rings, medals, records and clubs |
@@ -88,7 +88,7 @@ One move with a finger or the mouse: down, and up again.
 2. **Press** anywhere on the free picture. Your finger does not have to be on the meter.
 3. **Pull down** to the mark. Take your time, nothing runs away. Too far? Go back up slowly and the power goes down again.
 4. **Flick up** past the point where you began, quickly and evenly.
-5. **Read** what happened. A line in the meter shows the way you went, and below it stands Straight, Draw, Fade or Too much. The large word tells how cleanly you hit it, from Mishit to **Perfect!** It says nothing about the distance: a perfect half swing is still a half swing.
+5. **Read** what happened. A line in the meter shows the way you went, and below it stands Straight, Draw, Fade or Too much, or **Too soft** and **Too hard** when the power did not fit the mark. The large word tells how cleanly you hit it, from Mishit to **Perfect!** It says nothing about the distance.
 
 Let go without the flick and nothing happens. That is no swing and costs no stroke.
 
@@ -142,9 +142,27 @@ The ball is gone, but you are not done. Until it first touches the ground, **swi
 | Forward | Runs on | About 4 yards |
 | Back | Stops sooner | About 8 yards |
 
-The bar beside the small ball shows what is left for this shot: one long swipe, or a few short ones. Early helps more than late. It makes a good shot better, but it does not save a bad one. A tap is no swipe: it skips the flight.
+The bar beside the four arrows shows what is left for this shot: one long swipe, or a few short ones. Early helps more than late. It makes a good shot better, but it does not save a bad one. A tap is no swipe: it skips the flight.
 
 With a launch monitor there is no boost and no spin in the air. There the real shot decides.
+
+### Kinds of shot
+
+The button above the club goes through what that club can do. The meter then belongs to that shot, so a short one has the whole way down and not just the first bit of it.
+
+| | With | When |
+| --- | --- | --- |
+| Full | Every club | Nearly always |
+| Punch | 3 wood to gap wedge | Under branches or into the wind. Flies low, then runs |
+| Pitch | The four wedges | From about 65 yards and less, for Crappy 90. High and soft |
+| Chip | 7 iron to lob wedge | Beside the green, with nothing in the way. A little hop, then it rolls |
+| Flop | Sand and lob wedge | Over a bunker to a close flag. Nearly straight up, and stops. Small mistakes become big ones |
+
+Only the full shot has a power boost.
+
+### The target
+
+The yellow spot is where the ball comes down. Turn it with your aim, and move it nearer or further if you want to stop short of trouble: press **View** to look from above and drag it, or use Shift with up and down, or up and down of the directional buttons. The mark on the meter goes with it.
 
 ### Three clicks
 
@@ -154,15 +172,17 @@ Would you rather press than pull? The keyboard always works like this, and with 
 2. **Press at the mark.** That is your power. The whole way takes a little over a second. In the red end you get the boost.
 3. **Press when the ball is back at the top.** A little early is a fade, a little late a draw, a lot is too much.
 
-A drag aims here too. That is why the first press only counts when you let go, and the other two at once.
+A drag to the side still aims. With mouse and finger the first click counts when you let go.
 
 You can also hold the key and let go at the mark for step 2. If you wait too long, the ball comes back up and nothing has happened.
 
 ## The controls
 
+During a round, **Controls** on the pause page shows the table for what you hold in your hands. **Manual**, beside it, opens this booklet in your browser on a computer.
+
 ### Finger or mouse
 
-| | |
+| On the course | Finger or mouse |
 | --- | --- |
 | Swing | Pull down, flick up |
 | Power boost | Hold still at the bottom until the meter is red |
@@ -180,7 +200,7 @@ You can also hold the key and let go at the mark for step 2. If you wait too lon
 | Skip, go on | Press anywhere |
 | Replay | Round arrow, after the shot |
 | The other place to drop after water | Button on the right |
-| Hit it again, in practice and with a launch monitor | On the pause page |
+| Hit it again, in practice and with a launch monitor | Button on the right, or on the pause page |
 | Pause | Button with three lines |
 
 Sideways aims, down swings: the first bit of your move decides. Putts turn more finely than long shots.
@@ -266,7 +286,7 @@ Several controllers can take turns. When the one in use is unplugged or its batt
  |                  8 Landing spot             9 View |
  |                                            9 Slope |
  |                          10 Swing bar              |
- | 4 Slope, lie                                       |
+ | 4 Slope, lie, kind of shot                         |
  | 4 Club, carry                  11 Curve and height |
  +----------------------------------------------------+
 ```
@@ -274,12 +294,12 @@ Several controllers can take turns. When the one in use is unplugged or its batt
 1. Number, par, length and name of the hole.
 2. The shot you are about to play, and your round so far. **E** is level par, −2 is two under.
 3. On the tee: your best score and longest drive here, once you have some.
-4. Where the ball lies and what that costs, how the ground slopes under your feet, your club, and how far it will carry.
+4. Where the ball lies and what that costs, how the ground slopes under your feet, the kind of shot, your club, and how far it will carry.
 5. Your golfer, your caddie or somebody from their story.
 6. The arrow points where the wind blows, seen from where you stand. Up is behind you, down is in your face.
 7. Pause: the scorecard, the putting rule, pick up, leave the round.
 8. **Red** is the flag, with its distance and how far up or down it is. **Yellow** is where the ball will land with this club, hit to the mark.
-9. Buttons for the caddie, other views and, on the green, the slope.
+9. Buttons for the caddie, other views and, on the green, the slope and the preview.
 10. The swing meter: how far to pull. See [the swing](#the-swing).
 11. Curve and height, before the shot. While the ball flies, the spin in the air is at the lower left.
 
@@ -349,6 +369,8 @@ The grid shows how the green falls:
 - **Blue** is nearly flat, **yellow** falls gently, **orange and red** are steep.
 - At the lower left you read it in words: *Breaks 3 cups left, uphill 4 in*. The ball will drift to the left, so aim to the right of the hole, about three cups as a start.
 - Slow putts bend more than firm ones.
+
+**Preview** draws the way your putt would take, hit straight and to the mark. If it misses the hole, turn the aim and think again. You have three for a round, so save one for the last green.
 
 Not a friend of putting? You do not have to. See the next chapter.
 

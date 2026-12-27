@@ -467,6 +467,9 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                 p.spawn(row(10.0)).with_children(|p| {
                     let (icon, words) = if c.desk.help { (Icon::Left, "Back") } else { (Icon::Lesson, "Controls") };
                     button(p, t, Style::Light, Some(icon), words, Tap::Help);
+                    if c.desk.help {
+                        button(p, t, Style::Light, None, "Manual", Tap::Manual);
+                    }
                     let e = button(p, t, Style::Main, Some(Icon::Play), "Carry on", Tap::Act(Act::Resume));
                     p.commands_mut().entity(e).insert(Begin);
                 });
