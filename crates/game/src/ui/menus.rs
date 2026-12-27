@@ -235,11 +235,18 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                     border_radius: round(24.0),
                     ..row(18.0)
                 };
-                let e = pad(p, Style::Main, big, Tap::Go(Screen::Who), |p| {
-                    icon(p, t, Icon::Flag, if t.small { 44.0 } else { 56.0 }, Color::WHITE);
+                // Somebody new is offered the lesson first, and the round in its place.
+                let new = !c.me.taught && c.me.novice();
+                let (tap, i, title, below) = if new {
+                    (Tap::Lesson, Icon::Lesson, "Learn to swing", format!("{} short steps", crate::play::lesson::STEPS))
+                } else {
+                    (Tap::Go(Screen::Who), Icon::Flag, "Play golf", c.book.courses[0].name.clone())
+                };
+                let e = pad(p, Style::Main, big, tap, |p| {
+                    icon(p, t, i, if t.small { 44.0 } else { 56.0 }, Color::WHITE);
                     p.spawn(col(2.0)).with_children(|p| {
-                        text(p, t, "Play golf", 34.0, Face::Slant, Color::WHITE);
-                        text(p, t, c.book.courses[0].name.clone(), BODY, Face::Semi, fade(WHITE, 0.92));
+                        text(p, t, title, 34.0, Face::Slant, Color::WHITE);
+                        text(p, t, below, BODY, Face::Semi, fade(WHITE, 0.92));
                     });
                 });
                 p.commands_mut().entity(e).insert(Begin);
@@ -257,7 +264,11 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                     });
                 };
                 p.spawn(row(12.0)).with_children(|p| {
-                    item(p, Icon::Lesson, if c.me.taught { "Lesson" } else { "Learn" }, Tap::Lesson);
+                    if new {
+                        item(p, Icon::Flag, "Play golf", Tap::Go(Screen::Who));
+                    } else {
+                        item(p, Icon::Lesson, if c.me.taught { "Lesson" } else { "Learn" }, Tap::Lesson);
+                    }
                     item(p, Icon::Star, "Golfers", Tap::Go(Screen::Golfers));
                 });
                 p.spawn(row(12.0)).with_children(|p| {
