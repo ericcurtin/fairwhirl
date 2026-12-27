@@ -138,6 +138,9 @@ pub struct Hole {
     pub green: Option<At>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pins: Vec<At>,
+    /// The way the back tee looks. Without it that is along the line of play.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<f64>,
     /// The middle line of the fairway with half its width, for the mowing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fairway: Option<Vec<[f64; 3]>>,

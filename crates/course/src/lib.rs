@@ -3,9 +3,11 @@
 //! is left out and packs them for players. See docs/courses.md.
 
 pub mod check;
+pub mod contour;
 pub mod files;
 pub mod guess;
 pub mod heights;
+pub mod pack;
 pub mod svg;
 
 use files::{About, FORMAT, Game, Heights, Holes, What};
@@ -36,6 +38,8 @@ pub struct Plant {
     /// Metres high. 0 takes the usual height.
     pub height: f64,
     pub turn: f64,
+    /// Too low and thin for a ball to notice.
+    pub low: bool,
 }
 
 /// A line of `buildings.csv`.
@@ -97,7 +101,7 @@ fn list(dir: &Path, file: &str, names: &[&str]) -> Result<Vec<(String, Vec<f64>)
         .collect()
 }
 
-const PLANTS: [&str; 5] = ["kind", "east", "north", "height", "turn"];
+const PLANTS: [&str; 6] = ["kind", "east", "north", "height", "turn", "low"];
 const BUILDINGS: [&str; 5] = ["model", "east", "north", "turn", "size"];
 
 impl Folder {
@@ -110,7 +114,8 @@ impl Folder {
         let drawing = svg::read(&text(dir, "shapes.svg")?, about.size, &about.colours).map_err(|e| format!("shapes.svg: {e}"))?;
         let heights: Heights = table(dir, "heights/heights.toml")?;
         let land = Land::read(&dir.join("heights"), &heights, about.size)?;
-        let plant = |(kind, v): (String, Vec<f64>)| Plant { kind, at: DVec2::new(v[0], v[1]), height: v[2], turn: v[3] };
+        let plant =
+            |(kind, v): (String, Vec<f64>)| Plant { kind, at: DVec2::new(v[0], v[1]), height: v[2], turn: v[3], low: v[4] > 0.0 };
         let building = |(model, v): (String, Vec<f64>)| Building { model, at: DVec2::new(v[0], v[1]), turn: v[2], size: v[3] };
         let mut holes: Holes = table_or(dir, "holes.toml")?;
         if holes.beside <= 0.0 {
@@ -150,10 +155,11 @@ impl Folder {
         put(dir, "game.toml", &self.game)?;
         self.write_holes(dir)?;
         save(dir, "shapes.svg", svg::write(&self.drawing.shapes, self.about.size))?;
-        let row = |w: &str, p: DVec2, a: f64, b: f64| format!("{w},{:.2},{:.2},{:.2},{:.2}\n", p.x, p.y, a, b);
-        let plants: String = self.plants.iter().map(|p| row(&p.kind, p.at, p.height, p.turn)).collect();
+        let row = |w: &str, p: DVec2, a: f64, b: f64| format!("{w},{:.2},{:.2},{:.3},{:.3}", p.x, p.y, a, b);
+        let plants: String =
+            self.plants.iter().map(|p| format!("{},{}\n", row(&p.kind, p.at, p.height, p.turn), p.low as u8)).collect();
         save(dir, "plants.csv", format!("{}\n{plants}", PLANTS.join(",")))?;
-        let buildings: String = self.buildings.iter().map(|b| row(&b.model, b.at, b.turn, b.size)).collect();
+        let buildings: String = self.buildings.iter().map(|b| row(&b.model, b.at, b.turn, b.size) + "\n").collect();
         save(dir, "buildings.csv", format!("{}\n{buildings}", BUILDINGS.join(",")))
     }
 }

@@ -16,6 +16,7 @@ mod map;
 mod notices;
 mod package;
 mod phone;
+mod property;
 mod shaders;
 #[path = "../../game/src/short.rs"]
 mod short;
@@ -42,6 +43,10 @@ const HELP: &str = "cargo xtask <task>
            Fill in the tees, pins and card of a course folder from its drawing and heights
   course check FOLDER
            Say what is wrong with a course folder
+  course pack FOLDER OUT.fwcourse
+           Make the file that players get
+  course lay PLAN.toml HEIGHTS FOLDER
+           Put the holes of a course of the older kind on one property
   assets [--from FOLDER|ARCHIVE] [--check]
            Fetch the asset bundle into ./assets and check every file
   assets --write FOLDER
@@ -73,6 +78,14 @@ fn main() -> ExitCode {
         Some("check") => check::run(),
         Some("map") => map::run(args.get(1).map_or("out/maps", String::as_str), args.get(2).and_then(|n| n.parse().ok())),
         Some("course") => match args.get(1) {
+            Some(f) if f == "pack" => match &args[2..] {
+                [dir, out] => folder::pack(dir, out),
+                _ => Err("usage: cargo xtask course pack FOLDER OUT".into()),
+            },
+            Some(f) if f == "lay" => match &args[2..] {
+                [plan, behind, out] => property::run(plan, behind, out),
+                _ => Err("usage: cargo xtask course lay PLAN.toml HEIGHTS FOLDER".into()),
+            },
             Some(f) if ["make", "check"].contains(&f.as_str()) => match (f.as_str(), args.get(2)) {
                 ("make", Some(dir)) => folder::make(dir),
                 (_, Some(dir)) => folder::check(dir),

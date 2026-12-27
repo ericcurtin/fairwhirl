@@ -213,9 +213,8 @@ fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
     let light = q.tier == Tier::Lowest;
     commands.insert_resource(Making(AsyncComputeTaskPool::get().spawn(async move {
         let course = &fairwhirl_content::courses()[order.course];
-        let hole = &course.holes[order.hole];
         let seed = fairwhirl_content::hole_seed(course, order.hole);
-        let map = HoleMap::new(hole, seed, order.pin);
+        let map = HoleMap::of(course, order.hole, order.pin);
         let land = land::build(&map, light);
         let mut far = map.scenery(1000.0, 8.0, seed);
         if crate::bundle::lean() {

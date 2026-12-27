@@ -2924,6 +2924,7 @@ dependencies = [
  "fairwhirl-core",
  "glam",
  "libm",
+ "miniz_oxide 0.9.1",
  "ron",
  "serde",
 ]

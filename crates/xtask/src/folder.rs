@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Course folders: guess what is left out, check.
+//! Course folders: guess what is left out, check, pack.
 
 use crate::Result;
-use fairwhirl_course::{Folder, check, guess};
-use std::path::Path;
+use fairwhirl_course::{Folder, check, guess, pack};
+use std::{fs, path::Path};
 
 /// Adds to `holes.toml` what is not there yet.
 pub fn make(dir: &str) -> Result {
@@ -19,6 +19,14 @@ pub fn make(dir: &str) -> Result {
 
 pub fn check(dir: &str) -> Result {
     tell(&Folder::read(Path::new(dir))?)
+}
+
+pub fn pack(dir: &str, out: &str) -> Result {
+    let f = Folder::read(Path::new(dir))?;
+    tell(&f)?;
+    let bytes = pack::pack(&f)?;
+    println!("{out}: {:.2} MB", bytes.len() as f64 / 1e6);
+    Ok(fs::write(out, bytes)?)
 }
 
 fn tell(f: &Folder) -> Result {

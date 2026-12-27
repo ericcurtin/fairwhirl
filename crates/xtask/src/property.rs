@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Lays the holes of a course, each with a land of its own by the formula, on one property and
+//! writes it as a course folder.
+
+use crate::Result;
+use fairwhirl_content::{
+    Course, HoleMap, courses, hole_seed,
+    shape::{outline, smooth},
+    terrain::{Spot, is_town},
+};
+use fairwhirl_core::Ground;
+use fairwhirl_course::{
+    Building, Folder, Plant,
+    contour::{area, areas, fewer, rings},
+    files::{About, FORMAT, Hole, Scene, Source, Water, What},
+    heights::{Grid, Land},
+    svg::Shape,
+};
+use glam::DVec2;
+use serde::Deserialize;
+use std::{fs, path::Path};
+
+/// `property.toml`: where the holes lie.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Plan {
+    course: String,
+    size: f64,
+    /// East, north and heading of each back tee.
+    holes: Vec<[f64; 3]>,
+}
+
+struct Lot {
+    map: HoleMap,
+    at: DVec2,
+    heading: f64,
+    ahead: DVec2,
+}
+
+impl Lot {
+    fn own(&self, p: DVec2) -> DVec2 {
+        let q = p - self.at;
+        DVec2::new(q.dot(DVec2::new(self.ahead.y, -self.ahead.x)), -q.dot(self.ahead))
+    }
+    fn out(&self, w: DVec2) -> DVec2 {
+        self.at + DVec2::new(self.ahead.y, -self.ahead.x) * w.x - self.ahead * w.y
+    }
+    fn off(&self, p: DVec2) -> f64 {
+        self.map.land.axis().near(self.own(p)).distance
+    }
+}
+
+struct Property {
+    lots: Vec<Lot>,
+    /// How near the lines of play of two holes come.
+    gaps: Vec<Vec<f64>>,
+    behind: Grid,
+}
+
+impl Property {
+    fn new(c: &Course, plan: &Plan, behind: Grid) -> Self {
+        let lot = |(i, h): (usize, &[f64; 3])| {
+            let a = h[2].to_radians();
+            Lot {
+                map: HoleMap::new(&c.holes[i], hole_seed(c, i), 0),
+                at: DVec2::new(h[0], h[1]),
+                heading: h[2],
+                ahead: DVec2::new(a.sin(), a.cos()),
+            }
+        };
+        let lots: Vec<Lot> = plan.holes.iter().enumerate().map(lot).collect();
+        let lines: Vec<Vec<DVec2>> = lots.iter().map(|l| l.map.land.axis().points.iter().map(|p| l.out(*p)).collect()).collect();
+        let near =
+            |a: &Vec<DVec2>, b: &Vec<DVec2>| a.iter().flat_map(|p| b.iter().map(|q| p.distance(*q))).fold(f64::MAX, f64::min);
+        let gaps = lines.iter().map(|a| lines.iter().map(|b| near(a, b)).collect()).collect();
+        Self { lots, gaps, behind }
+    }
+
+    /// Holes that shape this place, with their shares, and the share of the country behind them.
+    fn shares(&self, p: DVec2) -> (Vec<(usize, f64)>, f64) {
+        let far: Vec<(usize, f64)> =
+            self.lots.iter().enumerate().filter(|l| l.1.at.distance(p) < 900.0).map(|(i, l)| (i, l.off(p))).collect();
+        let far: Vec<_> = far.into_iter().filter(|t| t.1 < 230.0).collect();
+        let near = far.iter().map(|t| t.1).fold(f64::MAX, f64::min);
+        let behind = smooth(105.0, 215.0, near);
+        let share = |(i, d): &(usize, f64)| {
+            far.iter().filter(|o| o.0 != *i).fold(1.0, |k, (j, e)| {
+                let core = (self.gaps[*i][*j] * 0.36).min(42.0);
+                let (a, b) = ((d - core).max(0.0), (e - core).max(0.0));
+                let give = if a + b > 0.0 { smooth(0.0, 1.0, a / (a + b)) } else { 0.5 };
+                k * (1.0 - give * (1.0 - smooth(140.0, 228.0, *e)))
+            })
+        };
+        let all: Vec<(usize, f64)> = far.iter().map(|t| (t.0, share(t))).filter(|t| t.1 > 1e-6).collect();
+        let sum: f64 = all.iter().map(|t| t.1).sum();
+        if sum <= 0.0 {
+            return (vec![], 1.0);
+        }
+        (all.into_iter().map(|(i, k)| (i, k / sum * (1.0 - behind))).collect(), behind)
+    }
+
+    fn height(&self, p: DVec2) -> f64 {
+        let (all, behind) = self.shares(p);
+        // The land that is played today, not the formula behind it.
+        let own = |(i, k): &(usize, f64)| {
+            let w = self.lots[*i].own(p);
+            if *k > 0.0 { self.lots[*i].map.height(w.x, w.y) * k } else { 0.0 }
+        };
+        all.iter().map(own).sum::<f64>() + if behind > 0.0 { self.behind.height(p) * behind } else { 0.0 }
+    }
+
+    /// Whether this hole is nearer than any other.
+    fn mine(&self, i: usize, p: DVec2) -> bool {
+        let d = self.lots[i].off(p);
+        self.lots.iter().enumerate().all(|(j, l)| j == i || l.at.distance(p) > 900.0 || l.off(p) >= d)
+    }
+}
+
+/// Outlines of the ground of a hole, on its own grid of a metre.
+fn drawn(land: &Property, i: usize) -> Vec<Shape> {
+    let lot = &land.lots[i];
+    let m = &lot.map;
+    let place = |x: f64, y: f64| m.origin + DVec2::new(x, y);
+    let mine: Vec<bool> =
+        (0..m.cols * m.rows).map(|k| land.mine(i, lot.out(place((k % m.cols) as f64, (k / m.cols) as f64)))).collect();
+    type Pick = fn(&Spot) -> f64;
+    let kinds: [(What, Pick); 6] = [
+        (What::Fairway, |s| (s.fairway as f64).max(3.0 - s.shore as f64)),
+        (What::Green, |s| s.green as f64),
+        (What::Bunker, |s| s.bunker as f64),
+        (What::Tee, |s| s.tee as f64),
+        (What::Path, |s| s.path as f64),
+        (What::Beach, |s| ((0.5 - s.beach) * 20.0).max(s.shore - 15.0).max(-8.0 - s.shore) as f64),
+    ];
+    let mut out = vec![];
+    for (what, pick) in kinds {
+        let at = |x: usize, y: usize| {
+            let k = y * m.cols + x;
+            if mine[k] { pick(&m.grid[k]) } else { 5.0 }
+        };
+        for (n, a) in areas(rings(m.cols, m.rows, at)).into_iter().filter(|a| area(&a[0]) > 3.0).enumerate() {
+            let ring = |r: &Vec<DVec2>| fewer(r, 0.03).iter().map(|p| lot.out(place(p.x, p.y))).collect();
+            let rings = a.iter().map(ring).collect();
+            let layer = Some(if what == What::Path { 98 } else { i as u32 + 1 });
+            out.push(Shape { what, layer, name: format!("{}-{}-{}", what.label(), i + 1, n + 1), rings });
+        }
+    }
+    for (n, (edge, _)) in m.land.ponds().iter().enumerate() {
+        let rings = vec![edge.iter().map(|p| lot.out(*p)).collect()];
+        out.push(Shape { what: What::Water, layer: Some(i as u32 + 1), name: format!("pond-{}-{}", i + 1, n + 1), rings });
+    }
+    out
+}
+
+/// Finer heights where a ball rolls slowly or lies in sand.
+fn fine(land: &Property, shapes: &[Shape]) -> Vec<Grid> {
+    let room = |w: What| match w {
+        What::Green => Some(6.0),
+        What::Bunker | What::Tee => Some(3.0),
+        _ => None,
+    };
+    let mut all: Vec<(DVec2, DVec2)> = shapes
+        .iter()
+        .filter_map(|s| room(s.what).map(|r| (s.bounds(), r)))
+        .map(|((l, h), r)| ((l - r).floor(), (h + r).ceil()))
+        .collect();
+    // Pieces that touch become one.
+    'again: loop {
+        for i in 0..all.len() {
+            for j in 0..i {
+                let (a, b) = (all[i], all[j]);
+                if a.0.cmple(b.1 + 1.0).all() && b.0.cmple(a.1 + 1.0).all() {
+                    all[j] = (a.0.min(b.0), a.1.max(b.1));
+                    all.swap_remove(i);
+                    continue 'again;
+                }
+            }
+        }
+        break;
+    }
+    let grid = |(l, h): &(DVec2, DVec2)| {
+        let n = ((*h - *l) / 0.25).round();
+        Grid::new(*l, 0.25, n.x as usize + 1, n.y as usize + 1, |p| land.height(p))
+    };
+    all.iter().map(grid).collect()
+}
+
+fn text(c: &Course, f: &mut Folder, land: &Property) {
+    for (i, l) in land.lots.iter().enumerate() {
+        let (h, m) = (&c.holes[i], &l.map);
+        let at = |p: DVec2| {
+            let q = l.out(p);
+            [(q.x * 1000.0).round() / 1000.0, (q.y * 1000.0).round() / 1000.0]
+        };
+        let mut tees: Vec<[f64; 2]> = m.land.tees().iter().map(|t| at(t.at)).collect();
+        tees.dedup();
+        let way = |p: &&(f64, f64, f64)| {
+            let q = DVec2::new(p.0, -p.1);
+            q.length() > 30.0 && q.distance(m.land.green_at()) > 25.0
+        };
+        let point = |p: &(f64, f64, f64)| at(DVec2::new(p.0, -p.1));
+        f.holes.holes.push(Hole {
+            number: i as u32 + 1,
+            par: Some(h.par),
+            index: Some(h.index),
+            tees,
+            via: Some(h.fairway.iter().filter(way).map(point).collect()),
+            green: Some(at(m.land.green_at())),
+            pins: (0..h.green.pins.len()).map(|k| at(HoleMap::new(h, hole_seed(c, i), k).pin)).collect(),
+            heading: Some(l.heading),
+            fairway: Some(h.fairway.iter().map(|p| (point(p), p.2)).map(|(q, w)| [q[0], q[1], w]).collect()),
+        });
+        for (edge, level) in m.land.ponds() {
+            let mid = edge.iter().sum::<DVec2>() / edge.len() as f64;
+            // The middle of a bent stream may lie on its bank.
+            let inside = edge.iter().map(|p| *p + (mid - *p).normalize_or_zero() * 1.5).find(|p| outline(edge, *p) < -0.5);
+            f.holes
+                .waters
+                .push(Water { at: at(if outline(edge, mid) < -0.5 { mid } else { inside.unwrap_or(mid) }), level: *level });
+        }
+        f.game.holes.push(Scene {
+            number: i as u32 + 1,
+            name: h.name.clone(),
+            tip: h.tip.clone(),
+            sky: h.sky,
+            wind: [h.wind.0, (h.wind.1 + l.heading).rem_euclid(360.0)],
+            crowd: h.crowd.iter().map(|(x, d, n)| (at(DVec2::new(*x, -*d)), *n)).map(|(p, n)| (p[0], p[1], n)).collect(),
+        });
+        for p in &m.plants {
+            let q = l.out(DVec2::new(p.pos.x, p.pos.z));
+            if land.mine(i, q) {
+                let turn = p.turn.to_degrees() + l.heading;
+                let height = p.kind.build().height * p.scale;
+                f.plants.push(Plant { kind: p.kind.file().into(), at: q, height, turn: turn.rem_euclid(360.0), low: false });
+            }
+        }
+        for (name, p, turn, size) in m.sites.iter().filter(|s| !is_town(&s.0)) {
+            let q = l.out(DVec2::new(p.x, p.z));
+            if l.off(q) < 130.0 && land.mine(i, q) {
+                let turn = (turn.to_degrees() + l.heading).rem_euclid(360.0);
+                f.buildings.push(Building { model: name.clone(), at: q, turn, size: *size });
+            }
+        }
+    }
+}
+
+/// The sea of the property as outlines, from its heights.
+fn sea(g: &Grid) -> Vec<Shape> {
+    let by = 2;
+    let (cols, rows) = ((g.cols - 1) / by + 1, (g.rows - 1) / by + 1);
+    let at = |x: usize, y: usize| g.low + g.unit * g.cells[y * by * g.cols + x * by] as f64;
+    let step = g.step.x * by as f64;
+    let ring = |r: &Vec<DVec2>| fewer(r, 0.12).iter().map(|p| g.corner + *p * step).collect();
+    let all = areas(rings(cols, rows, at)).into_iter().filter(|a| area(&a[0]) * step * step > 60.0);
+    let shape = |(i, a): (usize, Vec<Vec<DVec2>>)| {
+        let rings = a.iter().filter(|r| area(r).abs() * step * step > 20.0).map(ring).collect();
+        Shape { what: What::Water, layer: Some(99), name: format!("sea-{}", i + 1), rings }
+    };
+    all.enumerate().map(shape).collect()
+}
+
+/// `behind` holds the heights of the country round the holes: numbers of 32 bits, 8 m apart, 513 each way.
+pub fn run(plan: &str, behind: &str, out: &str) -> Result {
+    let plan: Plan = toml::from_str(&fs::read_to_string(plan)?)?;
+    let all = courses();
+    let c = all.iter().find(|c| c.id == plan.course && c.pack.is_none()).ok_or("no such course")?;
+    let far: Vec<f64> =
+        fs::read(behind)?.chunks_exact(4).map(|b| f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))).collect();
+    let n = (far.len() as f64).sqrt() as usize;
+    let half = (n - 1) as f64 * 4.0;
+    let index = |p: DVec2| ((p + half) / 8.0).round();
+    let behind = Grid::new(DVec2::splat(-half), 8.0, n, n, |p| far[index(p).y as usize * n + index(p).x as usize]);
+    let land = Property::new(c, &plan, behind);
+    let points = (plan.size / 0.5) as usize + 1;
+    let inner = Grid::new(DVec2::splat(-plan.size * 0.5), 0.5, points, points, |p| land.height(p));
+    println!("heights are done");
+    let mut shapes = sea(&inner);
+    shapes.extend((0..land.lots.len()).flat_map(|i| drawn(&land, i)));
+    let outer = Grid::new(land.behind.corner, 8.0, n, n, |p| land.height(p));
+    let mut f = Folder {
+        about: About {
+            format: FORMAT,
+            id: c.id.clone(),
+            name: c.name.clone(),
+            version: 1,
+            place: c.place.clone(),
+            blurb: c.blurb.clone(),
+            setting: c.setting,
+            difficulty: c.difficulty,
+            altitude: c.altitude,
+            celsius: c.celsius,
+            size: [plan.size; 2],
+            sources: vec![Source {
+                what: "everything".into(),
+                author: "Fairwhirl".into(),
+                licence: "CC0-1.0".into(),
+                ..Source::default()
+            }],
+            ..About::default()
+        },
+        ..Folder::default()
+    };
+    f.about.colours.insert(What::Beach.fill().into(), "beach".into());
+    f.land = Land { inner, outer: Some(outer), fine: fine(&land, &shapes) };
+    println!("{} shapes, {} finer pieces", shapes.len(), f.land.fine.len());
+    f.drawing.shapes = shapes;
+    f.holes.beside = fairwhirl_course::files::beside();
+    (f.game.shape, f.game.look, f.game.scenery) = (c.shape, c.look.clone(), c.scenery.clone());
+    text(c, &mut f, &land);
+    f.write(Path::new(out))?;
+    println!("{} plants, {} buildings, written to {out}", f.plants.len(), f.buildings.len());
+    Ok(())
+}

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A made-up course of plain fields: from a drawing and heights alone to a course that passes.
 
+use fairwhirl_content::HoleMap;
+use fairwhirl_core::{Ground, Surface};
 use fairwhirl_course::{
-    Folder, check,
+    Building, Folder, Plant, check,
     files::{About, What},
     guess,
     heights::{Grid, Land},
+    pack,
     svg::{Drawing, Shape},
 };
 use glam::DVec2;
@@ -118,7 +121,57 @@ fn a_broken_folder_is_told_in_plain_words() {
     std::fs::write(dir.join("course.toml"), toml.replace("1024.0, 1024.0", "2048.0, 1024.0")).unwrap();
     assert!(Folder::read(&dir).unwrap_err().contains("the drawing is 1024 x 1024 mm, course.toml says 2048 x 1024 m"));
     std::fs::write(dir.join("course.toml"), toml).unwrap();
-    std::fs::write(dir.join("plants.csv"), "kind,east,north,height,turn\noak,1,x,0,0\n").unwrap();
+    std::fs::write(dir.join("plants.csv"), "kind,east,north,height,turn,low\noak,1,x,0,0,0\n").unwrap();
     assert_eq!(Folder::read(&dir).unwrap_err(), "plants.csv, line 2: x is not a number");
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_packed_course_is_the_same_land() {
+    let mut f = plain();
+    // A finer piece on the first green, and one tree beside the first fairway.
+    let hill = |p: DVec2| 20.0 + p.x * 0.012 + (p.y * 0.01).sin() * 2.0;
+    f.land.fine.push(Grid::new(DVec2::new(-400.0, -460.0), 0.25, 161, 161, hill));
+    f.plants.push(Plant { kind: "oak".into(), at: DVec2::new(-250.0, -412.0), height: 12.0, turn: 90.0, low: false });
+    f.buildings.push(Building { model: "bench".into(), at: DVec2::new(-30.0, -455.0), turn: 270.0, size: 1.0 });
+    guess::fill(&mut f);
+    let bytes = pack::pack(&f).unwrap();
+    println!("{} KB", bytes.len() / 1024);
+    assert_eq!(bytes, pack::pack(&f).unwrap(), "the same folder gives the same file");
+    let c = fairwhirl_content::course::open(&bytes).unwrap();
+    for i in [0, 1, 2, 9] {
+        let m = HoleMap::of(&c, i, 0);
+        let (h, b) = (&f.holes.holes[i], m.land.baked().unwrap());
+        assert!((m.length() - guess::lengths(h)[0]).abs() < 0.05, "hole {}", i + 1);
+        assert_eq!(m.surface(0.0, 0.0), Surface::Tee);
+        assert_eq!(m.surface(m.pin.x, m.pin.y), Surface::Green);
+        assert!(b.out(m.pin).distance(h.pins[0].into()) < 0.01);
+        for k in 0..400 {
+            let p = DVec2::new((k % 20) as f64 * 9.7 - 90.0, -(k / 20) as f64 * 21.3 + 20.0);
+            let q = b.out(p);
+            assert!(b.own(q).distance(p) < 1e-9);
+            if f.land.inner.within(q) < 2.0 {
+                continue;
+            }
+            assert!((m.height(p.x, p.y) - hill(q)).abs() < 0.006, "{p} {}", m.height(p.x, p.y) - hill(q));
+            let real = f.drawing.shapes.iter().filter(|s| s.what == What::Fairway).map(|s| s.distance(q)).fold(1e9, f64::min);
+            if real.abs() < 40.0 && m.covers(p.x, p.y) {
+                assert!((m.land.spot(p).fairway as f64 - real).abs() < 0.02, "{p}");
+            }
+        }
+    }
+    let m = HoleMap::of(&c, 0, 0);
+    let b = m.land.baked().unwrap();
+    assert_eq!((m.plants.len(), m.sites.len(), m.solids.len()), (1, 1, 1));
+    let tree = m.plants[0].pos;
+    assert!(m.post(tree + glam::DVec3::Y).is_some() && b.out(DVec2::new(tree.x, tree.z)).distance(f.plants[0].at) < 0.01);
+    let far = b.own(DVec2::new(400.0, -300.0));
+    assert!(m.land.spot(far).shore < -20.0 && m.land.spot(b.own(DVec2::new(400.0, -200.0))).shore > 50.0);
+    // Any damage is found.
+    for at in [40, bytes.len() / 3, bytes.len() / 2, bytes.len() - 30] {
+        let mut bad = bytes.clone();
+        bad[at] ^= 0x55;
+        assert!(fairwhirl_content::course::open(&bad).is_err(), "byte {at}");
+    }
+    assert!(fairwhirl_content::course::open(&bytes[..bytes.len() / 2]).unwrap_err().contains("damaged"));
 }

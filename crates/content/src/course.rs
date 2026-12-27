@@ -3,9 +3,11 @@
 //! origin, `x` is metres to the right and `d` metres ahead. World z is `-d`.
 //! Heights are metres above the sea.
 
+use crate::pack::Pack;
 use alloc::{
     format,
     string::{String, ToString},
+    sync::Arc,
     vec,
     vec::Vec,
 };
@@ -35,6 +37,9 @@ pub struct Course {
     #[serde(default)]
     pub scenery: Vec<(Kind, f64)>,
     pub holes: Vec<Hole>,
+    /// The land of a packed course. Without it every hole has a land of its own by the formula.
+    #[serde(skip)]
+    pub pack: Option<Arc<Pack>>,
 }
 
 /// The kind of country a course lies in. It chooses ground pictures, colours and defaults.
@@ -310,11 +315,30 @@ pub struct Hole {
     /// Usual wind, m/s, and where it blows to, degrees right of straight ahead.
     #[serde(default)]
     pub wind: (f64, f64),
+    /// Where it lies on the property of a packed course.
+    #[serde(default)]
+    pub place: Option<Place>,
     /// Taken from the course when it is read.
     #[serde(skip)]
     pub country: Country,
     #[serde(skip)]
     pub scenery: Vec<(Kind, f64)>,
+}
+
+/// A hole of a packed course. Its fields are still in the frame of the hole.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    /// Of the back tee: metres east and north of the middle of the property.
+    pub at: At,
+    /// Degrees from north, clockwise.
+    pub heading: f64,
+    /// Back, middle and front.
+    pub tees: Vec<At>,
+    /// Points on the line of play between tee and green.
+    pub via: Vec<At>,
+    /// Metres from the line of play to where it is out of bounds.
+    pub beside: f64,
 }
 
 impl Hole {
@@ -686,10 +710,23 @@ pub fn load(text: &str) -> Result<Course, String> {
     for h in &mut c.holes {
         (h.country, h.scenery) = (country, c.scenery.clone());
     }
-    if c.holes.is_empty() || c.holes.iter().any(|h| h.fairway.len() < 2 || h.green.pins.is_empty() || h.rise.is_empty()) {
+    if c.holes.is_empty()
+        || c.holes.iter().any(|h| {
+            let own = h.place.is_none() && (h.fairway.len() < 2 || h.rise.is_empty());
+            own || h.green.pins.is_empty() || h.place.as_ref().is_some_and(|p| p.tees.is_empty())
+        })
+    {
         return Err(format!("{}: a hole is incomplete", c.name));
     }
     Ok(c)
+}
+
+/// A packed course with its land.
+pub fn open(file: &[u8]) -> Result<Course, String> {
+    let pack = Pack::open(file)?;
+    let mut course = pack.course.clone();
+    course.pack = Some(Arc::new(pack));
+    Ok(course)
 }
 
 /// All courses in the game. The text is checked by tests, so this cannot fail in a release.
@@ -721,9 +758,10 @@ fn others() -> Vec<Course> {
     let Some(dir) = std::env::var_os("FAIRWHIRL_COURSES") else { return vec![] };
     let mut files: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()).collect();
     files.sort();
-    files
-        .iter()
-        .filter(|f| f.extension().is_some_and(|e| e == "ron"))
-        .filter_map(|f| load(&std::fs::read_to_string(f).ok()?).inspect_err(|e| std::eprintln!("{}: {e}", f.display())).ok())
-        .collect()
+    let read = |f: &std::path::PathBuf| match f.extension()?.to_str()? {
+        "ron" => Some(load(&std::fs::read_to_string(f).ok()?)),
+        "fwcourse" => Some(open(&std::fs::read(f).ok()?)),
+        _ => None,
+    };
+    files.iter().filter_map(|f| read(f)?.inspect_err(|e| std::eprintln!("{}: {e}", f.display())).ok()).collect()
 }

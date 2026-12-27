@@ -9,9 +9,11 @@ extern crate alloc;
 extern crate std;
 
 pub mod awards;
+pub mod baked;
 pub mod bot;
 pub mod course;
 pub mod golfers;
+pub mod pack;
 #[cfg(feature = "std")]
 pub mod review;
 pub mod shape;

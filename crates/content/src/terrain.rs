@@ -3,11 +3,12 @@
 //! the picture, so what you see is what the ball hits.
 
 use crate::{
-    course::{Country, CoverKind, Hole, Kind, Site},
+    baked::Baked,
+    course::{Country, Course, CoverKind, Hole, Kind, Site},
     shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth, sq},
     solids::Solid,
 };
-use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
+use alloc::{collections::BTreeMap, format, string::String, sync::Arc, vec, vec::Vec};
 use fairwhirl_core::{
     Ground, Rng, Surface,
     ground::{Post, Wall},
@@ -94,6 +95,8 @@ pub struct Land {
     terraced: bool,
     /// Level ground under big buildings, and how wide its banks are.
     pads: Vec<(TeeBox, f64)>,
+    /// The land of a packed course. Then nothing of the formula counts but the lines.
+    baked: Option<Arc<Baked>>,
 }
 
 /// Half sizes of the level ground a building needs, and how far its middle lies
@@ -238,11 +241,15 @@ impl Land {
                 .map(|p| (world((p.0, p.1)), 0.0))
                 .filter(|(p, _)| p.length() > 30.0 && p.distance(green_at) > 25.0),
         );
+        if hole.place.is_some() {
+            knots.truncate(1);
+            knots.extend(hole.way().into_iter().map(|p| (p, 0.0)));
+        }
         knots.push((green_at, 0.0));
         let axis = Line::new(&knots);
-        let rise = (0..=(axis.length() / 9.0) as usize)
+        let rise = (0..=(if hole.place.is_some() { 0.0 } else { axis.length() } / 9.0) as usize)
             .map(|i| i as f64 * 9.0)
-            .map(|a| (axis.at(a), along_rise(&hole.rise, a)))
+            .map(|a| (axis.at(a), if hole.rise.is_empty() { 0.0 } else { along_rise(&hole.rise, a) }))
             .collect();
         let outline = |p: &Vec<(f64, f64)>| chaikin(&p.iter().map(|q| world(*q)).collect::<Vec<_>>(), 3);
         let places = |v: &[(f64, f64, f64, f64)]| v.iter().map(|h| (world((h.0, h.1)), h.2, h.3)).collect::<Vec<_>>();
@@ -288,6 +295,7 @@ impl Land {
             towns: Vec::new(),
             terraced: hole.undergrowth().is_some(),
             pads: Vec::new(),
+            baked: None,
         };
         let (mut lo, mut hi) = (DVec2::splat(-60.0), DVec2::splat(60.0));
         for p in land.axis.points.iter().chain(&land.fairway.points) {
@@ -299,6 +307,21 @@ impl Land {
         // Whole tiles, so that the drawn land covers all of it.
         let tiles = |v: f64| libm::ceil(v / CELL / TILE as f64) as usize * TILE + 1;
         land.grid = (origin, tiles(hi.x - origin.x), tiles(hi.y - origin.y));
+        if let Some(place) = &hole.place {
+            // Tees look along the line of play.
+            let look = |at: DVec2| {
+                let along = land.axis.near(at).along;
+                (land.axis.at(along + 12.0) - land.axis.at(along)).normalize_or(DVec2::NEG_Y)
+            };
+            let half = DVec2::new(3.8, 4.6);
+            land.tees =
+                place.tees.iter().map(|t| world(*t)).map(|at| TeeBox { at, ahead: look(at), half, height: 0.0 }).collect();
+            land.tees.truncate(3);
+            while let (1 | 2, Some(last)) = (land.tees.len(), land.tees.last().copied()) {
+                land.tees.push(last);
+            }
+            return land;
+        }
         // Hills lift the whole hole, so a pond rises with its lowest bank.
         for i in 0..land.ponds.len() {
             let low = land.ponds[i].0.iter().map(|p| land.base(*p, 0.1)).fold(f64::MAX, f64::min);
@@ -344,6 +367,34 @@ impl Land {
             land.towns.push((at, ahead, (30.0 - rise as f64).clamp(0.0, 30.0)));
         }
         land
+    }
+
+    /// The land of a hole of a course, packed or by the formula.
+    pub fn of(course: &Course, hole: usize) -> Self {
+        let h = &course.holes[hole];
+        let land = Self::new(h, crate::hole_seed(course, hole));
+        let Some((pack, place)) = course.pack.as_ref().zip(h.place.as_ref()) else { return land };
+        let (low, cols, rows) = land.grid;
+        let high = low + DVec2::new((cols - 1) as f64, (rows - 1) as f64) * CELL;
+        // Its parts were looked at when the file was opened.
+        match Baked::new(pack.clone(), place, low, high) {
+            Some(b) => land.on(b),
+            None => land,
+        }
+    }
+
+    /// What it reads from a packed course.
+    pub fn baked(&self) -> Option<&Baked> {
+        self.baked.as_deref()
+    }
+
+    fn on(mut self, baked: Baked) -> Self {
+        self.ponds = baked.ponds();
+        self.baked = Some(Arc::new(baked));
+        for i in 0..self.tees.len() {
+            self.tees[i].height = self.spot(self.tees[i].at).height as f64;
+        }
+        self
     }
 
     /// Metres from the playing grid, less than 0 within it.
@@ -434,7 +485,7 @@ impl Land {
         &self.ponds
     }
     pub fn has_sea(&self) -> bool {
-        !self.sea.is_empty()
+        self.baked.as_ref().map_or(!self.sea.is_empty(), |b| b.sea)
     }
 
     /// Land before greens, bunkers and water. `wild` is 0 on mown turf, 1 far away.
@@ -487,15 +538,17 @@ impl Land {
     }
 
     /// What grows at `p`, so far from mown grass, where the land has a normal that points `up` so much.
-    pub fn wild(&self, p: DVec2, from_mown: f64, up: f64) -> Wild {
-        let (c, seed) = (&self.country, self.seed);
+    pub fn wild(&self, own: DVec2, from_mown: f64, up: f64) -> Wild {
+        // Woods do not change with the hole one sees them from.
+        let (p, seed) = self.baked.as_ref().map_or((own, self.seed), |b| (b.out(own), 0xF1A7));
+        let c = &self.country;
         let far = smooth(16.0, 38.0, from_mown + noise(p / 17.0, seed + 60) * 6.0);
         if far <= 0.0 {
             return Wild::default();
         }
         // Groves fill whole slopes and end at a ragged edge.
         let grove = fbm(p / 165.0, 4, seed + 44) + (c.thick - 0.42) + noise(p / 26.0, seed + 61) * 0.07;
-        let town = self.towns.iter().map(|t| 1.0 - smooth(38.0, 70.0, t.0.distance(p))).fold(0.0, f64::max);
+        let town = self.towns.iter().map(|t| 1.0 - smooth(38.0, 70.0, t.0.distance(own))).fold(0.0, f64::max);
         let wood = smooth(-0.05, 0.13, grove - town * 0.3) * far;
         // Ribs of stone, only where it is steep.
         let rib = 1.0 - noise(p / 88.0 + DVec2::splat(noise(p / 31.0, seed + 62) * 0.3), seed + 63).abs() * 2.4;
@@ -519,6 +572,22 @@ impl Land {
     }
 
     pub fn spot(&self, p: DVec2) -> Spot {
+        if let Some(b) = &self.baked {
+            let f = b.find(p);
+            let side = if self.fairway.points.len() > 1 { &self.fairway } else { &self.axis }.near(p).side;
+            return Spot {
+                height: f.height as f32,
+                fairway: f.fairway as f32,
+                green: f.green as f32,
+                bunker: f.bunker as f32,
+                tee: f.tee as f32,
+                path: f.path as f32,
+                shore: f.shore as f32,
+                side: side as f32,
+                off: self.axis.near(p).distance as f32,
+                beach: f.beach as f32,
+            };
+        }
         let f = self.fairway.near(p);
         let axis = self.axis.near(p);
         let fairway = f.distance - f.value + noise(p / 13.0, self.seed + 3) * 1.2 + noise(p / 41.0, self.seed + 4) * 3.2;
@@ -720,9 +789,17 @@ fn fill<T: Send>(grid: &mut [T], cols: usize, at: impl Fn(usize, usize) -> T + S
 }
 
 impl HoleMap {
-    /// `pin` chooses one of the hole's pin positions.
+    /// A hole of a course, from its packed land if it has one. `pin` chooses one of the pin positions.
+    pub fn of(course: &Course, hole: usize, pin: usize) -> Self {
+        Self::made(&course.holes[hole], crate::hole_seed(course, hole), pin, Land::of(course, hole))
+    }
+
+    /// The same by the formula.
     pub fn new(hole: &Hole, seed: u64, pin: usize) -> Self {
-        let land = Land::new(hole, seed);
+        Self::made(hole, seed, pin, Land::new(hole, seed))
+    }
+
+    fn made(hole: &Hole, seed: u64, pin: usize, land: Land) -> Self {
         let (origin, cols, rows) = land.grid;
         let mut grid = vec![Spot::default(); cols * rows];
         fill(&mut grid, cols, |i, j| land.spot(origin + DVec2::new(i as f64, j as f64) * CELL));
@@ -755,12 +832,56 @@ impl HoleMap {
                 (s.0.clone(), DVec3::new(p.x, y, p.y), s.3.to_radians(), s.4)
             })
             .collect();
+        if let Some(b) = map.land.baked.clone() {
+            map.take(&b);
+        }
         map.solids = map.sites.iter().filter_map(|(name, at, turn, k)| Solid::new(name, *at, *turn, *k)).collect();
-        map.pin = map.settle_pin(pin);
-        map.grow(seed);
+        if map.land.baked.is_none() {
+            map.pin = map.settle_pin(pin);
+            map.grow(seed);
+        }
+        map.sort_plants();
         map.gather(seed);
         map.settle_towns(seed);
         map
+    }
+
+    /// Plants and buildings of a packed course, as far as they can be seen from this hole.
+    fn take(&mut self, b: &Baked) {
+        let mid = self.land.axis.at(self.length() * 0.5);
+        let (names, all) = &b.pack.plants;
+        let kinds: Vec<Option<Kind>> = names.iter().map(|n| Kind::ALL.into_iter().find(|k| k.file() == n)).collect();
+        for t in all {
+            let (p, Some(kind)) = (b.own(t.at), kinds[t.name as usize]) else { continue };
+            if p.distance(mid) > 1000.0 {
+                continue;
+            }
+            let near = t.solid && self.covers(p.x, p.y);
+            let variant = (t.at.x * 100.0) as i64 as u32 ^ ((t.at.y * 100.0) as i64 as u32).rotate_left(13);
+            let plant = Plant {
+                kind,
+                pos: DVec3::new(p.x, self.height(p.x, p.y), p.y),
+                scale: t.scale,
+                turn: t.turn.to_radians(),
+                variant: variant.wrapping_mul(0x9E37_79B9),
+                off: if near { 0.0 } else { self.land.axis.near(p).distance },
+            };
+            if near { &mut self.plants } else { &mut self.gardens }.push(plant);
+        }
+        let (names, all) = &b.pack.buildings;
+        for t in all {
+            let (p, name) = (b.own(t.at), &names[t.name as usize]);
+            let y = self.water(p.x, p.y).unwrap_or_else(|| self.height(p.x, p.y));
+            let thing = (name.clone(), DVec3::new(p.x, y, p.y), b.heading(t.turn), t.scale);
+            if name.starts_with("town_") {
+                if name == "town_church" {
+                    self.land.towns.push((p, DVec2::NEG_Y, 0.0));
+                }
+                self.homes.push(thing);
+            } else if p.distance(mid) < 2000.0 {
+                self.sites.push(thing);
+            }
+        }
     }
 
     /// Puts up the houses of each town in rows along the slope, with gardens between them and a church above.
@@ -769,7 +890,7 @@ impl HoleMap {
         const ROWS: [(f64, f64); 7] =
             [(30.0, 26.0), (19.0, 40.0), (8.0, 47.0), (-3.0, 44.0), (-14.0, 36.0), (-25.0, 26.0), (-36.0, 15.0)];
         let mut r = Rng::new(seed).fork(0x7083);
-        for (at, ahead, _) in self.land.towns.clone() {
+        for (at, ahead, _) in if self.land.baked.is_some() { vec![] } else { self.land.towns.clone() } {
             let mut taken: Vec<(DVec2, f64)> = Vec::new();
             let height = |p: DVec2| self.spot(p.x, p.y).height as f64;
             let uphill = |p: DVec2| {
@@ -1017,6 +1138,10 @@ impl HoleMap {
                 }
             }
         }
+    }
+
+    /// Notes for each square of ground which plants a ball can meet there.
+    fn sort_plants(&mut self) {
         for (i, p) in self.plants.iter().enumerate() {
             let b = p.kind.build();
             if b.leaves * b.crown < 0.6 && b.trunk == 0.0 {
@@ -1196,6 +1321,9 @@ impl HoleMap {
     /// Plants outside the playing grid, for the view only: groves with old trees inside and young
     /// ones and bushes along the edge, olives on terraces, and here and there a tree of its own.
     pub fn scenery(&self, reach: f64, step: f64, seed: u64) -> Vec<Plant> {
+        if self.land.baked.is_some() {
+            return self.gardens.clone();
+        }
         let mut r = Rng::new(seed).fork(0x5CE7);
         let mut out = self.gardens.clone();
         let mid = self.land.axis.at(self.length() * 0.5);
@@ -1347,6 +1475,9 @@ impl HoleMap {
 
 impl Ground for HoleMap {
     fn height(&self, x: f64, z: f64) -> f64 {
+        if let Some(b) = &self.land.baked {
+            return b.height(DVec2::new(x, z));
+        }
         let Some((i, j, fu, fv)) = self.inside(x, z) else {
             return self.land.spot(DVec2::new(x, z)).height as f64;
         };
@@ -1392,7 +1523,7 @@ impl Ground for HoleMap {
         self.land.ponds.iter().find(|(edge, level)| h < *level && outline(edge, p) < 4.0).map(|(_, level)| *level)
     }
     fn out_of_bounds(&self, x: f64, z: f64) -> bool {
-        self.spot(x, z).off as f64 > BOUNDS && self.water(x, z).is_none()
+        self.spot(x, z).off as f64 > self.hole.place.as_ref().map_or(BOUNDS, |p| p.beside) && self.water(x, z).is_none()
     }
     fn leaves(&self, p: DVec3) -> f64 {
         self.crowns(p, |_| 0.0, |r, v| r * r + v * v < 0.86)
