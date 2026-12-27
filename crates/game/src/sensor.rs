@@ -124,6 +124,7 @@ fn manage(
         altitude_m: s.altitude,
         temperature_c: book.courses[0].celsius,
         tee_distance_m: s.tee_distance,
+        to_pin_m: game.as_deref().zip(round.as_deref()).and_then(|(g, r)| left(g, r)),
     };
     if sensor.setup() != want {
         sensor.update(|x| *x = want);
@@ -246,6 +247,15 @@ fn ready(g: Option<&Game>, r: &Round) -> (bool, Club, bool) {
         Stage::HoleOver | Stage::Replay | Stage::Loading => (more, Club::Driver, false),
         _ => (false, g.club, false),
     }
+}
+
+/// How far the next shot has to the flag, once the ball it is played from lies still.
+fn left(g: &Game, r: &Round) -> Option<f64> {
+    let turn = match g.stage {
+        Stage::Aim | Stage::Swing | Stage::Flight => Some(r.turn),
+        _ => g.up_next(),
+    };
+    turn.map(|t| g.play(t).to_pin())
 }
 
 /// The measured shot, unchanged, in the game's terms.

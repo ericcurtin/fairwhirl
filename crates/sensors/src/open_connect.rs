@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A server for Open Connect v1, the protocol of connector programs.
-use crate::link::{Hand, Link, State};
+use crate::link::{Hand, Link, Setup, State};
 use crate::shot::Measurements;
 use fairwhirl_core::{
     Club,
@@ -81,7 +81,7 @@ pub(crate) fn run(link: &Link, port: u16, lan: bool) {
             }
         }
         let setup = link.setup();
-        clients.retain_mut(|c| match c.step(link, (setup.hand, setup.club)) {
+        clients.retain_mut(|c| match c.step(link, Player::of(&setup)) {
             Ok(b) => {
                 busy |= b;
                 true
@@ -107,6 +107,22 @@ pub(crate) fn run(link: &Link, port: u16, lan: bool) {
     }
 }
 
+/// What a connector is told about the next shot.
+#[derive(Clone, Copy, PartialEq)]
+struct Player {
+    hand: Hand,
+    club: Club,
+    /// Whole yards to the flag, 0 when nobody knows.
+    left: f64,
+}
+
+impl Player {
+    fn of(s: &Setup) -> Self {
+        let left = s.to_pin_m.filter(|m| m.is_finite() && *m > 0.0).map_or(0.0, |m| (m / YARD).round().max(1.0));
+        Self { hand: s.hand, club: s.club, left }
+    }
+}
+
 struct Client {
     stream: TcpStream,
     buf: Vec<u8>,
@@ -115,7 +131,7 @@ struct Client {
     name: String,
     heard: bool,
     ready: bool,
-    told: Option<(Hand, Club)>,
+    told: Option<Player>,
 }
 
 impl Client {
@@ -133,7 +149,7 @@ impl Client {
     }
 
     /// One pass. True when there was something to do, an error when it left.
-    fn step(&mut self, link: &Link, player: (Hand, Club)) -> io::Result<bool> {
+    fn step(&mut self, link: &Link, player: Player) -> io::Result<bool> {
         let mut chunk = [0; 4096];
         let mut gone = false;
         let mut busy = false;
@@ -170,9 +186,9 @@ impl Client {
         }
         if self.heard && self.told != Some(player) {
             self.told = Some(player);
-            let hand = if player.0 == Hand::Left { "LH" } else { "RH" };
-            let info = json!({"Handed": hand, "Club": code(player.1)});
-            self.reply(json!({"Code": 201, "Message": "GSPro Player Information", "Player": info}));
+            let hand = if player.hand == Hand::Left { "LH" } else { "RH" };
+            let info = json!({"Handed": hand, "Club": code(player.club), "DistanceToTarget": player.left});
+            self.reply(json!({"Code": 201, "Message": "Player Information", "Player": info}));
         }
         self.flush()?;
         Ok(busy)
@@ -326,7 +342,7 @@ fn code(club: Club) -> &'static str {
 mod tests {
     use super::*;
     use crate::link::testing::{rejected, shot, state, until};
-    use crate::{Event, Reject, Sensor, Setup, Source};
+    use crate::{Event, Reject, Sensor, Source};
     use fairwhirl_core::Rng;
 
     fn server(setup: Setup) -> (Sensor, u16) {
@@ -379,7 +395,7 @@ mod tests {
         assert_eq!(p.reply()["Code"], 200);
         assert_eq!(
             p.reply(),
-            json!({"Code": 201, "Message": "GSPro Player Information", "Player": {"Handed": "LH", "Club": "DR"}})
+            json!({"Code": 201, "Message": "Player Information", "Player": {"Handed": "LH", "Club": "DR", "DistanceToTarget": 0.0}})
         );
         assert_eq!(state(&mut s, State::Connected).device.as_deref(), Some("visit"));
         p.send(&heartbeat("visit", true));
@@ -389,6 +405,8 @@ mod tests {
         assert_eq!(p.reply()["Player"]["Club"], "PT");
         s.update(|x| x.club = Club::Wood3);
         assert_eq!(p.reply()["Player"]["Club"], "W3");
+        s.update(|x| x.to_pin_m = Some(150.0 * YARD));
+        assert_eq!(p.reply()["Player"], json!({"Handed": "LH", "Club": "W3", "DistanceToTarget": 150.0}));
         p.send(&message("visit", 13, 147.5));
         assert_eq!(p.reply()["Message"], "Shot received successfully");
         let x = shot(&mut s);

@@ -98,6 +98,8 @@ pub struct Setup {
     pub temperature_c: f64,
     /// Monitor to ball. Empty keeps what the monitor has.
     pub tee_distance_m: Option<f64>,
+    /// Ball to flag for the next shot. Some connector programs only get ready when they are told.
+    pub to_pin_m: Option<f64>,
 }
 
 impl Default for Setup {
@@ -110,6 +112,7 @@ impl Default for Setup {
             altitude_m: 0.0,
             temperature_c: 20.0,
             tee_distance_m: None,
+            to_pin_m: None,
         }
     }
 }
