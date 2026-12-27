@@ -238,7 +238,7 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                 // Somebody new is offered the lesson first, and the round in its place.
                 let new = !c.me.taught && c.me.novice();
                 let (tap, i, title, below) = if new {
-                    (Tap::Lesson, Icon::Lesson, "Learn to swing", format!("{} short steps", crate::play::lesson::STEPS))
+                    (Tap::Lesson, Icon::Lesson, "Learn", format!("{} short steps", crate::play::lesson::STEPS))
                 } else {
                     (Tap::Go(Screen::Who), Icon::Flag, "Play golf", c.book.courses[0].name.clone())
                 };
@@ -260,7 +260,8 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                 let item = |p: &mut Kids, i, s: &str, tap| {
                     pad(p, Style::Light, small.clone(), tap, |p| {
                         icon(p, t, i, 27.0, hue(INK));
-                        text(p, t, s, BODY + 1.0, Face::Bold, hue(INK));
+                        let e = text(p, t, s, BODY + 1.0, Face::Bold, hue(INK));
+                        p.commands_mut().entity(e).insert(TextLayout::no_wrap());
                     });
                 };
                 p.spawn(row(12.0)).with_children(|p| {
