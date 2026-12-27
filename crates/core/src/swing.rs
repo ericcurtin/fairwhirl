@@ -79,7 +79,7 @@ impl Contact {
 }
 
 /// How much of the player's error reaches the ball.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Assist {
     #[default]
     Relaxed,
@@ -93,6 +93,30 @@ impl Assist {
             Assist::Relaxed => 0.45,
             Assist::Standard => 0.75,
             Assist::Expert => 1.0,
+        }
+    }
+    /// A slanted swing starts the ball on one side and curves it back past the line. With less help it starts less far
+    /// out, so it ends wider of the line, and flies just as far.
+    fn start(self) -> f64 {
+        match self {
+            Assist::Relaxed => 1.0,
+            Assist::Standard => 0.65,
+            Assist::Expert => 0.35,
+        }
+    }
+    /// How much more chance there is in where it starts.
+    fn loose(self) -> f64 {
+        match self {
+            Assist::Relaxed => 1.0,
+            Assist::Standard => 1.5,
+            Assist::Expert => 2.0,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Assist::Relaxed => "Relaxed",
+            Assist::Standard => "Standard",
+            Assist::Expert => "Expert",
         }
     }
 }
@@ -446,10 +470,10 @@ pub fn resolve(strike: &Strike, sit: &Situation, rng: &mut Rng) -> (Launch, Cont
     let shape = sit.intent.shape.clamp(-1.0, 1.0);
     // So does a slanted swing, but it comes back too far, and more so past the usual slant.
     let over = dead(strike.line, WIDE).clamp(-25.0, 25.0) * err;
-    l.direction = -shape * 3.4 * k + line * 1.3 - sit.stance.side * 0.25;
+    l.direction = -shape * 3.4 * k + line * 1.3 * sit.assist.start() - sit.stance.side * 0.25;
     l.axis = shape * 9.5 * k - line * 4.6 - over * 1.5 + bend * 0.7 - sit.stance.side * 0.7;
     let spread = feel.spread * (1.0 - relief) * sit.assist.scale();
-    l.direction += rng.normal() * (spread * 0.5 + wobble(sit.skill.control, contact) * 1.5);
+    l.direction += rng.normal() * (spread * 0.5 + wobble(sit.skill.control, contact) * 1.5) * sit.assist.loose();
     l.speed *= 1.0 + rng.normal() * spread * 0.008;
 
     l.angle = l.angle.clamp(3.0, 70.0);
@@ -553,6 +577,42 @@ mod tests {
         std::println!("mishit, fair, good, great, perfect; ball and word: {all:.3?}");
         let [new, good, best] = all.map(|a| a[1][4]);
         assert!(new < 0.07 && (0.10..0.15).contains(&good) && (0.3..0.6).contains(&best), "{new:.3} {good:.3} {best:.3}");
+    }
+
+    /// How far full shots end beside the line, in yards, against what it was when all three missed alike.
+    #[test]
+    fn less_help_misses_wider_and_not_shorter() {
+        // Relaxed, Standard, Expert of a beginner and a good player, then the carry of the beginner.
+        let was = [
+            (Club::Driver, [[5.8, 8.6, 10.3], [3.1, 4.8, 6.1]], [214.9, 212.4, 209.8]),
+            (Club::Iron7, [[0.0, 7.0, 8.8], [0.0, 3.6, 4.8]], [0.0, 128.7, 127.5]),
+        ];
+        for (club, old, carried) in was {
+            for (n, form) in [0.0, 0.5].into_iter().enumerate() {
+                for (a, assist) in [Assist::Relaxed, Assist::Standard, Assist::Expert].into_iter().enumerate() {
+                    let (mut r, loose) = (Rng::new(9), 1.0 - form);
+                    let (mut off, mut carry) = (0.0, 0.0);
+                    for _ in 0..1500 {
+                        let (tempo, line, bend) =
+                            (r.normal() * 0.6 * loose, r.normal() * (0.8 + 4.5 * loose), r.normal() * 5.0 * loose);
+                        let lie = if club == Club::Driver { Surface::Tee } else { Surface::Fairway };
+                        let sit = Situation { assist, lie, ..sit(club) };
+                        let (l, _) = resolve(&Strike { power: 1.0, tempo, line, bend, boost: 0.0 }, &sit, &mut r);
+                        let mut s = crate::Sim::new(glam::DVec3::ZERO, l, 0.0, crate::Air::default(), None);
+                        s.finish(&crate::ground::Flat(Surface::Fairway));
+                        (off, carry) = (off + s.ball.pos.x * s.ball.pos.x, carry + s.carry());
+                    }
+                    let (off, carry) = (libm::sqrt(off / 1500.0) / crate::units::YARD, carry / 1500.0 / crate::units::YARD);
+                    std::println!("{club:?} {assist:?} form {form}: {off:.1} yd beside the line, was {:.1}", old[n][a]);
+                    if old[n][a] == 0.0 {
+                        continue;
+                    }
+                    let ratio = [1.0, 1.5, 2.0][a];
+                    assert!((off / old[n][a] / ratio - 1.0).abs() < 0.12, "{:.2}, not {ratio}", off / old[n][a]);
+                    assert!(n > 0 || (carry - carried[a]).abs() < 0.2, "carries {carry:.1}, not {}", carried[a]);
+                }
+            }
+        }
     }
 
     #[test]

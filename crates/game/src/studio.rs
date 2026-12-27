@@ -11,7 +11,7 @@
 //! swing 0.95 line=2 tempo=0.1 hold=0.7 | best | twist 0.6 -1
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
 //! safe 110,0,30,0 | safe off | away | back | lost | memory | census
-//! set text=1.3 units=metres calm=1 quality=low | quit
+//! set text=1.3 units=metres calm=1 quality=low help=expert | quit
 //! tap Play golf | monkey 60 seed=3
 //! pad south | pad go Play golf | pad play, see `pilot.rs`
 //! finger swing 0.9 | finger play | mouse play, see `finger.rs`
@@ -55,6 +55,7 @@ use bevy::{
 use fairwhirl_core::{
     Club, Ground, Surface,
     round::{Outcome, PuttRule, Putting},
+    swing::Assist,
     units::Units,
 };
 use std::{
@@ -1043,6 +1044,13 @@ fn run(
                     _ => MeterSide::Hand,
                 };
             }
+            if let Some(h) = key("help") {
+                s.assist = match h {
+                    "standard" => Assist::Standard,
+                    "expert" => Assist::Expert,
+                    _ => Assist::Relaxed,
+                };
+            }
             if let Some(l) = knum("left") {
                 s.left_handed = l > 0.0;
             }
@@ -1321,7 +1329,7 @@ pub fn crew(w: &mut World, n: usize) {
                 p.progress.apply(Stamp { round, n, day }, f, &book.awards);
                 n += 1;
             };
-            let mut at = Scene { course: course.id.clone(), hole: 0, rule: me_rule, sensor: false, counts: true };
+            let mut at = Scene { course: course.id.clone(), hole: 0, rule: me_rule, sensor: false, counts: true, help: None };
             for (i, h) in course.holes.iter().enumerate() {
                 at.hole = i as u32;
                 let tired = 1.0 - round as f64 * 0.03;
@@ -1385,7 +1393,7 @@ pub fn crew(w: &mut World, n: usize) {
                     at,
                 },
             );
-            p.history.insert(0, Past { day, course: course.id.clone(), golfer: golfer.clone(), card, sensor: false });
+            p.history.insert(0, Past { day, course: course.id.clone(), golfer: golfer.clone(), card, sensor: false, help: None });
         }
         made.push(p);
     }

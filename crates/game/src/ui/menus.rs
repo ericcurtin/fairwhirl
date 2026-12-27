@@ -697,8 +697,8 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                     };
                     let help = match s.assist {
                         Assist::Relaxed => ("Relaxed", "Small mistakes are forgiven."),
-                        Assist::Standard => ("Standard", "What you flick is mostly what you get."),
-                        Assist::Expert => ("Expert", "Every degree counts."),
+                        Assist::Standard => ("Standard", "A crooked swing misses twice as far as with Relaxed."),
+                        Assist::Expert => ("Expert", "Every degree counts: misses go four times as wide."),
                     };
                     one("Swing help", help.1, help.0, Opt::Assist);
                     one("Units", "", if s.units == Units::Yards { "Yards, mph" } else { "Metres, m/s" }, Opt::Units);
