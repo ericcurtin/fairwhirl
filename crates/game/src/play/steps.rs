@@ -1080,7 +1080,9 @@ fn hole_over(g: &mut Game, round: &Round, moments: &mut MessageWriter<Moment>) {
     let name = if p.finished == Some(Outcome::PickedUp) { "Picked up" } else { score_name(score, par) };
     let gain = g.booked[round.turn].clone().unwrap_or_default();
     g.over = Some(HoleEnd { score, par, name, given, gain });
-    moments.write(Moment::HoleOver { to_par: score as i32 - par as i32 });
+    // The lesson ends with one putt from nowhere: polite applause will do.
+    let to_par = if round.plan.mode == Mode::Lesson { 0 } else { score as i32 - par as i32 };
+    moments.write(Moment::HoleOver { to_par });
     g.go(Stage::HoleOver);
 }
 

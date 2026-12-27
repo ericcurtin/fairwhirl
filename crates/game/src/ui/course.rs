@@ -569,8 +569,14 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
         .with_children(|p| {
             let d = o.score as i32 - o.par as i32;
             text(p, t, format!("Hole {}  \u{b7}  {}", c.hud.hole, c.hud.hole_name), BODY, Face::Bold, hue(MUTED));
+            // In the lesson one putt from nowhere is no hole in one.
+            let lesson = r.plan.mode == Mode::Lesson;
+            if lesson {
+                text(p, t, "Well played!", 52.0, Face::Slant, hue(CORAL));
+                text(p, t, "That was all you need. The course is yours.", BODY, Face::Semi, hue(INK_SOFT));
+            }
             // In a group everybody has a line of their own below.
-            if r.players.len() == 1 {
+            if r.players.len() == 1 && !lesson {
                 p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(12.0) }).with_children(|p| {
                     let ink = if d < 0 { CORAL } else { INK };
                     text(p, t, o.name, if o.name.len() > 11 { 38.0 } else { 52.0 }, Face::Slant, hue(ink));
