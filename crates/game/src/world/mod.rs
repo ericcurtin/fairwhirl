@@ -264,7 +264,7 @@ pub struct Whole<'w, 's> {
     loaded: Option<Res<'w, Loaded>>,
     order: Option<Res<'w, Order>>,
     crew: Option<Res<'w, crate::people::Crew>>,
-    later: Res<'w, Later>,
+    later: Option<Res<'w, Later>>,
     pipes: Res<'w, crate::pipes::Pipes>,
     eyes: Query<'w, 's, Has<sky::Lit>, Or<(With<Eye>, With<Mirror>)>>,
     glow: Query<'w, 's, (), With<sky::Glow>>,
@@ -285,7 +285,7 @@ impl Whole<'_, '_> {
         let here = matches!((&self.loaded, &self.order), (Some(l), Some(o)) if l.order == **o);
         // New cameras have no light at first, and every shader is made once more when it comes.
         let light = self.glow.is_empty() || self.eyes.iter().all(|lit| lit);
-        here && self.making.is_none() && self.later.0.is_empty() && light && self.pipes.waiting() == 0
+        here && self.making.is_none() && self.later.as_ref().is_none_or(|l| l.0.is_empty()) && light && self.pipes.waiting() == 0
     }
 }
 
