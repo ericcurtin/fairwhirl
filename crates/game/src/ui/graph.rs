@@ -269,6 +269,30 @@ fn the_way_back_is_always_open() {
     assert_eq!(at(&app), Screen::Title);
 }
 
+/// To walk over the holes chooses none. A press does, and the next one goes on to the first tee.
+#[test]
+fn walking_over_the_holes_chooses_none() {
+    let mut app = table(UVec2::new(1280, 720));
+    go(&mut app, Screen::Courses);
+    order(&mut app, "up");
+    let hole = |app: &App| app.world().resource::<Desk>().hole;
+    let on = |app: &mut App| here(app).expect("a selection").0;
+    app.world_mut().resource_mut::<Desk>().hole = 4;
+    assert!(stand(&mut app, &(format!("{:?}", Tap::Hole(4)), 0)));
+    let mut seen = BTreeSet::new();
+    for dir in ["right", "right", "down", "left", "left", "down", "right", "up", "up"] {
+        order(&mut app, dir);
+        seen.insert(on(&mut app));
+        assert_eq!(hole(&app), 4, "{dir} has chosen a hole");
+    }
+    assert!(seen.iter().filter(|n| n.starts_with("Hole(")).count() >= 5, "{seen:?}");
+    assert!(stand(&mut app, &(format!("{:?}", Tap::Hole(13)), 0)));
+    order(&mut app, "south");
+    assert_eq!((hole(&app), on(&mut app)), (13, format!("{:?}", Tap::Hole(13))));
+    order(&mut app, "south");
+    assert_eq!((hole(&app), on(&mut app)), (13, format!("{:?}", Tap::Start)));
+}
+
 /// A controller that goes away in the middle of a round stops it, and may come back.
 #[test]
 fn unplugged_in_the_middle() {

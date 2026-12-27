@@ -543,8 +543,8 @@ pub fn nav(
     f.set(x);
     board.show(x, &items, &mut places);
     match x.tap {
-        // These are shown as soon as they are looked at.
-        Tap::Golfer(_) | Tap::Hole(_) | Tap::Award(_) => _ = out.write(Tapped(x.tap)),
+        // These are shown as soon as they are looked at. A hole is not: it would change where the round begins.
+        Tap::Golfer(_) | Tap::Award(_) => _ = out.write(Tapped(x.tap)),
         _ => _ = sounds.write(Play("ui_move")),
     }
 }
