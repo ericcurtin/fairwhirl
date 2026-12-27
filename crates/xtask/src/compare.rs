@@ -28,9 +28,14 @@ pub fn run(file: &str, rounds: u64) -> Result {
         let points = (0..a.cols * a.rows).map(|k| a.origin + DVec2::new((k % a.cols) as f64 + 0.37, (k / a.cols) as f64 + 0.61));
         let points: Vec<DVec2> = points.filter(|p| a.covers(p.x, p.y) && a.land.spot(*p).off < 45.0).collect();
         let (mut same, mut worst) = (0, [[0.0f64; 2]; 3]);
+        let mut other = std::collections::BTreeMap::<String, usize>::new();
         for p in &points {
             let on = a.surface(p.x, p.y);
-            same += (on == b.surface(p.x, p.y)) as usize;
+            let now = b.surface(p.x, p.y);
+            same += (on == now) as usize;
+            if on != now {
+                *other.entry(format!("{on:?} to {now:?}")).or_default() += 1;
+            }
             let k = match on {
                 Surface::Green => 0,
                 Surface::Fairway => 1,
@@ -45,8 +50,11 @@ pub fn run(file: &str, rounds: u64) -> Result {
             (0..rounds).map(one).collect()
         };
         let (x, y) = (play(&a), play(&b));
+        let mut most: Vec<_> = other.into_iter().collect();
+        most.sort_by_key(|m| std::cmp::Reverse(m.1));
+        let most: String = most.iter().take(4).map(|(t, n)| format!("\n      {t}: {n} m2")).collect();
         let text = format!(
-            "{:2} {:16} par {} {}  {:5.1} {:5.1} m  pin {:4.2} {:4.2} %  green {:4.1} mm {:4.2} %  fairway {:5.1} mm {:4.1} %  same ground {:5.1} %  people {:3} {:3}  bot {x:?} {y:?}",
+            "{:2} {:16} par {} {}  {:5.1} {:5.1} m  pin {:4.2} {:4.2} %  green {:4.1} mm {:4.2} %  fairway {:5.1} mm {:4.1} %  same ground {:5.1} %  plants {:3} {:3}  people {:3} {:3}  bot {x:?} {y:?}{}",
             i + 1,
             h.name,
             h.par,
@@ -60,8 +68,11 @@ pub fn run(file: &str, rounds: u64) -> Result {
             worst[1][0],
             worst[1][1],
             100.0 * same as f64 / points.len() as f64,
+            a.plants.len(),
+            b.plants.len(),
             a.people.len(),
             b.people.len(),
+            most,
         );
         Row { text, scores: [x.iter().sum(), y.iter().sum()] }
     };
