@@ -199,7 +199,7 @@ Sideways aims, down swings: the first bit of your move decides.
 
 | On the course | Keyboard |
 | --- | --- |
-| Swing | Space three times: start, power at the mark, strike when the ball is back at the top |
+| Swing | Space or Enter three times: start, power at the mark, strike when the ball is back at the top |
 | Power boost | Set the power in the red end |
 | Spin in the air | Arrow keys while the ball flies |
 | Aim | Left and right |
@@ -580,13 +580,14 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 
 | | |
 | --- | --- |
-| Swing help | **Relaxed** forgives small mistakes, **Standard** is honest, **Expert** counts every degree |
+| Swing help | **Relaxed** forgives small mistakes, with **Standard** a crooked swing misses about twice as far to the side, with **Expert** almost four times. How far the ball flies does not change |
 | Units | Yards or metres |
 | Hand | Right or left |
 | Swing with | **Left stick**, **right stick**, or **three clicks** with anything |
 | Full swing length | How far you pull for 100%. Shorten it if you run out of table |
 | Swing meter | **Beside the ball**, **left** or **right** |
 | Putting | The same rule as on the course page |
+| Short putts given | **Off**, or a putt from inside 2 feet is given, for one stroke. Records count the same. With a launch monitor it has a setting of its own, **On, real clubs too** |
 
 ### Picture
 

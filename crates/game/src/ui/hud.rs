@@ -955,7 +955,10 @@ fn gauge(p: &mut Kids, t: &Theme) {
                 UiTransform::default(),
                 Place(|s| {
                     let x = (s.h.slant as f32).clamp(-0.35, 0.35) * span(s);
-                    UiTransform::from_translation(Val2::px(x, s.h.pull as f32 * span(s)))
+                    // Down and up twice, as the stick should go.
+                    let t = 1.0 - s.h.nudge / crate::play::NUDGED;
+                    let show = if s.h.nudge > 0.0 { 0.6 * (t * std::f32::consts::TAU).sin().powi(2) } else { 0.0 };
+                    UiTransform::from_translation(Val2::px(x, (s.h.pull as f32).max(show) * span(s)))
                 }),
                 When(|s| s.h.way_up.is_none()),
             ));
@@ -976,6 +979,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
             let e = live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
                 match s.h.stage {
                     _ if s.h.way_up.is_some() => bent(s),
+                    Stage::Aim if s.h.nudge > 0.0 => "Left stick",
                     Stage::Aim if s.h.above => "Move",
                     Stage::Aim if s.h.typed => "Space",
                     Stage::Aim if s.me.settings.with == Scheme::Clicks => "Press",

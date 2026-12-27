@@ -6,6 +6,7 @@ pub mod input;
 pub mod lesson;
 pub mod pointer;
 mod steps;
+pub use input::NUDGED;
 pub use steps::PREVIEW;
 pub mod stick;
 
@@ -295,6 +296,8 @@ pub struct Game {
     /// The bar of a swing with a button, and whether it empties. The boost loaded without a drag, 0 to 1.
     pub bar: Option<(f32, bool)>,
     pub load: f64,
+    /// Seconds for which the meter still shows how to swing with a stick.
+    pub nudge: f32,
     pushes: Vec<Push>,
     /// The rest of the flight after the player has turned the ball.
     ahead: Option<Task<Ahead>>,

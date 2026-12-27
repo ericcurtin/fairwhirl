@@ -25,7 +25,7 @@ use crate::world::mips::blocks;
 use crate::{
     app::{
         Act, Book, CREW, Colours, Hud, MeterSide, Mode, Monitor, Plan, Play, Profile, Round, Scheme, Screen, Seat, SensorKind,
-        Stage, Toast, ToastKind,
+        Short, Stage, Toast, ToastKind,
     },
     camera::Front,
     insets::Insets,
@@ -143,6 +143,7 @@ pub enum Opt {
     Reach,
     Meter,
     Scheme,
+    Short,
     Distance,
     Altitude,
     AirWind,
@@ -169,6 +170,8 @@ pub struct Desk {
     pub hole: usize,
     /// Index into [`LENGTHS`].
     pub length: usize,
+    /// The new player a short and easy first round was chosen for.
+    pub eased: Option<u64>,
     pub mode: Mode,
     /// Who plays the next round, in order.
     pub line: Vec<Seat>,
@@ -211,6 +214,18 @@ impl Desk {
 
 pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
 
+/// A first round is short and from the front, until the player picks something else.
+fn ease(desk: &mut Desk, me: &mut Profile) {
+    if me.novice() {
+        if desk.eased != Some(me.id) {
+            (desk.length, desk.hole, desk.eased) = (2, 0, Some(me.id));
+            me.settings.rule.tees = Tees::Front;
+        }
+    } else if desk.eased.is_some_and(|e| e != me.id) {
+        (desk.length, desk.eased) = (0, None);
+    }
+}
+
 impl Default for Desk {
     fn default() -> Self {
         Self {
@@ -219,6 +234,7 @@ impl Default for Desk {
             award: 0,
             hole: 0,
             length: 0,
+            eased: None,
             mode: Mode::Stroke,
             line: vec![],
             typed: String::new(),
@@ -785,6 +801,7 @@ fn serve(
                 }
                 if matches!(s, Screen::Who | Screen::Courses) {
                     desk.tidy(&me, &crew, &line.0);
+                    ease(&mut desk, &mut me);
                 }
                 if s == Screen::Players {
                     (desk.look, desk.versus, desk.sure, desk.tab) = (None, None, None, 0);
@@ -925,6 +942,7 @@ fn serve(
                             let mut p = Profile { name, colour: desk.colour, golfer: golfer.clone(), taught: true, ..default() };
                             p.settings.own(&me.settings);
                             p.settings.left_handed = false;
+                            p.settings.rule.tees = Tees::Front;
                             let who = crew.add(&me, p);
                             if desk.from == Screen::Who && desk.line.len() < 4 {
                                 desk.line.push(Seat { who, golfer });
@@ -1125,6 +1143,11 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
     match o {
         Opt::Units => s.units = step(&[Units::Yards, Units::Metres], s.units, by),
         Opt::Hand => s.left_handed = !s.left_handed,
+        Opt::Short => {
+            let real = s.sensor != SensorKind::Off || s.short == Short::Always;
+            let all = [Short::Off, Short::Screen, Short::Always];
+            s.short = step(&all[..2 + real as usize], s.short, by);
+        }
         Opt::Assist => s.assist = step(&[Assist::Relaxed, Assist::Standard, Assist::Expert], s.assist, by),
         Opt::Quality => {
             let all = [None, Some(Tier::Lowest), Some(Tier::Low), Some(Tier::Medium), Some(Tier::High), Some(Tier::Ultra)];
@@ -1398,6 +1421,22 @@ mod tests {
         let card: Vec<_> = together(q.clone(), 3).into_iter().map(|t| t.title).collect();
         assert_eq!(card, ["Sam: Level 3", "Clang!", "And 3 more"]);
         assert_eq!(together(q, 5).len(), 5);
+    }
+
+    /// Only until the first hole is done, and what is picked then stays.
+    #[test]
+    fn a_first_round_is_short_and_easy() {
+        let (mut desk, mut me) = (Desk::default(), Profile { id: 3, ..default() });
+        ease(&mut desk, &mut me);
+        assert_eq!((LENGTHS[desk.length].0, me.settings.rule.tees), (3, Tees::Front));
+        (desk.length, me.settings.rule.tees) = (1, Tees::Middle);
+        ease(&mut desk, &mut me);
+        assert_eq!((LENGTHS[desk.length].0, me.settings.rule.tees), (9, Tees::Middle));
+        // Somebody who has played keeps what they have.
+        let mut old = Profile { id: 4, ..default() };
+        old.progress.counts.insert(fairwhirl_core::progress::Metric::Holes, 1.0);
+        ease(&mut desk, &mut old);
+        assert_eq!((LENGTHS[desk.length].0, old.settings.rule.tees), (18, Tees::Back));
     }
 
     #[test]

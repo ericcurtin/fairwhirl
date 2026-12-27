@@ -3,13 +3,14 @@
 
 use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::Icon, kit::*};
 use crate::{
-    app::{Colours, MeterSide, Scheme, Screen, SensorKind, today},
+    app::{Colours, MeterSide, Scheme, Screen, SensorKind, Short, today},
     sensor, splash,
 };
 use bevy::prelude::*;
 use fairwhirl_content::golfers::{Golfer, MAX_LEVEL};
 use fairwhirl_core::{
     progress::weekday,
+    round::SHORT_PUTT,
     swing::{Assist, Skill},
     units::Units,
 };
@@ -723,6 +724,13 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                     one("Swing meter", which, side, Opt::Meter);
                     let rule = s.rule.putting;
                     stepper(p, t, "Putting", &rule.rule(s.units), rule.label(), Tap::Rule(-1), Tap::Rule(1));
+                    let short = match s.short {
+                        Short::Off => "Off",
+                        Short::Screen => "On",
+                        Short::Always => "On, real clubs too",
+                    };
+                    let how = format!("Inside {}, for one stroke. Records count the same.", s.units.putt(SHORT_PUTT));
+                    stepper(p, t, "Short putts given", &how, short, Tap::Set(Opt::Short, -1), Tap::Set(Opt::Short, 1));
                 }
                 1 => {
                     one(

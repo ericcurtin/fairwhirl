@@ -8,7 +8,7 @@ use fairwhirl_content::{Course, Golfer};
 use fairwhirl_core::{
     Club, Surface,
     ground::Lies,
-    progress::{Achievement, Day, Gain, Progress},
+    progress::{Achievement, Day, Gain, Metric, Progress},
     round::{Card, PuttRule, Putting, Tees},
     swing::{Assist, Contact, ShotKind},
     units::Units,
@@ -86,6 +86,10 @@ impl Profile {
     /// Not one hole played and no name given.
     pub fn blank(&self) -> bool {
         self.name.is_empty() && self.progress.xp == 0 && self.history.is_empty()
+    }
+    /// Has not finished a hole yet, but for the lesson.
+    pub fn novice(&self) -> bool {
+        self.history.is_empty() && !self.progress.counts.contains_key(&Metric::Holes)
     }
     /// What to call them, also before they have said.
     pub fn called(&self) -> &str {
@@ -184,6 +188,7 @@ pub struct Settings {
     pub meter: MeterSide,
     pub with: Scheme,
     pub rule: PuttRule,
+    pub short: Short,
     pub sensor: SensorKind,
     pub port: u16,
     pub lan: bool,
@@ -230,7 +235,7 @@ impl Settings {
     /// Takes over what belongs to a person. The rest belongs to the device.
     pub fn own(&mut self, o: &Settings) {
         (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
-        (self.meter, self.with) = (o.meter, o.with);
+        (self.meter, self.with, self.short) = (o.meter, o.with, o.short);
         self.outfits = o.outfits.clone();
     }
 }
@@ -259,6 +264,7 @@ impl Default for Settings {
             meter: MeterSide::Hand,
             with: Scheme::Left,
             rule: PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() },
+            short: Short::Off,
             sensor: SensorKind::Off,
             port: fairwhirl_sensors::DEFAULT_PORT,
             lan: false,
@@ -267,6 +273,22 @@ impl Default for Settings {
             conditions: Conditions::default(),
             outfits: default(),
         }
+    }
+}
+
+/// Whether the shortest putts are given.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Short {
+    #[default]
+    Off,
+    /// Not with a launch monitor.
+    Screen,
+    Always,
+}
+
+impl Short {
+    pub fn on(self, with_sensor: bool) -> bool {
+        self == Short::Always || self == Short::Screen && !with_sensor
     }
 }
 
@@ -450,6 +472,8 @@ pub struct Hud {
     pub bar: Option<bool>,
     /// How far the boost has loaded, 0 to 1, and how far the way up has gone to the right, as a share of a full pull.
     pub heat: f64,
+    /// Somebody pressed the button instead of moving the stick: seconds for which the meter shows how.
+    pub nudge: f32,
     /// Presses for the boost so far, with a stick.
     pub taps: u8,
     pub slant: f64,

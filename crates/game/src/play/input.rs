@@ -101,6 +101,8 @@ const RED: f32 = 0.12;
 const LONG: f32 = 0.28;
 /// How often to press for the whole boost.
 const TAPS: u8 = 3;
+/// How long the meter shows the way to swing.
+pub const NUDGED: f32 = 2.4;
 /// What one press turns the ball in the air, and what holding it does in a second.
 const NUDGE: f64 = 0.25;
 const LEAN: f64 = 1.2;
@@ -275,6 +277,22 @@ pub fn read(
     // With a launch monitor the real club swings, except for putts on screen.
     let real = monitor.kind != SensorKind::Off
         && !(g.club == Club::Putter && round.rule.putting != fairwhirl_core::round::Putting::Real);
+
+    // The button alone does not swing with a stick: the meter shows what does.
+    g.nudge = (g.nudge - dt).max(0.0);
+    if with == Scheme::Left
+        && !real
+        && !menu
+        && g.stage == Stage::Aim
+        && !k.stick.on()
+        && k.bar.is_none()
+        && hands.button(Do::Boost)
+    {
+        g.nudge = NUDGED;
+        moments.write(Moment::Twist);
+    } else if g.stage == Stage::Swing {
+        g.nudge = 0.0;
+    }
 
     // Aim, club and views.
     if g.stage == Stage::Aim && !g.gesture.active() && k.bar.is_none() && !k.stick.on() {
@@ -506,8 +524,8 @@ pub fn read(
 
     // One button of the keyboard or a controller, or a click where the player wants it.
     let by_pad = with != Scheme::Left;
-    let hold = keys.pressed(KeyCode::Space) || by_pad && pads.pressed(GamepadButton::South);
-    let push = keys.just_pressed(KeyCode::Space) || by_pad && pad(GamepadButton::South) || click;
+    let hold = keys.any_pressed([KeyCode::Space, KeyCode::Enter]) || by_pad && pads.pressed(GamepadButton::South);
+    let push = hands.key(Do::Swing) || by_pad && pad(GamepadButton::South) || click;
     if push && k.bar.is_none() && !g.gesture.active() {
         k.bar = Some(Bar::Load(0.0, 0.0, hold));
         g.view = 0;

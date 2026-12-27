@@ -667,11 +667,16 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 });
             }
             if let Some(n) = o.given.filter(|_| r.players.len() == 1) {
-                let e = format!(
-                    "{n} putt{} added by the rule: {}",
-                    if n == 1 { "" } else { "s" },
-                    r.rule.putting.label().to_lowercase()
-                );
+                let short = r.rule.short && r.rule.putting.given(0.0).is_none();
+                let e = if short {
+                    "The short putt was given, for one stroke".into()
+                } else {
+                    format!(
+                        "{n} putt{} added by the rule: {}",
+                        if n == 1 { "" } else { "s" },
+                        r.rule.putting.label().to_lowercase()
+                    )
+                };
                 text(p, t, e, SMALL + 1.0, Face::Semi, hue(INK_SOFT));
             }
             if r.players.len() > 1 {

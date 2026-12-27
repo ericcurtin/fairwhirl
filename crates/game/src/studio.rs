@@ -18,7 +18,7 @@
 //! ```
 
 use crate::{
-    app::{Act, MeterSide, Mode, Plan, Profile, Round, Scheme, Screen, Seat, Stage},
+    app::{Act, MeterSide, Mode, Plan, Profile, Round, Scheme, Screen, Seat, Short, Stage},
     camera,
     director::{Director, View},
     finger::{self, Finger},
@@ -700,7 +700,7 @@ fn run(
                 Some("real") => Putting::Real,
                 _ => Putting::OnScreen,
             };
-            profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees };
+            profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees, short: false };
             commands.insert_resource(Plan {
                 course: key("course").map_or(0, course),
                 first: knum("hole").map_or(0, |h| (h as usize).clamp(1, 18) - 1),
@@ -1044,6 +1044,9 @@ fn run(
                     "right" => MeterSide::Right,
                     _ => MeterSide::Hand,
                 };
+            }
+            if let Some(k) = knum("short") {
+                s.short = if k > 0.0 { Short::Screen } else { Short::Off };
             }
             if let Some(h) = key("help") {
                 s.assist = match h {

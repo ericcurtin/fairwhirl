@@ -525,6 +525,25 @@ fn keys_move_the_target_and_choose_the_shot() {
     }
 }
 
+/// What a new player presses first at the ball does something: Enter swings, and the lower button shows how the stick does.
+#[test]
+fn the_first_press_is_answered() {
+    let mut app = hole(Mode::Stroke, Scheme::Left);
+    wait(&mut app, Stage::Aim);
+    let see = |app: &App| (app.world().resource::<Game>().stage, app.world().resource::<Hud>().nudge > 0.0);
+    order(&mut app, "south");
+    let mut nudged = false;
+    for _ in 0..30 {
+        app.update();
+        nudged |= see(&app) == (Stage::Aim, true);
+    }
+    assert!(nudged);
+    (0..180).for_each(|_| app.update());
+    assert_eq!(see(&app), (Stage::Aim, false), "it stops by itself");
+    hand(&mut app, finger::By::Keys, "key Enter");
+    assert_eq!(see(&app).0, Stage::Swing);
+}
+
 /// A finger and a controller get through the lesson, also in the hands of somebody who only ever swings straight.
 #[test]
 fn the_lesson_can_be_finished_with_everything() {
@@ -605,9 +624,17 @@ fn the_whole_game_with_a_controller() {
     order(&mut app, "r");
     order(&mut app, "go Choose");
     assert_eq!(app.world().resource::<Profile>().golfer, "saige");
-    for words in ["go Play golf", "go To the course", "start"] {
+    order(&mut app, "go Play golf");
+    order(&mut app, "go To the course");
+    // The first round is a short one, and another can be picked.
+    let choice =
+        |app: &App| (LENGTHS[app.world().resource::<Desk>().length].0, app.world().resource::<Profile>().settings.rule.tees);
+    assert_eq!(choice(&app), (3, Tees::Front));
+    for words in ["to 3 holes", "left", "left"] {
         order(&mut app, words);
     }
+    assert_eq!(choice(&app), (18, Tees::Front));
+    order(&mut app, "start");
     assert_eq!(at(&app), Screen::Play);
     order(&mut app, "play");
     let mut frames = 0;

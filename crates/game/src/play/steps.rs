@@ -53,8 +53,9 @@ pub fn begin(
     roster.turn_to(&mut profile, first);
     let mut rule = profile.settings.rule;
     let with_sensor = monitor.kind != SensorKind::Off;
+    rule.short = profile.settings.short.on(with_sensor);
     if plan.mode == Mode::Lesson {
-        rule.putting = Putting::OnScreen;
+        (rule.putting, rule.short) = (Putting::OnScreen, false);
     }
     commands.insert_resource(Round { id: *count, players, turn: 0, hole: plan.first, rule, with_sensor, plan: plan.clone() });
     commands.remove_resource::<Game>();
@@ -191,6 +192,7 @@ impl Game {
             pointer: default(),
             bar: None,
             load: 0.0,
+            nudge: 0.0,
             pushes: Vec::new(),
             ahead: None,
             stale: false,
@@ -1184,6 +1186,7 @@ pub fn report(
     h.bar = g.bar.map(|b| b.1);
     h.taps = if g.bar.is_none() { (g.load * 3.0).round() as u8 } else { 0 };
     let whole = g.can_boost() && h.power >= FULL;
+    h.nudge = g.nudge;
     h.heat = g.gesture.heat().max(g.load) * whole as u8 as f64;
     h.slant = if g.stage == Stage::Swing { g.gesture.slant() } else { 0.0 };
     h.way_up = g.last.filter(|_| g.stage == Stage::Flight && g.clock < 0.75).map(|s| (s.line, s.boosted() > 0.0));

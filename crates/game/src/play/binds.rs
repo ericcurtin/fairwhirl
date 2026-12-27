@@ -123,7 +123,7 @@ const TURN: [&[Sign]; 3] = [&[South, LeftStick]; 3];
 #[rustfmt::skip]
 pub const TABLE: [Row; 18] = [
     Row { what: Do::Swing, hint: "Swing", text: "Swing", hand: "Pull down, flick up",
-          keys: &[Space], key: "Space three times: start, power at the mark, strike when the ball is back at the top", pad: SWING, how: "" },
+          keys: &[Space, Enter], key: "Space or Enter three times: start, power at the mark, strike when the ball is back at the top", pad: SWING, how: "" },
     Row { what: Do::Boost, hint: "Boost", text: "Power boost", hand: "Hold still at the bottom until the meter is red",
           keys: &[], key: "Set the power in the red end", pad: [&[South], &[South], &[]], how: "three times while the club goes back" },
     Row { what: Do::Turn, hint: "Spin", text: "Spin in the air", hand: "Swipe while the ball flies",

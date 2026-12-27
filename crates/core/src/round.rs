@@ -24,6 +24,8 @@ pub enum Putting {
 
 /// Up to this far counts as one putt when putts are added for you.
 pub const ONE_PUTT: f64 = 2.5;
+/// A putt that nobody misses, metres.
+pub const SHORT_PUTT: f64 = 0.6;
 /// Up to this far counts as two.
 pub const TWO_PUTTS: f64 = 18.0;
 
@@ -114,6 +116,17 @@ pub struct PuttRule {
     pub fringe: bool,
     #[serde(default)]
     pub tees: Tees,
+    /// A putt from closer than [`SHORT_PUTT`] is given, for one stroke. Scores count alike with it.
+    #[serde(default)]
+    pub short: bool,
+}
+
+impl PuttRule {
+    /// Putts to add from here, or `None` if the player putts it.
+    pub fn given(self, distance: f64) -> Option<u32> {
+        let short = self.short && self.putting.played_by_hand() && distance <= SHORT_PUTT;
+        self.putting.given(distance).or(short.then_some(1))
+    }
 }
 
 /// The facts of one hole that the rules need.
@@ -271,7 +284,7 @@ impl HolePlay {
         let left = if outcome == Outcome::Holed { 0.0 } else { self.to_pin() };
         if self.finished.is_none() && self.on_green(rule) {
             self.on_in.get_or_insert(self.strokes + self.penalties);
-            if let Some(n) = rule.putting.given(left) {
+            if let Some(n) = rule.given(left) {
                 self.strokes += n;
                 self.putts += n;
                 outcome = Outcome::Conceded(n);
@@ -307,7 +320,7 @@ impl HolePlay {
         if self.finished.is_some() || self.strokes == 0 || !self.on_green(rule) {
             return None;
         }
-        let n = rule.putting.given(self.to_pin())?;
+        let n = rule.given(self.to_pin())?;
         self.strokes += n;
         self.putts += n;
         self.finished = Some(Outcome::Conceded(n));
@@ -558,6 +571,19 @@ mod tests {
         let before = h.score();
         play(&mut h, &Flat(Surface::Green), l, Club::Sand, rule);
         assert_eq!(h.score(), before, "a finished hole takes no more strokes");
+    }
+
+    /// Only for putts that are played, and scores with it are kept with the others.
+    #[test]
+    fn a_short_putt_can_be_given() {
+        for putting in Putting::CHOICES {
+            let off = PuttRule { putting, ..Default::default() };
+            let on = PuttRule { short: true, ..off };
+            assert_eq!(off.given(0.5), putting.given(0.5));
+            assert_eq!(on.given(0.5), Some(off.given(0.5).unwrap_or(1)));
+            assert_eq!(on.given(0.7), off.given(0.7));
+            assert_eq!(crate::bests::rule_key(on), crate::bests::rule_key(off));
+        }
     }
 
     #[test]
