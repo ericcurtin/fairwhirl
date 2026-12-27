@@ -13,10 +13,13 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **New controls.** Pull down a meter for power and flick back up through the ball; a slanted flick bends the shot. Hold at the bottom until the meter turns red for a power boost, and swipe while the ball is in the air to give it spin. Aim with a sideways drag. On a controller the left stick swings now; the old layout and a three-click swing are in the settings. The [manual](https://github.com/ericcurtin/fairwhirl/blob/vVERSION/docs/manual.md) explains it all. Scores on screen start a new book, because spin in the air makes them lower; the old marks stay visible.
 
+**Also new since 0.1.30.** Medals and levels come together on one card after the hole, long rolls take less time, "Perfect!" is rarer, and with less swing help a crooked shot misses wider. "Relaxed" plays as before.
+
 **Known faults**
 
-- **Android:** a build of 27 December was measured on a Redmi 13, the only phone we have, over three whole holes with the plainest picture: 30 pictures a second in every part. Single pictures still stay too long, one to nine on a hole, the longest 89 thousandths of a second, so our goal of never less than 30 is not reached yet. Once Android closed the game while it started, right after installing, because memory was short. This exact version has not been run on a phone.
-- **Golfers:** in a few moves a wrist still bends too far or a hand gets lost in hair and clothes, most of all when Crappy Gilmoor loses his temper. The caddie points with a limp hand. We are working on this now.
+- **Android:** our goal is never less than 30 pictures a second, and it is not reached yet. A build of the evening of 27 December was measured on a Redmi 13, the only phone we have, over three whole holes with the plainest picture. Loading a hole stutters: 12 to 23 late pictures, the longest 184 thousandths of a second. In play one hole ran without a single late picture, the other two had four and six, the longest 67 thousandths. Once, with an older build, Android closed the game while it started, right after installing, because memory was short. This exact version has not been run on a phone.
+- **Phones held sideways:** on the first page the card for your name can cover the golfer.
+- **Golfers:** in a few moves a wrist still bends too far or a hand gets lost in hair and clothes, most of all when Crappy Gilmoor loses his temper. In a high kick a little skin can show through a skirt. We are working on this now.
 - **Launch monitor:** the club is a guess from the measured numbers, and neighbouring clubs are often hard to tell apart. Correct it after the shot if it matters to you.
 - **Windows laptops with two graphics chips:** the picture could run at half speed. The game now notices this and goes round it, but that has not been tried on such a laptop yet. If it still looks jerky, switch off "Wait for the screen" in the settings.
 
