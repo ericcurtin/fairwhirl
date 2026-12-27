@@ -488,7 +488,8 @@ fn wake(
             for e in kids.iter_descendants(root).filter(|e| skins.contains(*e)) {
                 commands.entity(e).try_insert(NoFrustumCulling);
                 // Their shadow lies within that of the head.
-                let small = |n: &Name| ["brows", "lashes", "eyes", "mouth"].iter().any(|s| n.starts_with(s));
+                let phone: &[&str] = if crate::bundle::lean() { &["band", "glasses", "moustache"] } else { &[] };
+                let small = |n: &Name| ["brows", "lashes", "eyes", "mouth"].iter().chain(phone).any(|s| n.starts_with(s));
                 if names.get(e).is_ok_and(|n| small(n.0)) {
                     commands.entity(e).try_insert(NotShadowCaster);
                 }

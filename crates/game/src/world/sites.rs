@@ -8,7 +8,10 @@ use super::{
 };
 use crate::quality::{Quality, Tier};
 use bevy::{
-    camera::visibility::VisibilityRange, light::NotShadowCaster, platform::collections::HashMap, prelude::*,
+    camera::visibility::VisibilityRange,
+    light::NotShadowCaster,
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
     render::render_resource::Face,
 };
 use fairwhirl_content::{HoleMap, course::file_name, terrain::is_town};
@@ -29,6 +32,8 @@ pub struct Yard {
     flows: Flows,
     /// Metres from which plainer versions are shown.
     plain: f32,
+    /// Shapes without a shadow of their own.
+    small: HashSet<AssetId<Mesh>>,
 }
 
 /// At the end of the name of a club for a left-handed player: the same model mirrored.
@@ -67,6 +72,24 @@ fn model(site: &str) -> &str {
     house(file_name(site))
 }
 
+/// Phones hand over every shadow by itself. Marks, screws and labels of a bag or a bench lie in that of
+/// the largest part, as far as their boxes tell. Houses are too large to judge by that.
+fn small(made: &Made, meshes: &Assets<Mesh>) -> Vec<AssetId<Mesh>> {
+    let of = |(mesh, _, t): &(Handle<Mesh>, Handle<StandardMaterial>, Transform)| {
+        let at = meshes.get(mesh)?.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
+        let all = at.iter().map(|p| t.transform_point(Vec3::from(*p)));
+        let (low, high) = all.fold((Vec3::MAX, Vec3::MIN), |(l, h), p| (l.min(p), h.max(p)));
+        Some((mesh.id(), at.len(), low, high))
+    };
+    let parts: Vec<_> = made.iter().filter_map(of).collect();
+    let Some(&(main, _, low, high)) = parts.iter().max_by_key(|p| p.1) else { return vec![] };
+    if low.distance(high) > 3.0 {
+        return vec![];
+    }
+    let inside = |l: Vec3, h: Vec3| l.cmpge(low - 0.02).all() && h.cmple(high + 0.02).all();
+    parts.iter().filter(|p| p.0 != main && inside(p.2, p.3)).map(|p| p.0).collect()
+}
+
 impl Yard {
     pub fn new(
         kit: &Kit,
@@ -75,7 +98,7 @@ impl Yard {
         flow: &mut Assets<FlowMaterial>,
         q: &Quality,
     ) -> Self {
-        let (mut models, mut moves) = (HashMap::default(), HashMap::default());
+        let (mut models, mut moves, mut small) = (HashMap::default(), HashMap::default(), HashSet::default());
         for name in kit.models.keys().filter(|n| !n.starts_with("plants/") && !n.starts_with("people/")) {
             let site = name.rsplit('/').next().unwrap_or(name);
             for (i, p) in parts.of(kit, name).iter().enumerate() {
@@ -84,12 +107,17 @@ impl Yard {
                 }
             }
             let made = parts.standard(kit, name, plain);
-            if ["club_", "putter_", "flagstick"].iter().any(|n| site.starts_with(n)) {
+            let thin = ["club_", "putter_", "flagstick"].iter().any(|n| site.starts_with(n));
+            // The shadow of a club on the grass is always in view.
+            if crate::bundle::lean() && !thin {
+                small.extend(self::small(&made, &parts.meshes));
+            }
+            if thin {
                 models.insert(format!("{site}{LEFT}"), inside_out(&made, plain));
             }
             models.insert(site.to_string(), made);
         }
-        Self { models, moves, flows: Flows::new(flow), plain: self::plain(q) }
+        Self { models, moves, flows: Flows::new(flow), plain: self::plain(q), small }
     }
 
     pub fn parts(&self, name: &str) -> Option<&Made> {
@@ -123,7 +151,7 @@ impl Yard {
                 if shows {
                     part.insert(mirrored());
                 }
-                if floats {
+                if floats || self.small.contains(&mesh.id()) {
                     part.insert(NotShadowCaster);
                 }
                 if let Some(r) = &range {
