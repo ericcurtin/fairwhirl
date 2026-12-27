@@ -637,3 +637,22 @@ fn the_whole_game_with_a_controller() {
     order(&mut app, "go Quit");
     assert!(app.should_exit().is_some() || !app.world().resource::<Messages<AppExit>>().is_empty());
 }
+
+/// The words of the lesson and of the meter are for what was used last, also right after the menus.
+#[test]
+fn the_words_are_for_what_is_used() {
+    use finger::By;
+    let mut app = table(UVec2::new(1280, 720));
+    (0..4).for_each(|_| app.update());
+    let of = |app: &mut App, by, words| {
+        hand(app, by, words);
+        let p = app.world().resource::<crate::pad::Pads>();
+        (p.typed, p.used)
+    };
+    assert_eq!(of(&mut app, By::Keys, "key ArrowDown"), (true, false));
+    assert_eq!(of(&mut app, By::Finger, "tap"), (false, false));
+    assert_eq!(of(&mut app, By::Keys, "key ArrowDown"), (true, false));
+    order(&mut app, "down");
+    let p = app.world().resource::<crate::pad::Pads>();
+    assert_eq!((p.typed, p.used), (false, true));
+}

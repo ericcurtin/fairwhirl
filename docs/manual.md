@@ -371,7 +371,7 @@ On the course page you choose:
 | Always one putt | On the green the hole is over and 1 putt is added. |
 | Always two putts | On the green the hole is over and 2 putts are added. |
 | Gimmes | Inside 10 ft the putt is given, for 1 stroke. Longer putts are played. |
-| Putt on screen | Putt with the mouse, touch or a controller. |
+| Putt on screen | Putt in the game, with a finger, mouse, keys or controller. |
 | Real putts | Putt a real ball. Your launch monitor must be able to read putts. |
 
 The rest is golf, made simple:

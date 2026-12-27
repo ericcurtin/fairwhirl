@@ -972,11 +972,12 @@ fn gauge(p: &mut Kids, t: &Theme) {
         ))
         .with_children(|p| {
             let e = icon(p, t, Icon::Down, 15.0, Color::WHITE);
-            p.commands_mut().entity(e).insert(When(|s| s.h.stage == Stage::Aim));
+            p.commands_mut().entity(e).insert(When(|s| s.h.stage == Stage::Aim && !s.h.typed));
             let e = live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
                 match s.h.stage {
                     _ if s.h.way_up.is_some() => bent(s),
                     Stage::Aim if s.h.above => "Move",
+                    Stage::Aim if s.h.typed => "Space",
                     Stage::Aim if s.me.settings.with == Scheme::Clicks => "Press",
                     Stage::Aim => "Pull",
                     _ if s.h.bar == Some(true) => "At the top",
@@ -1026,9 +1027,12 @@ fn twist(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
             match s.h.twist {
                 // With a controller the line at the bottom says how.
-                Some((_, left)) if left > 0.02 => if s.t.foot > 0.0 { "Spin in the air" } else { "Swipe to spin" }.into(),
-                _ => "No spin left".into(),
+                Some((_, left)) if left > 0.02 && s.t.foot > 0.0 => "Spin in the air",
+                Some((_, left)) if left > 0.02 && s.h.typed => "Arrow keys: spin",
+                Some((_, left)) if left > 0.02 => "Swipe to spin",
+                _ => "No spin left",
             }
+            .into()
         });
         p.spawn(row(9.0)).with_children(|p| {
             // Four ways to swipe. It is no ball, or it would look like the one for the curve before the shot.

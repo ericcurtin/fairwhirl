@@ -16,7 +16,7 @@ pub enum Putting {
     AlwaysTwo,
     /// Inside this many metres the putt is given, for one stroke.
     Gimme(f64),
-    /// Putt with the mouse, touch or controller.
+    /// Putt with whatever the player swings with.
     OnScreen,
     /// Putt a real ball into the sensor.
     Real,
@@ -51,7 +51,7 @@ impl Putting {
             Putting::AlwaysOne => "On the green the hole is over and 1 putt is added.".into(),
             Putting::AlwaysTwo => "On the green the hole is over and 2 putts are added.".into(),
             Putting::Gimme(d) => format!("Inside {} the putt is given, for 1 stroke. Longer putts are played.", u.putt(d)),
-            Putting::OnScreen => "Putt with the mouse, touch or a controller.".into(),
+            Putting::OnScreen => "Putt in the game, with a finger, mouse, keys or controller.".into(),
             Putting::Real => "Putt a real ball. Your launch monitor must be able to read putts.".into(),
         }
     }

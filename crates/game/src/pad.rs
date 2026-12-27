@@ -20,6 +20,8 @@ const SHAKE: f32 = 6.0;
 pub struct Pads {
     /// A controller was used last, not the mouse, a finger or the keyboard.
     pub used: bool,
+    /// The keyboard was used last.
+    pub typed: bool,
     /// That began in this frame.
     pub woke: bool,
     /// The mouse was moved or pressed, or a finger was down, in this frame.
@@ -87,8 +89,11 @@ pub fn read(
     if touches.read().count() + mouse.get_just_pressed().len() > 0 {
         (p.used, p.touched) = (false, true);
     }
+    if p.touched {
+        p.typed = false;
+    }
     if keys.get_just_pressed().len() > 0 {
-        p.used = false;
+        (p.used, p.typed) = (false, true);
     }
     for e in plugs.read().filter(|e| e.disconnected()) {
         if p.last == Some(e.gamepad) {
@@ -97,7 +102,7 @@ pub fn read(
     }
     for (e, g) in &pads {
         if g.get_just_pressed().next().is_some() || g.left_stick().length().max(g.right_stick().length()) > 0.5 {
-            (p.used, p.last) = (true, Some(e));
+            (p.used, p.typed, p.last) = (true, false, Some(e));
         }
     }
     p.woke = p.used && !was;

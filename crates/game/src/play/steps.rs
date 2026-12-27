@@ -1133,7 +1133,7 @@ pub fn report(
     mut hud: ResMut<Hud>,
     (book, profile): (Res<Book>, Res<Profile>),
     (eye, front): (Query<(&Camera, &GlobalTransform), With<Eye>>, Query<&Camera, With<Front>>),
-    lesson: Res<lesson::Lesson>,
+    (lesson, pads): (Res<lesson::Lesson>, Res<crate::pad::Pads>),
     mut moments: MessageReader<Moment>,
     mut talk: Local<(u32, f32)>,
     time: Res<Time>,
@@ -1141,7 +1141,7 @@ pub fn report(
     let (Some(g), Some(round)) = (game, round) else { return };
     let play = g.play(round.turn);
     let h = &mut *hud;
-    h.stage = g.stage;
+    (h.stage, h.typed) = (g.stage, pads.typed);
     h.length = g.map.length_from(round.players[round.turn].tees as usize);
     h.to_pin = match &g.live {
         Some(l) => DVec2::new(l.sim.ball.pos.x, l.sim.ball.pos.z).distance(g.map.pin),

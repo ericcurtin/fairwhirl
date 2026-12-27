@@ -404,6 +404,8 @@ pub enum Stage {
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Hud {
     pub stage: Stage,
+    /// The keyboard was used last.
+    pub typed: bool,
     pub paused: bool,
     /// From 1.
     pub hole: usize,

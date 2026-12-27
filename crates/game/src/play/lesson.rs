@@ -38,9 +38,11 @@ fn words(tool: Tool, step: usize) -> &'static str {
         (1, Click | Keys | Pad(Clicks)) => {
             "The yellow mark is the power for this shot. Set the power there, then hit at the top."
         }
-        (1, _) => "The yellow mark is the power for this shot. Stop there, then flick up.",
+        (1, Drag) => "The yellow mark is the power for this shot. Stop there, then flick up.",
+        (1, _) => "The yellow mark is the power for this shot. Stop there, then push up.",
         (2, Click | Keys | Pad(Clicks)) => "Hit a little early or late, and the ball curves. Right at the top flies furthest.",
-        (2, _) => "Flick up a little to one side: the ball starts there and curves back. Straight up flies furthest.",
+        (2, Drag) => "Flick up a little to one side: the ball starts there and curves back. Straight up flies furthest.",
+        (2, _) => "Push up a little to one side: the ball starts there and curves back. Straight up flies furthest.",
         (3, Drag) => "Power boost: pull all the way down and hold still until the meter is red. Then flick up.",
         (3, Click | Keys | Pad(Clicks)) => "Power boost: set the power in the red end of the meter.",
         (3, Pad(_)) => "Power boost: pull all the way down and press the lower button three times. Then push up.",
@@ -88,7 +90,7 @@ pub fn teach(
     mut moments: MessageReader<Moment>,
     mut profile: ResMut<Profile>,
     mut next: ResMut<NextState<Screen>>,
-    (pads, keys): (Res<Pads>, Res<ButtonInput<KeyCode>>),
+    pads: Res<Pads>,
 ) {
     let on = round.is_some_and(|r| r.plan.mode == Mode::Lesson);
     if l.on != on {
@@ -99,10 +101,9 @@ pub fn teach(
         moments.clear();
         return;
     }
-    let keyed = keys.get_just_pressed().next().is_some() || l.tool == Tool::Keys && !pads.touched;
     l.tool = match profile.settings.with {
         with if pads.used => Tool::Pad(with),
-        _ if keyed => Tool::Keys,
+        _ if pads.typed => Tool::Keys,
         Scheme::Clicks => Tool::Click,
         _ => Tool::Drag,
     };
