@@ -592,6 +592,8 @@ pub struct LandParts {
     chunks: Vec<(Vec3, Mesh, Vec<Mesh>)>,
     /// Coarse pieces for four and for sixteen squares, with how many are in a row and where they are shown.
     joined: Vec<(Vec3, usize, [f32; 2], Mesh)>,
+    /// Which larger pieces there are, by squares in a row and corner.
+    there: std::collections::HashSet<(usize, IVec2)>,
     /// The nearer ring, then the one behind it.
     far: [Vec<Mesh>; 2],
     far_picture: Image,
@@ -684,6 +686,7 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
     LandParts {
         wild,
         chunks,
+        there: joined.iter().map(|(at, k, ..)| (*k, at.xz().as_ivec2())).collect(),
         joined,
         far: if light {
             [a.blocks(4), b.blocks(3)].map(|all| all.into_iter().map(small).collect())
@@ -699,21 +702,20 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
     }
 }
 
-pub fn spawn(
-    commands: &mut Commands,
-    parent: Entity,
+/// The pictures and the material of the land. Its pieces come after them.
+pub fn fields(
     map: &HoleMap,
-    parts: LandParts,
+    parts: &mut LandParts,
     palette: &Palette,
     art: &GroundArt,
     images: &mut Assets<Image>,
-    (meshes, later): (&Assets<Mesh>, &mut super::Later),
     grounds: &mut Assets<GroundMaterial>,
 ) -> Fields {
     // Field texel centres sit on the grid points.
     let origin = map.origin.as_vec2() - Vec2::splat(0.5);
     let size = Vec2::new(map.cols as f32, map.rows as f32);
-    let (a, b) = (images.add(parts.field_a), images.add(parts.field_b));
+    let mut add = |i: &mut Image| images.add(std::mem::take(i));
+    let (a, b) = (add(&mut parts.field_a), add(&mut parts.field_b));
     let look = GroundLook {
         origin,
         size,
@@ -741,65 +743,89 @@ pub fn spawn(
             colours: art.colours.clone(),
             reliefs: art.reliefs.clone(),
             noise: art.noise.clone(),
-            wild: images.add(parts.wild),
+            wild: add(&mut parts.wild),
         },
     });
-    let mut put = |commands: &mut Commands, m: Mesh, at: Vec3, size: usize| {
-        let mid = at + Vec3::new(0.5, 0.0, 0.5) * size as f32;
-        let mid = Order::Middle(mid.with_y(map.height(mid.x as f64, mid.z as f64) as f32));
-        let shape = (Mesh3d(later.add(meshes, m)), MeshMaterial3d(ground.clone()), super::water::mirrored());
-        commands.spawn((shape, mid, Transform::from_translation(at), Visibility::default(), ChildOf(parent))).id()
-    };
-    let begin = map.origin.as_vec2();
-    let low = |at: Vec3, wide: f32| begin + ((at.xz() - begin) / wide + 0.01).floor() * wide;
-    let wide = |k: usize| (k * CHUNK) as f32;
-    let there: std::collections::HashSet<_> = parts.joined.iter().map(|(at, k, ..)| (*k, at.xz().as_ivec2())).collect();
-    // What belongs to a larger piece gives way to it.
-    let under = |at: Vec3, k: usize, from: f32| {
-        let l = low(at, wide(k));
-        there.contains(&(k, l.as_ivec2())).then_some(Under(l, wide(k), from))
-    };
-    for (at, k, [from, to], m) in parts.joined {
-        let id = put(commands, m, at, k * CHUNK);
-        commands.entity(id).insert((NotShadowCaster, Near(from, to, wide(k)), Visibility::Hidden));
-        if let Some(u) = under(at, 4, SIXTEEN).filter(|_| k == 2) {
-            commands.entity(id).insert(u);
-        }
-    }
-    for (at, m, coarse) in parts.chunks {
-        let mut all = vec![put(commands, m, at, CHUNK)];
-        all.extend(coarse.into_iter().map(|m| put(commands, m, at, CHUNK)));
-        if all.len() < 2 {
-            continue;
-        }
-        let from = [0.0].into_iter().chain(COARSER);
-        for ((id, a), b) in all.into_iter().zip(from).zip(COARSER.into_iter().chain([f32::MAX])) {
-            commands.entity(id).insert((NotShadowCaster, Near(a, b, wide(1))));
-            if let Some(u) = under(at, 2, COARSER[1]) {
-                commands.entity(id).insert(u);
-            }
-        }
-    }
-    for (i, m) in parts.far.into_iter().enumerate().flat_map(|(i, all)| all.into_iter().map(move |m| (i, m))) {
-        commands.spawn((
-            Order::Behind(i as u8),
-            Mesh3d(later.add(meshes, m)),
-            MeshMaterial3d(ground.clone()),
-            NotShadowCaster,
-            super::water::mirrored(),
-            ChildOf(parent),
-        ));
-    }
     Fields {
         a,
         b,
-        height: images.add(parts.height),
-        far: images.add(parts.far_picture),
+        height: add(&mut parts.height),
+        far: add(&mut parts.far_picture),
         origin,
         size,
         far_origin: parts.far_origin,
         far_size: parts.far_size,
         ground,
+    }
+}
+
+impl LandParts {
+    /// Puts up to `most` pieces in their places. False when there are no more.
+    pub fn lay(
+        &mut self,
+        commands: &mut Commands,
+        parent: Entity,
+        map: &HoleMap,
+        ground: &Handle<GroundMaterial>,
+        meshes: &Assets<Mesh>,
+        later: &mut super::Later,
+        most: usize,
+    ) -> bool {
+        let mut put = |commands: &mut Commands, m: Mesh, at: Vec3, size: usize| {
+            let mid = at + Vec3::new(0.5, 0.0, 0.5) * size as f32;
+            let mid = Order::Middle(mid.with_y(map.height(mid.x as f64, mid.z as f64) as f32));
+            let shape = (Mesh3d(later.add(meshes, m)), MeshMaterial3d(ground.clone()), super::water::mirrored());
+            commands.spawn((shape, mid, Transform::from_translation(at), Visibility::default(), ChildOf(parent))).id()
+        };
+        let begin = map.origin.as_vec2();
+        let low = |at: Vec3, wide: f32| begin + ((at.xz() - begin) / wide + 0.01).floor() * wide;
+        let wide = |k: usize| (k * CHUNK) as f32;
+        let there = &self.there;
+        // What belongs to a larger piece gives way to it.
+        let under = |at: Vec3, k: usize, from: f32| {
+            let l = low(at, wide(k));
+            there.contains(&(k, l.as_ivec2())).then_some(Under(l, wide(k), from))
+        };
+        let joined = self.joined.drain(..self.joined.len().min(most));
+        let mut left = most - joined.len();
+        for (at, k, [from, to], m) in joined {
+            let id = put(commands, m, at, k * CHUNK);
+            commands.entity(id).insert((NotShadowCaster, Near(from, to, wide(k)), Visibility::Hidden));
+            if let Some(u) = under(at, 4, SIXTEEN).filter(|_| k == 2) {
+                commands.entity(id).insert(u);
+            }
+        }
+        while left > 0
+            && let Some((at, m, coarse)) = self.chunks.pop()
+        {
+            let mut all = vec![put(commands, m, at, CHUNK)];
+            all.extend(coarse.into_iter().map(|m| put(commands, m, at, CHUNK)));
+            left = left.saturating_sub(all.len());
+            if all.len() < 2 {
+                continue;
+            }
+            let from = [0.0].into_iter().chain(COARSER);
+            for ((id, a), b) in all.into_iter().zip(from).zip(COARSER.into_iter().chain([f32::MAX])) {
+                commands.entity(id).insert((NotShadowCaster, Near(a, b, wide(1))));
+                if let Some(u) = under(at, 2, COARSER[1]) {
+                    commands.entity(id).insert(u);
+                }
+            }
+        }
+        for (i, far) in self.far.iter_mut().enumerate() {
+            for m in far.drain(..far.len().min(left)) {
+                left -= 1;
+                commands.spawn((
+                    Order::Behind(i as u8),
+                    Mesh3d(later.add(meshes, m)),
+                    MeshMaterial3d(ground.clone()),
+                    NotShadowCaster,
+                    super::water::mirrored(),
+                    ChildOf(parent),
+                ));
+            }
+        }
+        !self.joined.is_empty() || !self.chunks.is_empty() || self.far.iter().any(|f| !f.is_empty())
     }
 }
 
@@ -848,9 +874,10 @@ mod tests {
             let make =
                 move |mut commands: Commands, mut images: ResMut<Assets<Image>>, mut grounds: ResMut<Assets<GroundMaterial>>| {
                     let (meshes, mut later, palette) = (Assets::default(), super::super::Later::default(), Palette::new(&course));
-                    let to = (&meshes, &mut later);
-                    let parts = parts.take().unwrap();
-                    spawn(&mut commands, root, &seen, parts, &palette, &GroundArt::default(), &mut images, to, &mut grounds);
+                    let mut parts = parts.take().unwrap();
+                    let art = GroundArt::default();
+                    let f = fields(&seen, &mut parts, &palette, &art, &mut images, &mut grounds);
+                    while parts.lay(&mut commands, root, &seen, &f.ground, &meshes, &mut later, 7) {}
                 };
             w.init_resource::<Assets<Image>>();
             w.init_resource::<Assets<GroundMaterial>>();

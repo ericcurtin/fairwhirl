@@ -63,6 +63,7 @@ use fairwhirl_content::golfers::SwingStyle;
 use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
 use moves::{Habit, Make, PHONE, Stance, THROW, Watch};
 use rig::{FACE, Pose, Skeleton, Solved};
+use std::collections::VecDeque;
 
 pub struct PeoplePlugin;
 
@@ -305,6 +306,16 @@ fn fetch(server: Res<AssetServer>, mut kit: ResMut<Kit>) {
     kit.load_crowd(&server);
 }
 
+/// Somebody on the way to the hole. A phone needs a whole picture to build one.
+struct Guest {
+    who: Who,
+    id: String,
+    style: SwingStyle,
+    scene: Handle<WorldAsset>,
+    at: Transform,
+    habit: Habit,
+}
+
 /// Puts people on the hole when it changes.
 fn cast(
     mut commands: Commands,
@@ -316,16 +327,36 @@ fn cast(
     gltfs: Res<Assets<Gltf>>,
     q: Res<Quality>,
     old: Query<(Entity, &Actor)>,
-    mut done: Local<Option<(Entity, u64)>>,
+    (mut done, mut guests): (Local<Option<(Entity, u64)>>, Local<VecDeque<Guest>>),
     mut crew: ResMut<Crew>,
 ) {
     let playing = *screen.get() == Screen::Play;
     let Some(l) = loaded else { return };
     let key = (l.root, if playing { round.as_ref().map_or(0, |r| r.id) } else { 0 });
     if *done == Some(key) {
+        for _ in 0..if crate::bundle::lean() { 1 } else { 2 } {
+            let Some(g) = guests.pop_front() else { break };
+            // Behind the loading picture players are drawn too, so their shaders are ready.
+            let actor = Actor::new(g.who, &g.id, g.style).with(g.habit);
+            let e = commands.spawn((actor, WorldAssetRoot(g.scene), g.at, Visibility::default(), ChildOf(l.root))).id();
+            // The slap shot keeps his own bag at hand, to kick.
+            if g.who == Who::Caddie
+                && g.id != "moss_v3"
+                && let Some(bag) = kit.models.get("props/golf_bag").and_then(|h| gltfs.get(h)?.default_scene.clone())
+            {
+                let bag = commands.spawn((WorldAssetRoot(bag), BAG, Visibility::default(), ChildOf(e))).id();
+                let mut man = Actor::new(g.who, &g.id, g.style);
+                man.bag = Some(bag);
+                commands.entity(e).try_insert(man);
+            }
+            if guests.is_empty() {
+                (crew.called, crew.none) = (playing, !playing);
+            }
+        }
         return;
     }
     *crew = Crew::default();
+    guests.clear();
     let scene = |id: &str| kit.person(&server, &gltfs, id);
     // Nobody comes before all are here.
     if playing && let Some(round) = &round {
@@ -337,29 +368,15 @@ fn cast(
     }
     let _t = crate::pace::took("cast");
     *done = Some(key);
-    (crew.called, crew.none) = (playing, !playing);
     for (e, a) in &old {
         if a.who != Who::Model {
             commands.entity(e).try_despawn();
         }
     }
     let mut put = |who: Who, id: &str, model: &str, style: SwingStyle, at: Transform, habit: Habit| {
-        let s = scene(model).here()?;
-        // Behind the loading picture players are drawn too, so their shaders are ready.
-        let e = commands
-            .spawn((Actor::new(who, id, style).with(habit), WorldAssetRoot(s), at, Visibility::default(), ChildOf(l.root)))
-            .id();
-        // The slap shot keeps his own bag at hand, to kick.
-        if who == Who::Caddie
-            && id != "moss_v3"
-            && let Some(bag) = kit.models.get("props/golf_bag").and_then(|h| gltfs.get(h)?.default_scene.clone())
-        {
-            let bag = commands.spawn((WorldAssetRoot(bag), BAG, Visibility::default(), ChildOf(e))).id();
-            let mut man = Actor::new(who, id, style);
-            man.bag = Some(bag);
-            commands.entity(e).try_insert(man);
+        if let Some(scene) = scene(model).here() {
+            guests.push_back(Guest { who, id: id.to_string(), style, scene, at, habit });
         }
-        Some(e)
     };
     if playing && let Some(round) = &round {
         let mut caddies = vec![];
@@ -398,6 +415,9 @@ fn cast(
             let id = &crowd[looks];
             put(Who::Fan { seed: p.seed }, id, id, SwingStyle::Smooth, at, habit);
         }
+    }
+    if guests.is_empty() {
+        (crew.called, crew.none) = (playing, !playing);
     }
 }
 

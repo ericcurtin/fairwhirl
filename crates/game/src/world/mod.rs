@@ -28,7 +28,11 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
 };
 use fairwhirl_content::{HoleMap, Kind, terrain::Plant};
-use std::{collections::BTreeSet, sync::Arc};
+use std::{
+    collections::{BTreeSet, VecDeque},
+    sync::Arc,
+    time::Instant,
+};
 
 /// Ask for a hole by inserting this.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -94,7 +98,7 @@ impl Plugin for WorldPlugin {
         .add_systems(Startup, fetch)
         .add_systems(
             Update,
-            (stock, prepare, start, finish, hand_over, trial::begin, settle_light, trial::end, grass::tend)
+            (stock, prepare, start, finish, lay, hand_over, trial::begin, settle_light, trial::end, grass::tend)
                 .chain()
                 .run_if(not(resource_exists::<crate::away::Gone>)),
         )
@@ -235,7 +239,7 @@ struct Stores<'w> {
 /// Shapes of a new hole that still have to reach the graphics card. All at once they stop a phone for
 /// three frames, so they come after each other behind the loading picture.
 #[derive(Resource, Default)]
-pub struct Later(std::collections::VecDeque<(Handle<Mesh>, Mesh)>);
+pub struct Later(VecDeque<(Handle<Mesh>, Mesh)>);
 
 impl Later {
     /// The handle can be used at once. Nothing is drawn with it until the shape is there.
@@ -290,84 +294,197 @@ impl Whole<'_, '_> {
     }
 }
 
+/// One part of the work on a new hole. All of it at once would hold up a phone for several pictures.
+enum Step {
+    /// Things of the hole before.
+    Clear(Vec<Entity>),
+    Sky,
+    Land,
+    Water,
+    Wind(usize),
+    /// Plants of the hole, or of the country around it.
+    Plants(bool, usize),
+    Wood(Box<woods::Wood>),
+    Sites(usize),
+    Gulls,
+    Light,
+}
+
+/// A hole that is put together, a few steps in every picture.
+#[derive(Resource)]
+struct Laying {
+    steps: VecDeque<Step>,
+    made: Made,
+    root: Entity,
+    palette: look::Palette,
+    weather: sky::Weather,
+    fields: Option<land::Fields>,
+    far: woods::Woods,
+    /// What the sky shines with. `None` when its picture is missing.
+    light: Task<Option<Image>>,
+}
+
+/// So long may the steps of one picture take in seconds. The things they make cost about as much again.
+const SPELL: f32 = 0.003;
+
 fn finish(
     mut commands: Commands,
     making: Option<ResMut<Making>>,
+    laying: Option<Res<Laying>>,
     ready: Res<Ready>,
     old: Option<Res<Loaded>>,
     lights: Option<Res<Lights>>,
-    art: Option<Res<land::GroundArt>>,
-    nursery: Option<Res<plants::Nursery>>,
-    yard: Option<Res<sites::Yard>>,
+    built: (Option<Res<land::GroundArt>>, Option<Res<plants::Nursery>>, Option<Res<sites::Yard>>),
+    q: Res<Quality>,
+    images: Res<Assets<Image>>,
+    eye: Query<(), Or<(With<Eye>, With<Mirror>)>>,
+    children: Query<&Children>,
+) {
+    let (Some(mut making), Some(lights), (Some(_), Some(_), Some(_))) = (making, lights, built) else { return };
+    if !ready.0 || eye.is_empty() || laying.is_some() {
+        return;
+    }
+    let Some(made) = block_on(poll_once(&mut making.0)) else { return };
+    commands.remove_resource::<Making>();
+    let mut steps = VecDeque::new();
+    if let Some(old) = old {
+        commands.remove_resource::<Loaded>();
+        commands.remove_resource::<grass::Lawn>();
+        let all: Vec<_> = children.get(old.root).into_iter().flatten().copied().collect();
+        steps.extend(all.chunks(3).map(|c| Step::Clear(c.to_vec())));
+        steps.push_back(Step::Clear(vec![old.root]));
+    }
+    let palette = look::Palette::new(&fairwhirl_content::courses()[made.order.course]);
+    let mut weather = sky::Weather::new(made.map.hole.sky, sun_side(&made.map));
+    let [r, g, b] = weather.mood.haze;
+    weather.mood.haze = (Vec3::new(r, g, b) * palette.haze).to_array();
+    weather.mood.haze_reach *= palette.far;
+    let env = lights.0.iter().find(|l| l.0 == weather.mood.file).and_then(|l| images.get(&l.1)).cloned();
+    let (turn, dull) = (weather.turn, q.tier == Tier::Lowest);
+    let light = AsyncComputeTaskPool::get().spawn(async move {
+        let cube = env.and_then(|i| sky::light_cube(&i, turn));
+        if dull { Some(sky::dull_light(cube.as_ref())) } else { cube }
+    });
+    steps.extend([Step::Sky, Step::Land, Step::Water, Step::Wind(0), Step::Plants(true, 0), Step::Plants(false, 0)]);
+    steps.extend([Step::Sites(0), Step::Gulls, Step::Light]);
+    let root = commands.spawn((Transform::default(), Visibility::default(), Name::new("hole"))).id();
+    commands.insert_resource(Laying { steps, made, root, palette, weather, fields: None, far: default(), light });
+}
+
+fn lay(w: &mut World) {
+    if !w.contains_resource::<Laying>() {
+        return;
+    }
+    let _t = crate::pace::took("laying");
+    let start = Instant::now();
+    while start.elapsed().as_secs_f32() < SPELL {
+        // It is gone after the last step.
+        let Some(step) = w.get_resource_mut::<Laying>().and_then(|mut l| l.steps.pop_front()) else { return };
+        let waits = matches!(step, Step::Light);
+        match w.run_system_cached_with(step_on, step) {
+            Ok(true) if waits => return,
+            Ok(_) => (),
+            Err(e) => {
+                error!("a hole cannot be put together: {e}");
+                w.remove_resource::<Laying>();
+                return;
+            }
+        }
+    }
+}
+
+/// Does one step. True when it has to come again.
+fn step_on(
+    In(step): In<Step>,
+    mut commands: Commands,
+    laying: Option<ResMut<Laying>>,
+    (art, nursery, yard): (Res<land::GroundArt>, Res<plants::Nursery>, Res<sites::Yard>),
     q: Res<Quality>,
     server: Res<AssetServer>,
+    mut later: ResMut<Later>,
     mut s: Stores,
     eye: Query<Entity, Or<(With<Eye>, With<Mirror>)>>,
     glow: Query<Entity, With<sky::Glow>>,
     mirror: Option<Res<crate::camera::MirrorPicture>>,
-) {
-    let (Some(mut making), Some(lights), Some(art), Some(nursery), Some(yard)) = (making, lights, art, nursery, yard) else {
-        return;
-    };
-    if !ready.0 || eye.is_empty() {
-        return;
+) -> bool {
+    let Some(mut laying) = laying else { return false };
+    let l = &mut *laying;
+    let (root, map) = (l.root, l.made.map.clone());
+    let mut again = None;
+    match step {
+        Step::Clear(all) => all.into_iter().for_each(|e| commands.entity(e).try_despawn()),
+        Step::Sky => sky::spawn(&mut commands, root, &l.weather, &q, &server, &mut s.meshes, &mut s.skies),
+        Step::Land => {
+            let parts = &mut l.made.land;
+            let f = l.fields.get_or_insert_with(|| land::fields(&map, parts, &l.palette, &art, &mut s.images, &mut s.grounds));
+            again = parts.lay(&mut commands, root, &map, &f.ground, &s.meshes, &mut later, 8).then_some(Step::Land);
+        }
+        Step::Water => {
+            if let Some(f) = &l.fields {
+                let mirror = mirror.map(|m| m.0.clone());
+                water::spawn(&mut commands, root, &map, f, &l.weather, &l.palette, mirror, &server, &mut s.meshes, &mut s.waters);
+            }
+        }
+        Step::Wind(from) => {
+            again = nursery.set_wind(l.made.order.wind, &mut s.foliage, from, 3).then_some(Step::Wind(from + 3));
+        }
+        Step::Plants(near, from) => {
+            let list = if near { &map.plants } else { &l.made.far };
+            // Most of those far away are only a card.
+            let to = (from + if near { 6 } else { 30 }).min(list.len());
+            nursery.plant(&mut commands, root, &list[from..to], &q, near, &mut l.far);
+            again = (to < list.len()).then_some(Step::Plants(near, to));
+            if again.is_none() && !near {
+                let all: Vec<_> = std::mem::take(&mut l.far).sheets().map(|w| Step::Wood(Box::new(w))).collect();
+                all.into_iter().rev().for_each(|w| l.steps.push_front(w));
+            }
+        }
+        Step::Wood(wood) => wood.spawn(&mut commands, root, &nursery.papers, &s.meshes, &mut later),
+        Step::Sites(from) => again = yard.build(&mut commands, root, &map, from, 1).then_some(Step::Sites(from + 1)),
+        Step::Gulls => life::gulls(&mut commands, root, &map, &yard),
+        Step::Light => match block_on(poll_once(&mut l.light)) {
+            None => again = Some(Step::Light),
+            Some(light) => {
+                let Some(fields) = l.fields.clone() else { return false };
+                if light.is_none() {
+                    error!("no light from the sky: {} is missing", l.weather.mood.file);
+                }
+                let [r, g, b] = l.weather.mood.haze;
+                let sky = l.weather.mood.sky;
+                for e in &eye {
+                    let mut e = commands.entity(e);
+                    e.insert(DistanceFog {
+                        color: Color::linear_rgb(r * sky, g * sky, b * sky),
+                        falloff: FogFalloff::Exponential { density: 1.0 / l.weather.mood.haze_reach },
+                        ..default()
+                    });
+                    e.remove::<sky::Lit>();
+                }
+                glow.iter().for_each(|e| commands.entity(e).despawn());
+                let intensity = l.weather.mood.fill;
+                if let Some(light) = light.map(|i| s.images.add(i)) {
+                    if q.tier == Tier::Lowest {
+                        let (diffuse_map, specular_map) = (light.clone(), light);
+                        commands.spawn((sky::Glow, EnvironmentMapLight { diffuse_map, specular_map, intensity, ..default() }));
+                    } else {
+                        commands
+                            .spawn((sky::Glow, GeneratedEnvironmentMapLight { environment_map: light, intensity, ..default() }));
+                    }
+                }
+                let (order, weather) = (l.made.order, l.weather);
+                let noise = art.noise.clone();
+                let lawn = grass::Lawn::new(root, &q, &fields, &l.palette, noise, order.wind, &mut s.meshes, &mut s.grasses);
+                commands.insert_resource(lawn);
+                commands.insert_resource(Loaded { order, map, root, weather, fields });
+                commands.remove_resource::<Laying>();
+            }
+        },
     }
-    let Some(made) = block_on(poll_once(&mut making.0)) else { return };
-    let _t = crate::pace::took("finish");
-    commands.remove_resource::<Making>();
-    if let Some(old) = old {
-        commands.entity(old.root).try_despawn();
+    let more = again.is_some();
+    if let Some(step) = again {
+        l.steps.push_front(step);
     }
-    let map = made.map;
-    let palette = look::Palette::new(&fairwhirl_content::courses()[made.order.course]);
-    let mut weather = sky::Weather::new(map.hole.sky, sun_side(&map));
-    let [r, g, b] = weather.mood.haze;
-    weather.mood.haze = (Vec3::new(r, g, b) * palette.haze).to_array();
-    weather.mood.haze_reach *= palette.far;
-    let root = commands.spawn((Transform::default(), Visibility::default(), Name::new("hole"))).id();
-    let mut later = Later::default();
-    sky::spawn(&mut commands, root, &weather, &q, &server, &mut s.meshes, &mut s.skies);
-    let fields =
-        land::spawn(&mut commands, root, &map, made.land, &palette, &art, &mut s.images, (&s.meshes, &mut later), &mut s.grounds);
-    let mirror = mirror.map(|m| m.0.clone());
-    water::spawn(&mut commands, root, &map, &fields, &weather, &palette, mirror, &server, &mut s.meshes, &mut s.waters);
-    let wind = made.order.wind;
-    let lawn = grass::Lawn::new(root, &q, &fields, &palette, art.noise.clone(), wind, &mut s.meshes, &mut s.grasses);
-    commands.insert_resource(lawn);
-    nursery.set_wind(wind, &mut s.foliage);
-    let mut far = woods::Woods::default();
-    nursery.plant(&mut commands, root, &map.plants, &q, true, &mut far);
-    nursery.plant(&mut commands, root, &made.far, &q, false, &mut far);
-    far.spawn(&mut commands, root, &nursery.papers, &s.meshes, &mut later);
-    commands.insert_resource(later);
-    yard.build(&mut commands, root, &map);
-    life::gulls(&mut commands, root, &map, &yard);
-
-    let env = lights.0.iter().find(|l| l.0 == weather.mood.file).and_then(|l| s.images.get(&l.1));
-    let cube = env.and_then(|i| sky::light_cube(i, weather.turn));
-    if cube.is_none() {
-        error!("no light from the sky: {} is missing", weather.mood.file);
-    }
-    let [r, g, b] = weather.mood.haze;
-    for e in &eye {
-        let mut e = commands.entity(e);
-        e.insert(DistanceFog {
-            color: Color::linear_rgb(r * weather.mood.sky, g * weather.mood.sky, b * weather.mood.sky),
-            falloff: FogFalloff::Exponential { density: 1.0 / weather.mood.haze_reach },
-            ..default()
-        });
-        e.remove::<sky::Lit>();
-    }
-    glow.iter().for_each(|e| commands.entity(e).despawn());
-    let intensity = weather.mood.fill;
-    if q.tier == Tier::Lowest {
-        let specular_map = s.images.add(sky::dull_light(cube.as_ref()));
-        let diffuse_map = specular_map.clone();
-        commands.spawn((sky::Glow, EnvironmentMapLight { diffuse_map, specular_map, intensity, ..default() }));
-    } else if let Some(environment_map) = cube.map(|i| s.images.add(i)) {
-        commands.spawn((sky::Glow, GeneratedEnvironmentMapLight { environment_map, intensity, ..default() }));
-    }
-    commands.insert_resource(Loaded { order: made.order, map, root, weather, fields });
+    more
 }
 
 /// The sky does not change during a hole, so its light is worked out once

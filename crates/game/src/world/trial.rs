@@ -3,7 +3,7 @@
 //! would be a dark shape for a moment when the camera turns to it, so while the loading picture is up one
 //! of every kind is drawn wherever it stands.
 
-use super::{Loaded, Whole};
+use super::{Laying, Loaded, Whole};
 use bevy::{
     camera::visibility::{NoFrustumCulling, RenderLayers, VisibilityRange},
     platform::collections::HashSet,
@@ -28,25 +28,22 @@ pub struct Row {
 
 pub fn begin(
     commands: Commands,
-    loaded: Option<Res<Loaded>>,
+    (laying, loaded): (Option<Res<Laying>>, Option<Res<Loaded>>),
     whole: Whole,
-    kids: Query<&Children>,
     above: Query<&ChildOf>,
     things: Things,
     new: Query<Entity, Added<Mesh3d>>,
     mut row: ResMut<Row>,
 ) {
-    let Some(l) = loaded else { return };
+    let Some(root) = laying.map(|l| l.root).or(loaded.map(|l| l.root)) else { return };
+    if row.root != Some(root) {
+        *row = Row { root: Some(root), ..default() };
+    }
     row.open |= !whole.drawn();
-    let list: Vec<_> = if l.is_changed() {
-        *row = Row { root: Some(l.root), open: true, ..default() };
-        kids.iter_descendants(l.root).collect()
-    } else if row.open {
-        new.iter().filter(|e| above.iter_ancestors(*e).any(|a| Some(a) == row.root)).collect()
-    } else {
-        return;
-    };
-    mark(commands, list, &things, &mut row);
+    if row.open {
+        let list = new.iter().filter(|e| above.iter_ancestors(*e).any(|a| a == root)).collect();
+        mark(commands, list, &things, &mut row);
+    }
 }
 
 fn mark(mut commands: Commands, list: Vec<Entity>, things: &Things, row: &mut Row) {

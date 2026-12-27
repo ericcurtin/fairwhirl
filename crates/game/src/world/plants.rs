@@ -151,15 +151,20 @@ impl Nursery {
         self.models.values().flatten().filter_map(|m| m.card)
     }
 
-    pub fn set_wind(&self, wind: Vec2, foliage: &mut Assets<FoliageMaterial>) {
+    /// For the next `most` materials after `from`: each one goes to the graphics card again. False after the last.
+    pub fn set_wind(&self, wind: Vec2, foliage: &mut Assets<FoliageMaterial>, from: usize, most: usize) -> bool {
         let d = wind.normalize_or(Vec2::X);
         let s = (wind.length() / 4.0).clamp(0.35, 1.8);
-        for h in &self.materials {
-            if let Some(mut m) = foliage.get_mut(h) {
-                let leaf = m.extension.wind.w;
-                m.extension.wind = Vec4::new(d.x, d.y, s, leaf);
+        for h in self.materials.iter().skip(from).take(most) {
+            let new = foliage
+                .get(h)
+                .map(|m| Vec4::new(d.x, d.y, s, m.extension.wind.w))
+                .filter(|n| foliage.get(h).is_some_and(|m| m.extension.wind != *n));
+            if let Some((n, mut m)) = new.zip(foliage.get_mut(h)) {
+                m.extension.wind = n;
             }
         }
+        from + most < self.materials.len()
     }
 
     pub fn plant(&self, commands: &mut Commands, parent: Entity, list: &[Plant], q: &Quality, near: bool, woods: &mut Woods) {

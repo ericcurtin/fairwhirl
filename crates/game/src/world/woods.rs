@@ -156,6 +156,27 @@ impl Woods {
         self.0.entry(c.sheet).or_default().push(Tree { card: c, at, size, turn, begins, light });
     }
 
+    /// What becomes one mesh each.
+    pub fn sheets(self) -> impl Iterator<Item = Wood> {
+        self.0.into_iter().flat_map(|(file, trees)| {
+            let mut parts = Vec::new();
+            if crate::bundle::lean() {
+                squares(trees, SQUARES.0, &mut parts);
+            } else {
+                parts.push(trees);
+            }
+            parts.into_iter().map(move |trees| Wood { file, trees })
+        })
+    }
+}
+
+/// Trees of one picture file that stand together.
+pub struct Wood {
+    file: usize,
+    trees: Vec<Tree>,
+}
+
+impl Wood {
     pub fn spawn(
         self,
         commands: &mut Commands,
@@ -164,22 +185,12 @@ impl Woods {
         meshes: &Assets<Mesh>,
         later: &mut super::Later,
     ) {
-        for (file, trees) in self.0 {
-            let Some(m) = &papers[file] else { continue };
-            let mut parts = Vec::new();
-            if crate::bundle::lean() {
-                squares(trees, SQUARES.0, &mut parts);
-            } else {
-                parts.push(trees);
-            }
-            for p in parts {
-                let mut sheet = Sheet::default();
-                for t in p {
-                    sheet.add(t.card, t.at, t.size, t.turn, t.begins, t.light);
-                }
-                sheet.spawn(commands, parent, m, |m| later.add(meshes, m));
-            }
+        let Some(m) = &papers[self.file] else { return };
+        let mut sheet = Sheet::default();
+        for t in self.trees {
+            sheet.add(t.card, t.at, t.size, t.turn, t.begins, t.light);
         }
+        sheet.spawn(commands, parent, m, |m| later.add(meshes, m));
     }
 }
 

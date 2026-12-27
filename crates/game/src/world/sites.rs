@@ -165,11 +165,14 @@ impl Yard {
         Some(e)
     }
 
-    pub fn build(&self, commands: &mut Commands, root: Entity, map: &HoleMap) {
+    /// The next `most` set pieces after `from`, or all the ropes when there are no more. False after those.
+    pub fn build(&self, commands: &mut Commands, root: Entity, map: &HoleMap, from: usize, most: usize) -> bool {
         // Phones leave out every third house.
         let lean = crate::bundle::lean();
         let homes = map.homes.iter().enumerate().filter(|(i, _)| !lean || i % 3 < 2).map(|h| h.1);
-        for (name, at, turn, scale) in map.sites.iter().filter(|s| !is_town(&s.0)).chain(homes) {
+        let mut more = false;
+        for (name, at, turn, scale) in map.sites.iter().filter(|s| !is_town(&s.0)).chain(homes).skip(from).take(most) {
+            more = true;
             let place = Transform {
                 translation: at.as_vec3(),
                 // Models face +z, headings are measured from -z.
@@ -186,6 +189,9 @@ impl Yard {
                 commands.entity(e).try_insert(a);
             }
         }
+        if more {
+            return true;
+        }
         for rope in &map.ropes {
             for p in rope {
                 self.put(commands, root, "rope_post", Transform::from_translation(p.as_vec3()));
@@ -198,5 +204,6 @@ impl Yard {
                 self.put(commands, root, "rope_4m", at);
             }
         }
+        false
     }
 }
