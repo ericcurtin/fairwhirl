@@ -169,7 +169,7 @@ pub fn timed_strike(power: f64, late: f64) -> Strike {
 pub struct Intent {
     /// -1 full draw to 1 full fade.
     pub shape: f64,
-    /// -1 topspin (low, runs) to 1 backspin (high, stops).
+    /// -1 low, with little spin, to 1 high, with much.
     pub spin: f64,
 }
 

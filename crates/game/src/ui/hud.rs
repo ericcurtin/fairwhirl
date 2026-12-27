@@ -842,7 +842,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
     });
 }
 
-/// Where to strike the ball: side to side for curve, up and down for spin.
+/// Which way the ball should curve, and whether it flies high and stops or low and runs.
 fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let d = if t.small { 88.0 } else { 104.0 };
     p.spawn((
@@ -857,7 +857,7 @@ fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                 v.push(if (s.h.shape > 0.0) != s.me.settings.left_handed { "Fade" } else { "Draw" });
             }
             if s.h.spin.abs() > 0.04 {
-                v.push(if s.h.spin > 0.0 { "Topspin" } else { "Backspin" });
+                v.push(if s.h.spin > 0.0 { "High" } else { "Low" });
             }
             if v.is_empty() { "Shape and spin".into() } else { v.join(", ") }
         });
