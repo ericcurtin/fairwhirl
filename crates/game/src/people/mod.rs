@@ -1183,17 +1183,27 @@ fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool) -> Pose 
             p = p.mirror();
         }
         let (hand, k) = if left { (0, 1.0) } else { (1, -1.0) };
-        // A long arm, a little above level, and one finger.
-        let to = (ahead + Vec3::Y * 0.10).normalize();
+        // Over there. There! Then a look back, whether that has been understood.
+        let u = (t * 0.42).fract() * 2.4;
+        let jab = [0.25f32, 0.62].iter().map(|at| 1.0 - ((u - at) / 0.13).abs().min(1.0)).fold(0.0, f32::max);
+        // The camera behind the ball sees the arm end on: it leads a little across, over to the line.
+        let across = Quat::from_rotation_y(-0.75 * k) * ahead;
+        let to = (across + Vec3::Y * (0.24 - 0.06 * jab)).normalize();
         p.hands[hand] = rig::Hand {
-            at: Vec3::new(0.19 * k, 1.40, 0.02) + to * 0.60,
-            palm: Vec3::new(-0.6 * k, -0.8, 0.0),
+            at: Vec3::new(0.19 * k, 1.42, 0.02) + to * (0.60 + 0.06 * jab),
+            // The thumb on top.
+            palm: to.cross(Vec3::Y) * k,
             fingers: to,
-            curl: 1.0,
+            curl: 1.4,
             point: 1.0,
             ..default()
         };
-        p.look = ahead.lerp(look, 0.3);
+        p.chest.x += 9.0 * k;
+        p.chest.z += 3.0 * k;
+        let back = moves::smooth((u - 1.05) / 0.3) * moves::smooth((2.35 - u) / 0.3);
+        p.look = ahead.lerp(look, 0.15 + 0.80 * back) + Vec3::Y * 0.12 * (1.0 - back);
+        p.look.y -= 0.16 * back * (1.0 - ((u - 1.7) / 0.16).abs().min(1.0));
+        p.face[moves::BROWS] = 0.8 * back;
     }
     if watch == Watch::Idle && bag {
         // One hand rests on the bag.

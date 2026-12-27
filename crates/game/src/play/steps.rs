@@ -174,6 +174,7 @@ impl Game {
             tape: None,
             feeling: Feeling::Calm,
             way: 0,
+            whose: 0,
             cheer: None,
             clean: vec![true; n],
             line: None,
@@ -880,6 +881,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         _ => Feeling::Calm,
     };
     g.feeling = feeling;
+    g.whose = turn;
     g.way = draw(desk.book.golfer(&round.players[turn].golfer).style, feeling, round);
     g.motion = Motion::Feel(feeling, 0.0);
     g.tape = Some(Tape { live: l });

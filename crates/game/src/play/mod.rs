@@ -225,6 +225,8 @@ pub struct Game {
     pub feeling: Feeling,
     /// Which of several ways to show it.
     pub way: u32,
+    /// Whose shot that was about.
+    pub whose: usize,
     /// The celebration that runs, if one does.
     pub cheer: Option<Size>,
     /// Off after a mulligan on this hole, for each player.

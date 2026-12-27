@@ -521,9 +521,13 @@ pub fn scene(
         let turn = ((g.clock - BORED.0) / BORED.1) as u32;
         return score::idle(style, n + turn).filter(|s| u < s.long).map(|s| (s, u, None));
     }
-    let cross = matches!(g.feeling, Feeling::Cross | Feeling::Furious) && g.play(round.turn).strokes > 0;
-    let full = g.club != Club::Putter && g.play(round.turn).lie != Surface::Sand && !cross;
     let from = v(ball.x - score::BALL.x, 0.0, ball.z - score::BALL.z);
+    // First a word about the great shot of somebody else.
+    if g.whose != round.turn && g.feeling == Feeling::Thrilled && score::rival(style).is_some() {
+        return score::rival(style).filter(|s| g.clock < s.long).map(|s| (s, g.clock, Some(from)));
+    }
+    let cross = g.whose == round.turn && matches!(g.feeling, Feeling::Cross | Feeling::Furious);
+    let full = g.club != Club::Putter && g.play(round.turn).lie != Surface::Sand && !(cross && g.play(round.turn).strokes > 0);
     score::routine(style, n).filter(|s| full && g.clock < s.long).map(|s| (s, g.clock, Some(from)))
 }
 
@@ -546,7 +550,7 @@ pub fn before(
         SwingStyle::SlapShot if g.club == Club::Putter => None,
         SwingStyle::SlapShot => {
             // The ball gets a talking-to after a bad one.
-            let cross = matches!(g.feeling, Feeling::Cross | Feeling::Furious) && !first;
+            let cross = g.whose == round.turn && matches!(g.feeling, Feeling::Cross | Feeling::Furious) && !first;
             (cross && u < 3.5).then(|| {
                 let p = show::nose_to_nose(u + 0.40).with(|p| {
                     p.root.x = ball.x - 0.02;

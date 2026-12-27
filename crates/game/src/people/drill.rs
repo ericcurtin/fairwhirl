@@ -184,9 +184,11 @@ pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
             });
             let there = Vec3::new(st.ball.x - score::BALL.x, 0.0, st.ball.z - score::BALL.z);
             let off = moves::hold_club().with(|p| p.root = there);
-            for (name, s, from) in
-                [("face-off", score::routine(st.style, 0), off), ("label", score::idle(st.style, 0), st.address())]
-            {
+            for (name, s, from) in [
+                ("face-off", score::routine(st.style, 0), off),
+                ("label", score::idle(st.style, 0), st.address()),
+                ("clapping", score::rival(st.style), off),
+            ] {
                 let s = s.expect("a move");
                 one(name, s.long, &|t| s.at(st.style, t, &from));
             }
