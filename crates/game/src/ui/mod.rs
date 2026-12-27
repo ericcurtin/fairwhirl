@@ -1179,8 +1179,13 @@ fn toasts(
 ) {
     news.read().for_each(|n| add_toast(&mut queue, n.clone()));
     // Whoever goes on to another page has seen enough of the round, and wants to see the page.
-    if !matches!(*screen.get(), Screen::Play | Screen::Results | Screen::Home) {
+    // On a small screen the results name every medal already, and a notice would hide the golfer's feet.
+    let named = t.small && *screen.get() == Screen::Results;
+    if named || !matches!(*screen.get(), Screen::Play | Screen::Results | Screen::Home) {
         queue.retain(|n| matches!(n.kind, ToastKind::Note));
+    }
+    if named && screen.is_changed() {
+        notes.iter_mut().for_each(|(_, mut n, _)| n.0 = n.0.max(4.2));
     }
     let Ok((root, mut place, mut seen)) = stack.single_mut() else {
         commands.spawn((Notes, GlobalZIndex(30), pinned(col(10.0))));

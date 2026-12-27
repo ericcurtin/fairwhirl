@@ -347,12 +347,14 @@ fn best_line(
     game: Option<Res<Game>>,
     hud: Option<Res<Hud>>,
     round: Option<Res<Round>>,
+    eye: Query<&Transform, With<Eye>>,
     mut q: Query<(&Mesh3d, &mut Visibility), With<BestLine>>,
     mut meshes: ResMut<Assets<Mesh>>,
     time: Res<Time>,
 ) {
     let Ok((mesh, mut vis)) = q.single_mut() else { return };
     let turn = round.map_or(0, |r| r.turn);
+    let eye = eye.single().map_or(Vec3::MAX, |t| t.translation);
     let show = game.zip(hud).and_then(|(g, h)| {
         let on = matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight | Stage::Rest);
         h.best_line.filter(|_| on).map(|b| (g, b.1, b.2))
@@ -385,10 +387,16 @@ fn best_line(
         ) {
             continue;
         }
-        // The ball lies in a gap. The camera is near it then, and a dash would look like a sheet of paper.
-        if on(a, d).distance(g.ball(turn)) < if g.stage == Stage::Rest { 5.0 } else { 1.3 } {
+        // The ball lies in a gap, not under a dash.
+        if on(a, d).distance(g.ball(turn)) < 1.3 {
             continue;
         }
+        // Close to the camera one would look like a sheet of paper.
+        let seen = ((on(a, d).distance(eye) - 9.0) / 7.0).clamp(0.0, 1.0);
+        if seen == 0.0 {
+            continue;
+        }
+        let c = [c[0], c[1], c[2], c[3] * seen];
         let (w, long) = (gap * 0.32, if past { 0.8 } else { 0.55 });
         s.quad([on(a - w, d - long), on(a + w, d - long), on(a - w, d + long), on(a + w, d + long)], [[0.5, 0.5]; 4], c);
     }
@@ -760,9 +768,9 @@ fn bits(
         let (mut x, mut y) = (r * b.size, u * b.size);
         let mut uv = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
         if b.turn > 0.0 {
-            // Seen edge on and flat by turns.
+            // Seen edge on and flat by turns, each at its own time.
             let (s, c) = (b.age * b.turn * 0.31).sin_cos();
-            let flat = (b.age * b.turn).cos();
+            let flat = (b.age * b.turn + b.turn * 40.0).cos();
             (x, y) = (x * c + y * s, (y * c - x * s) * flat * 1.5);
             uv = [[0.5, 0.5]; 4];
         }

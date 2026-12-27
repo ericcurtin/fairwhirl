@@ -653,8 +653,9 @@ fn listen(
     let chat = |q: &mut Queue, list: &[String], many: usize, from: f32| {
         for i in 0..many.min(list.len()) {
             q.n += 1;
-            let (a, b) = (q.n as usize * 7, q.n as usize * 3 + i);
-            let note = Note::Chat { name: NAMES[a % NAMES.len()].into(), text: list[b % list.len()].clone(), rude: false };
+            // One after the other, or two shots in a row get the same answers.
+            let n = q.n as usize;
+            let note = Note::Chat { name: NAMES[n * 7 % NAMES.len()].into(), text: list[n % list.len()].clone(), rude: false };
             q.next.push((from + i as f32 * 0.55, note));
         }
     };
@@ -731,9 +732,10 @@ fn float(
             commands.entity(e).try_despawn();
             continue;
         }
-        let pop = (f.age / 0.18).min(1.0);
+        let pop = (f.age / 0.18).clamp(0.0, 1.0);
         let gone = 1.0 - smooth((k - 0.86) / 0.14);
-        u.scale = Vec2::splat((if t.calm { 1.0 } else { 0.6 + 0.4 * smooth(pop) }) * gone.max(0.01));
+        u.scale =
+            Vec2::splat((if t.calm { 1.0 } else { 0.6 + 0.4 * smooth(pop) }) * if f.age < 0.0 { 0.0 } else { gone.max(0.01) });
         let x = if f.slip { -460.0 * (1.0 - smooth(f.age / 0.35)) } else { (f.age * 2.4 + f.sway * 9.0).sin() * 10.0 * f.sway };
         f.lift += (f.up - f.lift) * (1.0 - (-dt * 14.0).exp());
         u.translation = Val2::px(x, -f.rise * k - f.lift);
@@ -756,14 +758,16 @@ fn float(
         let floats = |life: f32, rise: f32, sway: f32, slip: bool| {
             (
                 Floats { age: 0.0, life, rise, sway, slip, ..default() },
-                UiTransform::default(),
+                UiTransform::from_scale(Vec2::ZERO),
                 bevy::picking::Pickable::IGNORE,
                 GlobalZIndex(6),
             )
         };
         match n {
             Note::Chat { name, text: says, rude } => {
+                let mut first = true;
                 for (_, mut f, _) in shown.iter_mut().filter(|x| x.1.chat) {
+                    first = false;
                     f.up += line;
                     // On a phone there is room for two, between the notices and the slope.
                     if t.small && f.up > line * 1.5 {
@@ -774,6 +778,8 @@ fn float(
                 let place = pinned(Node { left: px(t.left() + 22.0), bottom: percent(low), ..row(0.0) });
                 let (mut f, u, i, z) = floats(4.2, 0.0, 0.0, false);
                 f.chat = true;
+                // The older ones make room first.
+                f.age = if first { 0.0 } else { -0.18 };
                 (f.up, f.lift) = (fresh * line, fresh * line);
                 fresh += 1.0;
                 commands.spawn((f, u, i, z, place)).with_children(|p| {

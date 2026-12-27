@@ -991,7 +991,7 @@ pub fn report(
         None => play.to_pin(),
     };
     h.rise = g.map.height(g.map.pin.x, g.map.pin.y) - play.ball.y;
-    h.strokes = play.score();
+    (h.strokes, h.finished) = (play.score(), play.finished.is_some());
     h.to_par = round.players[round.turn].card.to_par();
     h.lie_keeps = if round.with_sensor { g.lies.keeps(play.lie).0 } else { play.lie.feel().speed };
     h.wind = g.air.wind.length();

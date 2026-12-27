@@ -162,12 +162,21 @@ fn open(
     let shaders = if o.most == 0 { 0.0 } else { 1.0 - waiting as f32 / o.most as f32 };
     // A shader that never comes must not keep anybody out.
     let calm = o.quiet > 5 || o.time > 60.0;
+    // How far the bar gets in this act, slower and slower, and how fast, so that it never stands.
+    let (room, pace) = match o.act {
+        Act::Read => (0.45, 0.4),
+        Act::Build => (0.62, 0.4),
+        Act::Golfer => (0.93, 0.18),
+        Act::View => (0.97, 0.18),
+        Act::Measure | Act::Settle => (0.99, 0.4),
+    };
+    let creep = 1.0 - (-dt * pace).exp();
     let share = match o.act {
         Act::Read => {
             if ready.0 {
                 o.turn(Act::Build, card);
             }
-            kit.share(&server) * 0.5
+            kit.share(&server) * 0.45
         }
         Act::Build => {
             if soon.is_some() {
@@ -176,14 +185,14 @@ fn open(
             } else if !change.waits() && loaded.is_some_and(|l| order.as_ref().is_some_and(|o| l.order == **o)) {
                 o.turn(Act::Golfer, card);
             }
-            0.55
+            0.45
         }
         Act::Golfer => {
             let here = !actors.is_empty() && coming.is_empty() && actors.iter().all(|a| a.stands());
             if (here || o.time > 15.0) && calm {
                 o.turn(Act::View, card);
             }
-            0.6 + shaders * 0.2
+            0.62 + shaders * 0.18
         }
         Act::View => {
             // Medals are for later pages. On a slow computer nobody waits for them.
@@ -228,7 +237,8 @@ fn open(
             1.0
         }
     };
-    o.share = o.share.max(share);
+    let on = o.share + (room - o.share).max(0.0) * creep;
+    o.share = on.max(share);
 }
 
 /// The bar on the loading picture.

@@ -337,7 +337,7 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
             ));
             live(p, t, LEAD, Face::Heavy, Color::WHITE, |s| s.r.players[s.r.turn].name.clone());
         }
-        live(p, t, BODY, Face::Bold, Color::WHITE, |s| format!("Shot {}", s.h.strokes + 1));
+        live(p, t, BODY, Face::Bold, Color::WHITE, |s| format!("Shot {}", s.h.strokes + !s.h.finished as u32));
         p.spawn((Node { width: px(2), height: px(16), ..default() }, BackgroundColor(fade(WHITE, 0.25))));
         let e = live(p, t, BODY, Face::Heavy, Color::WHITE, |s| par_text(s.h.to_par));
         p.commands_mut().entity(e).insert(Tint(|s| if s.h.to_par < 0 { hue(0xFF8A7F) } else { Color::WHITE }));

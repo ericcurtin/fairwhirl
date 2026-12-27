@@ -380,6 +380,8 @@ pub struct Hud {
     pub rise: f64,
     /// Strokes so far on this hole, and the round to par.
     pub strokes: u32,
+    /// In the hole, or picked up.
+    pub finished: bool,
     pub to_par: i32,
     /// m/s, and radians clockwise from the way the player looks.
     pub wind: f64,
