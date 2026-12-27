@@ -11,7 +11,11 @@ use crate::{
     people::{Actor, Arriving, Leaving, Who},
     play::Game,
     portraits::Sitting,
-    world::{Loaded, Order, Ready, Soon, kit::Kit},
+    room::{Body, Room},
+    world::{
+        Loaded, Order, Ready, Soon,
+        kit::{Kit, Person},
+    },
 };
 use bevy::{
     camera::{Exposure, Hdr, RenderTarget},
@@ -27,8 +31,8 @@ pub struct StagePlugin;
 
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (scene, arrive, portraits.run_if(not(resource_exists::<Sitting>))))
-            .add_systems(PostUpdate, look.before(crate::director::direct));
+        app.add_systems(Update, (scene, soon, arrive, portraits.run_if(not(resource_exists::<Sitting>))))
+            .add_systems(PostUpdate, look.after(crate::room::measure).before(crate::director::direct));
     }
 }
 
@@ -36,7 +40,7 @@ impl Plugin for StagePlugin {
 const VIEW_HOLE: usize = 6;
 
 /// Where the golfer stands on each menu, metres to the right of the tee, and how far the camera is.
-fn place(s: Screen, act: Act) -> Option<(f32, f32)> {
+pub fn place(s: Screen, act: Act) -> Option<(f32, f32)> {
     match s {
         Screen::Loading if act == Act::Golfer => place(Screen::Home, act),
         Screen::Home => Some((0.02, 4.3)),
@@ -144,7 +148,7 @@ fn look(
     loaded: Option<Res<Loaded>>,
     me: Res<Profile>,
     time: Res<Time>,
-    mut d: ResMut<Director>,
+    (mut d, mut room): (ResMut<Director>, ResMut<Room>),
 ) {
     let s = *screen.get();
     let (Some(l), false) = (loaded, s == Screen::Play) else {
@@ -155,12 +159,10 @@ fn look(
     let y = |x: f32, z: f32| (l.map.height(x as f64, z as f64) as f32).max(0.0);
     let ground = y(0.0, 0.0);
     d.menu = Some(match place(s, opening.act) {
-        Some((_, far)) => {
-            let a = (t * 0.21).sin() * 0.05;
-            let eye = Vec3::new(a * far + 0.05, ground + 1.26 + (t * 0.17).sin() * 0.03, far);
-            // Rows at the bottom are below their shoes.
-            let low = if s == Screen::Results { 1.10 } else { 0.90 };
-            View { eye, look: Vec3::new(0.0, ground + low, 0.0), fov: 0.66 }
+        Some(at) => {
+            let foot = Vec3::new(at.0, y(at.0, 0.0), 0.0);
+            let wide = d.aspect.max(0.3);
+            room.fit(shown(s, at, ground, t), foot, SHOW, wide, time.delta_secs())
         }
         None => {
             // Drifts above the tee with the whole hole ahead.
@@ -171,6 +173,31 @@ fn look(
             View { eye, look: Vec3::new(p.x as f32, y(p.x as f32, p.y as f32) + 14.0, p.y as f32), fov: FOV }
         }
     });
+}
+
+/// The room somebody on show needs, with a club, a wave and hair that stands up. A test holds it against the models.
+pub const SHOW: Body = Body { left: 0.62, right: 0.78, high: 2.12, near: 0.85 };
+
+/// The usual view of a menu with somebody who stands at `at`, as [`place`] says.
+pub fn shown(s: Screen, (_, far): (f32, f32), ground: f32, t: f32) -> View {
+    let a = (t * 0.21).sin() * 0.05;
+    let eye = Vec3::new(a * far + 0.05, ground + 1.26 + (t * 0.17).sin() * 0.03, far);
+    // Rows at the bottom are below their shoes.
+    let low = if s == Screen::Results { 1.10 } else { 0.90 };
+    View { eye, look: Vec3::new(0.0, ground + low, 0.0), fov: 0.66 }
+}
+
+/// Where somebody can be chosen the others are fetched too, one after the other, so that they are there at once.
+fn soon(
+    screen: Res<State<Screen>>,
+    (book, me, kit): (Res<Book>, Res<Profile>, Res<Kit>),
+    (gltfs, server): (Res<Assets<Gltf>>, Res<AssetServer>),
+    coming: Query<(), With<Arriving>>,
+) {
+    if matches!(screen.get(), Screen::Golfers | Screen::Name) && coming.is_empty() {
+        let here = |g: &fairwhirl_content::Golfer| !matches!(kit.person(&server, &gltfs, me.settings.worn(g)), Person::Coming);
+        _ = book.golfers.iter().all(here);
+    }
 }
 
 #[derive(Component)]

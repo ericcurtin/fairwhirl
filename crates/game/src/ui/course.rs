@@ -382,8 +382,19 @@ fn controls(p: &mut Kids, c: &Ctx) {
 
 /// Every hole and every player.
 pub fn scorecard(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player]) {
+    lines(p, c, pars, players, 0);
+}
+
+/// One half below the other, so that whoever played stands beside it.
+fn halves(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player]) {
+    pars.chunks(9).enumerate().for_each(|(i, half)| lines(p, c, half, players, i * 9));
+}
+
+/// These holes with their scores, from this one of the round on.
+fn lines(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: usize) {
     let t = c.t;
     let cell = if pars.len() > 9 { if t.small { 27.0 } else { 32.0 } } else { 38.0 };
+    let cell = if t.small && players.first().is_some_and(|x| x.card.holes.len() > 9) { 27.0 } else { cell };
     let name_w = if t.small { 104.0 } else { 146.0 };
     let line = |p: &mut Kids, back: Color, fill: &dyn Fn(&mut Kids)| {
         p.spawn((
@@ -419,11 +430,12 @@ pub fn scorecard(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player
     for pl in players {
         line(p, hue(WHITE), &|p| {
             left(p, &pl.name, hue(INK));
-            for i in 0..pars.len() {
+            let part = pl.card.holes.iter().skip(from).take(pars.len());
+            for i in from..from + pars.len() {
                 score(p, t, pl.card.holes.get(i), cell);
             }
-            mid(p, 50.0, pl.card.total().to_string(), LEAD, Face::Heavy, hue(INK));
-            let d = pl.card.to_par();
+            mid(p, 50.0, part.clone().map(|h| h.score).sum::<u32>().to_string(), LEAD, Face::Heavy, hue(INK));
+            let d = part.map(|h| h.to_par()).sum::<i32>();
             mid(p, 44.0, par_text(d), BODY, Face::Heavy, if d < 0 { hue(CORAL) } else { hue(INK) });
         });
     }
@@ -761,7 +773,12 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                 ..row(0.0)
             })
             .with_children(|p| {
-                let wide = if r.plan.holes > 9 { if t.small { 790.0 } else { 880.0 } } else { 640.0 };
+                let wide = match (t.small, r.plan.holes > 9) {
+                    (true, true) => 540.0,
+                    (true, _) => 600.0,
+                    (_, true) => 880.0,
+                    _ => 640.0,
+                };
                 p.spawn((
                     Node {
                         width: px(wide),
@@ -810,7 +827,8 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                     });
                     scroller(p, "results", if t.small { 9.0 } else { 15.0 }, |p| {
                         let card = &first.card;
-                        scorecard(p, c, &pars(c), &r.players);
+                        let card_of = if t.small { halves } else { scorecard };
+                        card_of(p, c, &pars(c), &r.players);
                         let group = r.players.len() > 1;
                         // How it was done. In a group nobody would know whose fairways these are.
                         if !group {

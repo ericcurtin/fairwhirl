@@ -7,6 +7,7 @@ use crate::{
     camera::{Eye, FOV},
     people::{act, cut},
     play::{Feeling, Game, Live, Moment, Motion},
+    room::{Body, Room},
     world::Loaded,
 };
 use bevy::prelude::*;
@@ -553,7 +554,7 @@ pub fn direct(
     screen: Option<Res<State<Screen>>>,
     time: Res<Time>,
     mut moments: MessageReader<Moment>,
-    (loaded, book): (Option<Res<Loaded>>, Res<Book>),
+    (loaded, book, mut room): (Option<Res<Loaded>>, Res<Book>, Option<ResMut<Room>>),
     mut clock: ResMut<Time<Virtual>>,
     mut eye: Query<(&mut Transform, &mut Projection), With<Eye>>,
 ) {
@@ -587,7 +588,15 @@ pub fn direct(
         if hud.is_some_and(|h| h.paused) {
             Some(d.now)
         } else {
-            Some(pick(&mut d, &g, &round, profile.as_deref(), book.golfer(&round.players[round.turn].golfer), dt))
+            let v = pick(&mut d, &g, &round, profile.as_deref(), book.golfer(&round.players[round.turn].golfer), dt);
+            // Beside the card of the hole.
+            Some(match &mut room {
+                Some(room) if d.kind == Kind::Card => {
+                    let foot = stand(&g, round.turn, profile.is_some_and(|p| p.settings.left_handed)) + d.after;
+                    room.fit(v, foot, glad(d.tall), d.aspect.max(0.3), dt)
+                }
+                _ => v,
+            })
         }
     } else {
         d.kind = Kind::None;
@@ -690,10 +699,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
         Stage::HoleOver => {
             let own = goes_along(d, stand(g, turn, left), dt);
             let v = goes_round(d, own, g.clock + 1.0, |d, own, t| {
-                let v = moved(reaction(g, turn, left, d.tall, t), own);
-                // The card is on the right.
-                let aside = (v.look - v.eye).cross(Vec3::Y).normalize_or_zero() * 0.42;
-                if d.aspect > 1.2 { moved(v, aside) } else { v }
+                for_the_card(moved(reaction(g, turn, left, d.tall, t), own), d.aspect)
             });
             (Kind::Card, v, 0.0)
         }
@@ -854,20 +860,33 @@ fn goes_round(d: &mut Director, own: Vec3, t: f32, at: impl Fn(&Director, Vec3, 
     at(d, d.round.0, d.round.1)
 }
 
+/// The card is on the right.
+pub fn for_the_card(v: View, wide: f32) -> View {
+    let aside = (v.look - v.eye).cross(Vec3::Y).normalize_or_zero() * 0.42;
+    if wide > 1.2 { moved(v, aside) } else { v }
+}
+
+/// The room of somebody this tall who is glad, or not.
+pub fn glad(tall: f32) -> Body {
+    Body { left: 0.55, right: 0.55, high: tall * 1.1, near: 0.3 }
+}
+
 /// The golfer from head to feet after the shot. They turn to this side, and their people stand behind.
 fn reaction(g: &Game, turn: usize, left: bool, tall: f32, t: f32) -> View {
     let from = g.live.as_ref().map_or(g.play(turn).ball, |l| l.before).as_vec3();
     let h = g.live.as_ref().map_or(g.heading, |l| l.heading);
     let f = Vec3::new(h.sin() as f32, 0.0, -h.cos() as f32);
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
-    let body = from - r * 0.75;
-    let dir = |a: f32| f * a.cos() + r * a.sin();
-    let a = turned(g.live.as_ref().is_some_and(|l| l.club == Club::Putter), t);
+    close(&g.map, from - r * 0.75, (f, r), turned(g.live.as_ref().is_some_and(|l| l.club == Club::Putter), t), tall)
+}
+
+/// Somebody who stands at `body`, seen from an angle to the way of the shot. `f` is that way and `r` the side they look to.
+pub fn close(map: &HoleMap, body: Vec3, (f, r): (Vec3, Vec3), angle: f32, tall: f32) -> View {
     let k = tall / 1.75;
-    let eye = above(&g.map, body + dir(a) * 4.0 * k + Vec3::Y * 1.35, 1.0);
+    let eye = above(map, body + (f * angle.cos() + r * angle.sin()) * 4.0 * k + Vec3::Y * 1.35, 1.0);
     // The feet stay in, with room above the head for a raised arm.
     let look = body + Vec3::Y * (tall * 0.60);
-    View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look, fov: 0.62 }
+    View { eye: clear(map, body + Vec3::Y * 1.2, eye), look, fov: 0.62 }
 }
 
 fn replay(g: &Game, now: View) -> (Kind, View, f32) {

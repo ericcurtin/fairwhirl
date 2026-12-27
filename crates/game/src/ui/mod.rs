@@ -9,7 +9,7 @@ pub mod focus;
 pub mod gallery;
 #[cfg(test)]
 mod graph;
-mod hints;
+pub mod hints;
 pub mod hud;
 pub mod ink;
 pub mod kit;

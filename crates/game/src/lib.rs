@@ -32,6 +32,7 @@ pub mod platform;
 mod play;
 mod portraits;
 mod quality;
+mod room;
 mod roster;
 mod save;
 mod sensor;
@@ -151,6 +152,7 @@ pub fn run(platform: impl Platform) -> AppExit {
                 smaller::SmallerPlugin,
             ),
             opening::OpeningPlugin,
+            room::RoomPlugin,
         ))
         .add_systems(Update, play::input::rumble)
         .add_systems(PostUpdate, camera::reflect.after(director::direct).before(TransformSystems::Propagate))

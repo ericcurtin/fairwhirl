@@ -415,3 +415,197 @@ fn everybody_is_whole_in_the_picture_or_not_in_it() {
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), tell(&bad));
     assert!(came * 100 > wide * 85, "the caddie comes only {came} of {wide} times");
 }
+
+/// Everything somebody on show in the menus reaches with body, hair and club once they have come, from the front.
+fn on_show(g: &Golfer, model: &str) -> Option<Vec<Vec3>> {
+    let m = flesh::load(model)?;
+    let k = m.skel.size;
+    let long = Stance::new(g.favourite, &g.putter, k, g.style).address().long;
+    let after = super::show::entrance(g.style).long;
+    let mut all = vec![];
+    for i in 0..36 {
+        let (pose, _) = super::show::on_show(g.style, after + i as f32 * 0.35, false);
+        all.extend(person(&m, &pose));
+        let turn = Quat::from_rotation_y(pose.root_yaw.to_radians());
+        let tip = pose.grip + pose.shaft.normalize_or_zero() * long;
+        all.extend([pose.grip, tip].map(|p| (pose.root + turn * p) * k));
+    }
+    Some(hull(&all))
+}
+
+/// On every page somebody stands on they are whole, from head to shoes and with the club, beside the card and the
+/// name of the page: on every shape, with large letters and with the keyboard of a phone in view.
+#[test]
+fn nobody_on_show_is_behind_the_page() {
+    use crate::{
+        app::{Mode, Profile},
+        room::{Room, measure, seen},
+        ui::{
+            Desk,
+            stage::{SHOW, place, shown},
+        },
+    };
+    let golfers = fairwhirl_content::golfers();
+    let Some(bodies) = golfers.iter().map(|g| on_show(g, g.worn(0))).collect::<Option<Vec<_>>>() else {
+        println!("no bundle, nothing checked");
+        return;
+    };
+    let ends = |body: &Vec<Vec3>| body.iter().fold((Vec3::MAX, Vec3::MIN), |r, p| (r.0.min(*p), r.1.max(*p)));
+    for (g, all) in golfers.iter().zip(bodies.iter().map(ends)) {
+        println!("{}: x {:.2} to {:.2}, up to {:.2}", g.id, all.0.x, all.1.x, all.1.y);
+    }
+    for (g, all) in golfers.iter().zip(bodies.iter().map(ends)) {
+        assert!(
+            all.0.x > -SHOW.left && all.1.x < SHOW.right && all.1.y < SHOW.high,
+            "{} reaches from {:.2} to {:.2} and up to {:.2}",
+            g.id,
+            all.0,
+            all.1,
+            all.1.y
+        );
+    }
+    let shapes = [
+        (2460, 1080, 2.6, [100.0, 0.0, 32.0, 0.0]),
+        (2640, 1080, 2.75, [110.0, 0.0, 110.0, 48.0]),
+        (1600, 720, 2.0, [60.0, 0.0, 0.0, 0.0]),
+        (1920, 1080, 2.6, [0.0; 4]),
+        (2048, 1536, 2.0, [0.0; 4]),
+        (1024, 768, 1.0, [0.0; 4]),
+        (1280, 720, 1.0, [0.0; 4]),
+        (1280, 800, 1.0, [0.0; 4]),
+        (1920, 1080, 1.0, [0.0; 4]),
+        (2560, 1080, 1.0, [0.0; 4]),
+        (3440, 1440, 1.0, [0.0; 4]),
+        // With the keyboard of the phone.
+        (2460, 1080, 2.75, [121.0, 0.0, 130.0, 639.0]),
+        (1600, 720, 2.0, [60.0, 0.0, 96.0, 430.0]),
+    ];
+    let mut bad = vec![];
+    let mut least = f32::MAX;
+    for (x, y, scale, insets) in shapes {
+        let (size, wide) = (UVec2::new(x, y), x as f32 / y as f32);
+        for text in [1.0, 1.3, 1.6] {
+            let mut app = fits::phone(size, scale, Insets::new(insets));
+            app.init_resource::<Room>();
+            app.world_mut().resource_mut::<Profile>().settings.text = text;
+            let keyboard = insets[3] > 200.0;
+            let pages: &[(&str, Screen)] = if keyboard {
+                &[("welcome", Screen::Name), ("new player", Screen::Name)]
+            } else {
+                &[
+                    ("welcome", Screen::Name),
+                    ("new player", Screen::Name),
+                    ("keys", Screen::Name),
+                    ("home", Screen::Home),
+                    ("golfers", Screen::Golfers),
+                    ("three holes", Screen::Results),
+                    ("results", Screen::Results),
+                    ("four results", Screen::Results),
+                ]
+            };
+            for (name, page) in pages {
+                fits::go(&mut app, Screen::Title);
+                app.update();
+                let w = app.world_mut();
+                w.resource_mut::<Profile>().name = if *name == "welcome" { String::new() } else { "Eric".into() };
+                w.resource_mut::<Desk>().keys = *name == "keys";
+                match *name {
+                    "three holes" => fits::round(&mut app, 3, 1, false, Mode::Stroke),
+                    "results" => fits::round(&mut app, 18, 1, false, Mode::Stroke),
+                    "four results" => fits::round(&mut app, 18, 4, false, Mode::Stroke),
+                    _ => {}
+                }
+                fits::go(&mut app, *page);
+                for (i, body) in bodies.iter().enumerate() {
+                    app.world_mut().resource_mut::<Desk>().golfer = i;
+                    (0..3).for_each(|_| app.update());
+                    app.world_mut().run_system_cached(measure).expect("a system");
+                    let room = app.world().resource::<Room>().clone();
+                    assert!(!room.panels.is_empty(), "{name} is empty");
+                    let at = place(*page, default()).expect("somebody stands there");
+                    let foot = Vec3::new(at.0, 0.0, 0.0);
+                    let v = room.clone().fit(shown(*page, at, 0.0, 0.0), foot, SHOW, wide, 0.0);
+                    let r = seen(&v, foot, SHOW, wide).expect("before the camera");
+                    let turn = Quat::from_rotation_y(-at.0 * 0.16 + 0.12);
+                    let what = format!("{size} letters {text}, {name}, {}", golfers[i].id);
+                    least = least.min(r.height());
+                    let on = |p: &Vec3| v.sees(foot + turn * *p, wide).map(|q| (q * Vec2::new(1.0, -1.0) + 1.0) * 0.5);
+                    let points: Vec<Vec2> = body.iter().filter_map(on).collect();
+                    let all = points.iter().fold(Rect::EMPTY, |r, p| r.union_point(*p));
+                    if points.len() < body.len()
+                        || !room.free.inflate(0.002).contains(all.min)
+                        || !room.free.inflate(0.002).contains(all.max)
+                    {
+                        bad.push(format!("{what}: cut by the edge, {all:?} in {:?}", room.free));
+                    }
+                    let under = points.iter().filter(|p| room.panels.iter().any(|q| q.contains(**p))).count();
+                    if under > 0 {
+                        bad.push(format!(
+                            "{what}: {under} of {} points under {:?}",
+                            points.len(),
+                            room.panels.iter().find(|q| points.iter().any(|p| q.contains(*p)))
+                        ));
+                    }
+                    if r.height() < 0.36 * room.free.height() {
+                        bad.push(format!("{what}: only {:.2} of the picture, among {:?}", r.height(), room.panels));
+                    }
+                }
+            }
+        }
+    }
+    println!("the smallest has {least:.2} of the height");
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad[..bad.len().min(60)].join("\n"));
+}
+
+/// At the end of a hole the golfer stands whole beside the card, whoever it is and however many play.
+#[test]
+fn the_card_of_a_hole_hides_nobody() {
+    use crate::{
+        app::Mode,
+        director::{close, for_the_card, glad, turned},
+        room::{Room, measure, seen},
+    };
+    let course = &fairwhirl_content::courses()[0];
+    let map = HoleMap::new(&course.holes[0], fairwhirl_content::hole_seed(course, 0), 0);
+    let ground = |p: DVec2| Vec3::new(p.x as f32, map.height(p.x, p.y) as f32, p.y as f32);
+    let foot = ground(map.pin + DVec2::new(1.0, 5.0));
+    let mut bad = vec![];
+    for (x, y, scale, hole) in [
+        (2460, 1080, 2.6, 100.0),
+        (2640, 1080, 2.75, 110.0),
+        (1920, 1080, 2.6, 0.0),
+        (2048, 1536, 2.0, 0.0),
+        (1024, 768, 1.0, 0.0),
+        (1280, 720, 1.0, 0.0),
+        (1280, 800, 1.0, 0.0),
+        (1920, 1080, 1.0, 0.0),
+        (3440, 1440, 1.0, 0.0),
+    ] {
+        let (size, wide) = (UVec2::new(x, y), x as f32 / y as f32);
+        for (text, players) in [(1.0, 1), (1.0, 4), (1.6, 1), (1.6, 4)] {
+            let mut app = fits::phone(size, scale, Insets::new([hole, 0.0, 0.0, 0.0]));
+            app.init_resource::<Room>();
+            app.world_mut().resource_mut::<crate::app::Profile>().settings.text = text;
+            fits::go(&mut app, Screen::Play);
+            fits::round(&mut app, 18, players, false, Mode::Stroke);
+            app.insert_resource(fits::hud(Stage::HoleOver, size.as_vec2() / scale, false, false));
+            (0..4).for_each(|_| app.update());
+            app.world_mut().run_system_cached(measure).expect("a system");
+            let room = app.world().resource::<Room>().clone();
+            assert!(!room.panels.is_empty(), "no card");
+            for tall in [1.68, 1.88] {
+                for angle in [turned(false, 0.5), turned(false, 6.0), turned(true, 0.5)] {
+                    let v = for_the_card(close(&map, foot, (Vec3::NEG_Z, Vec3::X), angle, tall), wide);
+                    let v = room.clone().fit(v, foot, glad(tall), wide, 0.0);
+                    let r = seen(&v, foot, glad(tall), wide).expect("before the camera");
+                    let hit = room.panels.iter().find(|p| !p.intersect(r).is_empty());
+                    let out = !room.free.contains(r.min) || !room.free.contains(r.max);
+                    if hit.is_some() || out || r.height() < 0.3 {
+                        bad.push(format!("{size} letters {text}, {players} players, {tall} m: {r:?} under {hit:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}
