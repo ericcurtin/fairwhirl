@@ -158,30 +158,38 @@ fn shot(st: &Stance, dt: f32, power: f32, f: Feeling, n: u32) -> Script {
 /// Moves before a shot and for the camera.
 pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
     let mut all: Vec<Script> = vec![];
-    let mut one = |name, long, f: &dyn Fn(f32) -> Pose| {
+    let mut one = |name, long, f: &dyn Fn(f32) -> (Pose, f32)| {
         let mut p = Player::new(st, dt, None);
-        p.shows(name, long, |t| (f(t), 14.0));
+        p.shows(name, long, f);
         p.does("address", 1.3, |_| Motion::Address);
         all.push(p.script);
         // Cut short by a pull. An autograph is for after a shot.
         for part in [0.3, 0.55, 0.8].into_iter().filter(|_| name != "autograph") {
             let mut p = Player::new(st, dt, None);
-            p.shows(name, long * part, |t| (f(t), 14.0));
+            p.shows(name, long * part, f);
             p.does("pulled out of it", 0.9, |t| Motion::Back((t * 1.3).min(1.0)));
             all.push(p.script);
         }
     };
     match st.style {
         SwingStyle::Elegant => {
-            one("juggle", show::JUGGLE, &|t| show::juggle(t).0);
-            one("dribble", show::JUGGLE, &|t| show::dribble(t).0);
-            one("hair", 2.1, &show::hair_flick);
-            one("autograph", 4.0, &|t| show::autograph(t).0);
+            one("juggle", show::JUGGLE, &|t| (show::juggle(t).0, 14.0));
+            one("dribble", show::JUGGLE, &|t| (show::dribble(t).0, 14.0));
+            one("hair", 2.1, &|t| (show::hair_flick(t), 14.0));
+            one("autograph", 4.0, &|t| (show::autograph(t).0, 14.0));
         }
         SwingStyle::SlapShot => {
             one("nose", 3.5, &|t| {
-                show::nose_to_nose(t + 0.40).with(|p| p.root = Vec3::new(st.ball.x - 0.02, 0.0, st.ball.z - 0.80))
+                (show::nose_to_nose(t + 0.40).with(|p| p.root = Vec3::new(st.ball.x - 0.02, 0.0, st.ball.z - 0.80)), 14.0)
             });
+            let there = Vec3::new(st.ball.x - score::BALL.x, 0.0, st.ball.z - score::BALL.z);
+            let off = moves::hold_club().with(|p| p.root = there);
+            for (name, s, from) in
+                [("face-off", score::routine(st.style, 0), off), ("label", score::idle(st.style, 0), st.address())]
+            {
+                let s = s.expect("a move");
+                one(name, s.long, &|t| s.at(st.style, t, &from));
+            }
             // Here the flagstick is in his hands, not a club.
             let mut s = vec![];
             add(&mut s, dt, "wrestle", 8.0, |t| (show::wrestle(t).with(|p| p.root_yaw += 38.0), moves::settle(t)));

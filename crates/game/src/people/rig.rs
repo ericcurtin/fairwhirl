@@ -179,7 +179,9 @@ impl Pose {
         // As the chest turns home from a swing the arms go round with it.
         let way = to.chest.x - self.chest.x;
         let home = if alone { way * t * smooth(((way.abs() - 3.0) / 12.0).clamp(0.0, 1.0)) } else { 0.0 };
-        let old = self.carried(home);
+        let mut old = self.carried(home);
+        // Whoever went right round does not come back the same way.
+        old.root_yaw -= ((old.root_yaw - to.root_yaw) / 360.0).round() * 360.0;
         let mut p = old.mix(to, t);
         if rate < 50.0 {
             // Feet go from place to place on the ground: one that stands stays there while the body turns over it.
@@ -1340,8 +1342,16 @@ impl Skeleton {
             let shirt = ((0.03 - (joint - top.y) / (joint - knee)) / 0.08).clamp(0.0, 1.0);
             let l = (tip.x / ((0.14 + 0.16 * shirt) * k) + 0.5).clamp(0.0, 1.0);
             let l = l * l * (3.0 - 2.0 * l);
+            // Behind somebody who sits it hangs down and does not go under the seat with the thighs.
+            let behind = (-out.z / 0.5).clamp(0.0, 1.0) * shirt;
+            let stays = [0, 1].map(|s| {
+                let way = |a: usize, c: usize| (at[c] - at[a]).normalize_or(Vec3::NEG_Y);
+                let up = (hip.inverse() * way(id.thigh[s], id.calf[s])).z;
+                1.0 - behind * smooth(((up - 0.55) / 0.35).clamp(0.0, 1.0))
+            });
             let carry = |p: Vec3, legs: f32, free: bool| {
-                [(id.pelvis, 1.0 - legs), (id.thigh[0], legs * l), (id.thigh[1], legs * (1.0 - l))]
+                let own = [legs * l * stays[0], legs * (1.0 - l) * stays[1]];
+                [(id.pelvis, 1.0 - own[0] - own[1]), (id.thigh[0], own[0]), (id.thigh[1], own[1])]
                     .iter()
                     .map(|(i, w)| {
                         let q = d[*i].unwrap_or_default();

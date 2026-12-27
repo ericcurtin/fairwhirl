@@ -499,6 +499,34 @@ pub enum Spare {
     Tossed(f32),
 }
 
+/// Seconds without a shot after which somebody at the ball gets bored, and until they do again.
+const BORED: (f32, f32) = (16.0, 22.0);
+
+/// A routine before a shot, or something to pass the time: how long ago it began, and from where when it does not go on
+/// from what was before. Only on ground that is nearly level.
+pub fn scene(
+    style: SwingStyle,
+    g: &Game,
+    round: &Round,
+    ball: Vec3,
+    ground: impl Fn(Vec3) -> f32,
+) -> Option<(&'static score::Score, f32, Option<Vec3>)> {
+    let rough = [v(0.4, 0.0, 0.1), v(-0.4, 0.0, 0.1), v(0.0, 0.0, 0.6), v(0.0, 0.0, -0.4)].map(|p| ground(p).abs());
+    if g.stage != Stage::Aim || g.motion != Motion::Address || round.with_sensor || rough.into_iter().any(|h| h > 0.09) {
+        return None;
+    }
+    let n = tries(g, round);
+    if g.clock > BORED.0 {
+        let u = (g.clock - BORED.0) % BORED.1;
+        let turn = ((g.clock - BORED.0) / BORED.1) as u32;
+        return score::idle(style, n + turn).filter(|s| u < s.long).map(|s| (s, u, None));
+    }
+    let cross = matches!(g.feeling, Feeling::Cross | Feeling::Furious) && g.play(round.turn).strokes > 0;
+    let full = g.club != Club::Putter && g.play(round.turn).lie != Surface::Sand && !cross;
+    let from = v(ball.x - score::BALL.x, 0.0, ball.z - score::BALL.z);
+    score::routine(style, n).filter(|s| full && g.clock < s.long).map(|s| (s, g.clock, Some(from)))
+}
+
 /// What the body does before a shot, instead of only standing at the ball. A pull ends it at once.
 /// `ground` is its height at a place of the golfer's own measure.
 pub fn before(

@@ -750,7 +750,14 @@ fn act(
                 }
                 (want, rate) = swing_pose(&st, a.style, motion, t);
                 let under = |p: Vec3| (ground(at + turn * mirror(p) * k) - at.y) / k;
-                if let Some((p, s)) = act::before(a.style, g, round, st.ball, under).filter(|_| !profile.settings.calm) {
+                let calm = profile.settings.calm;
+                let scene = act::scene(a.style, g, round, st.ball, under).filter(|_| !calm);
+                if let Some((score, s, place)) = scene {
+                    let now = a.pose.map_or_else(moves::hold_club, |p| if left { p.mirror() } else { p });
+                    let from = *a.stood.get_or_insert(place.map_or(now, |at| moves::hold_club().with(|p| p.root = at)));
+                    (want, rate) = score.at(a.style, s, &from);
+                    a.going.stop();
+                } else if let Some((p, s)) = act::before(a.style, g, round, st.ball, under).filter(|_| !calm) {
                     (want, spare, rate) = (p, s, 14.0);
                     a.going.stop();
                 } else if !replay {
@@ -793,7 +800,7 @@ fn act(
                         thrown = Some(s - THROW.0);
                     }
                 }
-                if !matches!(motion, Motion::Feel(..)) {
+                if scene.is_none() && !matches!(motion, Motion::Feel(..)) {
                     a.stood = None;
                 }
                 // Eyes on the ball once it is away.

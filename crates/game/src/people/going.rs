@@ -48,7 +48,12 @@ impl Going {
         }
         // Another club is taken in front of the body too.
         if !self.there || self.club != Some(st.club) {
-            *self = Self { there: true, way: now.map(|p| (*p, 0.0)), club: Some(st.club), ..default() };
+            *self = Self {
+                there: true,
+                way: now.map(|p| (p.with(|p| p.root_yaw = (p.root_yaw + 180.0).rem_euclid(360.0) - 180.0), 0.0)),
+                club: Some(st.club),
+                ..default()
+            };
         }
         let (mut want, mut rate) = want;
         match motion {

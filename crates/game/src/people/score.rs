@@ -45,7 +45,7 @@ pub struct Key {
     pose: Pose,
 }
 
-/// A foot goes to another place, seen from where the move began with the camera ahead. Off the ground it waits there for
+/// A foot goes to another place, seen from where the move began. Off the ground it waits there for
 /// its next step.
 pub struct Step {
     foot: usize,
@@ -60,7 +60,9 @@ pub struct Step {
 /// One move.
 pub struct Score {
     pub long: f32,
-    /// Seconds in which somebody turns to the camera.
+    /// Where they look for most of it, degrees from the way of a golfer at the ball.
+    faces: f32,
+    /// Seconds in which somebody turns there.
     turns: (f32, f32),
     keys: Vec<Key>,
     steps: Vec<Step>,
@@ -81,11 +83,14 @@ impl Score {
     fn key(&self, t: f32) -> Pose {
         let i = self.keys.partition_point(|k| k.at <= t);
         let near: Vec<_> = self.keys[i.saturating_sub(2)..(i + 2).min(self.keys.len())].iter().map(|k| (k.at, k.pose)).collect();
-        let t = match (i.checked_sub(1).map(|i| &self.keys[i]), self.keys.get(i)) {
-            (Some(a), Some(b)) => a.at + (b.at - a.at) * b.pace.of((t - a.at) / (b.at - a.at)),
-            _ => t,
-        };
-        play(&near, t)
+        let (Some(a), Some(b)) = (i.checked_sub(1).map(|i| &self.keys[i]), self.keys.get(i)) else { return play(&near, t) };
+        let u = b.pace.of((t - a.at) / (b.at - a.at));
+        play(&near, a.at + (b.at - a.at) * u).with(|p| {
+            // Hands turn round from one key to the next. Blended straight across they would flip over half way.
+            for (h, (a, b)) in p.hands.iter_mut().zip(a.pose.hands.iter().zip(&b.pose.hands)) {
+                (h.fingers, h.palm) = a.turned(b, smooth(u));
+            }
+        })
     }
 
     /// The body with everything that comes after the hips.
@@ -106,8 +111,8 @@ impl Score {
         manner(style, &mut p);
         let start = from.root.with_y(0.0);
         let turned = smooth((t - self.turns.0) / (self.turns.1 - self.turns.0));
-        p.root = start + round(CAMERA) * p.root;
-        p.root_yaw = from.root_yaw + (CAMERA + p.root_yaw - from.root_yaw) * turned;
+        p.root = start + round(self.faces) * p.root;
+        p.root_yaw = from.root_yaw + (self.faces + p.root_yaw - from.root_yaw) * turned;
         for s in 0..2 {
             let (at, yaw, heel) = self.foot(s, t, from);
             let own = p.feet[s].heel;
@@ -126,8 +131,8 @@ impl Score {
         for step in self.steps.iter().filter(|x| x.foot == s && x.at < t) {
             let u = ((t - step.at) / step.long).min(1.0);
             let k = smooth(u);
-            at = at.lerp(start + round(CAMERA) * step.to, k) + Vec3::Y * step.high * (u * PI).sin();
-            yaw += (CAMERA + step.yaw - yaw) * k;
+            at = at.lerp(start + round(self.faces) * step.to, k) + Vec3::Y * step.high * (u * PI).sin();
+            yaw += (self.faces + step.yaw - yaw) * k;
             // The toes hang while it is in the air.
             heel = heel * (1.0 - k) + 26.0 * smooth(step.to.y / 0.2) * k + 150.0 * step.high.min(0.2) * (u * PI).sin();
         }
@@ -145,6 +150,15 @@ pub(super) fn carried(mut p: Pose) -> Pose {
     }
     (p.grip, p.shaft, p.club_face) = (at(p.grip), q * p.shaft, q * p.club_face);
     p
+}
+
+/// A pose on the way from one to another, with the hands turned round and not straight across.
+fn between(a: &Pose, b: &Pose, k: f32) -> Pose {
+    a.mix(b, k).with(|p| {
+        for (h, (a, b)) in p.hands.iter_mut().zip(a.hands.iter().zip(&b.hands)) {
+            (h.fingers, h.palm) = a.turned(b, k);
+        }
+    })
 }
 
 /// Where a body bends, metres up.
@@ -268,7 +282,7 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
             p.chest = v(4.0, 2.0 + 9.0 * nod, 5.0);
             p.look = v(0.0, 0.05 - 0.35 * nod, 1.0);
             p.grip.y += 0.06;
-            p.hands[1].at += v(0.02 * k, 0.13 + 0.07 * k, 0.02);
+            p.hands[1].at += v(0.02 * k, 0.13 + 0.07 * k, 0.05);
         })
     };
     for i in 0..4 {
@@ -286,6 +300,8 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
     let air = up.with(|p| {
         p.hips.y = 0.20;
         p.chest = v(-4.0, -8.0, 0.0);
+        // Not so high that the picture cuts it.
+        p.hands[1].at = v(-0.50, 1.80, 0.28);
         p.face = face(&[(LAUGH, 1.0), (JAW, 0.9), (BROWS, 0.7)]);
     });
     let lands = hit.with(|p| {
@@ -309,7 +325,7 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
     });
     // One eye open, the one on the side of the camera.
     let peeks = stays.with(|p| {
-        p.look = v(-0.75, 0.12, 0.8);
+        p.look = v(0.10, 0.04, 1.0);
         p.tilt = 9.0;
         p.face = face(&[(1, 1.0), (SURPRISE, 0.5), (SMILE, 0.4), (JAW, 0.15), (BROWS, 1.0)]);
     });
@@ -320,17 +336,34 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
         p.hands[1] = Hand { curl: 0.5, ..hand(v(-0.42, 1.08, 0.26), v(0.6, -0.6, 0.0), v(0.0, 0.2, 1.0)) };
         p.face = face(&[(SURPRISE, 0.55), (BROWS, 1.0), (FROWN, 0.25)]);
     });
-    // As if nothing had been.
-    let coughs = base.with(|p| {
-        p.chest = v(0.0, 7.0, 0.0);
-        p.look = v(-0.1, -0.10, 1.0);
-        p.hands[1] = Hand { elbow: v(-0.6, 0.0, 0.0), ..fist(v(-0.03, 1.47, 0.41), v(0.8, 0.5, 0.1)) };
-        p.face = face(&[(SMIRK, 0.5), (0, 0.7), (1, 0.7)]);
-    });
+    // As if nothing had been: a small cough into the fist.
+    let coughs = |k: f32| {
+        base.with(|p| {
+            p.hips.y = -0.012 * k;
+            p.chest = v(-6.0, 9.0 + 9.0 * k, 0.0);
+            p.look = v(0.05, -0.26 - 0.10 * k, 1.0);
+            p.hands[1] = Hand {
+                elbow: v(-0.6, 0.0, 0.0),
+                chin: 1.0,
+                by: v(-0.012, 0.005, 0.125),
+                ..fist(v(-0.03, 1.42, 0.38), v(0.8, 0.5, 0.1))
+            };
+            p.face = face(&[(SMIRK, 0.5), (0, 0.8), (1, 0.8), (JAW, 0.18 * k)]);
+        })
+    };
     let done = base.with(|p| {
         p.look = v(0.0, 0.0, 1.0);
         p.face = face(&[(SMIRK, 1.0), (SMILE, 0.4)]);
     });
+    let hums = |k: f32| {
+        done.with(|p| {
+            p.chest = v(2.0, 2.0 + 3.0 * k, 0.0);
+            p.look = v(-0.15, -0.12 * k, 1.0);
+            p.tilt = 5.0 * k;
+            p.hands[1] = hand(v(-0.12, 1.08 - 0.07 * k, 0.36), v(0.1, 0.0, -1.0), v(0.9, -0.25, 0.1));
+            p.face = face(&[(SMIRK, 1.0), (SMILE, 0.6), (0, 0.7), (1, 0.7)]);
+        })
+    };
     keys.extend([
         plays(beat(3.55), Flow, low),
         plays(beat(3.82), Flow, falls.with(|p| p.hips.y = 0.05)),
@@ -350,19 +383,32 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
         plays(beat(7.82), Flow, peeks),
         key(beat(8.42), Flow, caught),
         key(beat(9.02), Flow, caught),
-        key(beat(9.72), Out, coughs),
-        key(beat(10.12), Flow, coughs),
-        key(beat(10.92), Flow, done),
+        key(beat(9.60), Out, coughs(0.0)),
+        key(beat(9.82), In, coughs(1.0)),
+        key(beat(10.02), Flow, coughs(0.1)),
+        key(beat(10.24), In, coughs(0.9)),
+        key(beat(10.50), Flow, coughs(0.0)),
+        // Down in front of him, not past the shoulder.
+        key(beat(11.10), Flow, done.with(|p| p.hands[1] = hand(v(-0.32, 1.34, 0.52), v(0.6, -0.6, -0.4), v(0.2, 0.6, 0.7)))),
+        key(beat(11.90), Flow, done.with(|p| p.hands[1] = hand(v(-0.44, 1.06, 0.36), v(0.8, -0.5, -0.2), v(0.0, -0.1, 1.0)))),
+        // Nobody looks any more. Two fingers play on, for him alone.
+        key(beat(13.50), Flow, hums(0.0)),
+        key(beat(14.00), Flow, hums(1.0)),
+        key(beat(14.50), Flow, hums(0.0)),
+        key(beat(15.00), Flow, hums(1.0)),
+        key(beat(15.60), Flow, hums(0.1)),
+        key(beat(16.70), Flow, hums(0.0)),
+        key(beat(17.70), Flow, hums(0.0)),
     ]);
     let step = |foot, at, long, to, yaw, high| Step { foot, at, long, to, yaw, high };
     let steps = vec![
         step(1, 0.44, 0.22, v(-0.29, 0.0, 0.0), -22.0, 0.07),
         step(0, 0.60, 0.22, v(0.29, 0.0, 0.10), 22.0, 0.07),
         // The kick, and a hop under it.
-        step(1, beat(2.1), 0.18, v(-0.18, 0.13, 0.50), 0.0, 0.02),
+        step(1, beat(2.1), 0.18, v(-0.42, 0.09, 0.22), 0.0, 0.02),
         step(0, beat(2.5), 0.15, v(0.20, 0.0, 0.14), 14.0, 0.06),
-        step(1, beat(2.5), 0.15, v(-0.18, 0.18, 0.66), 0.0, 0.0),
-        step(1, beat(2.88), 0.11, v(-0.18, 0.12, 0.48), 0.0, 0.0),
+        step(1, beat(2.5), 0.15, v(-0.50, 0.15, 0.30), 0.0, 0.0),
+        step(1, beat(2.88), 0.11, v(-0.40, 0.09, 0.20), 0.0, 0.0),
         step(0, beat(3.02), 0.15, v(0.24, 0.0, 0.12), 16.0, 0.06),
         step(1, beat(3.25), 0.16, v(-0.29, 0.0, 0.02), -18.0, 0.02),
         // The leap.
@@ -371,7 +417,7 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
         step(1, beat(7.97), 0.24, v(-0.17, 0.0, 0.08), -14.0, 0.05),
         step(0, beat(8.47), 0.24, v(0.17, 0.0, 0.10), 14.0, 0.05),
     ];
-    Score { long: beat(10.3), turns: (0.30, 0.80), keys, steps }
+    Score { long: beat(10.7), faces: CAMERA, turns: (0.30, 0.80), keys, steps }
 });
 
 /// The way of being cross in which he sends himself off.
@@ -510,7 +556,7 @@ static SIN_BIN: LazyLock<Score> = LazyLock::new(|| {
         key(
             0.90,
             Flow,
-            me.mix(&out, 0.5).with(|p| {
+            between(&me, &out, 0.5).with(|p| {
                 p.hands[1] = Hand { point: 0.6, ..hand(v(-0.38, 1.34, 0.50), v(0.8, -0.6, 0.0), v(-0.05, 0.3, 1.0), 0.8) }
             }),
         ),
@@ -542,7 +588,8 @@ static SIN_BIN: LazyLock<Score> = LazyLock::new(|| {
         key(
             4.68,
             Flow,
-            looks.mix(&crouch, 0.5).with(|p| (p.hands[1].palm, p.hands[1].fingers) = (v(0.6, -0.7, 0.0), v(0.0, 0.5, 0.85))),
+            between(&looks, &crouch, 0.5)
+                .with(|p| (p.hands[1].palm, p.hands[1].fingers) = (v(0.6, -0.7, 0.0), v(0.0, 0.5, 0.85))),
         ),
         key(4.82, Flow, crouch),
         key(5.00, Flow, over),
@@ -559,5 +606,230 @@ static SIN_BIN: LazyLock<Score> = LazyLock::new(|| {
         step(1, 4.80, 0.34, v(-0.94, 0.0, 0.70), 8.0, 0.38),
         step(0, 4.84, 0.35, v(-0.54, 0.0, 0.84), 40.0, 0.38),
     ];
-    Score { long: 5.46, turns: (0.05, 0.5), keys, steps }
+    Score { long: 5.46, faces: CAMERA, turns: (0.05, 0.5), keys, steps }
+});
+
+/// What somebody does before number `n` of their shots, and what they do when nobody plays for a while.
+pub fn routine(style: SwingStyle, n: u32) -> Option<&'static Score> {
+    match style {
+        // Every other time he just stands there and hits it.
+        SwingStyle::SlapShot if n.is_multiple_of(2) => Some(&FACE_OFF),
+        _ => None,
+    }
+}
+
+pub fn idle(style: SwingStyle, _n: u32) -> Option<&'static Score> {
+    match style {
+        SwingStyle::SlapShot => Some(&LABEL),
+        _ => None,
+    }
+}
+
+/// Where the ball lies for whoever wrote a routine.
+pub const BALL: Vec3 = Vec3::new(0.05, 0.0, 0.85);
+
+/// Over the ball as over a puck that somebody is about to drop: two taps, a long stare, and one of them flinches.
+static FACE_OFF: LazyLock<Score> = LazyLock::new(|| {
+    use Pace::*;
+    let key = |at, pace, pose| Key { at, pace, pose };
+    let base = hold_club().with(|p| p.look = v(0.05, -0.6, 0.75));
+    let hand = |at, palm, fingers, curl| Hand { at, palm, fingers, curl, ..default() };
+    // One hand on the knee, the stick beside the ball.
+    let low = |x: f32, up: f32| {
+        base.with(|p| {
+            p.hips = v(0.0, -0.25, -0.17);
+            p.hip.y = 22.0;
+            p.chest = v(4.0, 40.0, 0.0);
+            p.grip = v(0.42 + 0.03 * x, 0.68 + 0.07 * up, 0.28);
+            p.shaft = v(0.24 - 0.12 * x, -0.62 + 0.38 * up, 0.76);
+            p.hands[1] = hand(v(-0.35, 0.69, 0.25), v(0.25, -1.0, -0.1), v(0.1, -0.55, 0.85), 0.35);
+            p.look = v(0.08, -0.62, 0.70);
+            p.face = face(&[(ANGRY, 0.7), (FROWN, 0.3)]);
+        })
+    };
+    let ready = between(&base, &low(0.0, 0.4), 0.5).with(|p| {
+        p.hands[1].at = v(-0.42, 0.84, 0.24);
+    });
+    // Nose nearer and nearer.
+    let stares = |k: f32| {
+        low(0.0, 0.0).with(|p| {
+            p.hips.y -= 0.02 * k;
+            p.chest.y += 11.0 * k;
+            p.hips.z += 0.05 * k;
+            p.hands[1].at += v(-0.01, 0.03, 0.0) * k;
+            p.tilt = 11.0 * k;
+            p.face = face(&[(ANGRY, 0.8), (0, 0.45 * k), (1, 0.45 * k)]);
+        })
+    };
+    // Who blinks first? He does, and is a yard away before he knows it.
+    let starts = base.with(|p| {
+        p.root = v(-0.02, 0.0, -0.26);
+        p.hips = v(0.0, -0.04, -0.04);
+        p.chest = v(-8.0, -16.0, 0.0);
+        p.look = v(0.10, -0.62, 0.78);
+        p.grip = v(0.44, 0.96, 0.20);
+        p.shaft = v(0.40, -0.50, 0.78);
+        p.hands[1] = hand(v(-0.46, 1.30, 0.36), v(0.1, -0.2, 1.0), v(-0.2, 1.0, 0.1), 0.15);
+        p.face = face(&[(SURPRISE, 1.0), (BROWS, 1.0), (JAW, 0.6)]);
+    });
+    // Respect.
+    let wonders = base.with(|p| {
+        p.root = v(-0.02, 0.0, -0.22);
+        p.hips = v(0.0, -0.06, -0.06);
+        p.chest = v(6.0, 16.0, 5.0);
+        p.look = v(0.10, -0.62, 0.78);
+        p.tilt = -13.0;
+        p.hands[1] = hand(v(-0.42, 0.98, 0.26), v(0.6, -0.7, 0.0), v(0.0, 0.1, 1.0), 0.35);
+        p.face = face(&[(BROWS, 1.0), (SMIRK, 0.8), (SURPRISE, 0.2)]);
+    });
+    let keys = vec![
+        key(0.0, Flow, base),
+        key(0.32, Flow, ready),
+        key(0.66, Flow, low(0.0, 1.0)),
+        key(0.80, In, low(0.0, 0.0)),
+        key(0.98, Out, low(0.6, 1.0)),
+        key(1.12, In, low(0.6, 0.0)),
+        key(1.40, Flow, stares(0.3)),
+        key(1.95, Flow, stares(1.0)),
+        key(2.12, Flow, stares(1.0)),
+        key(2.25, Flow, between(&stares(1.0), &starts, 0.5).with(|p| p.hands[1].at = v(-0.54, 1.02, 0.36))),
+        key(2.40, Over(0.04), starts),
+        key(2.68, Flow, starts),
+        key(3.00, Flow, wonders),
+        key(3.16, Flow, wonders.with(|p| p.look.y = -0.76)),
+        key(3.34, Flow, wonders),
+    ];
+    let step = |foot, at, long, to, yaw, high| Step { foot, at, long, to, yaw, high };
+    let steps = vec![
+        step(1, 0.16, 0.24, v(-0.32, 0.0, 0.10), -24.0, 0.07),
+        step(0, 0.34, 0.24, v(0.32, 0.0, 0.10), 24.0, 0.07),
+        // A hop backwards with both.
+        step(1, 2.12, 0.20, v(-0.20, 0.0, -0.22), -18.0, 0.10),
+        step(0, 2.13, 0.22, v(0.20, 0.0, -0.14), 18.0, 0.10),
+    ];
+    Score { long: 3.34, faces: 0.0, turns: (0.0, 0.1), keys, steps }
+});
+
+/// Something in the collar. He goes after it like a dog after its tail, once round and a bit, and gets it.
+static LABEL: LazyLock<Score> = LazyLock::new(|| {
+    use Pace::*;
+    let key = |at, pace, pose| Key { at, pace, pose };
+    let hand = |at, palm, fingers, curl| Hand { at, palm, fingers, curl, ..default() };
+    let base = hold_club().with(|p| p.look = v(0.2, -0.1, 1.0));
+    let itch = |side: f32| {
+        base.with(|p| {
+            p.hips.x = 0.04 * side;
+            p.chest = v(16.0 * side, 3.0, 15.0 * side);
+            p.tilt = -20.0 * side;
+            p.look = v(-0.2 * side, 0.0, 1.0);
+            p.face = face(&[(FROWN, 0.8), (ANGRY, 0.3), (0, 0.4), (1, 0.4)]);
+        })
+    };
+    // Over the shoulder after it.
+    let grabs = |yaw: f32, k: f32| {
+        base.with(|p| {
+            p.root_yaw = yaw;
+            p.hips.y = -0.05 - 0.02 * k;
+            p.chest = v(-14.0, 6.0, 5.0);
+            p.tilt = 8.0;
+            p.look = v(-0.9, 0.05, 0.45);
+            p.hands[1] = Hand {
+                elbow: v(-0.7, 0.6, 0.0),
+                ..hand(v(-0.25, 1.60 + 0.03 * k, 0.06), v(0.5, -0.4, -0.6), v(0.3, 0.45, -0.8), 0.45)
+            };
+            p.face = face(&[(ANGRY, 0.6), (JAW, 0.4), (FROWN, 0.4)]);
+        })
+    };
+    // Up beside the ear with the palm to the back, from there it tips over the shoulder.
+    let beside = |p: Pose, at: Vec3| {
+        p.with(|p| p.hands[1] = Hand { elbow: v(-0.4, 0.3, 0.0), ..hand(at, v(0.25, -0.1, -1.0), v(-0.35, 0.95, 0.0), 0.35) })
+    };
+    // Round to the camera behind him, by way of everywhere else.
+    const END: f32 = -450.0;
+    let (from, until) = (1.54, 3.25);
+    let mut keys = vec![
+        key(0.0, Flow, base),
+        key(0.46, Flow, itch(1.0)),
+        key(0.68, Flow, itch(-1.0)),
+        key(0.88, Flow, itch(0.7)),
+        key(1.06, Flow, itch(0.0).with(|p| p.hands[1] = hand(v(-0.54, 1.04, 0.34), v(0.7, -0.6, -0.3), v(-0.2, 0.3, 0.9), 0.3))),
+        key(1.28, Flow, beside(between(&base, &grabs(0.0, 0.0), 0.6), v(-0.58, 1.42, 0.26))),
+        key(from, Flow, grabs(0.0, 0.0)),
+    ];
+    for i in 1..10 {
+        let k = i as f32 / 10.0;
+        keys.push(key(from + (until - from) * k, Flow, grabs(END * smooth(k * 0.86 + 0.07), (i % 2) as f32)));
+    }
+    let dizzy = |side: f32| {
+        base.with(|p| {
+            p.root_yaw = END;
+            p.hips = v(0.05 * side, -0.05, 0.0);
+            p.chest = v(4.0 * side, 4.0, 10.0 * side);
+            p.tilt = 9.0 * side;
+            p.look = v(0.15 * side, 0.05, 1.0);
+            p.hands[1] = hand(v(-0.52, 1.16, 0.20), v(0.0, -1.0, 0.1), v(-0.9, 0.2, 0.3), 0.2);
+            p.face = face(&[(0, 0.6), (1, 0.6), (SURPRISE, 0.5), (JAW, 0.3)]);
+        })
+    };
+    let pulls = grabs(END, 0.0).with(|p| {
+        p.look = v(-0.2, 0.05, 1.0);
+        p.face = face(&[(ANGRY, 0.9), (JAW, 0.2), (0, 0.7), (1, 0.7)]);
+    });
+    let has = base.with(|p| {
+        p.root_yaw = END;
+        p.chest = v(4.0, 4.0, 0.0);
+        p.look = v(-0.12, -0.12, 1.0);
+        p.hands[1] = hand(v(-0.14, 1.42, 0.46), v(0.5, 0.0, -0.8), v(0.45, 0.85, 0.1), 0.75);
+        p.face = face(&[(BROWS, 1.0), (SURPRISE, 0.4)]);
+    });
+    let throws = has.with(|p| {
+        p.chest = v(-10.0, -3.0, 0.0);
+        p.look = v(0.0, 0.04, 1.0);
+        p.hands[1] = hand(v(-0.46, 1.52, 0.22), v(0.4, 0.2, -0.9), v(-0.1, 1.0, 0.0), 0.2);
+        p.face = face(&[(SMIRK, 1.0), (SMILE, 0.8)]);
+    });
+    let glad = |side: f32| {
+        base.with(|p| {
+            p.root_yaw = END;
+            p.chest = v(5.0 * side, -2.0, 4.0 * side);
+            p.look = v(0.0, 0.04, 1.0);
+            p.face = face(&[(SMIRK, 1.0), (SMILE, 1.0), (0, 0.5), (1, 0.5)]);
+        })
+    };
+    keys.extend([
+        key(until, Flow, grabs(END, 0.0)),
+        key(3.42, Flow, beside(between(&grabs(END, 0.0), &dizzy(1.0), 0.5), v(-0.58, 1.50, 0.22))),
+        key(3.66, Flow, dizzy(1.0)),
+        key(3.82, Flow, dizzy(-1.0)),
+        key(3.98, Flow, dizzy(0.4)),
+        key(4.14, Flow, beside(between(&dizzy(0.2), &pulls, 0.5), v(-0.58, 1.46, 0.18))),
+        key(4.34, Flow, pulls),
+        key(4.42, Flow, pulls),
+        key(4.72, Flow, has),
+        key(5.14, Flow, has),
+        key(5.36, Flow, throws),
+        key(5.58, Flow, glad(0.5).with(|p| p.hands[1] = hand(v(-0.62, 1.24, 0.36), v(0.2, -1.0, 0.0), v(-0.4, 0.2, 0.9), 0.25))),
+        key(5.80, Flow, glad(1.0)),
+        key(5.98, Flow, glad(-1.0)),
+        key(6.16, Flow, glad(0.0)),
+    ]);
+    // Small steps round one spot.
+    let mut steps = vec![];
+    for i in 0..5 {
+        for (n, foot) in [1usize, 0].into_iter().enumerate() {
+            let k = (i as f32 + 0.5 * n as f32) / 5.0;
+            let yaw = END * smooth(((k + 0.12) * 0.86 + 0.07).min(1.0));
+            let yaw = if i == 4 { END } else { yaw };
+            let to = Quat::from_rotation_y(yaw.to_radians()) * v(if foot == 0 { 0.17 } else { -0.17 }, 0.0, 0.08);
+            steps.push(Step {
+                foot,
+                at: from + (until - from) * k,
+                long: 0.19,
+                to,
+                yaw: yaw + if foot == 0 { 16.0 } else { -16.0 },
+                high: 0.05,
+            });
+        }
+    }
+    Score { long: 6.16, faces: 0.0, turns: (0.0, 0.1), keys, steps }
 });
