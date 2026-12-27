@@ -2,7 +2,7 @@
 //! Picture quality, full screen and vsync.
 
 use crate::{
-    app::{Profile, Screen, Settings, Stage},
+    app::{Hud, Profile, Screen, Settings, Stage},
     beat::{self, Beat},
     camera::{self, Eye, Front, Mirror, Small},
     even::Even,
@@ -14,6 +14,7 @@ use crate::{
     world::{Loaded, Order, mips::SMALL},
 };
 use bevy::{
+    camera::{CameraUpdateSystems, Viewport},
     light::{DirectionalLightShadowMap, PointLightShadowMap},
     prelude::*,
     render::{
@@ -49,6 +50,27 @@ impl Plugin for DisplayPlugin {
         if PHONE {
             app.add_systems(Last, rest.in_set(beat::Waits));
         }
+        if crate::bundle::lean() {
+            app.add_systems(PostUpdate, covered.before(CameraUpdateSystems));
+        }
+    }
+}
+
+/// Behind the loading picture the world is only drawn so that its shaders get ready. A small corner does
+/// for that, and a phone spends its time on the hole instead.
+fn covered(
+    hud: Res<Hud>,
+    screen: Res<State<Screen>>,
+    mut eye: Query<&mut Camera, (With<Eye>, Without<Front>)>,
+    mut frames: Local<u32>,
+) {
+    let loading = *screen.get() == Screen::Play && hud.stage == Stage::Loading;
+    // The loading picture itself takes a frame to come.
+    *frames = if loading { *frames + 1 } else { 0 };
+    let Ok(mut c) = eye.single_mut() else { return };
+    let small = c.physical_target_size().filter(|_| *frames > 3).map(|s| (s / 8).max(UVec2::splat(16)));
+    if c.viewport.as_ref().map(|v| v.physical_size) != small {
+        c.viewport = small.map(|physical_size| Viewport { physical_size, ..default() });
     }
 }
 
