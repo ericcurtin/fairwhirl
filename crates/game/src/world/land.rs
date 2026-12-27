@@ -531,30 +531,29 @@ fn hem(map: &HoleMap, s: &mut Sheet, round: [u32; 4]) -> bool {
     false
 }
 
-/// Land in kinds from fine to coarse, each shown from so many metres away up to the next.
+/// Land in kinds from fine to coarse, each shown from so many metres away up to the next. The last is
+/// how wide it is.
 #[derive(Component)]
-pub struct Near(f32, f32);
+pub struct Near(f32, f32, f32);
 
-/// Four squares belong together, and this is where they begin. Far away one coarse piece stands for them.
+/// The larger piece that stands for this one: where it begins, how wide it is, and from how far away.
 #[derive(Component)]
-pub struct Four(Vec2);
+pub struct Under(Vec2, f32, f32);
 
-/// Where coarser land begins, and where four squares become one.
+/// Where coarser land begins. Behind the last of them four squares are one piece, and further away
+/// sixteen: as coarse as they were by themselves, but a phone has fewer pieces to hand over.
 const COARSER: [f32; 2] = [24.0, 72.0];
-const FOUR: f32 = 150.0;
+const SIXTEEN: f32 = 150.0;
 
-type Land<'a> = (Option<&'a Near>, Option<&'a Four>, &'a Transform, &'a mut Visibility);
+type Land<'a> = (&'a Near, Option<&'a Under>, &'a Transform, &'a mut Visibility);
 
-pub fn refine(eye: Query<&GlobalTransform, With<crate::camera::Eye>>, mut all: Query<Land, Or<(With<Near>, With<Four>)>>) {
+pub fn refine(eye: Query<&GlobalTransform, With<crate::camera::Eye>>, mut all: Query<Land>) {
     let Ok(eye) = eye.single() else { return };
     let eye = eye.translation().xz();
-    let away = |low: Vec2, size: usize| eye.distance(eye.clamp(low, low + size as f32));
-    for (near, four, t, mut v) in &mut all {
-        let joined = four.is_some_and(|f| away(f.0, CHUNK * 2) >= FOUR);
-        let shown = match near {
-            Some(n) => !joined && (n.0..n.1).contains(&away(t.translation.xz(), CHUNK)),
-            None => joined,
-        };
+    let away = |low: Vec2, size: f32| eye.distance(eye.clamp(low, low + size));
+    for (near, under, t, mut v) in &mut all {
+        let joined = under.is_some_and(|u| away(u.0, u.1) >= u.2);
+        let shown = !joined && (near.0..near.1).contains(&away(t.translation.xz(), near.2));
         v.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
@@ -563,8 +562,8 @@ pub fn refine(eye: Query<&GlobalTransform, With<crate::camera::Eye>>, mut all: Q
 pub struct LandParts {
     /// Each with coarser ones for far away, on the lowest quality.
     chunks: Vec<(Vec3, Mesh, Vec<Mesh>)>,
-    /// Coarse pieces for four squares.
-    fours: Vec<(Vec3, Mesh)>,
+    /// Coarse pieces for four and for sixteen squares, with how many are in a row and where they are shown.
+    joined: Vec<(Vec3, usize, [f32; 2], Mesh)>,
     /// The nearer ring, then the one behind it.
     far: [Vec<Mesh>; 2],
     far_picture: Image,
@@ -625,13 +624,23 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
             .collect();
         parts.into_iter().filter_map(|p| p.join().ok()).flatten().collect()
     });
-    let corners = (0..if light { ch / 2 } else { 0 }).flat_map(|j| (0..cw / 2).map(move |i| (i, j)));
-    let fours = corners
-        .map(|(i, j)| {
-            let at = map.origin + DVec2::new(i as f64, j as f64) * 2.0 * CHUNK as f64;
-            (Vec3::new(at.x as f32, 0.0, at.y as f32), small(chunk(map, at.x, at.y, 2.0 * CHUNK as f64, 4.0)))
+    let joined = |k: usize| {
+        let all = (0..if light { ch / k } else { 0 }).flat_map(move |j| (0..cw / k).map(move |i| (i, j)));
+        all.flat_map(|(i, j)| {
+            let at = map.origin + DVec2::new(i as f64, j as f64) * (k * CHUNK) as f64;
+            let fine = |b: usize| spots[b * cw + i * k..][..k].iter().any(|s| s.2 < 2.0);
+            // Four squares are nearer, where the finer kinds of land keep a corner every 2 m.
+            let steps = match k {
+                2 if (j * k..j * k + k).any(fine) => vec![(2.0, [COARSER[1], SIXTEEN]), (4.0, [SIXTEEN, f32::MAX])],
+                2 => vec![(4.0, [COARSER[1], f32::MAX])],
+                _ => vec![(4.0, [SIXTEEN, f32::MAX])],
+            };
+            let make = move |step| small(chunk(map, at.x, at.y, (k * CHUNK) as f64, step));
+            steps.into_iter().map(move |(step, seen)| (Vec3::new(at.x as f32, 0.0, at.y as f32), k, seen, make(step)))
         })
-        .collect();
+        .collect::<Vec<_>>()
+    };
+    let joined = [joined(2), joined(4)].concat();
     let mid = middle(map);
     let wide = if light { 2.0 } else { 1.0 };
     let (a, heights, n) = distant(map, mid, REACH, 8.0 * wide, None);
@@ -647,9 +656,9 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
     LandParts {
         wild,
         chunks,
-        fours,
+        joined,
         far: if light {
-            [a.blocks(6), b.blocks(5)].map(|all| all.into_iter().map(small).collect())
+            [a.blocks(4), b.blocks(3)].map(|all| all.into_iter().map(small).collect())
         } else {
             [a.blocks(1), b.blocks(1)]
         },
@@ -714,12 +723,20 @@ pub fn spawn(
         commands.spawn((shape, mid, Transform::from_translation(at), Visibility::default(), ChildOf(parent))).id()
     };
     let begin = map.origin.as_vec2();
-    let four = |at: Vec3| begin + ((at.xz() - begin) / (2 * CHUNK) as f32 + 0.01).floor() * (2 * CHUNK) as f32;
-    let mut joined = std::collections::HashSet::new();
-    for (at, m) in parts.fours {
-        joined.insert(four(at).as_ivec2());
-        let id = put(commands, m, at, 2 * CHUNK);
-        commands.entity(id).insert((NotShadowCaster, Four(four(at)), Visibility::Hidden));
+    let low = |at: Vec3, wide: f32| begin + ((at.xz() - begin) / wide + 0.01).floor() * wide;
+    let wide = |k: usize| (k * CHUNK) as f32;
+    let there: std::collections::HashSet<_> = parts.joined.iter().map(|(at, k, ..)| (*k, at.xz().as_ivec2())).collect();
+    // What belongs to a larger piece gives way to it.
+    let under = |at: Vec3, k: usize, from: f32| {
+        let l = low(at, wide(k));
+        there.contains(&(k, l.as_ivec2())).then_some(Under(l, wide(k), from))
+    };
+    for (at, k, [from, to], m) in parts.joined {
+        let id = put(commands, m, at, k * CHUNK);
+        commands.entity(id).insert((NotShadowCaster, Near(from, to, wide(k)), Visibility::Hidden));
+        if let Some(u) = under(at, 4, SIXTEEN).filter(|_| k == 2) {
+            commands.entity(id).insert(u);
+        }
     }
     for (at, m, coarse) in parts.chunks {
         let mut all = vec![put(commands, m, at, CHUNK)];
@@ -729,9 +746,9 @@ pub fn spawn(
         }
         let from = [0.0].into_iter().chain(COARSER);
         for ((id, a), b) in all.into_iter().zip(from).zip(COARSER.into_iter().chain([f32::MAX])) {
-            commands.entity(id).insert((NotShadowCaster, Near(a, b)));
-            if joined.contains(&four(at).as_ivec2()) {
-                commands.entity(id).insert(Four(four(at)));
+            commands.entity(id).insert((NotShadowCaster, Near(a, b, wide(1))));
+            if let Some(u) = under(at, 2, COARSER[1]) {
+                commands.entity(id).insert(u);
             }
         }
     }
@@ -784,6 +801,51 @@ mod tests {
                 }
                 assert!(seen > 60, "hole {}: {seen}", hole + 1);
             }
+        }
+    }
+
+    /// Wherever the camera is, one piece and no more stands for every square.
+    #[test]
+    fn every_square_of_land_is_there_once() {
+        use bevy::ecs::system::RunSystemOnce;
+        let courses = fairwhirl_content::courses();
+        for hole in [0, 6] {
+            let course = courses[0].clone();
+            let map = HoleMap::new(&course.holes[hole], fairwhirl_content::hole_seed(&course, hole), 0);
+            let (mut w, parts) = (World::new(), build(&map, true));
+            let pieces: Vec<_> =
+                (parts.chunks.iter().map(|c| (c.0, CHUNK))).chain(parts.joined.iter().map(|j| (j.0, j.1 * CHUNK))).collect();
+            let root = w.spawn_empty().id();
+            let (seen, mut parts) = (map.clone(), Some(parts));
+            let make =
+                move |mut commands: Commands, mut images: ResMut<Assets<Image>>, mut grounds: ResMut<Assets<GroundMaterial>>| {
+                    let (meshes, mut later, palette) = (Assets::default(), super::super::Later::default(), Palette::new(&course));
+                    let to = (&meshes, &mut later);
+                    let parts = parts.take().unwrap();
+                    spawn(&mut commands, root, &seen, parts, &palette, &GroundArt::default(), &mut images, to, &mut grounds);
+                };
+            w.init_resource::<Assets<Image>>();
+            w.init_resource::<Assets<GroundMaterial>>();
+            w.run_system_once(make).unwrap();
+            let begin = map.origin.as_vec2();
+            let (across, deep) = ((map.cols - 1) / CHUNK, (map.rows - 1) / CHUNK);
+            let eye = w.spawn((crate::camera::Eye, GlobalTransform::default())).id();
+            let mut most = 0;
+            for at in pieces.iter().step_by(7).map(|p| p.0 + Vec3::new(9.0, 3.0, 21.0)) {
+                *w.get_mut::<GlobalTransform>(eye).unwrap() = Transform::from_translation(at).into();
+                w.run_system_once(refine).unwrap();
+                let mut there = vec![0; across * deep];
+                let mut all = w.query::<(&Near, &Transform, &Visibility)>();
+                for (n, t, _) in all.iter(&w).filter(|a| *a.2 != Visibility::Hidden) {
+                    let (low, k) = (((t.translation.xz() - begin) / CHUNK as f32).round().as_uvec2(), n.2 as usize / CHUNK);
+                    for j in 0..k {
+                        (0..k).for_each(|i| there[(low.y as usize + j) * across + low.x as usize + i] += 1);
+                    }
+                }
+                assert!(there.iter().all(|n| *n == 1), "hole {hole}, seen from {at}: {there:?}");
+                most = most.max(all.iter(&w).filter(|a| *a.2 != Visibility::Hidden).count());
+            }
+            assert!(most < across * deep, "nothing is joined");
         }
     }
 }
