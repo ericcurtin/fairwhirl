@@ -246,9 +246,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     let n1 = textureSampleGrad(noise_t, layer_s, xz / 61.0, d.dx / 61.0, d.dy / 61.0);
-    let n2 = textureSampleGrad(noise_t, layer_s, xz.yx / 13.0, d.dx.yx / 13.0, d.dy.yx / 13.0);
+    // Shifted by the broad ones, or a small picture shows its repeats from above.
+    let n2 = textureSampleGrad(noise_t, layer_s, xz.yx / 13.0 + n1.xz * 0.4, d.dx.yx / 13.0, d.dy.yx / 13.0);
     let n3 = textureSampleGrad(noise_t, layer_s, xz / 190.0, d.dx / 190.0, d.dy / 190.0);
-    let n4 = textureSampleGrad(noise_t, layer_s, xz / 4.7, d.dx / 4.7, d.dy / 4.7).x;
+    let n4 = textureSampleGrad(noise_t, layer_s, xz / 4.7 + n1.zx + n2.xz * 0.3, d.dx / 4.7, d.dy / 4.7).x;
     let soft = max(0.05, px * 0.75);
     let frayed = (n2.x - 0.5) * 0.35;
     let normal = normalize(in.world_normal);
@@ -289,7 +290,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         o.colour = hue(o.colour, (n1.x - 0.5) * 0.55, 0.86 + n2.x * 0.18 + n3.x * 0.22);
         // What lies past the rough: dry patches in grass, or bare country with a clear edge.
         let ragged = (n1.x - 0.5) * mix(3.0, 22.0, g.reach.w) + (n2.x - 0.5) * 1.2;
-        let round = smoothstep(7.0, mix(8.0, 20.0, g.reach.w), green) * smoothstep(5.0, 6.5, tee);
+        let round = smoothstep(7.0, mix(8.0, 20.0, g.reach.w), green) * smoothstep(1.5, 13.0, tee + (n1.x - 0.5) * 8.0 + (n2.x - 0.5) * 3.0);
         let deep = smoothstep(g.reach.x, g.reach.y, fairway + ragged) * round;
         let spots = clamp(0.25 + n1.x * 0.9, 0.0, 0.85) * smoothstep(0.42, 0.62, n1.x + n2.x * 0.25);
         let dry = deep * g.reach.z * mix(1.0, max(spots, wild.b * 1.35), g.reach.w);
@@ -380,7 +381,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let rugged = (n2.x - 0.5) * 0.10 + (n4 - 0.5) * 0.14;
     let cliff = 1.0 - smoothstep(0.72, 0.755, normal.y + rugged);
     let bare_rock = wild.g + rugged * 2.5;
-    let steep = max(cliff, smoothstep(0.50, 0.60, bare_rock));
+    // Beside a fairway only a real cliff is bare.
+    let steep = max(cliff, smoothstep(0.50, 0.60, bare_rock)) * edge(-fairway + 5.0, 2.0);
     let wild_side = edge(-fairway + 7.0, 3.0) * edge(-green + 4.0, 1.5) * edge(-tee + 11.0, 4.0) * edge(-bunker + 1.4, 0.6);
     // Scree and thin scrub between turf and rock.
     let scruff = max(1.0 - smoothstep(0.76, 0.85, normal.y + rugged * 1.5), smoothstep(0.24, 0.46, bare_rock)) * wild_side;

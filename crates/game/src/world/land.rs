@@ -586,10 +586,11 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
     let mut spots = Vec::new();
     for j in 0..ch {
         for i in 0..cw {
-            let mut step: f64 = 2.0;
+            let (mut step, mut path): (f64, bool) = (2.0, false);
             for b in (0..=CHUNK).step_by(2) {
                 for a in (0..=CHUNK).step_by(2) {
                     let s = &map.grid[(j * CHUNK + b) * map.cols + i * CHUNK + a];
+                    path |= s.path < 1.0;
                     if s.green < 2.0 || s.bunker < 1.5 || s.tee < 1.0 {
                         step = step.min(0.5);
                     } else if s.fairway < 14.0 || (s.shore > -12.0 && s.shore < 26.0) {
@@ -597,7 +598,7 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
                     }
                 }
             }
-            spots.push((map.origin.x + (i * CHUNK) as f64, map.origin.y + (j * CHUNK) as f64, step));
+            spots.push((map.origin.x + (i * CHUNK) as f64, map.origin.y + (j * CHUNK) as f64, step, path));
         }
     }
     let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).min(12);
@@ -611,9 +612,10 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
                         if light { small(m) } else { m }
                     };
                     c.iter()
-                        .map(|(x, z, step)| {
-                            let steps =
-                                if light { [(step * 2.0).max(1.0), if *step < 2.0 { 2.0 } else { 4.0 }] } else { [0.0; 2] };
+                        .map(|(x, z, step, path)| {
+                            // A path would have gaps between corners 4 m apart.
+                            let near = if *path { (step * 2.0).min(2.0) } else { step * 2.0 };
+                            let steps = if light { [near.max(1.0), if *step < 2.0 { 2.0 } else { 4.0 }] } else { [0.0; 2] };
                             let coarse = steps.into_iter().filter(|s| *s > 0.0).map(|s| make(*x, *z, s)).collect();
                             (Vec3::new(*x as f32, 0.0, *z as f32), make(*x, *z, *step), coarse)
                         })

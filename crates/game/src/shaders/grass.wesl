@@ -72,7 +72,7 @@ fn vertex(in: In) -> Out {
     let a = textureSampleLevel(field_a, field_s, uv, 0.0);
     let b = textureSampleLevel(field_b, field_s, uv, 0.0);
     let n1 = textureSampleLevel(noise_t, noise_s, xz / 61.0, 0.0);
-    let n2 = textureSampleLevel(noise_t, noise_s, xz.yx / 13.0, 0.0);
+    let n2 = textureSampleLevel(noise_t, noise_s, xz.yx / 13.0 + n1.xz * 0.4, 0.0);
     let n3 = textureSampleLevel(noise_t, noise_s, xz / 4.3, 0.0);
 
     let fairway = a.x;

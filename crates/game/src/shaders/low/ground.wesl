@@ -169,7 +169,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     // The level of a picture that repeats every metre
     let across = f32(textureDimensions(colours).x);
     let fine = 0.5 * log2(wide * across * across);
-    let n2 = textureSample(noise_t, layer_s, xz.yx / 13.0).x - 0.5;
+    let n2 = textureSample(noise_t, layer_s, xz.yx / 13.0 + vec2(in.p.w, n3) * 0.4).x - 0.5;
     // How quickly an edge goes from one side to the other
     let quick = 0.5 / max(0.05, px * 0.75);
     let frayed = n2 * 0.35;
@@ -188,7 +188,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         low = Cover(vec3(1.35, 0.92, 1.5) * g.rough.rgb * hue(n1 * 0.55, 1.06 + n2 * 0.18 + (n3 - 0.5) * 0.22), ROUGH, select(xz, xz.yx, far) / size, select(fine - 1.0, max(fine - 3.459, 3.7), far));
         // What lies past the rough: undergrowth and shade below the groves, dry patches in grass, or bare country with a clear edge.
         let ragged = n1 * mix(3.0, 22.0, g.reach.w) + n2 * 1.2;
-        let deep = smoothstep(g.reach.x, g.reach.y, fairway + ragged) * clamp((green - 7.0) * 0.3, 0.0, 1.0) * clamp((tee - 5.0) * 0.4, 0.0, 1.0);
+        let deep = smoothstep(g.reach.x, g.reach.y, fairway + ragged) * clamp((green - 7.0) * 0.3, 0.0, 1.0) * clamp((tee + n1 * 8.0 - 2.0) * 0.09, 0.0, 1.0);
         if deep > 0.0 {
             low.tint *= 1.0 + deep * g.reach.w * vec3(0.10, -0.14, -0.28);
             let spots = clamp(0.7 + n1 * 0.9, 0.0, 0.85) * smoothstep(0.42, 0.62, n1 + 0.625 + n2 * 0.25);
@@ -241,7 +241,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         }
     }
     // Rock wherever it is steep. Its picture lies on it from the side that suits best.
-    let steep = max(step_down(0.71, 0.765, in.n.y + n2 * 0.16), clamp(-in.e.w * 6.0 - 5.0 + n2 * 4.0, 0.0, 1.0)) * clamp(bunker * 1.25 - 0.75, 0.0, 1.0) * clamp(green * 0.83 - 1.17, 0.0, 1.0) * (1.0 - cut) * (1.0 - sandy * 0.6);
+    let steep = max(step_down(0.71, 0.765, in.n.y + n2 * 0.16), clamp(-in.e.w * 6.0 - 5.0 + n2 * 4.0, 0.0, 1.0)) * clamp(bunker * 1.25 - 0.75, 0.0, 1.0) * clamp(green * 0.83 - 1.17, 0.0, 1.0) * clamp(min(fairway * 0.4 - 1.2, tee * 0.7), 0.0, 1.0) * (1.0 - sandy * 0.6);
     if steep > 0.0 {
         let k = abs(in.n.xyz);
         let far = away > 110.0;
