@@ -399,7 +399,6 @@ pub fn headline(t: f32) -> Pose {
             p.club_face = v(0.0, -a.sin(), a.cos());
             p.baton = 1.0;
             p.hands[1] = open(v(-0.52, 1.34, 0.34), v(0.0, 0.4, 1.0), v(-0.75, 0.75, 0.1));
-            p.root_yaw = -a.to_degrees() * 0.12;
             p.look = v(0.25, 0.10, 1.0);
         })
     };
@@ -411,8 +410,12 @@ pub fn headline(t: f32) -> Pose {
         p.face = face(&[(LAUGH, 0.8), (SMILE, 0.4)]);
     });
     let wink = peak.with(|p| p.face = face(&[(SMILE, 1.0), (0, 1.0), (SMIRK, 0.3)]));
+    if t < 0.30 {
+        // The club comes down first, then out to the side.
+        return play(&[(0.0, base), (0.30, spin(PI / 2.0))], t);
+    }
     if t < 0.95 {
-        return spin((((t - 0.15) / 0.80).max(0.0) * TAU * 1.5).min(TAU * 1.5));
+        return spin(TAU * (0.25 + 1.25 * (t - 0.30) / 0.65));
     }
     let u = t - 0.95;
     let rest = peak.with(|p| p.face = face(&[(SMILE, 1.0)]));

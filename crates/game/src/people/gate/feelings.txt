@@ -14,7 +14,7 @@ crappy hurled: club shoulder turn | 35
 crappy hurled: free elbow turns over | 17
 crappy hurled: free fingers in the head | 31
 crappy hurled: free shoulder turn | 35
-crappy menu: club forearm turn | 40
+crappy menu: club forearm turn | 31
 crappy menu: club wrist sideways | 47
 crappy menu: free elbow like a wing | 40
 crappy menu: free fingers in the head | 56
@@ -38,6 +38,4 @@ saige dribble: free shoulder back | 22
 saige menu: club forearm turn | 95
 saige menu: club wrist sideways | 88
 saige menu: free wrist sideways | 13
-saige record: club forearm turn | 93
 saige record: club shoulder turn | 19
-saige record: club wrist sideways | 46
