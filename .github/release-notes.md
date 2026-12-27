@@ -13,8 +13,8 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Known faults**
 
-- **Android:** this version has not been run on a phone. An earlier build (26 December, afternoon) was measured on a Redmi 13, the only phone we have, on holes 1 and 7 with the plainest picture: even pictures, 30 a second, but single ones stayed up to 78 thousandths of a second, mostly in the first seconds at the ball and in the fly-over. Our goal of never less than 30 was not reached. Since then the game draws less and prepares more before a hole opens; whether that is enough we do not know yet.
-- **Golfers:** Crappy Gilmoor stands at the ball like a golfer now, and he keeps his height in the swing. In a few moves of all golfers a wrist still bends too far or a hand gets lost in hair and clothes. The caddie and the bag now stand whole in the picture at the ball; he walks out through the side of the picture. We are working on this now.
+- **Android:** a build of 27 December was measured on a Redmi 13, the only phone we have, over three whole holes with the plainest picture: 30 pictures a second in every part. Single pictures still stay too long, one to nine on a hole, the longest 89 thousandths of a second, so our goal of never less than 30 is not reached yet. Once Android closed the game while it started, right after installing, because memory was short. This exact version has not been run on a phone.
+- **Golfers:** in a few moves a wrist still bends too far or a hand gets lost in hair and clothes, most of all when Crappy Gilmoor loses his temper. The caddie points with a limp hand. We are working on this now.
 - **Launch monitor:** the club is a guess from the measured numbers, and neighbouring clubs are often hard to tell apart. Correct it after the shot if it matters to you.
 - **Windows laptops with two graphics chips:** the picture could run at half speed. The game now notices this and goes round it, but that has not been tried on such a laptop yet. If it still looks jerky, switch off "Wait for the screen" in the settings.
 
