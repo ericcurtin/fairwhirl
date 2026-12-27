@@ -73,6 +73,8 @@ pub struct Director {
     pub aside: Option<View>,
     /// How fast time runs.
     pace: f32,
+    /// It went along with a putt, past the golfer.
+    went: bool,
 }
 
 /// A soft lamp beside the camera for close views against the sun.
@@ -155,9 +157,30 @@ fn shut(map: &HoleMap, look: Vec3, eye: Vec3) -> f32 {
     leaves(eye) * 4.0 + way.sum::<f32>() * 0.5 + if wall { 20.0 } else { 0.0 }
 }
 
-/// Clear of leaves and walls: the nearest free place to `eye`, lower, closer, a little round or higher.
-/// Deep in a thicket the one with the least before it.
+/// How much of the picture leaves close to the camera fill, 0 to 1, for a camera that looks at `look`.
+fn dark(map: &HoleMap, look: Vec3, eye: Vec3) -> f32 {
+    let ahead = (look - eye).normalize_or(Vec3::NEG_Z);
+    let side = ahead.cross(Vec3::Y).normalize_or(Vec3::X);
+    let up = side.cross(ahead);
+    let rays =
+        [(0.0, 0.0), (0.45, 0.0), (-0.45, 0.0), (0.9, 0.1), (-0.9, 0.1), (0.3, -0.35), (-0.3, -0.35), (0.3, 0.4), (-0.3, 0.4)];
+    let full = |r: &&(f32, f32)| {
+        let way = ahead + side * r.0 + up * r.1;
+        [0.35, 0.8, 1.4].iter().any(|far| map.twigs((eye + way * *far).as_dvec3()) > 0.0)
+    };
+    rays.iter().filter(full).count() as f32 / rays.len() as f32
+}
+
+/// Clear of leaves and walls: the nearest free place to `eye`, lower, closer, a little round or higher, over the top of a
+/// bush too. Deep in a thicket the one with the least before it.
 fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
+    clear_with(map, look, eye, None)
+}
+
+/// The same for a picture in which a ball must be seen, too.
+fn clear_with(map: &HoleMap, look: Vec3, eye: Vec3, ball: Option<Vec3>) -> Vec3 {
+    let hidden = |eye: Vec3| if ball.is_some_and(|b| !sees(map, eye, b)) { 4.5 } else { 0.0 };
+    let shut = |map: &HoleMap, look: Vec3, eye: Vec3| shut(map, look, eye) + dark(map, look, eye) * 7.0 + hidden(eye);
     let now = shut(map, look, eye);
     if now <= 0.0 {
         return eye;
@@ -166,7 +189,7 @@ fn clear(map: &HoleMap, look: Vec3, eye: Vec3) -> Vec3 {
     let mut best = (now + 2.0, eye);
     for near in [1.0, 0.85, 0.7, 0.55] {
         for turn in [0.0f32, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4] {
-            for up in [0.0f32, -0.3, -0.6, 0.5, 1.0, 1.7, 2.5] {
+            for up in [0.0f32, -0.3, -0.6, 0.5, 1.0, 1.7, 2.5, 3.5, 4.5] {
                 let cost = (1.0 - near) * 3.0 + turn.abs() * 1.5 + up.abs() * 0.5;
                 if cost >= best.0 {
                     continue;
@@ -211,7 +234,7 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool) -> Vie
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     // Look along the slope a little, so greens above and below stay in view.
     let tilt = if putt { 0.0 } else { ((map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
-    let mut v = View { eye: clear(map, ball - r * 0.4 + Vec3::Y * 1.1, eye), look: far + Vec3::Y * tilt, fov };
+    let mut v = View { eye: clear_with(map, ball - r * 0.4 + Vec3::Y * 1.1, eye, Some(ball)), look: far + Vec3::Y * tilt, fov };
     if v.eye != eye {
         // Past a tree it looks from another side: whoever plays stays in the picture.
         let way = |eye: Vec3| (ball - eye).x.atan2((ball - eye).z);
@@ -617,6 +640,10 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
                 (Kind::Green, View { eye: clear(&g.map, pin, eye), look: pin + Vec3::Y * 0.4, fov: 0.8 }, 7.0)
             }
             _ => {
+                // A cut: the way back would lead through the golfer.
+                if std::mem::take(&mut d.went) {
+                    d.kind = Kind::None;
+                }
                 let mut v = base;
                 if let Motion::Back(p) | Motion::Flick(_, p) | Motion::Down(_, p) = g.motion {
                     v.fov -= 0.03 * p;
@@ -661,7 +688,12 @@ fn in_flight(d: &mut Director, map: &HoleMap, l: &Live, base: View, left: bool, 
     let run = l.end.distance(l.before) as f32;
     if putt {
         // Beside a short one the camera would cut the golfer in half: it stays behind them.
-        if t < 0.35 || run < SHORT { (Kind::Address, base, 9.0) } else { (Kind::Address, follow(map, l, left), 3.2) }
+        if t < 0.35 || run < SHORT {
+            (Kind::Address, base, 9.0)
+        } else {
+            d.went = true;
+            (Kind::Address, follow(map, l, left), 3.2)
+        }
     } else if t < 1.15 || (air < 1.4 && run < 12.0) || (air < 3.9 && t < air - 1.5) {
         // Stay with the golfer and lift the eyes after the ball.
         let p = l.pos();
@@ -974,7 +1006,7 @@ mod tests {
                 let mut rng = Rng::new(i as u64 + 40);
                 let low = |p: &&fairwhirl_content::terrain::Plant| {
                     let b = p.kind.build();
-                    b.leaves > 0.3 && b.trunk > 0.0 && b.base * p.scale < 3.5
+                    b.leaves > 0.3 && b.trunk > 0.0 && b.base * p.scale < 3.5 || b.bushy() && b.crown * p.scale > 0.8
                 };
                 let trees: Vec<_> = map.plants.iter().filter(low).collect();
                 for t in trees.iter().step_by(trees.len().div_ceil(80).max(1)) {
@@ -998,7 +1030,8 @@ mod tests {
                         all += 1;
                         inside += leaves(v.eye) as u32;
                         dark += (rays.filter(near).count() > 11) as u32;
-                        hidden += !sees(&map, v.eye, ball) as u32;
+                        // A ball among the leaves of a bush is seen from nowhere.
+                        hidden += (!leaves(ball + Vec3::Y * 0.2) && !sees(&map, v.eye, ball)) as u32;
                     }
                 }
             }
@@ -1007,7 +1040,7 @@ mod tests {
                 c.name
             );
             assert!(
-                inside * 100 <= all && dark * 8 <= all && hidden * 50 <= all,
+                inside * 500 <= all && dark * 25 <= all && hidden * 50 <= all,
                 "{}: {inside} {dark} {hidden} of {all}",
                 c.name
             );
