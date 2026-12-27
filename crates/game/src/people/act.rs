@@ -481,6 +481,8 @@ pub fn before(
                     let (here, there) = (ground(p.root + p.grip), ground(p.root + p.grip + p.shaft * 0.9));
                     p.grip.y += here * low;
                     p.shaft.y += (there - here) / 0.9 * low;
+                    // It lies loose in the fist, or it would point where the arm does.
+                    p.baton = low;
                 });
                 (p, None)
             })
