@@ -17,6 +17,12 @@ const UNIT: f64 = 0.004;
 /// Distances further than this do not count.
 const FAR: f64 = 200.0;
 
+/// The one place where bytes are packed. The length they had comes first.
+pub fn squeeze(data: &[u8]) -> Vec<u8> {
+    let mut out = DeflateEncoder::new((data.len() as u32).to_le_bytes().to_vec(), Compression::best());
+    out.write_all(data).and_then(|()| out.finish()).unwrap_or_default()
+}
+
 /// A grid as tiles, each packed by itself.
 pub fn tiles(g: &Grid, unit: f64) -> Vec<u8> {
     let scale = (g.unit / unit).min(1.0);
@@ -32,9 +38,8 @@ pub fn tiles(g: &Grid, unit: f64) -> Vec<u8> {
                 ((d << 1) ^ (d >> 15)) as u16
             };
             let z: Vec<u16> = (0..w * n).map(fold).collect();
-            let mut e = DeflateEncoder::new(vec![], Compression::best());
             let halves: Vec<u8> = z.iter().map(|v| *v as u8).chain(z.iter().map(|v| (v >> 8) as u8)).collect();
-            data.extend(e.write_all(&halves).and_then(|()| e.finish()).unwrap_or_default());
+            data.extend(squeeze(&halves));
             ends.push(data.len() as u32);
         }
     }
@@ -238,7 +243,7 @@ pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
     let (cols, rows) = ((size.x / 4.0).round() as usize + 1, (size.y / 4.0).round() as usize + 1);
     let near = |at: &(dyn Fn(DVec2) -> f64 + Sync)| distances(inner.corner, 4.0, cols, rows, at);
     let mut entries: Vec<(String, Vec<u8>, bool)> = vec![
-        ("format.txt".into(), format!("{FORMAT}\n").into_bytes(), true),
+        ("format.txt".into(), format!("{FORMAT}\n").into_bytes(), false),
         ("course.ron".into(), ron::to_string(&course(f)?).map_err(|e| e.to_string())?.into_bytes(), true),
         ("inner.tiles".into(), tiles(inner, UNIT), false),
         ("near-height.tiles".into(), tiles(&near(&|p| f.land.height(p)), 0.02), false),
@@ -274,8 +279,10 @@ pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
     let mut zip = ZipWriter::new(std::io::Cursor::new(vec![]));
     for (name, data, fold) in entries {
         // Always the same bytes for the same folder.
-        let how = if fold { CompressionMethod::Deflated } else { CompressionMethod::Stored };
-        let options = SimpleFileOptions::default().compression_method(how).last_modified_time(zip::DateTime::default());
+        let data = if fold { squeeze(&data) } else { data };
+        let options = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Stored)
+            .last_modified_time(zip::DateTime::default());
         zip.start_file(name, options).and_then(|()| Ok(zip.write_all(&data)?)).map_err(|e| e.to_string())?;
     }
     let bytes = zip.finish().map_err(|e| e.to_string())?.into_inner();

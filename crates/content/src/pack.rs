@@ -43,6 +43,19 @@ impl<'a> Bytes<'a> {
     }
 }
 
+/// The one place where packed bytes are unpacked. They begin with the length they had.
+pub fn unpack(data: &[u8], most: usize) -> Option<Vec<u8>> {
+    let mut b = Bytes(data);
+    let full = b.u32()? as usize;
+    if full > most {
+        return None;
+    }
+    miniz_oxide::inflate::decompress_to_vec_with_limit(b.0, full).ok().filter(|v| v.len() == full)
+}
+
+/// No single part of a course is larger than this.
+const MOST: usize = 256 << 20;
+
 fn crc(data: &[u8]) -> u32 {
     let mut table = [0u32; 256];
     for (i, t) in table.iter_mut().enumerate() {
@@ -70,12 +83,8 @@ fn unzip(file: &[u8], want: impl Fn(&str) -> bool) -> Option<BTreeMap<String, Ar
         let l = file.get(from as usize..)?.get(..30)?;
         let skip = 30 + [26, 28].map(|i| u16::from_le_bytes([l[i], l[i + 1]]) as usize).iter().sum::<usize>();
         let data = file.get(from as usize + skip..)?.get(..packed as usize)?;
-        let data = match method {
-            0 => data.to_vec(),
-            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(data, full as usize).ok()?,
-            _ => return None,
-        };
-        if data.len() != full as usize || crc(&data) != sum {
+        // The ZIP is only the shell: what lies in it is packed by ourselves.
+        if method != 0 || data.len() != full as usize || crc(data) != sum {
             return None;
         }
         out.insert(name, data.into());
@@ -205,7 +214,7 @@ impl Tiles {
 
 /// Turns the packed differences of a tile into its numbers.
 fn unfold(data: &[u8], w: usize, n: usize) -> Option<Vec<u16>> {
-    let b = miniz_oxide::inflate::decompress_to_vec_with_limit(data, w * n * 2).ok().filter(|b| b.len() == w * n * 2)?;
+    let b = unpack(data, w * n * 2).filter(|b| b.len() == w * n * 2)?;
     let (low, high) = b.split_at(w * n);
     let mut out = vec![0u16; w * n];
     for k in 0..w * n {
@@ -336,12 +345,13 @@ impl Pack {
     pub fn open(file: &[u8]) -> Result<Self, String> {
         let all = unzip(file, |n| !n.starts_with("art/")).ok_or(BROKEN)?;
         let get = |n: &str| all.get(n).cloned().ok_or_else(|| format!("{BROKEN}: {n} is missing"));
+        let open = |n: &str| unpack(&get(n)?, MOST).ok_or_else(|| format!("{BROKEN}: {n}"));
         let format = get("format.txt")?;
         let format: u32 = core::str::from_utf8(&format).ok().and_then(|t| t.trim().parse().ok()).ok_or(BROKEN)?;
         if format > FORMAT {
             return Err("this course needs a newer version of the game".into());
         }
-        let text = get("course.ron")?;
+        let text = open("course.ron")?;
         let course = crate::course::load(core::str::from_utf8(&text).map_err(|_| BROKEN)?)?;
         if course.holes.iter().any(|h| h.place.is_none()) {
             return Err(BROKEN.into());
@@ -351,7 +361,7 @@ impl Pack {
         let wide = |n: &str| {
             Ok::<_, String>(Wide { height: whole(&format!("{n}-height.tiles"))?, shore: whole(&format!("{n}-shore.tiles"))? })
         };
-        let list = |n: &str| things(&get(n)?).ok_or_else(|| format!("{BROKEN}: {n}"));
+        let list = |n: &str| things(&open(n)?).ok_or_else(|| format!("{BROKEN}: {n}"));
         Ok(Self {
             course,
             inner: tiles("inner.tiles")?,
@@ -359,7 +369,7 @@ impl Pack {
             near: wide("near")?,
             mown: whole("near-mown.tiles")?,
             far: if all.contains_key("far-height.tiles") { Some(wide("far")?) } else { None },
-            outlines: outlines(&get("outlines.bin")?).ok_or(BROKEN)?,
+            outlines: outlines(&open("outlines.bin")?).ok_or(BROKEN)?,
             plants: list("plants.bin")?,
             buildings: list("buildings.bin")?,
         })
