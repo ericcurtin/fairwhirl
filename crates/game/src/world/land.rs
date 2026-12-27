@@ -670,7 +670,7 @@ pub fn spawn(
     palette: &Palette,
     art: &GroundArt,
     images: &mut Assets<Image>,
-    meshes: &mut Assets<Mesh>,
+    (meshes, later): (&Assets<Mesh>, &mut super::Later),
     grounds: &mut Assets<GroundMaterial>,
 ) -> Fields {
     // Field texel centres sit on the grid points.
@@ -710,7 +710,7 @@ pub fn spawn(
     let mut put = |commands: &mut Commands, m: Mesh, at: Vec3, size: usize| {
         let mid = at + Vec3::new(0.5, 0.0, 0.5) * size as f32;
         let mid = Order::Middle(mid.with_y(map.height(mid.x as f64, mid.z as f64) as f32));
-        let shape = (Mesh3d(meshes.add(m)), MeshMaterial3d(ground.clone()), super::water::mirrored());
+        let shape = (Mesh3d(later.add(meshes, m)), MeshMaterial3d(ground.clone()), super::water::mirrored());
         commands.spawn((shape, mid, Transform::from_translation(at), Visibility::default(), ChildOf(parent))).id()
     };
     let begin = map.origin.as_vec2();
@@ -738,7 +738,7 @@ pub fn spawn(
     for (i, m) in parts.far.into_iter().enumerate().flat_map(|(i, all)| all.into_iter().map(move |m| (i, m))) {
         commands.spawn((
             Order::Behind(i as u8),
-            Mesh3d(meshes.add(m)),
+            Mesh3d(later.add(meshes, m)),
             MeshMaterial3d(ground.clone()),
             NotShadowCaster,
             super::water::mirrored(),

@@ -156,7 +156,14 @@ impl Woods {
         self.0.entry(c.sheet).or_default().push(Tree { card: c, at, size, turn, begins, light });
     }
 
-    pub fn spawn(self, commands: &mut Commands, parent: Entity, papers: &Papers, meshes: &mut Assets<Mesh>) {
+    pub fn spawn(
+        self,
+        commands: &mut Commands,
+        parent: Entity,
+        papers: &Papers,
+        meshes: &Assets<Mesh>,
+        later: &mut super::Later,
+    ) {
         for (file, trees) in self.0 {
             let Some(m) = &papers[file] else { continue };
             let mut parts = Vec::new();
@@ -170,7 +177,7 @@ impl Woods {
                 for t in p {
                     sheet.add(t.card, t.at, t.size, t.turn, t.begins, t.light);
                 }
-                sheet.spawn(commands, parent, m, meshes);
+                sheet.spawn(commands, parent, m, |m| later.add(meshes, m));
             }
         }
     }
@@ -206,7 +213,13 @@ impl Sheet {
         self.room = Some((low.min(at - side), high.max(at + side + Vec3::Y * c.tall * size)));
     }
 
-    fn spawn(self, commands: &mut Commands, parent: Entity, material: &Handle<WoodsMaterial>, meshes: &mut Assets<Mesh>) {
+    fn spawn(
+        self,
+        commands: &mut Commands,
+        parent: Entity,
+        material: &Handle<WoodsMaterial>,
+        mut add: impl FnMut(Mesh) -> Handle<Mesh>,
+    ) {
         let Some((low, high)) = self.room else { return };
         let room = Aabb::from_min_max(low, high);
         let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
@@ -216,7 +229,7 @@ impl Sheet {
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.corner)
             .with_inserted_indices(Indices::U32(self.index));
         commands.spawn((
-            Mesh3d(meshes.add(mesh)),
+            Mesh3d(add(mesh)),
             MeshMaterial3d(material.clone()),
             crate::order::Order::Wood(room.center.into()),
             room,

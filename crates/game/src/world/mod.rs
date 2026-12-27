@@ -89,10 +89,11 @@ impl Plugin for WorldPlugin {
         ))
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
+        .init_resource::<Later>()
         .add_systems(Startup, fetch)
         .add_systems(
             Update,
-            (stock, prepare, start, finish, trial::begin, settle_light, trial::end, grass::tend)
+            (stock, prepare, start, finish, hand_over, trial::begin, settle_light, trial::end, grass::tend)
                 .chain()
                 .run_if(not(resource_exists::<crate::away::Gone>)),
         )
@@ -230,6 +231,32 @@ struct Stores<'w> {
     foliage: ResMut<'w, Assets<kit::FoliageMaterial>>,
 }
 
+/// Shapes of a new hole that still have to reach the graphics card. All at once they stop a phone for
+/// three frames, so they come after each other behind the loading picture.
+#[derive(Resource, Default)]
+pub struct Later(std::collections::VecDeque<(Handle<Mesh>, Mesh)>);
+
+impl Later {
+    /// The handle can be used at once. Nothing is drawn with it until the shape is there.
+    fn add(&mut self, meshes: &Assets<Mesh>, m: Mesh) -> Handle<Mesh> {
+        let h = meshes.reserve_handle();
+        self.0.push_back((h.clone(), m));
+        h
+    }
+}
+
+fn hand_over(mut later: ResMut<Later>, mut meshes: ResMut<Assets<Mesh>>) {
+    let mut left = if crate::bundle::lean() { 2 << 20 } else { 64 << 20 };
+    while left > 0
+        && let Some((h, m)) = later.0.pop_front()
+    {
+        left -= (m.get_vertex_buffer_size() + m.get_index_buffer_bytes().map_or(0, |b| b.len())) as i64;
+        if let Err(e) = meshes.insert(&h, m) {
+            warn!("a shape of the hole is lost: {e}");
+        }
+    }
+}
+
 /// Is the hole that was asked for there, with its people, its light and all of its shaders?
 #[derive(SystemParam)]
 pub struct Whole<'w, 's> {
@@ -237,6 +264,7 @@ pub struct Whole<'w, 's> {
     loaded: Option<Res<'w, Loaded>>,
     order: Option<Res<'w, Order>>,
     crew: Option<Res<'w, crate::people::Crew>>,
+    later: Res<'w, Later>,
     pipes: Res<'w, crate::pipes::Pipes>,
     eyes: Query<'w, 's, Has<sky::Lit>, Or<(With<Eye>, With<Mirror>)>>,
     glow: Query<'w, 's, (), With<sky::Glow>>,
@@ -257,7 +285,7 @@ impl Whole<'_, '_> {
         let here = matches!((&self.loaded, &self.order), (Some(l), Some(o)) if l.order == **o);
         // New cameras have no light at first, and every shader is made once more when it comes.
         let light = self.glow.is_empty() || self.eyes.iter().all(|lit| lit);
-        here && self.making.is_none() && light && self.pipes.waiting() == 0
+        here && self.making.is_none() && self.later.0.is_empty() && light && self.pipes.waiting() == 0
     }
 }
 
@@ -296,8 +324,10 @@ fn finish(
     weather.mood.haze = (Vec3::new(r, g, b) * palette.haze).to_array();
     weather.mood.haze_reach *= palette.far;
     let root = commands.spawn((Transform::default(), Visibility::default(), Name::new("hole"))).id();
+    let mut later = Later::default();
     sky::spawn(&mut commands, root, &weather, &q, &server, &mut s.meshes, &mut s.skies);
-    let fields = land::spawn(&mut commands, root, &map, made.land, &palette, &art, &mut s.images, &mut s.meshes, &mut s.grounds);
+    let fields =
+        land::spawn(&mut commands, root, &map, made.land, &palette, &art, &mut s.images, (&s.meshes, &mut later), &mut s.grounds);
     let mirror = mirror.map(|m| m.0.clone());
     water::spawn(&mut commands, root, &map, &fields, &weather, &palette, mirror, &server, &mut s.meshes, &mut s.waters);
     let wind = made.order.wind;
@@ -307,7 +337,8 @@ fn finish(
     let mut far = woods::Woods::default();
     nursery.plant(&mut commands, root, &map.plants, &q, true, &mut far);
     nursery.plant(&mut commands, root, &made.far, &q, false, &mut far);
-    far.spawn(&mut commands, root, &nursery.papers, &mut s.meshes);
+    far.spawn(&mut commands, root, &nursery.papers, &s.meshes, &mut later);
+    commands.insert_resource(later);
     yard.build(&mut commands, root, &map);
     life::gulls(&mut commands, root, &map, &yard);
 
