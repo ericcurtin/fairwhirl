@@ -26,3 +26,35 @@ fn in_line(w: &mut World) {
         all.iter_mut().for_each(|(_, s)| _ = s.set_executor(SingleThreadedExecutor::new()));
     }
 }
+
+/// Other apps start in the background of a phone all the time, and each takes most of the processors for
+/// a second. Android lets the thread that draws an app go before them, but only knows the one that the
+/// app began with. A picture of this game waits for these too, by the beginnings of their names.
+#[cfg(target_os = "android")]
+const FIRST: [(&str, i32); 5] =
+    [("android_main", -10), ("Render thread", -10), ("mali-cmar", -10), ("Compute Task", -8), ("sound", -8)];
+
+/// Some of them begin much later than the game does, so it keeps looking.
+#[cfg(target_os = "android")]
+pub fn first() {
+    let look = || {
+        let mut seen = std::collections::HashSet::new();
+        loop {
+            for e in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
+                let Some(id) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+                let name = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default();
+                if let Some((_, n)) = FIRST.iter().find(|(f, _)| name.starts_with(f))
+                    && seen.insert(id)
+                {
+                    // SAFETY: changes nothing but how this thread is scheduled.
+                    let done = unsafe { libc::setpriority(libc::PRIO_PROCESS, id, *n) } == 0;
+                    info!("{} goes first: {done}", name.trim());
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("first".into()).spawn(look) {
+        warn!("no thread to put others first: {e}");
+    }
+}

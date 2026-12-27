@@ -105,6 +105,8 @@ pub fn run(platform: impl Platform) -> AppExit {
     app.set_error_handler(bevy::ecs::error::error);
     studio::engine(&mut app, &mut args);
     opening::mark("engine");
+    #[cfg(target_os = "android")]
+    threads::first();
     embedded_asset!(app, "shaders/ground.wesl");
     embedded_asset!(app, "shaders/ground_vertex.wesl");
     embedded_asset!(app, "shaders/sky.wesl");
