@@ -52,6 +52,16 @@ impl Grid {
         Self { cols, rows, corner, step: DVec2::splat(step), low, unit, cells }
     }
 
+    /// The same in steps of at least `unit` metres.
+    pub fn coarser(mut self, unit: f64) -> Self {
+        if self.unit < unit {
+            let k = self.unit / unit;
+            self.cells.iter_mut().for_each(|c| *c = (*c as f64 * k).round() as u16);
+            self.unit = unit;
+        }
+        self
+    }
+
     pub fn read(dir: &Path, r: &Raw) -> Result<Self, String> {
         let [cols, rows] = r.points;
         let bytes = fs::read(dir.join(&r.file)).map_err(|e| format!("heights/{}: {e}", r.file))?;

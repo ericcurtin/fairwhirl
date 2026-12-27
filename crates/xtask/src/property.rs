@@ -180,7 +180,7 @@ fn fine(land: &Property, shapes: &[Shape]) -> Vec<Grid> {
     }
     let grid = |(l, h): &(DVec2, DVec2)| {
         let n = ((*h - *l) / 0.25).round();
-        Grid::new(*l, 0.25, n.x as usize + 1, n.y as usize + 1, |p| land.height(p))
+        Grid::new(*l, 0.25, n.x as usize + 1, n.y as usize + 1, |p| land.height(p)).coarser(0.0001)
     };
     all.iter().map(grid).collect()
 }
@@ -272,11 +272,11 @@ pub fn run(plan: &str, behind: &str, out: &str) -> Result {
     let behind = Grid::new(DVec2::splat(-half), 8.0, n, n, |p| far[index(p).y as usize * n + index(p).x as usize]);
     let land = Property::new(c, &plan, behind);
     let points = (plan.size / 0.5) as usize + 1;
-    let inner = Grid::new(DVec2::splat(-plan.size * 0.5), 0.5, points, points, |p| land.height(p));
+    let inner = Grid::new(DVec2::splat(-plan.size * 0.5), 0.5, points, points, |p| land.height(p)).coarser(0.004);
     println!("heights are done");
     let mut shapes = sea(&inner);
     shapes.extend((0..land.lots.len()).flat_map(|i| drawn(&land, i)));
-    let outer = Grid::new(land.behind.corner, 8.0, n, n, |p| land.height(p));
+    let outer = Grid::new(land.behind.corner, 8.0, n, n, |p| land.height(p)).coarser(0.02);
     let mut f = Folder {
         about: About {
             format: FORMAT,

@@ -12,8 +12,6 @@ use glam::DVec2;
 use std::{collections::BTreeMap, io::Write};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-/// Heights of the land are rounded to this, metres. Finer pieces keep theirs.
-const UNIT: f64 = 0.004;
 /// Distances further than this do not count.
 const FAR: f64 = 200.0;
 
@@ -23,16 +21,13 @@ pub fn squeeze(data: &[u8]) -> Vec<u8> {
     out.write_all(data).and_then(|()| out.finish()).unwrap_or_default()
 }
 
-/// A grid as tiles, each packed by itself.
-pub fn tiles(g: &Grid, unit: f64) -> Vec<u8> {
-    let scale = (g.unit / unit).min(1.0);
-    let unit = g.unit / scale;
+/// A grid as tiles, each packed by itself. Every number comes out as it went in.
+pub fn tiles(g: &Grid) -> Vec<u8> {
     let (mut data, mut ends) = (vec![], vec![]);
     for tj in (0..g.rows).step_by(SIDE) {
         for ti in (0..g.cols).step_by(SIDE) {
             let (w, n) = ((g.cols - ti).min(SIDE), (g.rows - tj).min(SIDE));
-            let v: Vec<u16> =
-                (0..w * n).map(|k| (g.cells[(tj + k / w) * g.cols + ti + k % w] as f64 * scale).round() as u16).collect();
+            let v: Vec<u16> = (0..w * n).map(|k| g.cells[(tj + k / w) * g.cols + ti + k % w]).collect();
             let fold = |k: usize| {
                 let d = v[k].wrapping_sub(guess(&v, w, k)) as i16;
                 ((d << 1) ^ (d >> 15)) as u16
@@ -44,7 +39,7 @@ pub fn tiles(g: &Grid, unit: f64) -> Vec<u8> {
         }
     }
     let mut out: Vec<u8> = [g.cols as u32, g.rows as u32].iter().flat_map(|v| v.to_le_bytes()).collect();
-    out.extend([g.corner.x, g.corner.y, g.step.x, g.low, unit].iter().flat_map(|v| v.to_le_bytes()));
+    out.extend([g.corner.x, g.corner.y, g.step.x, g.low, g.unit].iter().flat_map(|v| v.to_le_bytes()));
     out.extend(ends.iter().flat_map(|v| v.to_le_bytes()));
     out.extend(data);
     out
@@ -245,17 +240,17 @@ pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
     let mut entries: Vec<(String, Vec<u8>, bool)> = vec![
         ("format.txt".into(), format!("{FORMAT}\n").into_bytes(), false),
         ("course.ron".into(), ron::to_string(&course(f)?).map_err(|e| e.to_string())?.into_bytes(), true),
-        ("inner.tiles".into(), tiles(inner, UNIT), false),
-        ("near-height.tiles".into(), tiles(&near(&|p| f.land.height(p)), 0.02), false),
-        ("near-shore.tiles".into(), tiles(&near(&|p| water.distance(p)), 0.1), false),
-        ("near-mown.tiles".into(), tiles(&near(&|p| mown.distance(p)), 0.1), false),
+        ("inner.tiles".into(), tiles(inner), false),
+        ("near-height.tiles".into(), tiles(&near(&|p| f.land.height(p)).coarser(0.02)), false),
+        ("near-shore.tiles".into(), tiles(&near(&|p| water.distance(p)).coarser(0.1)), false),
+        ("near-mown.tiles".into(), tiles(&near(&|p| mown.distance(p)).coarser(0.1)), false),
     ];
     for (i, g) in f.land.fine.iter().enumerate() {
-        entries.push((format!("fine/{i:03}.tiles"), tiles(g, 0.0002), false));
+        entries.push((format!("fine/{i:03}.tiles"), tiles(g), false));
     }
     if let Some(o) = &f.land.outer {
-        entries.push(("far-height.tiles".into(), tiles(o, 0.05), false));
-        entries.push(("far-shore.tiles".into(), tiles(&shore(o), 0.5), false));
+        entries.push(("far-height.tiles".into(), tiles(o), false));
+        entries.push(("far-shore.tiles".into(), tiles(&shore(o).coarser(0.5)), false));
     }
     let mut shapes = vec![];
     for s in &f.drawing.shapes {

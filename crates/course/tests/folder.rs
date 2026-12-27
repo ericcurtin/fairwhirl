@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A made-up course of plain fields: from a drawing and heights alone to a course that passes.
 
-use fairwhirl_content::HoleMap;
+use fairwhirl_content::{HoleMap, pack::Tiles};
 use fairwhirl_core::{Ground, Surface};
 use fairwhirl_course::{
     Building, Folder, Plant, check,
@@ -138,6 +138,12 @@ fn a_packed_course_is_the_same_land() {
     let bytes = pack::pack(&f).unwrap();
     println!("{} KB", bytes.len() / 1024);
     assert_eq!(bytes, pack::pack(&f).unwrap(), "the same folder gives the same file");
+    // No height is changed by the packing.
+    let same = |g: &Grid| {
+        let t = Tiles::open(pack::tiles(g).into()).unwrap().whole().unwrap();
+        (t.cells == g.cells, t.unit == g.unit, t.low == g.low) == (true, true, true)
+    };
+    assert!(same(&f.land.inner) && same(&f.land.fine[0]));
     let c = fairwhirl_content::course::open(&bytes).unwrap();
     for i in [0, 1, 2, 9] {
         let m = HoleMap::of(&c, i, 0);
