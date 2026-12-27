@@ -9,10 +9,11 @@ Both are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2
 - stages that were turned into SPIR-V while packing are taken from there (`finished`, see `crates/game/shaders.txt` and `cargo xtask shaders`). Their key covers every source and setting that goes into a stage, so a wrong one is never used, only a missing one made as before;
 - counts what preparing shaders costs (`cost`).
 
-`bevy_render`, changed in `src/render_resource/pipeline_cache.rs`, new `src/render_resource/kept.rs`:
+`bevy_render`, changed in `src/render_resource/pipeline_cache.rs` and `src/slab_allocator.rs`, new `src/render_resource/kept.rs`:
 
 - what the driver makes of the shaders is kept in a file for the next start, one for each graphics card and driver, with a checksum, and thrown away when a start with it did not get through;
 - finished stages go to Vulkan as they are;
+- `src/slab_allocator.rs`: the list of what is in a buffer for shapes takes 0.5 MB and not 4;
 - `SurfaceData::surface` in `src/view/window/mod.rs` gives the surface of the window to the game.
 
 Tests: `cargo test --manifest-path vendor/bevy_shader/Cargo.toml`.
