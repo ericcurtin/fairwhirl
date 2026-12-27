@@ -380,7 +380,7 @@ pub fn nav(
         } else if s != Screen::Play {
             out.write(Tapped(Tap::Back));
         } else if hud.paused {
-            out.write(Tapped(Tap::Act(Act::Resume)));
+            out.write(Tapped(if desk.help { Tap::Help } else { Tap::Act(Act::Resume) }));
         }
         return;
     }

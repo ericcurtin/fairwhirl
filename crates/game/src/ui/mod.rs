@@ -118,6 +118,8 @@ pub enum Tap {
     Fire,
     Port(u16),
     Spin,
+    /// The controls on the pause page, or the card again.
+    Help,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,6 +188,8 @@ pub struct Desk {
     /// Exported players found on this device.
     pub files: Vec<std::path::PathBuf>,
     pub from: Screen,
+    /// The pause page shows the controls.
+    pub help: bool,
 }
 
 impl Desk {
@@ -228,6 +232,7 @@ impl Default for Desk {
             rule: 0,
             files: vec![],
             from: Screen::Home,
+            help: false,
         }
     }
 }
@@ -807,7 +812,10 @@ fn serve(
                 }
             }
             Tap::Quit => _ = exit.write(AppExit::Success),
-            Tap::Act(a) => _ = acts.write(a),
+            Tap::Act(a) => {
+                desk.help &= a != Act::Resume;
+                acts.write(a);
+            }
             Tap::Golfer(i) => {
                 sound = "ui_move";
                 desk.golfer = i.min(book.golfers.len() - 1);
@@ -1094,6 +1102,7 @@ fn serve(
                 }
             }
             Tap::Spin => {}
+            Tap::Help => desk.help = !desk.help,
         }
         if matches!(tap, Tap::Go(_) | Tap::NewPlayer | Tap::Edit(_)) {
             desk.keys |= pads.used;

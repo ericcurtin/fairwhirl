@@ -72,6 +72,8 @@ pub struct Keys {
     ready: bool,
     /// Seconds that a direction for the spin in the air is held.
     turning: f32,
+    /// Seconds that the target has been moving.
+    moving: f32,
 }
 
 impl Keys {
@@ -290,7 +292,20 @@ pub fn read(
             let fine = if g.club == Club::Putter { 0.35 } else { 1.0 };
             acts.write(Act::Aim((turn * dt * fine * (3.0 + 22.0 * held.min(1.2))) as f64));
         }
-        let club = hands.step(Do::Club);
+        // Up and down of them move the target, and so do up and down of the keys with Shift.
+        let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+        let way = hands.held(Do::Far).x * shift as i32 as f32 + if with == Scheme::Left && !real { pads.cross().y } else { 0.0 };
+        k.moving = if way != 0.0 { k.moving + dt } else { 0.0 };
+        if way != 0.0 {
+            let pace = if g.club == Club::Putter { 1.5 } else { 8.0 + 30.0 * k.moving.min(1.2) };
+            acts.write(Act::Far((way * dt * pace) as f64));
+        }
+        if hands.just(Do::Kind) {
+            acts.write(if g.club == Club::Putter { Act::Preview } else { Act::Kind });
+        } else if hands.key(Do::Preview) {
+            acts.write(Act::Preview);
+        }
+        let club = if shift { 0 } else { hands.step(Do::Club) };
         if club != 0 {
             acts.write(Act::Club(-club.signum()));
         }
@@ -332,7 +347,7 @@ pub fn read(
                 let side = push(GamepadButton::DPadLeft, GamepadButton::DPadRight);
                 by += glam::DVec2::new(side, push(GamepadButton::DPadDown, GamepadButton::DPadUp)) * 0.25;
             }
-            if hands.button(Do::Straight) {
+            if hands.just(Do::Straight) {
                 by = -glam::DVec2::new(g.intent.shape, g.intent.spin);
             }
         }
@@ -350,14 +365,18 @@ pub fn read(
     let scale = 1.0 / (height * profile.settings.reach);
 
     let mut samples: Vec<Sample> = Vec::new();
-    let (mut began, mut ended) = (None, false);
-    let mut click = with == Scheme::Clicks && free && mouse.just_pressed(MouseButton::Left);
+    let (mut began, mut ended, mut cancelled) = (None, false, false);
+    // With three clicks the first one counts when it is let go, for until then it can still become a drag that aims.
+    // The other two count at once: they are about time.
+    let clicks = with == Scheme::Clicks;
+    let timed = clicks && k.bar.is_some();
+    let mut click = timed && free && mouse.just_pressed(MouseButton::Left);
 
     // Touch first: a finger owns the swing until it lifts.
     let mut points: Vec<Vec2> = Vec::new();
     for t in &touches {
         match t.phase {
-            TouchPhase::Started if with == Scheme::Clicks => click |= free,
+            TouchPhase::Started if timed => click |= free,
             TouchPhase::Started if g.pointer.finger.is_none() && free => {
                 g.pointer.finger = Some(t.id);
                 began = Some(t.position);
@@ -365,12 +384,12 @@ pub fn read(
             TouchPhase::Moved if g.pointer.finger == Some(t.id) => points.push(t.position),
             TouchPhase::Ended | TouchPhase::Canceled if g.pointer.finger == Some(t.id) => {
                 points.push(t.position);
-                ended = true;
+                (ended, cancelled) = (true, t.phase == TouchPhase::Canceled);
             }
             _ => {}
         }
     }
-    if g.pointer.finger.is_none() && with != Scheme::Clicks {
+    if g.pointer.finger.is_none() && !timed {
         if mouse.just_pressed(MouseButton::Left) && free {
             began = window.single().ok().and_then(|w| w.cursor_position()).or(moves.first().copied());
         }
@@ -382,15 +401,28 @@ pub fn read(
     if let Some(p) = began {
         let finger = g.pointer.finger;
         g.pointer = Pointer { finger, from: p, last: p, down: true, ..default() };
-        g.gesture.begin(Sample { t: now - dt as f64, x: 0.0, y: 0.0 });
+        if !clicks {
+            g.gesture.begin(Sample { t: now - dt as f64, x: 0.0, y: 0.0 });
+        }
     }
     // The first bit of the way says what it is going to be.
     let gone = points.last().map_or(Vec2::ZERO, |p| *p - g.pointer.from);
     let begins = g.stage == Stage::Aim && g.pointer.down && !g.pointer.aims && g.gesture.power() < 0.12;
-    if begins && gone.x.abs() > SLIP * height / 800.0 && gone.x.abs() > gone.y.abs() * 1.6 {
+    let slip = SLIP * height / 800.0;
+    g.pointer.swiped |= clicks && points.iter().any(|p| p.distance(g.pointer.from) > slip);
+    if begins && gone.x.abs() > slip && (clicks || gone.x.abs() > gone.y.abs() * 1.6) {
         g.gesture.cancel();
         g.motion = Motion::Address;
-        (g.pointer.aims, g.pointer.last) = (true, g.pointer.from + Vec2::X * gone.x.signum() * SLIP * height / 800.0);
+        (g.pointer.aims, g.pointer.last) = (true, g.pointer.from + Vec2::X * gone.x.signum() * slip);
+    }
+    // Seen from above the target follows the finger, both ways.
+    if g.view == 1 && g.stage == Stage::Aim && g.pointer.down && (!clicks || g.pointer.swiped) {
+        g.gesture.cancel();
+        g.pointer.aims = true;
+        if let Some(p) = points.last() {
+            let far = g.reach.map_or(100.0, |r| r.total.max(20.0)) as f32;
+            acts.write(Act::Far(((g.pointer.last.y - p.y) / height * far * 0.9) as f64));
+        }
     }
     if g.pointer.aims {
         if let Some(p) = points.last() {
@@ -403,7 +435,12 @@ pub fn read(
         }
         return;
     }
-    if let (true, None, Some(spots)) = (g.pointer.down, g.pointer.finger, fast) {
+    if clicks && g.pointer.down {
+        if ended {
+            click = !g.pointer.swiped && !cancelled;
+            g.pointer = default();
+        }
+    } else if let (true, None, Some(spots)) = (g.pointer.down, g.pointer.finger, fast) {
         let dots = window.single().map_or(1.0, |w| w.scale_factor());
         for (ago, d) in spots {
             let d = d / dots * scale;
@@ -422,7 +459,7 @@ pub fn read(
     // Controller: a stick is the club.
     let full = reach(g.guide(round.turn));
     // There is a boost where the longest pull is a full swing.
-    let whole = full as f64 >= FULL && g.club != Club::Putter;
+    let whole = full as f64 >= FULL && g.can_boost();
     let stick = match with {
         Scheme::Left => Some(0),
         Scheme::Right => Some(1),
@@ -547,7 +584,7 @@ pub fn read(
     if hit.is_none() {
         g.gesture.rest(resting);
     }
-    if was < 1.0 && g.gesture.heat() >= 1.0 && g.club != Club::Putter {
+    if was < 1.0 && g.gesture.heat() >= 1.0 && g.can_boost() {
         moments.write(Moment::Boost);
     }
     if let Some(strike) = hit {

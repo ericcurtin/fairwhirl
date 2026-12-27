@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
-use crate::app::{Conditions, Here, Past, ROUNDS_KEPT};
+use crate::app::{Conditions, Here, PREVIEWS, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
 use crate::people::act::{calm, draw, says, stay};
@@ -13,7 +13,7 @@ use fairwhirl_core::{
     likely::{Clues, Numbers, USUAL_PACE},
     progress::ClubShot,
     round::{Card, HolePlay, Putting, Tees, score_name},
-    swing::{FULL, Situation, putt_power, resolve},
+    swing::{FULL, LONG_PUTT, Situation, putt_power, putt_speed, resolve},
     units::MPH,
 };
 
@@ -45,6 +45,7 @@ pub fn begin(
             rules: Vec::new(),
             tees: p.settings.rule.tees,
             felt: default(),
+            previews: PREVIEWS,
         });
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
@@ -165,6 +166,10 @@ impl Game {
             heading: bot::heading(tee, first),
             club: Club::Driver,
             intent: Intent::default(),
+            kind: ShotKind::Full,
+            far: 0.0,
+            eased: None,
+            preview: None,
             advice: None,
             thinking: None,
             gesture: Gesture::default(),
@@ -229,6 +234,22 @@ impl Game {
         self.advice = Some(p);
     }
 
+    /// In the lesson every ball is a new one: on the tee, or for the last step on the green. A putt that is on its
+    /// way to the hole goes on from where it stopped.
+    fn lesson_ball(&mut self, putts: bool) {
+        let play = &mut self.plays[0];
+        if putts && play.lie == Surface::Green {
+            return;
+        }
+        *play = HolePlay::new(play.facts);
+        if putts {
+            let at = |d: DVec2| self.map.pin + d.normalize() * 4.0;
+            let sides = [DVec2::new(0.3, 1.0), DVec2::new(-0.6, 1.0), DVec2::new(1.0, 0.4), DVec2::new(-1.0, 0.2)];
+            let to = sides.map(at).into_iter().find(|p| self.map.surface(p.x, p.y) == Surface::Green).unwrap_or(at(DVec2::Y));
+            (play.ball, play.lie) = (DVec3::new(to.x, self.map.height(to.x, to.y), to.y), Surface::Green);
+        }
+    }
+
     /// Whoever's turn it is walks up to the ball.
     fn set_up(&mut self, round: &Round, pace: impl Fn(u64) -> Option<f64>, moments: &mut MessageWriter<Moment>) {
         let turn = round.turn;
@@ -242,6 +263,7 @@ impl Game {
         self.pending = None;
         self.gesture.cancel();
         self.intent = Intent::default();
+        (self.kind, self.far, self.preview) = (ShotKind::Full, 0.0, None);
         self.motion = Motion::Address;
         self.view = 0;
         self.grid = lie == Surface::Green;
@@ -279,6 +301,7 @@ impl Game {
             skill,
             intent: self.intent,
             assist: profile.settings.assist,
+            kind: self.kind.with(self.club),
         }
     }
 
@@ -353,8 +376,26 @@ pub fn acts(
                     g.club = g.club.step(by);
                 }
                 g.chosen = Some(g.club);
+                g.kind = g.kind.with(g.club);
+                g.preview = None;
             }
-            Act::Aim(deg) if aiming => g.heading += deg.to_radians(),
+            Act::Aim(deg) if aiming => {
+                g.heading += deg.to_radians();
+                g.preview = None;
+            }
+            Act::Far(by) if aiming && !round.with_sensor => {
+                let most = if g.club == Club::Putter { 6.0 } else { 80.0 };
+                g.far = (g.far + by).clamp(-most, most);
+                g.preview = None;
+            }
+            Act::Kind if aiming && !round.with_sensor && g.club != Club::Putter => g.kind = g.kind.next(g.club),
+            Act::Preview if aiming && g.club == Club::Putter && !round.with_sensor && g.preview.is_none() => {
+                let turn = round.turn;
+                if round.players[turn].previews > 0 {
+                    round.players[turn].previews -= 1;
+                    g.preview = Some((roll_ahead(&g, turn), 0.0));
+                }
+            }
             Act::Shape(shape, spin) if aiming => g.intent = Intent { shape: shape.clamp(-1.0, 1.0), spin: spin.clamp(-1.0, 1.0) },
             Act::View if aiming => g.view = (g.view + 1) % 3,
             Act::Grid => g.grid = !g.grid,
@@ -378,6 +419,7 @@ pub fn acts(
                 g.chosen = None;
                 if let Some(p) = g.advice {
                     (g.club, g.heading, g.intent) = (p.club, p.heading, Intent::default());
+                    (g.kind, g.far) = (ShotKind::Full, 0.0);
                 } else {
                     g.heading = bot::heading(g.play(round.turn).ball, g.map.pin);
                 }
@@ -478,7 +520,7 @@ pub fn acts(
 }
 
 /// Collects the caddie's advice and works out how far the chosen club goes.
-pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res<Profile>) {
+pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res<Profile>, time: Res<Time>) {
     let (Some(mut g), Some(round)) = (game, round) else { return };
     if let Some(task) = &mut g.thinking
         && let Some((p, bag)) = block_on(poll_once(task))
@@ -499,7 +541,15 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
         return;
     }
     let r = |v: f64, k: f64| (v * k).round() as i64;
-    let key = (g.club, r(g.heading, 700.0), r(g.intent.shape, 20.0), r(g.intent.spin, 20.0));
+    if let Some(p) = &mut g.preview {
+        p.1 += time.delta_secs();
+        if p.1 > PREVIEW {
+            g.preview = None;
+        }
+    }
+    ease(&mut g, &round, &profile);
+    let bend = r(g.intent.shape, 20.0) * 1000 + r(g.intent.spin, 20.0);
+    let key = (g.club, r(g.heading, 700.0), bend, r(g.far, 5.0) * 10 + g.kind as i64);
     if let Some(task) = &mut g.reaching {
         let Some(r) = block_on(poll_once(task)) else { return };
         (g.reach, g.reaching) = (Some(r), None);
@@ -543,16 +593,77 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
 fn guide(g: &Game, play: &HolePlay, turn: usize) -> f64 {
     if g.club == Club::Putter {
         // Uphill needs more, downhill less.
-        let d = play.to_pin();
+        let d = play.to_pin() + g.far;
         let rise = g.map.height(g.map.pin.x, g.map.pin.y) - play.ball.y;
         let roll = Surface::Green.feel().roll;
         return putt_power((d + rise / roll * 0.95 + 0.35).max(0.3)).clamp(0.05, 1.0);
     }
-    if let Some(p) = g.advice.filter(|p| p.club == g.club) {
-        return p.power.clamp(0.05, 1.0);
+    if g.kind.with(g.club) != ShotKind::Full {
+        return g.eased.map_or(1.0, |e| e.1);
     }
-    let want = play.to_pin() / g.bag(turn).keeps(play.lie);
-    g.bag(turn).power_for(g.club, want).clamp(0.05, 1.0)
+    let (bag, keeps) = (g.bag(turn), g.bag(turn).keeps(play.lie));
+    if let Some(p) = g.advice.filter(|p| p.club == g.club) {
+        if g.far == 0.0 {
+            return p.power.clamp(0.05, 1.0);
+        }
+        return bag.power_for(g.club, (bag.carry(g.club, p.power) + g.far / keeps).max(1.0)).clamp(0.05, 1.0);
+    }
+    // From here the caddie would only go so far. A target that was moved is meant from there.
+    let goal = g.advice.filter(|_| g.far != 0.0).map_or(play.to_pin(), |p| p.target.distance(play.ball)) + g.far;
+    bag.power_for(g.club, goal.max(1.0) / keeps).clamp(0.05, 1.0)
+}
+
+/// The pull for a pitch, a chip and so on: tried out on level ground, as the lie and the slope let it fly.
+fn ease(g: &mut Game, round: &Round, profile: &Profile) {
+    let kind = g.kind.with(g.club);
+    if kind == ShotKind::Full || round.with_sensor {
+        return;
+    }
+    let play = g.play(round.turn);
+    let rise = g.map.height(g.map.pin.x, g.map.pin.y) - play.ball.y;
+    let goal = (play.to_pin() + g.far + rise * 0.9).max(1.0);
+    let key = (g.club, kind as i64, (goal * 5.0) as i64, (g.heading * 200.0) as i64);
+    if g.eased.is_some_and(|e| e.0 == key) {
+        return;
+    }
+    let mut sit = g.situation(round, profile);
+    sit.skill.control = 1.0;
+    // A chip and a punch run to the flag, the others fly there.
+    let runs = matches!(kind, ShotKind::Chip | ShotKind::Punch);
+    let far = |power: f64| {
+        let l = resolve(&Strike { power, ..default() }, &sit, &mut Rng::new(0)).0;
+        let mut sim = Sim::new(DVec3::ZERO, l, 0.0, Air { wind: DVec2::ZERO, ..g.air }, None);
+        let ground = fairwhirl_core::ground::Flat(if runs { Surface::Green } else { Surface::Fairway });
+        sim.finish(&ground);
+        if runs { sim.total() } else { sim.carry() + 0.5 }
+    };
+    let (mut low, mut high) = (0.05, 1.0);
+    for _ in 0..8 {
+        let mid = (low + high) * 0.5;
+        if far(mid) < goal { low = mid } else { high = mid }
+    }
+    g.eased = Some((key, high));
+}
+
+/// Seconds that the way of a putt is shown.
+pub const PREVIEW: f32 = 6.0;
+
+/// A putt to the mark, struck straight, as it would roll from here.
+fn roll_ahead(g: &Game, turn: usize) -> Vec<Vec3> {
+    let play = g.play(turn);
+    let power = guide(g, play, turn);
+    let l = Launch { speed: putt_speed(power * power * LONG_PUTT), ..default() };
+    let mut sim = Sim::new(play.ball, l, g.heading, g.air, Some(g.map.pin));
+    sim.turf = g.turf;
+    let mut path = vec![play.ball.as_vec3()];
+    while !sim.ball.phase.done() {
+        sim.step(&*g.map, &mut |_| {});
+        let p = sim.ball.pos.as_vec3();
+        if p.distance(path[path.len() - 1]) > 0.08 {
+            path.push(p);
+        }
+    }
+    path
 }
 
 /// Moves from stage to stage.
@@ -567,6 +678,7 @@ pub fn advance(
     mut next: ResMut<NextState<Screen>>,
     mut moments: MessageWriter<Moment>,
     (mut toasts, mut cheers): (MessageWriter<Toast>, MessageWriter<Cheer>),
+    lesson: Option<Res<lesson::Lesson>>,
 ) {
     let (Some(mut g), Some(mut round)) = (game, round) else { return };
     if hud.paused {
@@ -628,6 +740,9 @@ pub fn advance(
                 if g.plays.iter().all(|p| p.finished.is_some()) {
                     hole_over(&mut g, &round, &mut moments);
                 } else {
+                    if round.plan.mode == Mode::Lesson {
+                        g.lesson_ball(lesson.is_some_and(|l| l.putts()));
+                    }
                     let pace = |who| roster.find(&profile, who).and_then(|o| o.progress.pace);
                     g.next_shot(&mut round, pace, &mut moments);
                 }
@@ -1054,7 +1169,7 @@ pub fn report(
     }
     h.bar = g.bar.map(|b| b.1);
     h.taps = if g.bar.is_none() { (g.load * 3.0).round() as u8 } else { 0 };
-    let whole = g.club != Club::Putter && h.power >= FULL;
+    let whole = g.can_boost() && h.power >= FULL;
     h.heat = g.gesture.heat().max(g.load) * whole as u8 as f64;
     h.slant = if g.stage == Stage::Swing { g.gesture.slant() } else { 0.0 };
     h.way_up = g.last.filter(|_| g.stage == Stage::Flight && g.clock < 0.75).map(|s| (s.line, s.boosted() > 0.0));
@@ -1067,6 +1182,8 @@ pub fn report(
     let st = bot::stance(&*g.map, play.ball, g.heading);
     h.slope = (st.up, st.side);
     h.putting = g.club == Club::Putter;
+    h.above = g.view == 1;
+    (h.kind, h.previews) = (g.kind.with(g.club), round.players[round.turn].previews);
     h.grid = g.grid && play.lie == Surface::Green;
     if h.putting {
         let (b, r) = read_putt(&g, play);
@@ -1245,6 +1362,7 @@ mod tests {
             rules: vec![],
             tees: Tees::Back,
             felt: default(),
+            previews: PREVIEWS,
         };
         let rule = me.settings.rule;
         app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, rule, with_sensor: sensor, plan });

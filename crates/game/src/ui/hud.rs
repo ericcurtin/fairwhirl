@@ -13,7 +13,7 @@ use fairwhirl_core::{
     Club, Surface,
     bests::Size,
     round::{Outcome, par_text},
-    swing::Contact,
+    swing::{Contact, ShotKind},
     units::Units,
 };
 use fairwhirl_sensors::{State as Link, Status};
@@ -510,6 +510,7 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         one(p, Icon::Bulb, "Caddie", Tap::Act(Act::Suggest), |s| !s.h.putting);
         one(p, Icon::Eye, "View", Tap::Act(Act::View), |_| true);
         one(p, Icon::Replay, "Mulligan", Tap::Act(Act::Mulligan), |s| s.h.again && s.real());
+        one(p, Icon::Putter, "Preview", Tap::Act(Act::Preview), |s| s.h.putting && s.h.previews > 0 && !s.real());
         one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green);
         drops(p, t, Stage::Aim);
     });
@@ -587,6 +588,24 @@ fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             .with_children(|p| {
                 live(p, t, SMALL, Face::Bold, Color::WHITE, slope_words);
             });
+        });
+        // The kind of shot: a press takes the next one.
+        p.spawn((
+            Node { padding: UiRect::axes(px(12), px(7)), border_radius: round(18.0), ..row(8.0) },
+            glass(),
+            Solid,
+            Press { tap: Tap::Act(Act::Kind), grow: 1.05 },
+            UiTransform::default(),
+            When(|s| {
+                s.h.stage == Stage::Aim
+                    && !s.h.putting
+                    && !s.real()
+                    && s.h.kind.next(s.h.club.unwrap_or(Club::Driver)) != s.h.kind
+            }),
+        ))
+        .with_children(|p| {
+            icon(p, t, Icon::Replay, 15.0, hue(SUN));
+            live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("{} shot", s.h.kind.name()));
         });
         // Club.
         p.spawn(Node { ..row(8.0) }).with_children(|p| {
@@ -875,7 +894,13 @@ fn gauge(p: &mut Kids, t: &Theme) {
             p.spawn((
                 pinned(Node { height: percent(13), ..fill(false) }),
                 BackgroundColor(Color::NONE),
-                Tint(|s| if s.h.putting { Color::NONE } else { fade(0xFF3B30, 0.30 + 0.70 * s.h.heat as f32) }),
+                Tint(|s| {
+                    if s.h.putting || s.h.kind != ShotKind::Full {
+                        Color::NONE
+                    } else {
+                        fade(0xFF3B30, 0.30 + 0.70 * s.h.heat as f32)
+                    }
+                }),
             ));
             p.spawn((pinned(fill(true)), slope(0xFFE08A, 0xFFB51F), Tall(|s| s.h.pull as f32), When(|s| !boosted(s))));
             p.spawn((pinned(fill(true)), slope(0xFF8A5C, 0xFF2D2D), Tall(|s| s.h.pull as f32), When(boosted)));
@@ -951,6 +976,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
             let e = live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
                 match s.h.stage {
                     _ if s.h.way_up.is_some() => bent(s),
+                    Stage::Aim if s.h.above => "Move",
                     Stage::Aim if s.me.settings.with == Scheme::Clicks => "Press",
                     Stage::Aim => "Pull",
                     _ if s.h.bar == Some(true) => "At the top",
@@ -967,8 +993,13 @@ fn gauge(p: &mut Kids, t: &Theme) {
     });
 }
 
-/// What the slant of the way up makes of the shot.
+/// What the slant of the way up makes of the shot. A power that was not enough for the target, or too much, comes first.
 fn bent(s: &See) -> &'static str {
+    match s.h.power / s.h.guide.max(0.05) {
+        k if k < 0.9 => return "Too soft",
+        k if k > 1.12 => return "Too hard",
+        _ => {}
+    }
     let line = s.h.way_up.map_or(0.0, |w| w.0);
     let draw = (line > 0.0) != s.me.settings.left_handed;
     match (line.abs(), draw) {
@@ -1000,12 +1031,23 @@ fn twist(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             }
         });
         p.spawn(row(9.0)).with_children(|p| {
+            // Four ways to swipe. It is no ball, or it would look like the one for the curve before the shot.
             p.spawn((
-                ImageNode { image: t.ball.clone(), ..default() },
-                Node { width: px(d), height: px(d), border_radius: round(d), ..default() },
-                BoxShadow::new(fade(0x05101F, 0.45), px(0), px(4), px(0), px(14)),
+                Node { width: px(d), height: px(d), border_radius: round(d), border: UiRect::all(px(2)), ..default() },
+                glass(),
             ))
-            .with_children(|p| dot(p, d, |s| s.h.twist.map_or(Vec2::ZERO, |w| w.0.as_vec2())));
+            .with_children(|p| {
+                let (size, mid) = (d * 0.26, d * 0.37 - 2.0);
+                for (i, x, y) in [(Icon::Up, 0.0, -1.0), (Icon::Down, 0.0, 1.0), (Icon::Left, -1.0, 0.0), (Icon::Right, 1.0, 0.0)]
+                {
+                    let (left, top) = (px(mid + x * d * 0.33), px(mid + y * d * 0.33));
+                    p.spawn((
+                        pinned(Node { width: px(size), height: px(size), left, top, ..default() }),
+                        ImageNode { image: t.icons.get(&i).cloned().unwrap_or_default(), color: fade(WHITE, 0.75), ..default() },
+                    ));
+                }
+                dot(p, d - 4.0, SUN, |s| s.h.twist.map_or(Vec2::ZERO, |w| w.0.as_vec2()));
+            });
             p.spawn((
                 Node { width: px(12), height: px(d), border_radius: round(6.0), border: UiRect::all(px(2)), ..default() },
                 glass(),
@@ -1022,7 +1064,7 @@ fn twist(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
 }
 
 /// The mark on a ball.
-fn dot(p: &mut Kids, d: f32, at: fn(&See) -> Vec2) {
+fn dot(p: &mut Kids, d: f32, ink: u32, at: fn(&See) -> Vec2) {
     p.spawn((
         pinned(Node {
             width: px(22),
@@ -1033,7 +1075,7 @@ fn dot(p: &mut Kids, d: f32, at: fn(&See) -> Vec2) {
             border: UiRect::all(px(3)),
             ..default()
         }),
-        BackgroundColor(hue(CORAL)),
+        BackgroundColor(hue(ink)),
         BorderColor::all(Color::WHITE),
         BoxShadow::new(fade(INK, 0.4), px(0), px(2), px(0), px(5)),
         UiTransform::default(),
@@ -1067,7 +1109,7 @@ fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             Press { tap: Tap::Spin, grow: 1.0 },
             UiTransform::default(),
         ))
-        .with_children(|p| dot(p, d, |s| Vec2::new(s.h.shape as f32, s.h.spin as f32)));
+        .with_children(|p| dot(p, d, CORAL, |s| Vec2::new(s.h.shape as f32, s.h.spin as f32)));
     });
 }
 /// How far it goes, and where it is, right and up.

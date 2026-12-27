@@ -6,6 +6,7 @@ pub mod input;
 pub mod lesson;
 pub mod pointer;
 mod steps;
+pub use steps::PREVIEW;
 pub mod stick;
 
 use crate::{
@@ -28,7 +29,7 @@ use fairwhirl_core::{
     ground::Lies,
     progress::{Fact, Filed, Gain, Stamp},
     round::{HolePlay, Outcome},
-    swing::{Contact, Gesture, Intent, Strike},
+    swing::{Contact, Gesture, Intent, ShotKind, Strike},
 };
 use glam::{DVec2, DVec3};
 use std::sync::Arc;
@@ -214,6 +215,13 @@ pub struct Game {
     pub heading: f64,
     pub club: Club,
     pub intent: Intent,
+    pub kind: ShotKind,
+    /// How far the player has moved the target, metres.
+    pub far: f64,
+    /// The pull for a kind of shot that is no full swing, and what it was worked out for.
+    eased: Option<((Club, i64, i64, i64), f64)>,
+    /// The way of the putt as it would roll, and for how long it has been shown.
+    pub preview: Option<(Vec<Vec3>, f32)>,
     pub advice: Option<bot::Plan>,
     /// Advice, and the clubs again if the player hits further or shorter than was thought.
     pub thinking: Option<Task<(bot::Plan, Option<Bag>)>>,
@@ -316,6 +324,21 @@ pub struct Reading {
 }
 
 impl Game {
+    /// Only a full swing has a boost.
+    pub fn can_boost(&self) -> bool {
+        self.club != Club::Putter && self.kind.with(self.club) == ShotKind::Full
+    }
+    /// What the body does: a chip is a small swing, however far the ball in the meter goes.
+    pub fn body(&self) -> Motion {
+        let k = self.kind.with(self.club).top() as f32;
+        match self.motion {
+            Motion::Back(p) => Motion::Back(p * k),
+            Motion::Flick(t, p) => Motion::Flick(t, p * k),
+            Motion::Down(t, p) => Motion::Down(t, p * k),
+            Motion::Through(t, p) => Motion::Through(t, p * k),
+            m => m,
+        }
+    }
     pub fn play(&self, turn: usize) -> &HolePlay {
         &self.plays[turn.min(self.plays.len() - 1)]
     }
@@ -526,6 +549,7 @@ mod tests {
                 rules: vec![],
                 tees: default(),
                 felt: default(),
+                previews: 0,
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {

@@ -743,7 +743,7 @@ fn act(
                         Motion::Through(t, p)
                     }
                 } else {
-                    g.motion
+                    g.body()
                 };
                 // Nobody slides over the course: at another ball the pose starts afresh.
                 if at.distance(was) > 1.0 {

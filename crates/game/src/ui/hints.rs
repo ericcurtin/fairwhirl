@@ -32,7 +32,7 @@ fn page(s: Screen, paused: bool, focus: &Focus, desk: &Desk) -> Line {
     }
     match s {
         Screen::Title => {}
-        Screen::Play if paused => v.push((&[East], "Carry on")),
+        Screen::Play if paused => v.push((&[East], if desk.help { "Back" } else { "Carry on" })),
         Screen::Play => v.push((&[Start], "Menu")),
         _ => v.push((&[East], "Back")),
     }
@@ -102,10 +102,18 @@ fn shot(h: &Hud, real: bool, keys: &Keys, with: Scheme) -> Line {
             if !real || h.putting {
                 v.push(say(Do::Swing));
             }
-            v.push(if real { (&[LeftStick, Sides], "Aim") } else { say(Do::Aim) });
+            v.push(match (real, with) {
+                (true, _) => (&[LeftStick, Sides], "Aim"),
+                (_, Scheme::Left) => (&[Cross], "Target"),
+                _ => say(Do::Aim),
+            });
             v.push(say(Do::Club));
             if !real && !h.putting {
                 v.push(say(Do::Shape));
+                v.push(say(Do::Kind));
+            }
+            if !real && h.putting && h.previews > 0 {
+                v.push(say(Do::Preview));
             }
             let last = h.guess.filter(|_| real && !h.putting);
             // The line has an end.
@@ -209,7 +217,7 @@ fn sign(p: &mut Kids, t: &Theme, s: Sign, k: f32) {
                 }
             });
         }
-        Cross | Sides | Up | Down => {
+        Cross | Sides | Ends | Up | Down => {
             p.spawn(square).with_children(|p| {
                 for (x, y) in [(0.0, 7.5), (7.5, 0.0), (-7.5, 0.0), (0.0, -7.5)] {
                     dot(
@@ -218,7 +226,12 @@ fn sign(p: &mut Kids, t: &Theme, s: Sign, k: f32) {
                         y,
                         7.0,
                         1.5,
-                        if s == Cross || (s == Sides && y == 0.0) || (s == Up && y < 0.0) || (s == Down && y > 0.0) {
+                        if s == Cross
+                            || (s == Sides && y == 0.0)
+                            || (s == Ends && x == 0.0)
+                            || (s == Up && y < 0.0)
+                            || (s == Down && y > 0.0)
+                        {
                             hue(SUN)
                         } else {
                             dim
@@ -228,8 +241,8 @@ fn sign(p: &mut Kids, t: &Theme, s: Sign, k: f32) {
                 dot(p, 0.0, 0.0, 8.0, 0.0, dim);
             });
         }
-        L | R | LeftStick | RightStick | RightClick => {
-            let stick = matches!(s, LeftStick | RightStick | RightClick);
+        L | R | LeftStick | RightStick | LeftClick | RightClick => {
+            let stick = matches!(s, LeftStick | RightStick | LeftClick | RightClick);
             let shape = if stick {
                 round(12.0)
             } else {
@@ -249,7 +262,7 @@ fn sign(p: &mut Kids, t: &Theme, s: Sign, k: f32) {
             };
             let (back, ink) = if stick { (Color::NONE, hue(SUN)) } else { (hue(SUN), hue(INK)) };
             p.spawn((n, BackgroundColor(back), BorderColor::all(hue(SUN)))).with_children(|p| {
-                text(p, t, if matches!(s, L | LeftStick) { "L" } else { "R" }, 14.0 * k, Face::Heavy, ink);
+                text(p, t, if matches!(s, L | LeftStick | LeftClick) { "L" } else { "R" }, 14.0 * k, Face::Heavy, ink);
             });
         }
         Start => {

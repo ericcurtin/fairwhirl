@@ -8,7 +8,8 @@ use super::{
     menus::{level_chip, shade, top},
     players::{badge, name_line},
 };
-use crate::app::{Act, Mode, Player, Screen, Seat, SensorKind};
+use crate::app::{Act, Mode, Player, Scheme, Screen, Seat, SensorKind};
+use crate::play::binds::{Do, TABLE};
 use bevy::prelude::*;
 use fairwhirl_core::{
     bests::{Feat, Kind, What},
@@ -341,6 +342,44 @@ pub fn scroller(p: &mut Kids, name: &'static str, gap: f32, fill: impl FnOnce(&m
     .with_children(fill);
 }
 
+/// What does what, for the thing that is used right now: the buttons of a controller, or mouse, touch and keys.
+fn controls(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    let with = c.me.settings.with;
+    let pad = t.foot > 0.0;
+    let line = |p: &mut Kids, cells: [String; 3], face: Face, ink: Color, back: Color| {
+        p.spawn((
+            Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(12.0), flex_shrink: 0.0, ..row(14.0) },
+            BackgroundColor(back),
+        ))
+        .with_children(|p| {
+            let wide = if pad { [270.0, 460.0, 0.0] } else { [230.0, 250.0, 250.0] };
+            for ((s, w), f) in cells.into_iter().zip(wide).zip([Face::Bold, face, face]).filter(|x| x.0.1 > 0.0) {
+                let w = if t.small { w * 0.92 } else { w };
+                p.spawn(Node { width: px(w * t.text.min(1.2)), ..row(0.0) }).with_children(|p| {
+                    text(p, t, s, SMALL + 1.0, f, ink);
+                });
+            }
+        });
+    };
+    let head = if pad { ["", "Controller", ""] } else { ["", "Mouse or touch", "Keyboard"] };
+    line(p, head.map(String::from), Face::Bold, hue(MUTED), Color::NONE);
+    for r in &TABLE {
+        let cells = if pad {
+            [r.text.into(), r.buttons(with), String::new()]
+        } else {
+            // The docs set the names of buttons in bold.
+            let clicks = with == Scheme::Clicks && matches!(r.what, Do::Swing | Do::Boost);
+            let hand = if clicks { r.key.replace("Space", "Click") } else { r.hand.replace("**", "") };
+            [r.text.into(), hand, r.key.into()]
+        };
+        if cells[1].is_empty() {
+            continue;
+        }
+        line(p, cells, Face::Semi, hue(INK), hue(WHITE));
+    }
+}
+
 /// Every hole and every player.
 pub fn scorecard(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player]) {
     let t = c.t;
@@ -424,10 +463,18 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
         ))
         .with_children(|p| {
             p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(20.0) }).with_children(|p| {
-                text(p, t, "Paused", TITLE, Face::Slant, hue(INK));
-                let e = button(p, t, Style::Main, Some(Icon::Play), "Carry on", Tap::Act(Act::Resume));
-                p.commands_mut().entity(e).insert(Begin);
+                text(p, t, if c.desk.help { "Controls" } else { "Paused" }, TITLE, Face::Slant, hue(INK));
+                p.spawn(row(10.0)).with_children(|p| {
+                    let (icon, words) = if c.desk.help { (Icon::Left, "Back") } else { (Icon::Lesson, "Controls") };
+                    button(p, t, Style::Light, Some(icon), words, Tap::Help);
+                    let e = button(p, t, Style::Main, Some(Icon::Play), "Carry on", Tap::Act(Act::Resume));
+                    p.commands_mut().entity(e).insert(Begin);
+                });
             });
+            if c.desk.help {
+                scroller(p, "controls", 4.0, |p| controls(p, c));
+                return;
+            }
             scroller(p, "pause", if t.small { 9.0 } else { 14.0 }, |p| {
                 if r.plan.mode == Mode::Stroke {
                     scorecard(p, c, &pars(c), &r.players);

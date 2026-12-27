@@ -8,7 +8,7 @@ use fairwhirl_core::{
     flight::yardage,
     ground::Lies,
     round::{HolePlay, HoleResult, PuttRule},
-    swing::{Assist, Intent, Situation, Skill, Stance, Strike, resolve},
+    swing::{Assist, Intent, ShotKind, Situation, Skill, Stance, Strike, resolve},
 };
 use glam::{DVec2, DVec3};
 
@@ -212,7 +212,8 @@ pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air, full:
 /// The launch of a clean swing with no luck involved.
 pub fn expected(club: Club, power: f64, lie: Surface, skill: Skill, stance: Stance) -> Launch {
     let steady = Skill { control: 1.0, ..skill };
-    let sit = Situation { club, lie, stance, skill: steady, intent: Intent::default(), assist: Assist::Relaxed };
+    let sit =
+        Situation { club, lie, stance, skill: steady, intent: Intent::default(), assist: Assist::Relaxed, kind: ShotKind::Full };
     let mut l = resolve(&Strike { power, line: 0.0, ..Default::default() }, &sit, &mut Rng::new(0)).0;
     l.direction = -stance.side.clamp(-20.0, 20.0) * 0.25;
     l
@@ -299,6 +300,7 @@ pub fn play_with(
             skill: bag.skill,
             intent: Intent::default(),
             assist: Assist::Standard,
+            kind: ShotKind::Full,
         };
         let (l, _) = resolve(&strike, &sit, rng);
         let mut sim = Sim::new(play.ball, l, p.heading, air, Some(map.pin));

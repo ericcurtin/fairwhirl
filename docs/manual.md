@@ -154,7 +154,7 @@ Would you rather press than pull? The keyboard always works like this, and with 
 2. **Press at the mark.** That is your power. The whole way takes a little over a second. In the red end you get the boost.
 3. **Press when the ball is back at the top.** A little early is a fade, a little late a draw, a lot is too much.
 
-With clicks a drag does not aim yet: use the left and right keys, or the stick.
+A drag aims here too. That is why the first press only counts when you let go, and the other two at once.
 
 You can also hold the key and let go at the mark for step 2. If you wait too long, the ball comes back up and nothing has happened.
 
@@ -168,15 +168,19 @@ You can also hold the key and let go at the mark for step 2. If you wait too lon
 | Power boost | Hold still at the bottom until the meter is red |
 | Spin in the air | Swipe while the ball flies |
 | Aim | Drag to the left or right |
+| Target nearer, further | **View** (the eye), then drag it |
 | Club | Arrows beside the club |
+| Kind of shot | Button above the club |
 | Curve and height | Drag the dot on the ball, lower right |
+| Curve and height back to none | Drag the dot to the middle |
 | Caddie's club and line | **Caddie** (the lamp) |
 | Look from above, at the green, and back | **View** (the eye) |
-| Slope of the green | **Slope** (the grid), on the green |
+| Slope, on the green | **Slope** (the grid) |
+| The way of the putt | **Preview** (the putter) |
 | Skip, go on | Press anywhere |
 | Replay | Round arrow, after the shot |
 | The other place to drop after water | Button on the right |
-| Hit it again, in practice | On the pause page |
+| Hit it again, in practice and with a launch monitor | On the pause page |
 | Pause | Button with three lines |
 
 Sideways aims, down swings: the first bit of your move decides. Putts turn more finely than long shots.
@@ -185,20 +189,24 @@ Sideways aims, down swings: the first bit of your move decides. Putts turn more 
 
 | On the course | Keyboard |
 | --- | --- |
-| Swing | Space, three times: start, power, strike |
-| Power boost | Stop the bar in its red end |
-| Spin while the ball flies | Arrow keys |
-| Aim | Left and right, or A and D |
-| Shorter or longer club | Down and up, or S and W |
-| Curve to a side, low or high | Q and E, F and R |
+| Swing | Space three times: start, power at the mark, strike when the ball is back at the top |
+| Power boost | Set the power in the red end |
+| Spin in the air | Arrow keys while the ball flies |
+| Aim | Left and right |
+| Target nearer, further | Shift with up and down |
+| Club | Up and down |
+| Kind of shot | T |
+| Curve and height | Q and E, R and F |
+| Curve and height back to none | 0 |
+| Caddie's club and line | C |
 | Look from above, at the green, and back | V |
-| The caddie's club and line | C |
-| Slope of the green | G |
+| Slope, on the green | G |
+| The way of the putt | B |
 | Skip, go on | Enter or Space |
-| Replay, after the shot | R |
+| Replay | R, after the shot |
 | The other place to drop after water | X |
-| A mulligan, in practice and with a launch monitor | M |
-| Pause | Escape or P |
+| Hit it again, in practice and with a launch monitor | M |
+| Pause | Esc or P |
 
 In the menus the arrow keys move, Enter chooses and Escape goes back.
 
@@ -208,20 +216,23 @@ Press any button and a line at the bottom of the screen shows what the buttons d
 
 | On the course | Left stick (usual) | Right stick | Three clicks |
 | --- | --- | --- | --- |
-| Swing | Left stick | Right stick, Lower button | Lower button |
+| Swing | Left stick | Right stick, lower button | Lower button |
 | Power boost | Lower button, three times while the club goes back | Lower button, three times while the club goes back | – |
-| Spin while the ball flies | Lower button and Left stick, together | Lower button and Left stick, together | Lower button and Left stick, together |
+| Spin in the air | Lower button and left stick, together | Lower button and left stick, together | Lower button and left stick, together |
 | Aim | Left and right of the directional buttons | Left stick | Left stick |
-| Shorter or longer club | Left shoulder button, Right shoulder button | Left shoulder button, Right shoulder button | Left shoulder button, Right shoulder button |
-| Curve to a side, low or high | Right stick | Directional buttons | Directional buttons |
-| Straight again | Right stick pressed in | – | – |
+| Target nearer, further | Up and down of the directional buttons | – | – |
+| Club | Left shoulder button, right shoulder button | Left shoulder button, right shoulder button | Left shoulder button, right shoulder button |
+| Kind of shot | Left button | Left stick pressed in | Left stick pressed in |
+| Curve and height | Right stick | Directional buttons | Directional buttons |
+| Curve and height back to none | Right stick pressed in | – | – |
+| Caddie's club and line | Upper button | Upper button | Upper button |
 | Look from above, at the green, and back | Left stick, pushed up | Left button | Left button |
-| The caddie's club and line | Upper button | Upper button | Upper button |
-| Slope of the green | Right button | Right button | Right button |
+| Slope, on the green | Right button | Right button | Right button |
+| The way of the putt | Left button, on the green | Left stick pressed in, on the green | Left stick pressed in, on the green |
 | Skip, go on | Lower button | Lower button | Lower button |
-| Replay, after the shot | Left button | Left button | Left button |
+| Replay | Left button, after the shot | Left button, after the shot | Left button, after the shot |
 | The other place to drop after water | Right button | Right button | Right button |
-| A mulligan, in practice and with a launch monitor | Upper button, after the shot | Upper button, after the shot | Upper button, after the shot |
+| Hit it again, in practice and with a launch monitor | Upper button, after the shot | Upper button, after the shot | Upper button, after the shot |
 | Pause | Menu button | Menu button | Menu button |
 
 **Settings**, **Swing with** chooses the column.

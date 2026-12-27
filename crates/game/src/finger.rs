@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! finger aim 0.2 | finger swing 0.9 line=5 hold=0.6 | finger swipe 1 -0.5 | finger tap | finger play | finger play off
-//! mouse swing 0.9 | mouse play | keys swing 0.9 | keys play
+//! mouse swing 0.9 | mouse play | keys swing 0.9 | keys play | keys key ArrowUp 0.5 shift
 //! ```
 
 use crate::{
@@ -96,8 +96,9 @@ impl Finger {
         self.todo.extend([(0.0, Some(Vec2::ZERO)), (0.25, Some(to)), (0.02, None)]);
     }
 
-    fn aim(&mut self, share: f32) {
-        self.todo.extend([(0.0, Some(Vec2::ZERO)), (0.4, Some(Vec2::X * share)), (0.05, None)]);
+    /// Right and up are positive.
+    fn aim(&mut self, way: Vec2) {
+        self.todo.extend([(0.0, Some(Vec2::ZERO)), (0.4, Some(way * Vec2::new(1.0, -1.0))), (0.05, None)]);
     }
 
     fn tap(&mut self) {
@@ -117,12 +118,29 @@ impl Finger {
             "swing" => self.swing(num(1, 1.0), key("line", 0.0), key("hold", 0.12), reach),
             "swipe" => self.swipe(Vec2::new(num(1, 0.0), num(2, 0.0))),
             "tap" => self.tap(),
-            "aim" => self.aim(num(1, 0.1)),
+            "key" => match words.get(1).copied().and_then(key_named) {
+                Some(k) => {
+                    // For how long, and with Shift.
+                    let shift = words.contains(&"shift").then_some(KeyCode::ShiftLeft);
+                    self.keys.extend(shift.map(|s| (0.0, s, true)));
+                    self.keys.extend([(0.0, k, true), (num(2, 0.06), k, false)]);
+                    self.keys.extend(shift.map(|s| (0.0, s, false)));
+                    self.keys.push_back((0.06, k, false));
+                }
+                None => return false,
+            },
+            "aim" => self.aim(Vec2::new(num(1, 0.0), num(2, 0.0))),
             "play" => self.auto = (words.get(1) != Some(&"off")).then(Auto::default),
             _ => return false,
         }
         true
     }
+}
+
+/// The keys that scripts press by name.
+fn key_named(name: &str) -> Option<KeyCode> {
+    let all = crate::play::binds::TABLE.iter().flat_map(|r| r.keys);
+    all.copied().find(|k| format!("{k:?}") == name)
 }
 
 /// Plays one hole after the other. Now and then with a boost, and with spin in the air.

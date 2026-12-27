@@ -481,6 +481,19 @@ fn marks(
             };
             s.quad([q(-1.0, -1.0), q(1.0, -1.0), q(-1.0, 1.0), q(1.0, 1.0)], [[0.5, 0.5]; 4], [1.0, 0.97, 0.75, a]);
         }
+        // The way it would roll, drawn from the ball on.
+        if let Some((path, age)) = &g.preview {
+            let shown = (age / 0.9).min(1.0) * path.len() as f32;
+            let fade = ((crate::play::PREVIEW - age) / 0.8).clamp(0.0, 1.0);
+            for (i, w) in path.windows(2).enumerate().take(shown as usize) {
+                if i % 3 == 2 {
+                    continue;
+                }
+                let side = (w[1] - w[0]).with_y(0.0).normalize_or(f).cross(Vec3::Y) * 0.022;
+                let q = [w[0] - side, w[0] + side, w[1] - side, w[1] + side].map(|p| on(p.x, p.z, 0.016));
+                s.quad(q, [[0.5, 0.5]; 4], [0.35, 1.0, 1.25, fade]);
+            }
+        }
     } else if let Some(reach) = g.reach {
         let c = reach.land.as_vec3();
         let far = c.distance(ball);

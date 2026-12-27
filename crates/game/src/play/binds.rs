@@ -24,12 +24,14 @@ pub enum Sign {
     RightStick,
     /// The right stick pressed in.
     RightClick,
+    LeftClick,
+    /// Up and down of the directional buttons.
+    Ends,
     Start,
 }
 use Sign::*;
 
 impl Sign {
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn name(self) -> &'static str {
         match self {
             South => "Lower button",
@@ -45,6 +47,8 @@ impl Sign {
             LeftStick => "Left stick",
             RightStick => "Right stick",
             RightClick => "Right stick pressed in",
+            LeftClick => "Left stick pressed in",
+            Ends => "Up and down of the directional buttons",
             Start => "Menu button",
         }
     }
@@ -59,8 +63,9 @@ impl Sign {
             L => GamepadButton::LeftTrigger,
             R => GamepadButton::RightTrigger,
             RightClick => GamepadButton::RightThumb,
+            LeftClick => GamepadButton::LeftThumb,
             Start => GamepadButton::Start,
-            Cross | Sides | LeftStick | RightStick => return None,
+            Cross | Sides | Ends | LeftStick | RightStick => return None,
         })
     }
 }
@@ -72,9 +77,12 @@ pub enum Do {
     Boost,
     Turn,
     Aim,
+    Far,
     Club,
     Shape,
     Straight,
+    Kind,
+    Preview,
     Look,
     Caddie,
     Slope,
@@ -86,114 +94,70 @@ pub enum Do {
 }
 
 /// One thing to do and what does it.
-#[cfg_attr(not(test), allow(dead_code))]
 pub struct Row {
     pub what: Do,
     /// For the help and the docs, and short for the line of hints.
     pub text: &'static str,
     pub hint: &'static str,
-    /// On a controller, by the setting "Swing with": left stick, right stick, three clicks.
-    pub pad: [&'static [Sign]; 3],
-    /// Said after the buttons in the docs.
-    pub how: &'static str,
+    /// With the mouse or a finger.
+    pub hand: &'static str,
     /// Keys, and their names.
     pub keys: &'static [KeyCode],
     pub key: &'static str,
+    /// On a controller, by the setting "Swing with": left stick, right stick, three clicks.
+    pub pad: [&'static [Sign]; 3],
+    /// Said after the buttons in the help and the docs.
+    pub how: &'static str,
 }
 
-const fn row(
-    what: Do,
-    hint: &'static str,
-    text: &'static str,
-    pad: [&'static [Sign]; 3],
-    how: &'static str,
-    keys: &'static [KeyCode],
-    key: &'static str,
-) -> Row {
-    Row { what, text, hint, pad, how, keys, key }
-}
+use KeyCode::{
+    ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Digit0, Enter, Escape, KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyM, KeyP, KeyQ,
+    KeyR, KeyS, KeyT, KeyV, KeyW, KeyX, Space,
+};
+
+/// The way with a stick or a button is said for each setting by itself.
+const SWING: [&[Sign]; 3] = [&[LeftStick], &[RightStick, South], &[South]];
+const TURN: [&[Sign]; 3] = [&[South, LeftStick]; 3];
 
 /// Where a key or button has two ways the first one is less: left, down, shorter.
-pub const TABLE: [Row; 15] = [
-    row(
-        Do::Swing,
-        "Swing",
-        "Swing",
-        [&[LeftStick], &[RightStick, South], &[South]],
-        "",
-        &[KeyCode::Space],
-        "Space, three times: start, power, strike",
-    ),
-    row(
-        Do::Boost,
-        "Boost",
-        "Power boost",
-        [&[South], &[South], &[]],
-        "three times while the club goes back",
-        &[],
-        "Stop the bar in its red end",
-    ),
-    row(
-        Do::Turn,
-        "Spin",
-        "Spin while the ball flies",
-        [&[South, LeftStick]; 3],
-        "together",
-        &[KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::ArrowDown, KeyCode::ArrowUp],
-        "Arrow keys",
-    ),
-    row(
-        Do::Aim,
-        "Aim",
-        "Aim",
-        [&[Sides], &[LeftStick], &[LeftStick]],
-        "",
-        &[KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::KeyA, KeyCode::KeyD],
-        "Left and right, or A and D",
-    ),
-    row(
-        Do::Club,
-        "Club",
-        "Shorter or longer club",
-        [&[L, R]; 3],
-        "",
-        &[KeyCode::ArrowDown, KeyCode::ArrowUp, KeyCode::KeyS, KeyCode::KeyW],
-        "Down and up, or S and W",
-    ),
-    row(
-        Do::Shape,
-        "Curve, height",
-        "Curve to a side, low or high",
-        [&[RightStick], &[Cross], &[Cross]],
-        "",
-        &[KeyCode::KeyQ, KeyCode::KeyE, KeyCode::KeyF, KeyCode::KeyR],
-        "Q and E, F and R",
-    ),
-    row(Do::Straight, "Straight", "Straight again", [&[RightClick], &[], &[]], "", &[], ""),
-    row(
-        Do::Look,
-        "View",
-        "Look from above, at the green, and back",
-        [&[LeftStick], &[West], &[West]],
-        "pushed up",
-        &[KeyCode::KeyV],
-        "V",
-    ),
-    row(Do::Caddie, "Caddie", "The caddie's club and line", [&[North]; 3], "", &[KeyCode::KeyC], "C"),
-    row(Do::Slope, "Slope", "Slope of the green", [&[East]; 3], "", &[KeyCode::KeyG], "G"),
-    row(Do::Next, "Go on", "Skip, go on", [&[South]; 3], "", &[KeyCode::Enter, KeyCode::Space], "Enter or Space"),
-    row(Do::Replay, "Replay", "Replay, after the shot", [&[West]; 3], "", &[KeyCode::KeyR], "R"),
-    row(Do::Drop, "Drop", "The other place to drop after water", [&[East]; 3], "", &[KeyCode::KeyX], "X"),
-    row(
-        Do::Mulligan,
-        "Mulligan",
-        "A mulligan, in practice and with a launch monitor",
-        [&[North]; 3],
-        "after the shot",
-        &[KeyCode::KeyM],
-        "M",
-    ),
-    row(Do::Menu, "Menu", "Pause", [&[Start]; 3], "", &[KeyCode::Escape, KeyCode::KeyP], "Escape or P"),
+#[rustfmt::skip]
+pub const TABLE: [Row; 18] = [
+    Row { what: Do::Swing, hint: "Swing", text: "Swing", hand: "Pull down, flick up",
+          keys: &[Space], key: "Space three times: start, power at the mark, strike when the ball is back at the top", pad: SWING, how: "" },
+    Row { what: Do::Boost, hint: "Boost", text: "Power boost", hand: "Hold still at the bottom until the meter is red",
+          keys: &[], key: "Set the power in the red end", pad: [&[South], &[South], &[]], how: "three times while the club goes back" },
+    Row { what: Do::Turn, hint: "Spin", text: "Spin in the air", hand: "Swipe while the ball flies",
+          keys: &[ArrowLeft, ArrowRight, ArrowDown, ArrowUp], key: "Arrow keys while the ball flies", pad: TURN, how: "together" },
+    Row { what: Do::Aim, hint: "Aim", text: "Aim", hand: "Drag to the left or right",
+          keys: &[ArrowLeft, ArrowRight, KeyA, KeyD], key: "Left and right", pad: [&[Sides], &[LeftStick], &[LeftStick]], how: "" },
+    Row { what: Do::Far, hint: "Target", text: "Target nearer, further", hand: "**View** (the eye), then drag it",
+          keys: &[ArrowDown, ArrowUp, KeyS, KeyW], key: "Shift with up and down", pad: [&[Ends], &[], &[]], how: "" },
+    Row { what: Do::Club, hint: "Club", text: "Club", hand: "Arrows beside the club",
+          keys: &[ArrowDown, ArrowUp, KeyS, KeyW], key: "Up and down", pad: [&[L, R]; 3], how: "" },
+    Row { what: Do::Kind, hint: "Kind of shot", text: "Kind of shot", hand: "Button above the club",
+          keys: &[KeyT], key: "T", pad: [&[West], &[LeftClick], &[LeftClick]], how: "" },
+    Row { what: Do::Shape, hint: "Curve, height", text: "Curve and height", hand: "Drag the dot on the ball, lower right",
+          keys: &[KeyQ, KeyE, KeyF, KeyR], key: "Q and E, R and F", pad: [&[RightStick], &[Cross], &[Cross]], how: "" },
+    Row { what: Do::Straight, hint: "Straight", text: "Curve and height back to none", hand: "Drag the dot to the middle",
+          keys: &[Digit0], key: "0", pad: [&[RightClick], &[], &[]], how: "" },
+    Row { what: Do::Caddie, hint: "Caddie", text: "Caddie's club and line", hand: "**Caddie** (the lamp)",
+          keys: &[KeyC], key: "C", pad: [&[North]; 3], how: "" },
+    Row { what: Do::Look, hint: "View", text: "Look from above, at the green, and back", hand: "**View** (the eye)",
+          keys: &[KeyV], key: "V", pad: [&[LeftStick], &[West], &[West]], how: "pushed up" },
+    Row { what: Do::Slope, hint: "Slope", text: "Slope, on the green", hand: "**Slope** (the grid)",
+          keys: &[KeyG], key: "G", pad: [&[East]; 3], how: "" },
+    Row { what: Do::Preview, hint: "Preview", text: "The way of the putt", hand: "**Preview** (the putter)",
+          keys: &[KeyB], key: "B", pad: [&[West], &[LeftClick], &[LeftClick]], how: "on the green" },
+    Row { what: Do::Next, hint: "Go on", text: "Skip, go on", hand: "Press anywhere",
+          keys: &[Enter, Space], key: "Enter or Space", pad: [&[South]; 3], how: "" },
+    Row { what: Do::Replay, hint: "Replay", text: "Replay", hand: "Round arrow, after the shot",
+          keys: &[KeyR], key: "R, after the shot", pad: [&[West]; 3], how: "after the shot" },
+    Row { what: Do::Drop, hint: "Drop", text: "The other place to drop after water", hand: "Button on the right",
+          keys: &[KeyX], key: "X", pad: [&[East]; 3], how: "" },
+    Row { what: Do::Mulligan, hint: "Mulligan", text: "Hit it again, in practice and with a launch monitor", hand: "On the pause page",
+          keys: &[KeyM], key: "M", pad: [&[North]; 3], how: "after the shot" },
+    Row { what: Do::Menu, hint: "Menu", text: "Pause", hand: "Button with three lines",
+          keys: &[Escape, KeyP], key: "Esc or P", pad: [&[Start]; 3], how: "" },
 ];
 
 pub fn find(what: Do) -> &'static Row {
@@ -243,29 +207,32 @@ impl Hands<'_> {
     }
 }
 
-/// The tables of the manual: one for the controller, one for the keyboard.
+impl Row {
+    /// Its buttons in words.
+    pub fn buttons(&self, with: Scheme) -> String {
+        let signs = self.pad[with as usize];
+        let name = |(i, s): (usize, &Sign)| if i == 0 { s.name().to_string() } else { s.name().to_lowercase() };
+        let names: Vec<_> = signs.iter().enumerate().map(name).collect();
+        let text = names.join(if self.what == Do::Turn { " and " } else { ", " });
+        let how = if self.what == Do::Look && signs != [LeftStick] { "" } else { self.how };
+        if text.is_empty() || how.is_empty() { text } else { format!("{text}, {how}") }
+    }
+}
+
+/// The tables of the manual: for a finger or the mouse, for the keyboard, and for a controller.
 #[cfg(test)]
-pub fn pages() -> [String; 2] {
-    let mut out =
+pub fn pages() -> [String; 3] {
+    let mut hand = String::from("| | |\n| --- | --- |\n");
+    let mut keys = String::from("| On the course | Keyboard |\n| --- | --- |\n");
+    let mut pad =
         String::from("| On the course | Left stick (usual) | Right stick | Three clicks |\n| --- | --- | --- | --- |\n");
     for r in &TABLE {
-        let cell = |i: usize| {
-            let names: Vec<_> = r.pad[i].iter().map(|s| s.name()).collect();
-            let text = names.join(if r.what == Do::Turn { " and " } else { ", " });
-            let how = if r.what == Do::Look && r.pad[i] != [LeftStick] { "" } else { r.how };
-            match (text.is_empty(), how.is_empty()) {
-                (true, _) => "\u{2013}".to_string(),
-                (_, true) => text,
-                _ => format!("{text}, {how}"),
-            }
-        };
-        out += &format!("| {} | {} | {} | {} |\n", r.text, cell(0), cell(1), cell(2));
-    }
-    let mut keys = String::from("| On the course | Keyboard |\n| --- | --- |\n");
-    for r in TABLE.iter().filter(|r| !r.key.is_empty()) {
+        hand += &format!("| {} | {} |\n", r.text, r.hand);
         keys += &format!("| {} | {} |\n", r.text, r.key);
+        let cells = Scheme::ALL.map(|w| r.buttons(w)).map(|t| if t.is_empty() { "\u{2013}".into() } else { t });
+        pad += &format!("| {} | {} |\n", r.text, cells.join(" | "));
     }
-    [out, keys]
+    [hand, keys, pad]
 }
 
 #[cfg(test)]
@@ -283,7 +250,7 @@ mod tests {
     #[test]
     fn nothing_does_two_things_at_once() {
         // What can be asked for while the player aims.
-        let aiming = [Do::Swing, Do::Aim, Do::Club, Do::Shape, Do::Straight, Do::Look, Do::Caddie, Do::Slope, Do::Menu];
+        let aiming = [Do::Swing, Do::Aim, Do::Club, Do::Shape, Do::Straight, Do::Kind, Do::Look, Do::Caddie, Do::Slope, Do::Menu];
         for with in Scheme::ALL {
             let all: Vec<Sign> = aiming.iter().flat_map(|d| signs(*d, with)).copied().collect();
             for (i, s) in all.iter().enumerate() {

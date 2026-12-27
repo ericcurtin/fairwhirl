@@ -248,6 +248,77 @@ pub struct Intent {
     pub spin: f64,
 }
 
+/// The kind of a shot on screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShotKind {
+    #[default]
+    Full,
+    /// Low, under trees and wind.
+    Punch,
+    /// Half a swing with a wedge, and the whole meter for it.
+    Pitch,
+    /// Low and short, then it runs.
+    Chip,
+    /// Straight up and down again.
+    Flop,
+}
+
+impl ShotKind {
+    pub const ALL: [Self; 5] = [Self::Full, Self::Punch, Self::Pitch, Self::Chip, Self::Flop];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ShotKind::Full => "Full",
+            ShotKind::Punch => "Punch",
+            ShotKind::Pitch => "Pitch",
+            ShotKind::Chip => "Chip",
+            ShotKind::Flop => "Flop",
+        }
+    }
+    /// Whether this club can do it.
+    pub fn fits(self, club: Club) -> bool {
+        match self {
+            ShotKind::Full => true,
+            ShotKind::Punch => !matches!(club, Club::Driver | Club::Putter | Club::Sand | Club::Lob),
+            ShotKind::Pitch => club.is_wedge(),
+            ShotKind::Chip => club >= Club::Iron7 && club != Club::Putter,
+            ShotKind::Flop => matches!(club, Club::Sand | Club::Lob),
+        }
+    }
+    /// The next one for this club.
+    pub fn next(self, club: Club) -> Self {
+        let i = self as usize;
+        (1..=5).map(|k| Self::ALL[(i + k) % 5]).find(|k| k.fits(club)).unwrap_or_default()
+    }
+    /// The same with another club, or a full swing.
+    pub fn with(self, club: Club) -> Self {
+        if self.fits(club) { self } else { ShotKind::Full }
+    }
+    /// A pull to the end of the meter as a share of a full swing.
+    pub fn top(self) -> f64 {
+        match self {
+            ShotKind::Full => 1.0,
+            ShotKind::Punch => 0.88,
+            ShotKind::Pitch => 0.70,
+            ShotKind::Chip => 0.45,
+            ShotKind::Flop => 0.78,
+        }
+    }
+    /// Factor and extra degrees of the launch angle, and factor of the spin.
+    fn flight(self) -> (f64, f64, f64) {
+        match self {
+            ShotKind::Full | ShotKind::Pitch => (1.0, 0.0, 1.0),
+            ShotKind::Punch => (0.62, 0.0, 0.80),
+            ShotKind::Chip => (0.62, 0.0, 0.75),
+            ShotKind::Flop => (1.0, 15.0, 1.1),
+        }
+    }
+    /// How much more a mistake counts.
+    fn risk(self) -> f64 {
+        if self == ShotKind::Flop { 1.5 } else { 1.0 }
+    }
+}
+
 /// A golfer's effect on a shot. Not used when a launch monitor measures it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Skill {
@@ -286,6 +357,7 @@ pub struct Situation {
     pub skill: Skill,
     pub intent: Intent,
     pub assist: Assist,
+    pub kind: ShotKind,
 }
 
 /// Errors inside this are treated as none.
@@ -323,8 +395,9 @@ pub fn resolve(strike: &Strike, sit: &Situation, rng: &mut Rng) -> (Launch, Cont
     if sit.club == Club::Putter {
         return (putt(strike, sit, contact, rng), contact);
     }
-    let boost = strike.boosted();
-    let err = sit.assist.scale() * (1.15 - 0.5 * sit.skill.control.clamp(0.0, 1.0)) * (1.0 + RISK * boost);
+    let kind = sit.kind.with(sit.club);
+    let boost = if kind == ShotKind::Full { strike.boosted() } else { 0.0 };
+    let err = sit.assist.scale() * (1.15 - 0.5 * sit.skill.control.clamp(0.0, 1.0)) * (1.0 + RISK * boost) * kind.risk();
     let dead = |v: f64, d: f64| v.signum() * (v.abs() - d).max(0.0);
     let line = dead(strike.line, DEAD_LINE).clamp(-35.0, 35.0) * err;
     let bend = dead(strike.bend, 2.0).clamp(-40.0, 40.0) * err;
@@ -333,7 +406,9 @@ pub fn resolve(strike: &Strike, sit: &Situation, rng: &mut Rng) -> (Launch, Cont
     let feel = sit.lie.feel();
     let relief = 0.5 * sit.skill.recovery.clamp(0.0, 1.0);
     let keep = |v: f64| v + (1.0 - v) * relief;
-    let mut l = sit.club.launch(strike.power, sit.skill.strength);
+    let mut l = sit.club.launch(strike.power * kind.top(), sit.skill.strength);
+    let (tilt, more, turns) = kind.flight();
+    (l.angle, l.spin) = (l.angle * tilt + more, l.spin * turns);
     // A driver off the deck is hard work.
     let deck = if sit.club == Club::Driver && sit.lie != Surface::Tee { 0.93 } else { 1.0 };
     let quality = match contact {
@@ -414,6 +489,7 @@ mod tests {
             skill: Skill::default(),
             intent: Intent::default(),
             assist: Assist::Standard,
+            kind: ShotKind::Full,
         }
     }
 
@@ -558,6 +634,35 @@ mod tests {
                 }
             }
             assert!(new.0 <= old.0 && new.1 <= old.1 && new.2 <= old.2, "{club:?}: {new:.1?}, before {old:.1?}");
+        }
+    }
+
+    #[test]
+    fn each_kind_of_shot_flies_its_own_way() {
+        use crate::{Air, Sim, ground::Flat};
+        let fly = |club, kind| {
+            let mut q = sit(club);
+            (q.kind, q.skill.control) = (kind, 1.0);
+            let l = resolve(&Strike { power: 1.0, ..Default::default() }, &q, &mut Rng::new(1)).0;
+            let mut s = Sim::new(glam::DVec3::ZERO, l, 0.0, Air::default(), None);
+            s.finish(&Flat(Surface::Fairway));
+            (s.carry(), s.total() - s.carry(), s.apex)
+        };
+        let (full, punch) = (fly(Club::Iron6, ShotKind::Full), fly(Club::Iron6, ShotKind::Punch));
+        assert!(punch.2 < full.2 * 0.55 && punch.0 > full.0 * 0.65 && punch.1 > full.1, "{full:?} {punch:?}");
+        let [full, pitch, chip, flop] =
+            [ShotKind::Full, ShotKind::Pitch, ShotKind::Chip, ShotKind::Flop].map(|k| fly(Club::Sand, k));
+        assert!(pitch.0 < full.0 * 0.75 && chip.0 < pitch.0 * 0.7, "{full:?} {pitch:?} {chip:?}");
+        assert!(chip.1 / chip.0 > pitch.1 / pitch.0 && chip.2 < pitch.2 * 0.5, "a chip runs: {pitch:?} {chip:?}");
+        assert!(flop.2 > pitch.2 && flop.1 < 1.5, "a flop stops: {flop:?}");
+        // Every club has a full swing, and nothing it cannot do.
+        for club in Club::ALL {
+            let mut k = ShotKind::Full;
+            for _ in 0..6 {
+                k = k.next(club);
+                assert!(k.fits(club));
+            }
+            assert_eq!(ShotKind::Flop.with(Club::Driver), ShotKind::Full);
         }
     }
 

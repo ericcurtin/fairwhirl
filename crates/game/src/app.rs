@@ -10,7 +10,7 @@ use fairwhirl_core::{
     ground::Lies,
     progress::{Achievement, Day, Gain, Progress},
     round::{Card, PuttRule, Putting, Tees},
-    swing::{Assist, Contact},
+    swing::{Assist, Contact, ShotKind},
     units::Units,
 };
 use serde::{Deserialize, Serialize};
@@ -353,7 +353,12 @@ pub struct Player {
     pub tees: Tees,
     /// How often they have felt each way in this round.
     pub felt: [u32; 6],
+    /// How often the way of a putt may still be shown.
+    pub previews: u8,
 }
+
+/// How often in a round.
+pub const PREVIEWS: u8 = 3;
 
 /// The round being played, or the last one played.
 #[derive(Resource, Clone, Debug)]
@@ -450,6 +455,11 @@ pub struct Hud {
     /// Slope at the ball, degrees: uphill, ball above feet.
     pub slope: (f64, f64),
     pub putting: bool,
+    /// Seen from above, where a finger moves the target.
+    pub above: bool,
+    /// The kind of shot, and how often the way of a putt may still be shown.
+    pub kind: ShotKind,
+    pub previews: u8,
     /// Break of the putt in cups to the right, and its rise in centimetres.
     pub putt_break: f64,
     pub putt_rise: f64,
@@ -554,6 +564,12 @@ pub enum Act {
     Aim(f64),
     /// Set shape and spin, -1 to 1.
     Shape(f64, f64),
+    /// Move the target so many metres away, or nearer.
+    Far(f64),
+    /// The next kind of shot for this club.
+    Kind,
+    /// Show the way of the putt, a few times in a round.
+    Preview,
     /// Look from above, from the green, then back.
     View,
     Grid,

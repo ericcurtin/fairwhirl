@@ -22,6 +22,8 @@ pub struct Pads {
     pub used: bool,
     /// That began in this frame.
     pub woke: bool,
+    /// The mouse was moved or pressed, or a finger was down, in this frame.
+    pub touched: bool,
     /// The one used last.
     pub last: Option<Entity>,
     /// It went away while it was in use, and nobody was told yet.
@@ -72,16 +74,20 @@ pub fn read(
     (mouse, keys): (Res<ButtonInput<MouseButton>>, Res<ButtonInput<KeyCode>>),
 ) {
     let was = p.used;
+    p.touched = false;
     for m in moved.read() {
         let from = *p.mouse.get_or_insert(m.position);
         if from.distance(m.position) > SHAKE {
-            p.used = false;
+            (p.used, p.touched) = (false, true);
         }
         if !p.used {
             p.mouse = Some(m.position);
         }
     }
-    if touches.read().count() > 0 || mouse.get_just_pressed().len() + keys.get_just_pressed().len() > 0 {
+    if touches.read().count() + mouse.get_just_pressed().len() > 0 {
+        (p.used, p.touched) = (false, true);
+    }
+    if keys.get_just_pressed().len() > 0 {
         p.used = false;
     }
     for e in plugs.read().filter(|e| e.disconnected()) {

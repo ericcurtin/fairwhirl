@@ -78,7 +78,15 @@ fn the_manual_tells_what_boost_and_spin_bring() {
     let still = (Stance::default(), Intent::default(), Assist::Relaxed);
     let hit = |boost: f64, line: f64, push: DVec2| {
         let strike = Strike { power: 1.0, boost, line, ..default() };
-        let sit = Situation { club: Club::Driver, lie: Surface::Tee, stance: still.0, skill, intent: still.1, assist: still.2 };
+        let sit = Situation {
+            club: Club::Driver,
+            lie: Surface::Tee,
+            stance: still.0,
+            skill,
+            intent: still.1,
+            assist: still.2,
+            kind: default(),
+        };
         let (l, _) = resolve(&strike, &sit, &mut Rng::new(1));
         let (ground, mut n) = (Flat(Surface::Fairway), 0);
         let mut sim = Sim::new(DVec3::Y * 0.035, l, 0.0, Air::default(), None);

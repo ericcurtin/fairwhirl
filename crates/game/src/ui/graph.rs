@@ -13,6 +13,7 @@ use crate::{
     world::{Loaded, Order, sky::Weather},
 };
 use bevy::app::AppExit;
+use fairwhirl_core::{Club, Ground, Surface, swing::ShotKind};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// A page with everything that answers to a controller.
@@ -348,45 +349,168 @@ fn plays(by: With, frame: f32) {
     assert!(seen[1] > 0 && seen[2] > 0, "{seen:?}");
 }
 
-/// A finger that goes to a side turns the aim, and one that goes down does not.
-#[test]
-fn a_finger_aims_and_swings() {
+/// A hole of one kind of play, ready for hands.
+fn hole(mode: Mode, with: Scheme) -> App {
     let mut app = table(UVec2::new(1280, 720));
     app.init_resource::<crate::pipes::Pipes>()
         .init_resource::<crate::play::lesson::Lesson>()
         .add_message::<crate::party::Cheer>()
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(1.0 / 60.0)))
         .add_systems(PostUpdate, land);
     crate::play::round(&mut app);
     app.world_mut().remove_resource::<Round>();
-    let players = vec![Seat { who: app.world().resource::<Profile>().id, golfer: "saige".into() }];
-    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode: Mode::Stroke, seed: 7 });
+    let mut me = app.world_mut().resource_mut::<Profile>();
+    me.settings.with = with;
+    let players = vec![Seat { who: me.id, golfer: "saige".into() }];
+    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode, seed: 7 });
     go(&mut app, Screen::Play);
-    let look = |app: &App| app.world().get_resource::<Game>().map(|g| (g.stage, g.heading, g.plays[0].strokes));
-    let wait = |app: &mut App, s: Stage| {
-        for _ in 0..4000 {
-            if look(app).is_some_and(|g| g.0 == s) {
-                return;
-            }
-            app.update();
-        }
-        panic!("never {s:?}");
-    };
-    let hand = |app: &mut App, words: &[&str]| {
-        assert!(app.world_mut().resource_mut::<Finger>().order(finger::By::Finger, words, 0.32));
-        while app.world().resource::<Finger>().busy() {
-            app.update();
+    (0..2).for_each(|_| app.update());
+    app
+}
+
+fn wait(app: &mut App, s: Stage) {
+    for _ in 0..4000 {
+        if app.world().get_resource::<Game>().is_some_and(|g| g.stage == s) {
+            return;
         }
         app.update();
+    }
+    panic!("never {s:?}");
+}
+
+fn hand(app: &mut App, by: finger::By, words: &str) {
+    let words: Vec<_> = words.split(' ').collect();
+    assert!(app.world_mut().resource_mut::<Finger>().order(by, &words, 0.32), "{words:?}");
+    while app.world().resource::<Finger>().busy() {
+        app.update();
+    }
+    (0..3).for_each(|_| app.update());
+}
+
+/// A finger that goes to a side turns the aim, and one that goes down does not. From above it moves the target.
+#[test]
+fn a_finger_aims_and_swings() {
+    let mut app = hole(Mode::Stroke, Scheme::Left);
+    let look = |app: &App| {
+        let g = app.world().resource::<Game>();
+        (g.stage, g.heading.to_degrees(), g.guide(0))
     };
     wait(&mut app, Stage::Aim);
     (0..100).for_each(|_| app.update());
-    let from = look(&app).unwrap().1;
-    hand(&mut app, &["aim", "0.2"]);
-    let (stage, to, _) = look(&app).unwrap();
-    assert!(stage == Stage::Aim && (5.0..10.0).contains(&(to - from).to_degrees()), "{:.1}", (to - from).to_degrees());
-    hand(&mut app, &["swing", "0.7", "line=8"]);
+    let from = look(&app).1;
+    hand(&mut app, finger::By::Finger, "aim 0.2");
+    let (stage, to, power) = look(&app);
+    assert!(stage == Stage::Aim && (5.0..10.0).contains(&(to - from)), "{from:.1} {to:.1}");
+    app.world_mut().write_message(Act::View);
+    app.update();
+    hand(&mut app, finger::By::Finger, "aim 0 -0.2");
+    let (stage, _, nearer) = look(&app);
+    assert!(stage == Stage::Aim && nearer < power - 0.03, "{power:.2} {nearer:.2}");
+    (0..2).for_each(|_| _ = app.world_mut().write_message(Act::View));
+    app.update();
+    hand(&mut app, finger::By::Finger, "swing 0.7 line=8");
     wait(&mut app, Stage::Flight);
-    assert_eq!(look(&app).unwrap().1, to, "a slanted swing does not turn it");
+    assert!((look(&app).1 - to).abs() < 2.0, "a slanted swing does not turn it");
+}
+
+/// With three clicks a drag aims and never swings, and a click that stays where it is starts the bar.
+#[test]
+fn a_drag_aims_with_three_clicks_too() {
+    for by in [finger::By::Finger, finger::By::Mouse] {
+        let mut app = hole(Mode::Stroke, Scheme::Clicks);
+        let look = |app: &App| {
+            let g = app.world().resource::<Game>();
+            (g.stage, g.heading.to_degrees(), g.guide(0))
+        };
+        wait(&mut app, Stage::Aim);
+        (0..100).for_each(|_| app.update());
+        let from = look(&app).1;
+        hand(&mut app, by, "aim 0.2");
+        let (stage, to, power) = look(&app);
+        assert!(stage == Stage::Aim && (5.0..10.0).contains(&(to - from)), "{by:?}: {from:.1} {to:.1}");
+        hand(&mut app, by, "aim 0 -0.3");
+        (0..30).for_each(|_| app.update());
+        assert_eq!((look(&app).0, look(&app).1), (Stage::Aim, to), "{by:?}: down is neither a swing nor a turn");
+        app.world_mut().write_message(Act::View);
+        app.update();
+        hand(&mut app, by, "aim 0 -0.2");
+        assert!(look(&app).0 == Stage::Aim && look(&app).2 < power - 0.03, "{by:?}: the target comes nearer");
+        hand(&mut app, by, "tap");
+        assert_eq!(look(&app).0, Stage::Swing, "{by:?}");
+        (0..20).for_each(|_| app.update());
+        hand(&mut app, by, "tap");
+        wait(&mut app, Stage::Flight);
+    }
+}
+
+#[test]
+fn keys_move_the_target_and_choose_the_shot() {
+    use finger::By::Keys;
+    let mut app = hole(Mode::Stroke, Scheme::Left);
+    wait(&mut app, Stage::Aim);
+    let mut g = app.world_mut().resource_mut::<Game>();
+    let pin = g.map.pin;
+    let at = |g: &Game, z: f64| glam::DVec3::new(pin.x, g.map.height(pin.x, pin.y + z), pin.y + z);
+    (g.plays[0].ball, g.plays[0].lie, g.club, g.advice) = (at(&g, 45.0), Surface::Fairway, Club::Sand, None);
+    g.thinking = None;
+    (0..3).for_each(|_| app.update());
+    let see = |app: &App| {
+        let g = app.world().resource::<Game>();
+        (g.kind, g.guide(0), g.club)
+    };
+    let full = see(&app).1;
+    hand(&mut app, Keys, "key ArrowUp 0.3 shift");
+    assert!(see(&app).1 > full + 0.01 && see(&app).2 == Club::Sand, "further: {full} {:?}", see(&app));
+    hand(&mut app, Keys, "key KeyT");
+    let (kind, pitch, _) = see(&app);
+    assert!(kind == ShotKind::Pitch && pitch > full, "the meter is longer: {full:.2} {pitch:.2}");
+    // A club that cannot do it takes a full swing.
+    app.world_mut().resource_mut::<Game>().kind = ShotKind::Flop;
+    (0..3).for_each(|_| hand(&mut app, Keys, "key ArrowUp"));
+    assert_eq!(see(&app).0, ShotKind::Full);
+    // The way of a putt, three times and no more.
+    let mut g = app.world_mut().resource_mut::<Game>();
+    (g.plays[0].ball, g.plays[0].lie, g.club, g.far) = (at(&g, 5.0), Surface::Green, Club::Putter, 0.0);
+    for i in 0..5 {
+        app.world_mut().resource_mut::<Game>().preview = None;
+        hand(&mut app, Keys, "key KeyB");
+        let g = app.world().resource::<Game>();
+        assert_eq!(g.preview.is_some(), i < 3, "{i}");
+        if let Some((path, _)) = &g.preview {
+            let end = path.last().unwrap();
+            assert!(end.distance(at(g, 5.0).as_vec3()) > 3.0, "{end}");
+        }
+    }
+}
+
+/// A finger and a controller get through the lesson, also in the hands of somebody who only ever swings straight.
+#[test]
+fn the_lesson_can_be_finished_with_everything() {
+    use finger::By;
+    for (by, with) in [(Some(By::Finger), Scheme::Left), (None, Scheme::Clicks)] {
+        let mut app = hole(Mode::Lesson, with);
+        app.world_mut().resource_mut::<Profile>().taught = false;
+        match by {
+            Some(by) => assert!(app.world_mut().resource_mut::<Finger>().order(by, &["play"], 0.32)),
+            None => order(&mut app, "play"),
+        }
+        let (mut frames, mut steps, mut balls) = (0, vec![], 0);
+        while *app.world().resource::<State<Screen>>().get() == Screen::Play {
+            app.update();
+            frames += 1;
+            let strikes = app.world().resource::<Messages<crate::play::Moment>>();
+            balls += strikes.iter_current_update_messages().filter(|m| matches!(m, crate::play::Moment::Strike { .. })).count();
+            if let Some((_, i, _)) = app.world().resource::<crate::play::lesson::Lesson>().line()
+                && steps.last() != Some(&i)
+            {
+                steps.push(i);
+            }
+            assert!(frames < 40_000, "{by:?} {with:?}: still in step {steps:?} after {balls} balls");
+        }
+        println!("{by:?} {with:?}: {balls} balls");
+        assert_eq!(steps, (1..=crate::play::lesson::STEPS).collect::<Vec<_>>());
+        assert!(app.world().resource::<Profile>().taught && balls < 26, "{balls}");
+    }
 }
 
 #[test]
