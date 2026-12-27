@@ -3039,9 +3039,9 @@ name = "fairwhirl-content"
 version = "0.1.0"
 dependencies = [
  "fairwhirl-core",
+ "fairwhirl-pack",
  "glam",
  "libm",
- "miniz_oxide 0.9.1",
  "ron",
  "serde",
 ]
@@ -3064,7 +3064,7 @@ version = "0.1.0"
 dependencies = [
  "fairwhirl-content",
  "fairwhirl-core",
- "flate2",
+ "fairwhirl-pack",
  "glam",
  "libm",
  "ron",

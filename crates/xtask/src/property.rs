@@ -423,7 +423,7 @@ fn isles(f: &mut Folder, c: &Course, land: &Property) -> Result {
         let fall = [DVec2::X, DVec2::Y].map(|d| (land.country.height(p + d * 6.0, 999.0) - h) / 6.0);
         let steep = DVec2::from(fall).length();
         let wood = m.land.wild(b.own(p), 99.0, 1.0 / (1.0 + steep * steep).sqrt()).wood;
-        if h < 3.0 || steep > 0.8 || luck > 0.75 * wood + 0.04 {
+        if h < 3.0 || steep > 1.0 || luck > 0.85 * wood + 0.08 {
             continue;
         }
         let kind = kinds.iter().find(|k| {

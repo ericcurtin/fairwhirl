@@ -425,7 +425,7 @@ impl Sheet {
 /// Metres from the middle of the hole to the end of the nearer far land.
 const REACH: f64 = 1056.0;
 /// The same of the land behind that, for a property.
-const MIDDLE: f64 = 2496.0;
+const MIDDLE: f64 = 2592.0;
 const CHUNK: usize = fairwhirl_content::terrain::TILE;
 
 /// One square of land. `step` is the vertex spacing in metres.

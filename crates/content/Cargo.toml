@@ -17,8 +17,8 @@ std = []
 
 [dependencies]
 fairwhirl-core.workspace = true
+fairwhirl-pack.workspace = true
 glam.workspace = true
 libm.workspace = true
-miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 ron.workspace = true
 serde.workspace = true

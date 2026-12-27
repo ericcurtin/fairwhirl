@@ -50,7 +50,7 @@ pub fn unpack(data: &[u8], most: usize) -> Option<Vec<u8>> {
     if full > most {
         return None;
     }
-    miniz_oxide::inflate::decompress_to_vec_with_limit(b.0, full).ok().filter(|v| v.len() == full)
+    fairwhirl_pack::unpack(b.0, full).ok()
 }
 
 /// No single part of a course is larger than this.

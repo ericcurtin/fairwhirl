@@ -116,9 +116,13 @@ impl Rise {
     fn relief(&self, p: DVec2, seed: u64) -> f64 {
         let s = self.size[0].min(self.size[1]) * 0.95;
         let q = wander(p, s * 0.25, s * 0.6, seed + 7);
-        // Large ones have more than one top.
-        let tops = 0.24 * fbm(q / (s * 0.8), 2, seed + 41);
-        0.32 + tops + 0.66 * crags(q / s, seed + 11) + 0.26 * crags(q / (s * 0.36).min(150.0), seed + 23)
+        // Large ones have more than one top and sharper ridges, small ones are for houses and trees.
+        let large = smooth(140.0, 330.0, s);
+        let tops = 0.24 * large * fbm(q / (s * 0.8), 2, seed + 41);
+        mix(0.62, 0.36, large)
+            + tops
+            + mix(0.34, 0.60, large) * crags(q / s, seed + 11)
+            + mix(0.09, 0.15, large) * crags(q / (s * 0.36).min(150.0), seed + 23)
     }
 }
 

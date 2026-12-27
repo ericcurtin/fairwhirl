@@ -13,11 +13,11 @@ publish.workspace = true
 [dependencies]
 fairwhirl-content.workspace = true
 fairwhirl-core.workspace = true
-flate2 = "1"
+fairwhirl-pack = { workspace = true, features = ["make"] }
 glam.workspace = true
 libm.workspace = true
 ron.workspace = true
 roxmltree = "0.21"
 serde = { workspace = true, features = ["std"] }
 toml = "1"
-zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "9", default-features = false }

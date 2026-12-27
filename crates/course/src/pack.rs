@@ -3,11 +3,11 @@
 
 use crate::{Folder, files::What, guess::line, heights::Grid, svg::Shape};
 use fairwhirl_content::{
-    Course, Kind,
+    Course, Kind as Plants,
     course::{Green, Hole, Place},
     pack::{FORMAT, Field, Outline, Pack, SIDE, guess},
 };
-use flate2::{Compression, write::DeflateEncoder};
+use fairwhirl_pack::{Kind, WINDOW};
 use glam::DVec2;
 use std::{collections::BTreeMap, io::Write};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -17,31 +17,40 @@ const FAR: f64 = 200.0;
 
 /// The one place where bytes are packed. The length they had comes first.
 pub fn squeeze(data: &[u8]) -> Vec<u8> {
-    let mut out = DeflateEncoder::new((data.len() as u32).to_le_bytes().to_vec(), Compression::best());
-    out.write_all(data).and_then(|()| out.finish()).unwrap_or_default()
+    let mut out = (data.len() as u32).to_le_bytes().to_vec();
+    out.extend(fairwhirl_pack::pack(data, Kind::Plain, WINDOW));
+    out
 }
 
 /// A grid as tiles, each packed by itself. Every number comes out as it went in.
 pub fn tiles(g: &Grid) -> Vec<u8> {
-    let (mut data, mut ends) = (vec![], vec![]);
-    for tj in (0..g.rows).step_by(SIDE) {
-        for ti in (0..g.cols).step_by(SIDE) {
-            let (w, n) = ((g.cols - ti).min(SIDE), (g.rows - tj).min(SIDE));
-            let v: Vec<u16> = (0..w * n).map(|k| g.cells[(tj + k / w) * g.cols + ti + k % w]).collect();
-            let fold = |k: usize| {
-                let d = v[k].wrapping_sub(guess(&v, w, k)) as i16;
-                ((d << 1) ^ (d >> 15)) as u16
-            };
-            let z: Vec<u16> = (0..w * n).map(fold).collect();
-            let halves: Vec<u8> = z.iter().map(|v| *v as u8).chain(z.iter().map(|v| (v >> 8) as u8)).collect();
-            data.extend(squeeze(&halves));
-            ends.push(data.len() as u32);
-        }
-    }
+    let all: Vec<(usize, usize)> =
+        (0..g.rows).step_by(SIDE).flat_map(|j| (0..g.cols).step_by(SIDE).map(move |i| (i, j))).collect();
+    let one = |&(ti, tj): &(usize, usize)| {
+        let (w, n) = ((g.cols - ti).min(SIDE), (g.rows - tj).min(SIDE));
+        let v: Vec<u16> = (0..w * n).map(|k| g.cells[(tj + k / w) * g.cols + ti + k % w]).collect();
+        let fold = |k: usize| {
+            let d = v[k].wrapping_sub(guess(&v, w, k)) as i16;
+            ((d << 1) ^ (d >> 15)) as u16
+        };
+        let z: Vec<u16> = (0..w * n).map(fold).collect();
+        let halves: Vec<u8> = z.iter().map(|v| *v as u8).chain(z.iter().map(|v| (v >> 8) as u8)).collect();
+        squeeze(&halves)
+    };
+    let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8);
+    let packed: Vec<Vec<u8>> = std::thread::scope(|s| {
+        let part = |c| s.spawn(move || Vec::from_iter(<[_]>::iter(c).map(one)));
+        let parts: Vec<_> = all.chunks(all.len().div_ceil(jobs)).map(part).collect();
+        parts.into_iter().flat_map(|p| p.join().unwrap_or_default()).collect()
+    });
+    let ends = packed.iter().scan(0u32, |sum, p| {
+        *sum += p.len() as u32;
+        Some(*sum)
+    });
     let mut out: Vec<u8> = [g.cols as u32, g.rows as u32].iter().flat_map(|v| v.to_le_bytes()).collect();
     out.extend([g.corner.x, g.corner.y, g.step.x, g.low, g.unit].iter().flat_map(|v| v.to_le_bytes()));
-    out.extend(ends.iter().flat_map(|v| v.to_le_bytes()));
-    out.extend(data);
+    out.extend(ends.flat_map(u32::to_le_bytes));
+    packed.iter().for_each(|p| out.extend(p));
     out
 }
 
@@ -262,7 +271,7 @@ pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
         shapes.push(Outline { field, level, rings: s.rings.clone() });
     }
     entries.push(("outlines.bin".into(), outlines(&shapes), true));
-    let high = |k: &str| Kind::ALL.iter().find(|n| n.file() == k).map_or(1.0, |k| k.build().height);
+    let high = |k: &str| Plants::ALL.iter().find(|n| n.file() == k).map_or(1.0, |k| k.build().height);
     let plants = f.plants.iter().map(|p| {
         let scale = if p.height > 0.0 { p.height / high(&p.kind) } else { 1.0 };
         (p.kind.as_str(), p.at, p.turn, scale, !p.low)
