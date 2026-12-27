@@ -18,15 +18,39 @@ pub struct Sample {
 /// What the player's hands did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Strike {
-    /// Share of full power, 0 to 1.1.
+    /// Share of full power, 0 to 1.
     pub power: f64,
     /// Tempo error: negative is slow, positive is snatched. 0 is ideal.
     pub tempo: f64,
-    /// Degrees right of straight.
+    /// Slant of the way up, degrees to the right. The ball starts on that side and curves back.
     pub line: f64,
     /// Bend of the flick, positive bends right.
     pub bend: f64,
+    /// Power boost, 0 to 1. Only a full swing has it, and only on screen.
+    #[serde(default)]
+    pub boost: f64,
 }
+
+impl Strike {
+    /// The boost that counts.
+    pub fn boosted(&self) -> f64 {
+        if self.power >= FULL { self.boost.clamp(0.0, 1.0) } else { 0.0 }
+    }
+    /// How much of the spin in the air is left to the player: a boost takes most of it.
+    pub fn spare(&self) -> f64 {
+        1.0 - 0.6 * self.boosted()
+    }
+}
+
+/// From this share of the power on a swing is a full one.
+pub const FULL: f64 = 0.95;
+
+/// What a boost adds to the ball speed. Before there was a boost a pull could go on to 110 %,
+/// so nothing flies further than it did then.
+pub const BOOST: f64 = 0.06;
+
+/// How much more every mistake counts with a boost.
+const RISK: f64 = 0.9;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Contact {
@@ -76,18 +100,28 @@ impl Assist {
 /// Time from the bottom of the pull to the ball for an ideal flick.
 const IDEAL_FLICK: f64 = 0.16;
 
+/// Seconds to hold still at the end of a full pull until the boost is there.
+pub const HOLD: f64 = 0.45;
+/// No hand is quite still.
+const TREMBLE: f64 = 0.04;
+/// Longer without news means that the hand has rested, seconds.
+const REST: f64 = 0.03;
+
 /// Follows one gesture. Feed it samples in time order.
 #[derive(Clone, Debug, Default)]
 pub struct Gesture {
     origin: Option<Sample>,
     low: Option<Sample>,
     path: Vec<Sample>,
+    /// Where it has been about since when, and until when.
+    still: Option<(Sample, f64)>,
+    hot: bool,
     done: bool,
 }
 
 impl Gesture {
     pub fn begin(&mut self, s: Sample) {
-        *self = Self { origin: Some(s), low: Some(s), path: vec![s], done: false };
+        *self = Self { origin: Some(s), low: Some(s), path: vec![s], still: Some((s, s.t)), hot: false, done: false };
     }
     pub fn active(&self) -> bool {
         self.origin.is_some() && !self.done
@@ -95,40 +129,81 @@ impl Gesture {
     pub fn cancel(&mut self) {
         *self = Self::default();
     }
-    /// Current pull, 0 to 1.1. Drives the backswing pose and the power guide.
+    /// Current pull, 0 to 1. Drives the backswing pose and the power guide.
     pub fn pull(&self) -> f64 {
         match (self.origin, self.path.last()) {
-            (Some(o), Some(p)) if !self.done => (p.y - o.y).clamp(0.0, 1.1),
+            (Some(o), Some(p)) if !self.done => (p.y - o.y).clamp(0.0, 1.0),
             _ => 0.0,
         }
     }
     /// Deepest pull so far.
     pub fn power(&self) -> f64 {
         match (self.origin, self.low) {
-            (Some(o), Some(l)) => (l.y - o.y).clamp(0.0, 1.1),
+            (Some(o), Some(l)) => (l.y - o.y).clamp(0.0, 1.0),
             _ => 0.0,
+        }
+    }
+    /// How far the boost has loaded, 0 to 1. At 1 it stays for the way up.
+    pub fn heat(&self) -> f64 {
+        match self.still {
+            _ if self.hot => 1.0,
+            Some((s, till)) if self.active() && self.pull() >= FULL => ((till - s.t) / HOLD).clamp(0.0, 1.0),
+            _ => 0.0,
+        }
+    }
+    /// How far the way up has gone to the right.
+    pub fn slant(&self) -> f64 {
+        self.low.zip(self.path.last()).map_or(0.0, |(l, p)| p.x - l.x)
+    }
+    /// The hand has not moved until `t`: nothing is heard of one that rests.
+    pub fn rest(&mut self, t: f64) {
+        let Some((_, till)) = &mut self.still else { return };
+        if self.done || !t.is_finite() || t <= *till {
+            return;
+        }
+        *till = t;
+        self.hot |= self.heat() >= 1.0;
+        // The way up begins when it leaves the bottom.
+        if let ([p], Some(l)) = (&mut self.path[..], &mut self.low) {
+            (p.t, l.t) = (t, t);
         }
     }
     /// Returns the strike once the flick passes the ball.
     pub fn feed(&mut self, s: Sample) -> Option<Strike> {
-        let (origin, low) = (self.origin?, self.low?);
         let last = *self.path.last()?;
         if self.done || !(s.t.is_finite() && s.x.is_finite() && s.y.is_finite()) || s.t < last.t {
             return None;
         }
+        if s.t - last.t > REST {
+            self.rest(s.t - REST * 0.25);
+        }
+        match &mut self.still {
+            Some((a, till)) if libm::hypot(s.x - a.x, s.y - a.y) < TREMBLE => *till = s.t,
+            a => *a = Some((s, s.t)),
+        }
+        let (origin, low) = (self.origin?, self.low?);
+        let last = *self.path.last()?;
         self.path.push(s);
+        self.hot |= self.heat() >= 1.0;
         if s.y >= low.y {
             // Still pulling: the flick has not begun.
             self.low = Some(s);
             self.path = vec![s];
             return None;
         }
+        if low.y - s.y < TREMBLE * 0.5 {
+            // As good as still at the bottom.
+            self.low = Some(Sample { t: s.t, ..low });
+            self.path = vec![s];
+            return None;
+        }
         // A slow drift back up lowers the power instead of hitting.
-        let power = (low.y - origin.y).clamp(0.0, 1.1);
+        let power = (low.y - origin.y).clamp(0.0, 1.0);
         if s.y > origin.y {
             if s.t - low.t > 0.6 {
                 self.low = Some(s);
                 self.path = vec![s];
+                self.hot &= self.power() >= FULL;
             }
             return None;
         }
@@ -153,7 +228,7 @@ impl Gesture {
         }
         // Short pulls have less distance to cover, so they get less time.
         let ideal = IDEAL_FLICK * (0.45 + 0.55 * power);
-        Some(Strike { power, tempo: libm::log2(ideal / time), line, bend: bend / rise * 60.0 })
+        Some(Strike { power, tempo: libm::log2(ideal / time), line, bend: bend / rise * 60.0, boost: self.hot as u8 as f64 })
     }
 }
 
@@ -161,7 +236,7 @@ impl Gesture {
 /// `late` is seconds after the ideal moment, negative for early.
 pub fn timed_strike(power: f64, late: f64) -> Strike {
     let late = if late.is_finite() { late.clamp(-0.5, 0.5) } else { 0.5 };
-    Strike { power: power.clamp(0.0, 1.1), tempo: 0.0, line: late * 45.0, bend: late * 30.0 }
+    Strike { power: power.clamp(0.0, 1.0), line: late * 45.0, ..Default::default() }
 }
 
 /// What the player asked for before swinging.
@@ -215,11 +290,13 @@ pub struct Situation {
 
 /// Errors inside this are treated as none.
 const DEAD_LINE: f64 = 1.5;
+/// A slant past this is too much of it.
+const WIDE: f64 = 12.0;
 
 pub fn grade(s: &Strike) -> Contact {
     let line = (s.line.abs() - DEAD_LINE).max(0.0) / 5.0;
     let tempo = (s.tempo.abs() - 0.35).max(0.0) / 0.55;
-    let e = libm::hypot(line, tempo) + (s.power - 1.02).max(0.0) * 6.0;
+    let e = libm::hypot(line, tempo) * (1.0 + RISK * s.boosted());
     match e {
         e if e < 0.12 => Contact::Perfect,
         e if e < 0.5 => Contact::Great,
@@ -246,7 +323,8 @@ pub fn resolve(strike: &Strike, sit: &Situation, rng: &mut Rng) -> (Launch, Cont
     if sit.club == Club::Putter {
         return (putt(strike, sit, contact, rng), contact);
     }
-    let err = sit.assist.scale() * (1.15 - 0.5 * sit.skill.control.clamp(0.0, 1.0));
+    let boost = strike.boosted();
+    let err = sit.assist.scale() * (1.15 - 0.5 * sit.skill.control.clamp(0.0, 1.0)) * (1.0 + RISK * boost);
     let dead = |v: f64, d: f64| v.signum() * (v.abs() - d).max(0.0);
     let line = dead(strike.line, DEAD_LINE).clamp(-35.0, 35.0) * err;
     let bend = dead(strike.bend, 2.0).clamp(-40.0, 40.0) * err;
@@ -265,6 +343,14 @@ pub fn resolve(strike: &Strike, sit: &Situation, rng: &mut Rng) -> (Launch, Cont
         Contact::Fair => 0.955,
         Contact::Poor => 0.90,
     };
+    let lift = match contact {
+        Contact::Perfect => 1.0,
+        Contact::Great => 0.8,
+        Contact::Good => 0.3,
+        Contact::Fair => -0.6,
+        Contact::Poor => -1.2,
+    };
+    l.speed *= 1.0 + BOOST * boost * lift;
     l.speed *= quality * keep(feel.speed) * deck * (1.0 - 0.05 * tempo.abs());
     l.spin *= keep(feel.spin) * (1.0 + 0.08 * tempo);
     l.angle += tempo * -1.6 + sit.stance.up * 0.8;
@@ -274,13 +360,16 @@ pub fn resolve(strike: &Strike, sit: &Situation, rng: &mut Rng) -> (Launch, Cont
     l.spin *= 1.0 + sit.intent.spin * 0.22 * k;
     // A shaped shot starts on the other side of the line and comes back.
     let shape = sit.intent.shape.clamp(-1.0, 1.0);
-    l.direction = -shape * 3.4 * k + line * 0.45 - sit.stance.side * 0.25;
-    l.axis = shape * 9.5 * k + line * 0.9 + bend * 0.7 - sit.stance.side * 0.7;
+    // So does a slanted swing, but it comes back too far, and more so past the usual slant.
+    let over = dead(strike.line, WIDE).clamp(-25.0, 25.0) * err;
+    l.direction = -shape * 3.4 * k + line * 1.3 - sit.stance.side * 0.25;
+    l.axis = shape * 9.5 * k - line * 4.6 - over * 1.5 + bend * 0.7 - sit.stance.side * 0.7;
     let spread = feel.spread * (1.0 - relief) * sit.assist.scale();
     l.direction += rng.normal() * (spread * 0.5 + wobble(sit.skill.control, contact) * 1.5);
     l.speed *= 1.0 + rng.normal() * spread * 0.008;
 
     l.angle = l.angle.clamp(3.0, 70.0);
+    l.direction = l.direction.clamp(-40.0, 40.0);
     l.axis = l.axis.clamp(-60.0, 60.0);
     l.spin = l.spin.clamp(300.0, 13_000.0);
     (l, contact)
@@ -369,7 +458,107 @@ mod tests {
         assert!(grade(&bad) < Contact::Good);
         let mut r = Rng::new(1);
         let (l, _) = resolve(&bad, &sit(Club::Iron7), &mut r);
-        assert!(l.direction > 0.5 && l.axis > 0.0);
+        assert!(l.direction > 0.5 && l.axis < -5.0);
+    }
+
+    /// Down to `depth`, still for `hold` seconds, up. `news` says whether a resting hand is heard of.
+    fn held(depth: f64, hold: f64, hz: f64, news: bool) -> Strike {
+        let mut g = Gesture::default();
+        g.begin(Sample { t: 0.0, x: 0.0, y: 0.0 });
+        for i in 0..(3.0 * hz) as usize {
+            let t = i as f64 / hz + 0.0007;
+            if t >= 0.6 && t < 0.6 + 1.0 / hz {
+                g.feed(Sample { t: 0.6, x: 0.0, y: depth });
+            }
+            let y = if t < 0.6 {
+                depth * t / 0.6
+            } else if t < 0.6 + hold {
+                if !news {
+                    g.rest(t - 0.004);
+                    continue;
+                }
+                depth - 0.01 * libm::sin(t * 40.0).abs()
+            } else {
+                depth * (1.0 - (t - 0.6 - hold) / 0.16)
+            };
+            if let Some(s) = g.feed(Sample { t, x: 0.0, y }) {
+                return s;
+            }
+        }
+        panic!("no swing");
+    }
+
+    #[test]
+    fn a_boost_comes_to_those_who_wait() {
+        for hz in [30.0, 60.0, 144.0, 1000.0] {
+            for news in [false, true] {
+                for depth in [1.0, 1.2] {
+                    assert_eq!(held(depth, 0.25, hz, news).boost, 0.0, "{hz} {news}");
+                    let s = held(depth, 0.7, hz, news);
+                    assert!(s.boost == 1.0 && s.power > 0.98, "{hz} {news} {s:?}");
+                    // The wait itself is no part of the way up.
+                    assert!(hz < 60.0 || depth > 1.0 || s.tempo.abs() < 0.35, "{hz} {news} {s:?}");
+                }
+                assert_eq!(held(0.8, 0.7, hz, news).boost, 0.0, "only a full pull");
+            }
+        }
+    }
+
+    #[test]
+    fn a_boost_pays_a_good_strike_and_costs_a_bad_one() {
+        let hit = |line: f64, boost: f64| {
+            let s = Strike { power: 1.0, line, boost, ..Default::default() };
+            resolve(&s, &sit(Club::Driver), &mut Rng::new(4)).0
+        };
+        assert!(hit(0.0, 1.0).speed > hit(0.0, 0.0).speed * (1.0 + BOOST * 0.99));
+        assert!(hit(9.0, 1.0).speed < hit(9.0, 0.0).speed);
+        assert!(hit(5.0, 1.0).axis < hit(5.0, 0.0).axis * 1.5, "the same slant curves more");
+        // Not for half swings.
+        let half = |boost| resolve(&Strike { power: 0.6, boost, ..Default::default() }, &sit(Club::Iron7), &mut Rng::new(4)).0;
+        assert_eq!(half(1.0), half(0.0));
+    }
+
+    /// The marks of players from before the boost and the spin in the air stay fair: a pull went on to
+    /// 110 % then, and nothing gets further now.
+    #[test]
+    fn nothing_goes_further_than_before_the_boost() {
+        use crate::{Air, Sim, ground::Flat};
+        use glam::{DVec2, DVec3};
+        let hard = Strike { power: 1.0, boost: 1.0, ..Default::default() };
+        let far = |l: Launch, push: DVec2, at: usize| {
+            let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+            s.twist = hard.spare();
+            for _ in 0..at {
+                s.step(&Flat(Surface::Fairway), &mut |_| {});
+            }
+            s.turn(push);
+            s.finish(&Flat(Surface::Fairway));
+            (s.carry(), s.total())
+        };
+        for club in &Club::ALL[..14] {
+            let mut q = sit(*club);
+            q.skill = Skill { strength: 1.1, control: 1.0, spin: 1.0, recovery: 1.0, putting: 1.0 };
+            q.lie = Surface::Tee;
+            let (mut old, mut new) = ((0.0f64, 0.0f64, 0.0f64), (0.0f64, 0.0f64, 0.0f64));
+            for spin in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+                q.intent.spin = spin;
+                let best = |a: &mut (f64, f64, f64), l: Launch, push, at| {
+                    let (c, t) = far(l, push, at);
+                    *a = (a.0.max(l.speed), a.1.max(c), a.2.max(t));
+                };
+                let clean = resolve(&Strike { power: 1.0, ..Default::default() }, &q, &mut Rng::new(1)).0;
+                // What a pull of 110 % gave, a great strike.
+                let k = 1.1 / 1.012;
+                best(&mut old, Launch { speed: clean.speed * k, ..clean }, DVec2::ZERO, 0);
+                let l = resolve(&hard, &q, &mut Rng::new(1)).0;
+                for push in [DVec2::ZERO, DVec2::Y, DVec2::NEG_Y] {
+                    for at in [30, 400, 900] {
+                        best(&mut new, l, push, at);
+                    }
+                }
+            }
+            assert!(new.0 <= old.0 && new.1 <= old.1 && new.2 <= old.2, "{club:?}: {new:.1?}, before {old:.1?}");
+        }
     }
 
     #[test]
@@ -416,6 +605,7 @@ mod tests {
                 tempo: r.range(-9.0, 9.0),
                 line: r.range(-90.0, 90.0),
                 bend: r.range(-200.0, 200.0),
+                boost: r.range(-1.0, 2.0),
             };
             let mut q = sit(Club::ALL[r.below(15)]);
             q.lie = Surface::ALL[r.below(12)];

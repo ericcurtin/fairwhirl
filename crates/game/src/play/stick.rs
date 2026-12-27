@@ -71,7 +71,7 @@ impl Stick {
             let (at, time) = (from.lerp(v, k), (was + (t - was) * k as f64 - self.left).max(0.004));
             // A thumb goes round its joint, so half of the angle is no mistake.
             let line = ((at.x - self.low.x) / (at.y - self.low.y).max(0.2)).atan().to_degrees() as f64 * 0.5;
-            return Pull::Hit(Strike { power, tempo: (FLICK / time).log2() * 0.35, line, bend: 0.0 });
+            return Pull::Hit(Strike { power, tempo: (FLICK / time).log2() * 0.35, line, ..Default::default() });
         }
         if v.y <= self.low.y {
             (self.low, self.left) = (v, t);

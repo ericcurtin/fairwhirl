@@ -16,19 +16,52 @@ Buttons are named by where they are, because every maker prints something else o
 | Menu button | Straight to the main button of the page |
 | While typing a name | Left button erases, upper button is a space, shoulders change the letters |
 
-| On the course | |
-| --- | --- |
-| Left stick | Aim |
-| Shoulder buttons | Club |
-| Right stick | Swing: pull down, then push up through the middle. Letting go is no swing. |
-| Lower button | Swing: hold, let go at the mark, press again when the bar is empty. Also skips and goes on. |
-| Directional buttons | Shape and spin, or the aim on the green and with a launch monitor |
-| Upper button | The caddie's club and line. After a shot measured by a launch monitor: a mulligan |
-| Left button | View. After a shot: replay |
-| Right button | Slope, on the green |
-| Menu button | Pause |
+| On the course | Left stick (usual) | Right stick | Three clicks |
+| --- | --- | --- | --- |
+| Swing | Left stick | Right stick, Lower button | Lower button |
+| Power boost | Lower button, three times while the club goes back | Lower button, three times while the club goes back | – |
+| Spin while the ball flies | Lower button and Left stick, together | Lower button and Left stick, together | Lower button and Left stick, together |
+| Aim | Left and right of the directional buttons | Left stick | Left stick |
+| Shorter or longer club | Left shoulder button, Right shoulder button | Left shoulder button, Right shoulder button | Left shoulder button, Right shoulder button |
+| Curve to a side, low or high | Right stick | Directional buttons | Directional buttons |
+| Straight again | Right stick pressed in | – | – |
+| Look from above, at the green, and back | Left stick, pushed up | Left button | Left button |
+| The caddie's club and line | Upper button | Upper button | Upper button |
+| Slope of the green | Right button | Right button | Right button |
+| Skip, go on | Lower button | Lower button | Lower button |
+| Replay, after the shot | Left button | Left button | Left button |
+| The other place to drop after water | Right button | Right button | Right button |
+| A mulligan, in practice and with a launch monitor | Upper button, after the shot | Upper button, after the shot | Upper button, after the shot |
+| Pause | Menu button | Menu button | Menu button |
 
-A full pull of the stick is a little more than the shot needs, so the mark is always at about two thirds: short putts have as much room as long drives.
+| On the course | Keyboard |
+| --- | --- |
+| Swing | Space, three times: start, power, strike |
+| Power boost | Stop the bar in its red end |
+| Spin while the ball flies | Arrow keys |
+| Aim | Left and right, or A and D |
+| Shorter or longer club | Down and up, or S and W |
+| Curve to a side, low or high | Q and E, F and R |
+| Look from above, at the green, and back | V |
+| The caddie's club and line | C |
+| Slope of the green | G |
+| Skip, go on | Enter or Space |
+| Replay, after the shot | R |
+| The other place to drop after water | X |
+| A mulligan, in practice and with a launch monitor | M |
+| Pause | Escape or P |
+
+**Swing with the left stick:** pull down for power, push up through the middle to hit. Letting go is no swing. A push up a little to one side starts the ball there and curves it back. A full pull of the stick is a little more than the shot needs, so the mark is always at about two thirds: short putts have as much room as long drives. Only a shot that needs a full swing pulls all the way.
+
+**Power boost:** press the lower button three times while the club goes back on a full swing. The ball leaves up to 6% faster, but every mistake counts nearly double, and little is left of the spin in the air.
+
+**Spin in the air:** until the ball lands, press the lower button with the left stick in a direction. Four presses, or holding it, use up what there is for one shot.
+
+**Three clicks:** the first press starts the bar, the second sets the power, the third hits when the ball is back at the top. A little early or late curves the shot. The button can also be held and let go at the mark. Stop the bar in the red end for the boost. The keyboard always works like this.
+
+**Settings > Play > Swing with** chooses between the left stick, the right stick and three clicks. Three clicks work with the mouse and on a touch screen too.
+
+With a launch monitor there is no boost and no spin in the air: the real shot decides.
 
 Several controllers can take turns. When the one in use is unplugged or its battery is empty, the round stops until something is pressed.
 

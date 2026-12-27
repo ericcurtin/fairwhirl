@@ -11,6 +11,7 @@ use crate::{
     save::{self, Loaded},
 };
 use bevy::prelude::Resource;
+use fairwhirl_content::Course;
 use fairwhirl_core::{names, progress::Day};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -288,6 +289,22 @@ pub fn exports(dirs: &[PathBuf]) -> Vec<PathBuf> {
     v.into_iter().map(|x| x.1).take(8).collect()
 }
 
+/// Brings the records of an older version up to date.
+pub fn mend(p: &mut Profile, courses: &[Course]) {
+    p.progress.move_records();
+    let bests = &mut p.progress.bests;
+    // A book without courses is from a version that did not keep one.
+    if !bests.air && bests.screen.courses.is_empty() && bests.sensor.courses.is_empty() {
+        for past in p.history.iter().rev() {
+            if let Some(c) = courses.iter().find(|c| c.id == past.course) {
+                let pars: Vec<u32> = c.holes.iter().map(|h| h.par).collect();
+                bests.adopt(&c.id, &pars, &past.card, past.sensor);
+            }
+        }
+    }
+    bests.renew();
+}
+
 impl Roster {
     /// Adds the player in a file as somebody new, so nobody here is written over.
     pub fn import(&mut self, me: &Profile, path: &Path) -> Result<String, &'static str> {
@@ -297,6 +314,7 @@ impl Roster {
         }
         match save::read_only::<Profile>(path) {
             Loaded::Good(mut p) if !p.blank() => {
+                mend(&mut p, &fairwhirl_content::courses());
                 p.name = names::free(&p.name, self.names(me, 0));
                 (p.gone, p.guest) = (None, false);
                 let name = p.name.clone();
@@ -355,6 +373,39 @@ mod tests {
             }
         }
         assert!(d.join("save.json").exists(), "the old file stays");
+    }
+
+    #[test]
+    fn old_scores_are_put_aside_once_and_kept() {
+        let courses = fairwhirl_content::courses();
+        let c = &courses[0];
+        let hole = |h: &fairwhirl_content::course::Hole| {
+            let r = format!(
+                r#"{{"par":{},"score":{},"putts":1,"penalties":0,"gir":true,"fairway":true,"putting":"None"}}"#,
+                h.par, h.par
+            );
+            serde_json::from_str(&r).unwrap()
+        };
+        let card = fairwhirl_core::round::Card { holes: c.holes.iter().map(hole).collect() };
+        let mut p = person("Sam", 5);
+        p.progress.bests.air = false;
+        p.history = vec![Past { day: 1, course: c.id.clone(), golfer: "juno".into(), card, sensor: false }];
+        mend(&mut p, &courses);
+        let par: u32 = c.holes.iter().map(|h| h.par).sum();
+        let before = |p: &Profile| p.progress.bests.before.as_ref().map(|b| b.courses[&c.id].round["none"]);
+        assert_eq!((before(&p), p.progress.bests.screen.courses.len()), (Some(par), 0));
+        let once = p.clone();
+        mend(&mut p, &courses);
+        assert_eq!(p, once);
+        // Through a file of an older version, as another device would bring it.
+        let d = dir("before");
+        let mut old = once.clone();
+        old.progress.bests = Default::default();
+        old.progress.bests.air = false;
+        save::store(&d.join("sam.json"), &old).unwrap();
+        let mut r = Roster::default();
+        r.import(&person("Eric", 1), &d.join("sam.json")).unwrap();
+        assert_eq!(before(&r.others[0]), Some(par));
     }
 
     #[test]

@@ -14,6 +14,7 @@ mod crash;
 mod director;
 mod display;
 mod even;
+mod finger;
 mod fx;
 mod handheld;
 mod insets;

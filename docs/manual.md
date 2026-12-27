@@ -65,30 +65,33 @@ On the right you see today's rings, the week and its three challenges. At the bo
 
 ## The swing
 
-With a mouse or a finger: press anywhere on the free picture, **pull down** until the bar reaches the yellow mark, then **flick straight up** in one quick move.
+With a mouse or a finger: press anywhere on the free picture, **pull down** until the ball in the meter reaches the yellow mark, then **flick straight up** in one quick move.
 
 ```text
        82%         the power this shot needs
-      +---+
+       (o)
       |   |  1. pull down
       |   |
       |   |
    >--+---+--      2. stop at the mark
       |   |
-      +---+        3. flick up through the ball
+      |RED|        3. flick up through the ball
+      +---+
 ```
 
-- **How far you pull** is how hard you hit.
-- **How straight you flick** is where it goes. Flick to the right and the ball starts to the right, and bends further that way.
+- **How far you pull** is how hard you hit. The bottom of the meter is 100%.
+- **How straight you flick** is how the ball curves. Straight up is the longest and the most exact. A little to the right starts the ball right and brings it back to the left, a little to the left does the opposite. A lot is too much: it keeps on curving.
 - **How evenly you flick** is how well you hit it. Quick is good. Snatched or lazy costs distance.
 - **Changed your mind?** Let go without the flick. That is no swing and costs nothing.
 
-After the strike a word tells you how it was. The best one is **Perfect!**
+After the strike a word tells you how it was, and a line in the meter shows the way you went. The best word is **Perfect!**
 
 | | Mouse or touch | Keyboard |
 | --- | --- | --- |
-| Swing | Pull down, flick up | Hold Space, let go at the mark, press again when the bar is empty |
-| Aim | Not on the screen yet, see below | Left and right |
+| Swing | Pull down, flick up | Space three times: start, power at the mark, strike when the ball is back at the top |
+| Power boost | Hold still at the bottom until the meter is red | Set the power in the red end |
+| Spin in the air | Swipe while the ball flies | Arrow keys while the ball flies |
+| Aim | Drag to the left or right | Left and right |
 | Club | Arrows beside the club | Up and down |
 | Curve and height | Drag the dot on the ball, lower right | Q and E, R and F |
 | Caddie's club and line | **Caddie** | C |
@@ -98,9 +101,11 @@ After the strike a word tells you how it was. The best one is **Perfect!**
 | The other place to drop after water | Button on the right | X |
 | Pause | Button with three lines | Esc or P |
 
-Playing with a controller? The line at the bottom of the screen always says what the buttons do, and [Playing with a controller](controller.md) shows them all.
+Playing with a controller? The line at the bottom of the screen always says what the buttons do, and [Playing with a controller](controller.md) shows them all. Three clicks also work with a mouse, a finger or a controller: **Settings**, **Swing with**.
 
-**Aiming without a keyboard.** There is no button for it yet. The caddie's line is a good one, and a flick a little to one side starts the ball there. On the green that is not enough for a putt that breaks a lot, so on a phone we suggest **Gimmes** or **No putting** for now. One step of the lesson asks you to turn the aim: just play on, and it continues at the green.
+**Power boost.** Pull all the way down and hold still for half a second. The meter turns red, and the ball leaves up to 6% faster. The price: every mistake counts nearly double, a bad strike goes shorter than without it, and little is left of the spin in the air. Flick before it turns red and you have an ordinary full swing. With a launch monitor there is no boost and no spin in the air: the real shot decides.
+
+**Spin in the air.** While the ball flies, swipe the way you want it to go. To a side it bends that way, forward it runs on, back it stops sooner. The bar beside the small ball shows what is left for this shot: one long swipe, or a few short ones. It helps a good shot. It does not save a bad one. A tap still skips the flight.
 
 **The ball at the lower right** bends your shot on purpose. Move the dot:
 
@@ -136,7 +141,7 @@ Playing with a controller? The line at the bottom of the screen always says what
 7. Pause: the scorecard, the putting rule, pick up, leave the round.
 8. **Red** is the flag, with its distance and how far up or down it is. **Yellow** is where the ball will land with this club, hit to the mark.
 9. Buttons for the caddie, other views and, on the green, the slope.
-10. How far to pull.
+10. The swing meter: how far to pull.
 11. See [the swing](#the-swing).
 
 After the shot you read carry, total, how far off line it was, ball speed, launch angle and spin. The round arrow shows a replay.
@@ -197,7 +202,7 @@ The lie takes a share of your ball speed, and some spin with it. The screen show
 
 ## On the green
 
-Pull to the mark and flick, exactly like a full shot. The mark has already counted the way up or down.
+Pull to the mark and flick, exactly like a full shot, but without boost and spin in the air. A drag to the left or right aims, and more finely than elsewhere. The mark has already counted the way up or down.
 
 The grid shows how the green falls:
 
@@ -375,6 +380,8 @@ To keep it fair:
 - A longest drive has to stay in play, on a par 4 or 5.
 - A course record needs all 18 holes under one rule.
 
+Scores and closest shots on screen began again when spin in the air came. The older ones are all still there, under **Before spin in the air**.
+
 You find them under **Progress**, **Records**. **Clubs**, beside it, shows how far and how straight you hit each one.
 
 ## Playing together
@@ -454,7 +461,9 @@ No monitor at hand? The **Simulated monitor** sends made-up shots, so you can se
 | Swing help | **Relaxed** forgives small mistakes, **Standard** is honest, **Expert** counts every degree |
 | Units | Yards and mph, or metres and m/s |
 | Hand | Right or left |
+| Swing with | On a controller the **left stick** or the **right stick**. **Three clicks** works with everything: start, power, strike |
 | Full swing length | How far you pull for 100%. Shorten it if you run out of table |
+| Swing meter | **Beside the ball**, or at the **left** or **right**. Your finger may go down anywhere |
 | Putting | The same rule as on the course page |
 
 ### Picture
@@ -514,7 +523,7 @@ The whole game can be played with the keyboard alone, or with a controller alone
 | It is slow or jerky | **Settings**, **Picture**: a lower quality. On a laptop with two graphics chips also switch off **Wait for the screen** |
 | A warning when you install | Normal, the files are not signed with a paid certificate. See [install.md](install.md) |
 | The swing does nothing | Start the pull on the free picture, not on a button, and flick up past the point where you began. With a launch monitor chosen, only the real club swings |
-| The ball always goes to one side | So does your flick. Try **Relaxed** swing help, or a longer **Full swing length** |
+| The ball always curves to one side | So does your flick. Try **Relaxed** swing help, or a longer **Full swing length** |
 | The controller does nothing | Press any button once. Android and iOS cannot use controllers yet |
 | The monitor is not found | The messages and their cures are in [Launch monitors](sensors.md) |
 | My records are gone | Look at the bottom of the main menu: is it your name? |

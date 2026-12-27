@@ -3,7 +3,7 @@
 
 use super::{Ctx, Desk, Style, Tap, Tapped, Theme, draw::Icon, gallery::Gallery, kit::*};
 use crate::{
-    app::{Act, Book, CREW, Hud, Mode, Monitor, Profile, Round, Screen, SensorKind, Stage},
+    app::{Act, Book, CREW, Hud, MeterSide, Mode, Monitor, Profile, Round, Scheme, Screen, SensorKind, Stage},
     insets::Insets,
     play::{Feeling, Moment},
     roster::Roster,
@@ -166,7 +166,10 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
         4 => side(p, t, edge, low),
         5 => club(p, t, edge, low),
         6 => gauge(p, t),
-        7 => spin(p, t, edge, low),
+        7 => {
+            spin(p, t, edge, low);
+            twist(p, t, edge, low);
+        }
         8 => flight(p, t, low),
         9 => intro(p, t, edge, low),
         10 => speech(p, t, low),
@@ -758,7 +761,7 @@ impl Drift {
 
 const GAUGE: f32 = 80.0;
 
-/// Stands before the golfer, on the other side for the left-handed.
+/// Stands before the golfer, on the other side for the left-handed, or where the player wants it.
 #[derive(Component)]
 struct Beside {
     middle: f32,
@@ -766,14 +769,56 @@ struct Beside {
     low: [f32; 2],
 }
 
+impl Beside {
+    /// How far right of the middle its left edge is, and how far up from the lower edge.
+    fn at(&self, s: &See) -> (f32, f32) {
+        let left = s.me.settings.left_handed;
+        match column(s) {
+            None => (self.middle + if left { -self.off - GAUGE } else { self.off }, self.low[left as usize]),
+            Some(right) => {
+                // Past the buttons and tags at the edge.
+                let x = s.t.edge + if s.t.small { 122.0 } else { 150.0 };
+                let half = s.t.size.x * 0.5;
+                (if right { half - x - GAUGE } else { x - half }, if s.t.small { 142.0 } else { 236.0 })
+            }
+        }
+    }
+}
+
+/// On the side where the golfer stands the meter keeps to the edge. Whether that is the right one.
+fn column(s: &See) -> Option<bool> {
+    match (s.me.settings.meter, s.me.settings.left_handed) {
+        (MeterSide::Left, false) => Some(false),
+        (MeterSide::Right, true) => Some(true),
+        _ => None,
+    }
+}
+
+/// How long the meter is.
+fn span(s: &See) -> f32 {
+    match (s.t.small, column(s)) {
+        (true, Some(_)) => 116.0,
+        (true, None) => 184.0,
+        _ => 250.0,
+    }
+}
+
 /// The other way round for the left-handed, and this much further right.
 #[derive(Component)]
 struct Flip(f32);
 
-/// Pull and target.
+/// Moved and turned, but nothing around it is laid out again.
+#[derive(Component)]
+struct Place(fn(&See) -> UiTransform);
+
+/// As long as the meter.
+#[derive(Component)]
+struct Span;
+
+/// Down for power, up to strike. The ball in it goes where the thumb goes.
 fn gauge(p: &mut Kids, t: &Theme) {
-    let h = if t.small { 188.0 } else { 250.0 };
-    let top = 1.10;
+    const WIDE: f32 = 40.0;
+    const BALL: f32 = 34.0;
     p.spawn((
         pinned(Node {
             left: percent(50),
@@ -782,51 +827,55 @@ fn gauge(p: &mut Kids, t: &Theme) {
             align_items: AlignItems::Center,
             ..col(8.0)
         }),
-        When(|s| s.aiming() && !(s.real() && !s.h.putting)),
+        When(|s| (s.aiming() && !(s.real() && !s.h.putting)) || s.h.way_up.is_some() && !s.h.paused),
         Beside {
             middle: (t.rim.right - t.rim.left) * 0.5,
             off: if t.small { 90.0 } else { 126.0 },
             // On a small screen a long name of a club reaches under it on the left.
-            low: if t.small { [60.0, 96.0] } else { [104.0; 2] },
+            low: if t.small { [50.0, 86.0] } else { [94.0; 2] },
         },
         Firm,
     ))
     .with_children(|p| {
-        live(p, t, LEAD, Face::Slant, Color::WHITE, |s| {
-            if s.h.power > 0.02 { format!("{:.0}%", s.h.power * 100.0) } else { format!("{:.0}%", s.h.guide * 100.0) }
+        let e = live(p, t, LEAD, Face::Slant, Color::WHITE, |s| {
+            let v = if s.h.power > 0.02 || s.h.way_up.is_some() { s.h.power } else { s.h.guide };
+            format!("{:.0}%", v * 100.0)
         });
+        p.commands_mut().entity(e).insert(Tint(|s| if boosted(s) { hue(0xFF8A7F) } else { Color::WHITE }));
         p.spawn((
             Node {
-                width: px(30),
-                height: px(h),
-                border_radius: round(15.0),
+                width: px(WIDE),
+                height: px(184),
+                border_radius: round(WIDE * 0.5),
+                // Room for the ball at rest.
+                margin: UiRect::top(px(9)),
                 border: UiRect::all(px(3)),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
             glass(),
+            Span,
         ))
         .with_children(|p| {
-            // Past full power the ball flies further and straighter lines get rare.
+            let fill = |top: bool| Node {
+                left: px(0),
+                right: px(0),
+                top: if top { px(0) } else { auto() },
+                bottom: if top { auto() } else { px(0) },
+                border_radius: if top { round(16.0) } else { BorderRadius::bottom(px(17)) },
+                ..default()
+            };
+            // Held at the end, the boost loads.
             p.spawn((
-                pinned(Node {
-                    left: px(0),
-                    right: px(0),
-                    top: px(0),
-                    height: percent((top - 1.0) / top * 100.0),
-                    border_radius: BorderRadius::top(px(12)),
-                    ..default()
-                }),
-                BackgroundColor(fade(CORAL, 0.55)),
+                pinned(Node { height: percent(13), ..fill(false) }),
+                BackgroundColor(Color::NONE),
+                Tint(|s| if s.h.putting { Color::NONE } else { fade(0xFF3B30, 0.30 + 0.70 * s.h.heat as f32) }),
             ));
-            p.spawn((
-                pinned(Node { left: px(0), right: px(0), top: px(0), border_radius: round(12.0), ..default() }),
-                slope(0xFFD75E, CORAL),
-                Tall(|s| (s.h.pull / 1.10) as f32),
-            ));
-            for q in [0.25, 0.5, 0.75, 1.0] {
+            p.spawn((pinned(fill(true)), slope(0xFFE08A, 0xFFB51F), Tall(|s| s.h.pull as f32), When(|s| !boosted(s))));
+            p.spawn((pinned(fill(true)), slope(0xFF8A5C, 0xFF2D2D), Tall(|s| s.h.pull as f32), When(boosted)));
+            for q in [25, 50, 75] {
                 p.spawn((
-                    pinned(Node { left: px(4), right: px(4), height: px(2), top: percent(q / top * 100.0), ..default() }),
+                    pinned(Node { left: px(6), right: px(6), height: px(2), top: percent(q), ..default() }),
                     BackgroundColor(fade(WHITE, 0.35)),
                 ));
             }
@@ -834,16 +883,33 @@ fn gauge(p: &mut Kids, t: &Theme) {
             p.spawn((
                 pinned(Node { left: px(-4), right: px(-4), top: px(0), border: UiRect::bottom(px(4)), ..default() }),
                 BorderColor::all(Color::WHITE),
-                Tall(|s| (s.h.power / 1.10) as f32),
+                Tall(|s| s.h.power as f32),
                 When(|s| s.h.power > 0.02),
+            ));
+            // The way up, straight or with a slant.
+            p.spawn((
+                pinned(Node { width: px(5), top: px(0), bottom: px(0), border_radius: round(3.0), ..default() }),
+                BackgroundColor(Color::WHITE),
+                Tint(|s| match s.h.way_up {
+                    Some((line, _)) if line.abs() < 3.0 => hue(s.t.good()),
+                    Some((line, _)) if line.abs() < 12.0 => hue(SUN),
+                    _ => hue(CORAL),
+                }),
+                UiTransform::default(),
+                Place(|s| {
+                    let a = s.h.way_up.map_or(0.0, |w| w.0 as f32).clamp(-28.0, 28.0).to_radians();
+                    UiTransform { rotation: Rot2::radians(a), translation: Val2::px(a.sin() * span(s) * 0.5, 0.0), ..default() }
+                }),
+                When(|s| s.h.way_up.is_some()),
             ));
             // Target.
             p.spawn((
-                pinned(Node { left: px(-30), right: px(-9), top: px(0), border: UiRect::bottom(px(5)), ..default() }),
+                pinned(Node { left: px(-25), right: px(-4), top: px(0), border: UiRect::bottom(px(5)), ..default() }),
                 UiTransform::default(),
                 Flip(21.0),
                 BorderColor::all(hue(SUN)),
-                Tall(|s| (s.h.guide / 1.10) as f32),
+                Tall(|s| s.h.guide as f32),
+                When(|s| s.h.way_up.is_none()),
             ))
             .with_children(|p| {
                 p.spawn((
@@ -851,17 +917,122 @@ fn gauge(p: &mut Kids, t: &Theme) {
                     ImageNode { image: t.icons.get(&Icon::Play).cloned().unwrap_or_default(), color: hue(SUN), ..default() },
                 ));
             });
+            // The ball goes with the thumb.
+            p.spawn((
+                pinned(Node { width: px(BALL), height: px(BALL), top: px(-BALL * 0.5), ..default() }),
+                ImageNode { image: t.ball.clone(), ..default() },
+                UiTransform::default(),
+                Place(|s| {
+                    let x = (s.h.slant as f32).clamp(-0.35, 0.35) * span(s);
+                    UiTransform::from_translation(Val2::px(x, s.h.pull as f32 * span(s)))
+                }),
+                When(|s| s.h.way_up.is_none()),
+            ));
         });
         p.spawn((
-            Node { padding: UiRect::axes(px(12), px(5)), border_radius: round(16.0), ..row(6.0) },
+            Node {
+                padding: UiRect::axes(px(12), px(5)),
+                margin: UiRect::top(px(10)),
+                border_radius: round(16.0),
+                flex_shrink: 0.0,
+                ..row(6.0)
+            },
             glass(),
-            When(|s| s.h.stage == Stage::Aim),
         ))
         .with_children(|p| {
-            icon(p, t, Icon::Down, 15.0, Color::WHITE);
-            text(p, t, "Pull", SMALL, Face::Bold, Color::WHITE);
+            let e = icon(p, t, Icon::Down, 15.0, Color::WHITE);
+            p.commands_mut().entity(e).insert(When(|s| s.h.stage == Stage::Aim));
+            let e = live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
+                match s.h.stage {
+                    _ if s.h.way_up.is_some() => bent(s),
+                    Stage::Aim if s.me.settings.with == Scheme::Clicks => "Press",
+                    Stage::Aim => "Pull",
+                    _ if s.h.bar == Some(true) => "At the top",
+                    _ if s.h.bar == Some(false) => "At the mark",
+                    _ if boosted(s) => "Boost! Up",
+                    _ if s.h.taps > 0 => return format!("Boost {} of 3", s.h.taps),
+                    _ if s.h.heat > 0.0 => "Up, or hold",
+                    _ => "Flick up",
+                }
+                .into()
+            });
+            p.commands_mut().entity(e).insert(TextLayout::no_wrap());
         });
     });
+}
+
+/// What the slant of the way up makes of the shot.
+fn bent(s: &See) -> &'static str {
+    let line = s.h.way_up.map_or(0.0, |w| w.0);
+    let draw = (line > 0.0) != s.me.settings.left_handed;
+    match (line.abs(), draw) {
+        (v, _) if v < 3.0 || s.h.putting => "Straight",
+        (v, _) if v > 12.0 => "Too much",
+        (_, true) => "Draw",
+        _ => "Fade",
+    }
+}
+
+fn boosted(s: &See) -> bool {
+    s.h.heat >= 1.0 || s.h.way_up.is_some_and(|w| w.1)
+}
+
+/// The spin in the air: how the ball was turned, and what is left for this shot.
+fn twist(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    let d = if t.small { 74.0 } else { 96.0 };
+    p.spawn((
+        pinned(Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..col(7.0) }),
+        Firm,
+        When(|s| s.h.stage == Stage::Flight && s.h.twist.is_some()),
+    ))
+    .with_children(|p| {
+        live(p, t, SMALL, Face::Bold, Color::WHITE, |s| {
+            match s.h.twist {
+                // With a controller the line at the bottom says how.
+                Some((_, left)) if left > 0.02 => if s.t.foot > 0.0 { "Spin in the air" } else { "Swipe to spin" }.into(),
+                _ => "No spin left".into(),
+            }
+        });
+        p.spawn(row(9.0)).with_children(|p| {
+            p.spawn((
+                ImageNode { image: t.ball.clone(), ..default() },
+                Node { width: px(d), height: px(d), border_radius: round(d), ..default() },
+                BoxShadow::new(fade(0x05101F, 0.45), px(0), px(4), px(0), px(14)),
+            ))
+            .with_children(|p| dot(p, d, |s| s.h.twist.map_or(Vec2::ZERO, |w| w.0.as_vec2())));
+            p.spawn((
+                Node { width: px(12), height: px(d), border_radius: round(6.0), border: UiRect::all(px(2)), ..default() },
+                glass(),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    pinned(Node { left: px(0), right: px(0), bottom: px(0), border_radius: round(4.0), ..default() }),
+                    slope(0xFFE08A, 0xFFB51F),
+                    Tall(|s| s.h.twist.map_or(0.0, |w| w.1 as f32)),
+                ));
+            });
+        });
+    });
+}
+
+/// The mark on a ball.
+fn dot(p: &mut Kids, d: f32, at: fn(&See) -> Vec2) {
+    p.spawn((
+        pinned(Node {
+            width: px(22),
+            height: px(22),
+            left: px(d * 0.5 - 11.0),
+            top: px(d * 0.5 - 11.0),
+            border_radius: round(11.0),
+            border: UiRect::all(px(3)),
+            ..default()
+        }),
+        BackgroundColor(hue(CORAL)),
+        BorderColor::all(Color::WHITE),
+        BoxShadow::new(fade(INK, 0.4), px(0), px(2), px(0), px(5)),
+        UiTransform::default(),
+        Dot(d * 0.42, at),
+    ));
 }
 
 /// Which way the ball should curve, and whether it flies high and stops or low and runs.
@@ -890,28 +1061,12 @@ fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             Press { tap: Tap::Spin, grow: 1.0 },
             UiTransform::default(),
         ))
-        .with_children(|p| {
-            p.spawn((
-                pinned(Node {
-                    width: px(22),
-                    height: px(22),
-                    left: px(d * 0.5 - 11.0),
-                    top: px(d * 0.5 - 11.0),
-                    border_radius: round(11.0),
-                    border: UiRect::all(px(3)),
-                    ..default()
-                }),
-                BackgroundColor(hue(CORAL)),
-                BorderColor::all(Color::WHITE),
-                BoxShadow::new(fade(INK, 0.4), px(0), px(2), px(0), px(5)),
-                UiTransform::default(),
-                Dot(d * 0.42),
-            ));
-        });
+        .with_children(|p| dot(p, d, |s| Vec2::new(s.h.shape as f32, s.h.spin as f32)));
     });
 }
+/// How far it goes, and where it is, right and up.
 #[derive(Component)]
-struct Dot(f32);
+struct Dot(f32, fn(&See) -> Vec2);
 
 fn flight(p: &mut Kids, t: &Theme, low: f32) {
     p.spawn((
@@ -1417,10 +1572,11 @@ fn follow(
         Query<(&Spot, &mut Drift, &mut Node, &mut Visibility, &ComputedNode)>,
         Live<Lift, Node>,
         Live<Beside, Node>,
+        Query<&mut Node, With<Span>>,
     )>,
     firm: Query<(&ComputedNode, &UiGlobalTransform), With<Firm>>,
     mut words: Query<(&Words, &mut Text)>,
-    mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>, Live<Flip, UiTransform>)>,
+    mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>, Live<Flip, UiTransform>, Live<Place, UiTransform>)>,
     mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BackgroundColor>)>,
     mut icons: ParamSet<(Live<Glyph, ImageNode>, Query<&mut ImageNode, With<Portrait>>)>,
     time: Res<Time>,
@@ -1446,11 +1602,20 @@ fn follow(
         }
     }
     for (b, mut n) in &mut nodes.p4() {
-        let left = me.settings.left_handed;
-        let (v, low) = (px(b.middle + if left { -b.off - GAUGE } else { b.off }), px(b.low[left as usize]));
+        let (v, low) = b.at(&s);
+        let (v, low) = (px(v), px(low));
         if n.margin.left != v || n.bottom != low {
             (n.margin.left, n.bottom) = (v, low);
         }
+    }
+    for mut n in &mut nodes.p5() {
+        let v = px(span(&s));
+        if n.height != v {
+            n.height = v;
+        }
+    }
+    for (f, mut tr) in &mut turns.p3() {
+        tr.set_if_neq((f.0)(&s));
     }
     for (f, mut tr) in &mut turns.p2() {
         let left = me.settings.left_handed;
@@ -1523,7 +1688,8 @@ fn follow(
         }
     }
     for (f, mut tr) in &mut turns.p1() {
-        tr.translation = Val2::px(hud.shape as f32 * f.0, -hud.spin as f32 * f.0);
+        let at = (f.1)(&s).clamp_length_max(1.0) * f.0;
+        tr.translation = Val2::px(at.x, -at.y);
     }
     for (f, text, back) in &mut tints {
         let c = (f.0)(&s);

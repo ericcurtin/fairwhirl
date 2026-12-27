@@ -2,12 +2,12 @@
 use fairwhirl_content::{
     HoleMap,
     awards::achievements,
-    bot::{self, Bag},
+    bot::{self, Bag, Hands, play_with},
     course, golfers, hole_seed, review, solids,
 };
 use fairwhirl_core::{
-    Air, BallEvent, Ground, Launch, Phase, Sim, Surface,
-    round::{Tees, has_room, past_water, relief, tees_for},
+    Air, BallEvent, Ground, Launch, Phase, Rng, Sim, Surface,
+    round::{PuttRule, Putting, Tees, has_room, past_water, relief, tees_for},
     units::YARD,
 };
 use glam::{DVec2, DVec3, Vec3Swizzles};
@@ -384,4 +384,44 @@ fn no_ball_lies_on_the_wall_of_a_bunker() {
     let bad: Vec<_> = found.iter().flat_map(|f| f.4.clone()).collect();
     assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(30)].join("\n"));
     assert!(sum(|f| f.1) > 100 && longest < 15.0, "{longest:.1} s in the sand");
+}
+
+/// A round of `n` tries on every hole: strokes on average.
+fn average(form: f64, hands: Hands, n: u64) -> f64 {
+    let course = &all()[0];
+    let skill = golfers().iter().find(|g| g.id == "juno").unwrap().skill(5);
+    let bag = Bag::new(skill);
+    let rule = PuttRule { putting: Putting::None, ..Default::default() };
+    let hole = |i: usize| {
+        let map = HoleMap::new(&course.holes[i], hole_seed(course, i), i % 4);
+        let one = |k: u64| {
+            // The same luck for everybody.
+            let mut rng = Rng::new(900 + k).fork(i as u64);
+            let wind = DVec2::from_angle(k as f64) * 3.0;
+            play_with(&map, 0, &bag, (form, hands), Air::at(0.0, 22.0, wind), rule, &mut rng).score as f64
+        };
+        (0..n).map(one).sum::<f64>() / n as f64
+    };
+    std::thread::scope(|s| {
+        let all: Vec<_> = (0..course.holes.len()).map(|i| s.spawn(move || hole(i))).collect();
+        all.into_iter().map(|t| t.join().unwrap()).sum()
+    })
+}
+
+/// Pressing everything all the time loses against the same swing without it.
+#[test]
+fn a_good_swing_beats_pressing_everything() {
+    let [calm, wild] = [Hands::Calm, Hands::Wild].map(|h| average(0.6, h, 4));
+    assert!(wild > calm + 3.0, "calm {calm:.1}, everything {wild:.1}");
+}
+
+/// What the best use of the boost and of the spin in the air is worth in a round.
+#[test]
+#[ignore = "minutes"]
+fn worth_of_boost_and_spin() {
+    for form in [0.4, 0.6, 0.85, 1.0] {
+        let [calm, boost, spin] = [Hands::Calm, Hands::Boost, Hands::Spin].map(|h| average(form, h, 40));
+        println!("form {form}: {calm:.1} without, boost {:+.1}, spin {:+.1}", boost - calm, spin - calm);
+        assert!((-1.0..1.5).contains(&(boost - calm)));
+    }
 }

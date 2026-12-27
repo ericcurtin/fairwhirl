@@ -170,25 +170,36 @@ pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air, full:
                 continue;
             }
             let power = if full && club != Club::Lob { 1.0 } else { bag.power_for(club, want / bag.keeps(lie)) };
-            for turn in [0.0, -2.5, 2.5, -6.0, 6.0, -11.0, 11.0] {
+            // Close to a steep bank the power for the distance is too little to get over it.
+            let harder: &[f64] = if left < 60.0 && rise > d * 0.12 { &[1.0, 1.3, 1.7] } else { &[1.0] };
+            for (more, turn) in harder.iter().flat_map(|m| [0.0, -2.5, 2.5, -6.0, 6.0, -11.0, 11.0].map(|t| (*m, t))) {
+                let power = (power * more).min(1.0);
                 let aim = heading(ball, goal) + f64::to_radians(turn);
-                let l = bag.launch(club, power, lie, stance(map, ball, aim));
-                let mut sim = Sim::new(ball, l, aim, air, Some(pin));
-                sim.finish(map);
-                let end = sim.ball.pos;
-                let surface = map.surface(end.x, end.z);
+                let go = |power: f64| {
+                    let l = bag.launch(club, power, lie, stance(map, ball, aim));
+                    let mut sim = Sim::new(ball, l, aim, air, Some(pin));
+                    sim.finish(map);
+                    let end = sim.ball.pos;
+                    let left = DVec2::new(end.x, end.z).distance(pin);
+                    (to_go(left, map.surface(end.x, end.z), sim.ball.phase), end)
+                };
+                let (mut score, end) = go(power);
                 // Trouble just past the landing spot counts too.
-                let mut risk = 0.0;
                 for side in [-9.0, 9.0] {
                     let q = DVec2::new(end.x + side * libm::cos(aim), end.z + side * libm::sin(aim));
-                    risk += match map.surface(q.x, q.y) {
+                    score += match map.surface(q.x, q.y) {
                         Surface::Water => 0.28,
                         Surface::Rock => 0.15,
                         _ if map.out_of_bounds(q.x, q.y) => 0.25,
                         _ => 0.0,
                     };
                 }
-                let score = to_go(DVec2::new(end.x, end.z).distance(pin), surface, sim.ball.phase) + risk;
+                // Up a bank a ball a little short comes all the way back.
+                if left < 60.0 {
+                    score = score * 0.6 + go(power * 0.93).0 * 0.4;
+                    // And one that lies where it lay was for nothing.
+                    score += if end.distance(ball) < 4.0 && left > 5.0 { 0.6 } else { 0.0 };
+                }
                 if score < best.0 {
                     best = (score, Plan { club, power, heading: aim, target: end });
                 }
@@ -212,17 +223,74 @@ pub fn play_hole(map: &HoleMap, bag: &Bag, form: f64, air: Air, rule: PuttRule, 
     play_from(map, 0, bag, form, air, rule, rng)
 }
 
+/// What somebody does with the boost and the spin in the air.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hands {
+    /// Nothing.
+    Calm,
+    /// Both with every shot, the spin anywhere.
+    Wild,
+    /// The boost with every driver.
+    Boost,
+    /// The best spin of nine, as only a computer knows it.
+    Spin,
+}
+
 /// The same from one of the three tees.
 pub fn play_from(map: &HoleMap, tee: usize, bag: &Bag, form: f64, air: Air, rule: PuttRule, rng: &mut Rng) -> HoleResult {
+    play_with(map, tee, bag, (form, Hands::Calm), air, rule, rng)
+}
+
+/// Turns the ball in the air, half a second after the strike.
+fn spin(sim: &mut Sim, map: &HoleMap, hands: Hands, rng: &mut Rng) {
+    if matches!(hands, Hands::Calm | Hands::Boost) {
+        return;
+    }
+    for _ in 0..120 {
+        sim.step(map, &mut |_| {});
+    }
+    let push = if hands == Hands::Wild {
+        let a = rng.range(0.0, core::f64::consts::TAU);
+        DVec2::new(libm::cos(a), libm::sin(a))
+    } else {
+        let all = (0..9).map(|i| DVec2::new((i % 3) as f64 - 1.0, (i / 3) as f64 - 1.0));
+        let cost = |push: &DVec2| {
+            let mut s = sim.clone();
+            s.turn(*push);
+            let end = s.finish(map).pos;
+            let left = DVec2::new(end.x, end.z).distance(map.pin);
+            to_go(left, map.surface(end.x, end.z), s.ball.phase)
+        };
+        all.min_by(|a, b| cost(a).total_cmp(&cost(b))).unwrap_or_default()
+    };
+    sim.turn(push);
+}
+
+pub fn play_with(
+    map: &HoleMap,
+    tee: usize,
+    bag: &Bag,
+    (form, hands): (f64, Hands),
+    air: Air,
+    rule: PuttRule,
+    rng: &mut Rng,
+) -> HoleResult {
     let mut play = HolePlay::new(map.facts_from(tee));
     let loose = 1.0 - form.clamp(0.0, 1.0);
     while play.finished.is_none() {
         let p = plan(map, play.ball, play.lie, bag, air, false);
+        let off = p.power * (1.0 + rng.normal() * (0.012 + 0.05 * loose));
         let strike = Strike {
-            power: (p.power * (1.0 + rng.normal() * (0.012 + 0.05 * loose))).clamp(0.02, 1.02),
+            // Going on to the end is easy, stopping before it is not.
+            power: if p.power > 0.99 { 1.0 } else { off.clamp(0.02, 1.0) },
             tempo: rng.normal() * 0.6 * loose,
             line: rng.normal() * (0.8 + 4.5 * loose),
             bend: rng.normal() * 5.0 * loose,
+            boost: match hands {
+                Hands::Wild => 1.0,
+                Hands::Boost if p.club == Club::Driver => 1.0,
+                _ => 0.0,
+            },
         };
         let sit = Situation {
             club: p.club,
@@ -234,6 +302,10 @@ pub fn play_from(map: &HoleMap, tee: usize, bag: &Bag, form: f64, air: Air, rule
         };
         let (l, _) = resolve(&strike, &sit, rng);
         let mut sim = Sim::new(play.ball, l, p.heading, air, Some(map.pin));
+        if p.club != Club::Putter {
+            sim.twist = strike.spare();
+            spin(&mut sim, map, hands, rng);
+        }
         sim.finish(map);
         play.apply(&sim, p.club, &l, p.heading, map, rule);
     }

@@ -31,8 +31,8 @@ pub struct Pads {
     /// Sticks without their rest, up is positive.
     pub left: Vec2,
     pub right: Vec2,
-    /// Where the right stick was since the last frame, oldest first, as it is.
-    pub path: Vec<Vec2>,
+    /// Where the left and the right stick were since the last frame, oldest first, as they are.
+    pub paths: [Vec<Vec2>; 2],
     held: Vec<GamepadButton>,
     new: Vec<GamepadButton>,
     mouse: Option<Vec2>,
@@ -101,20 +101,29 @@ pub fn read(
     let far = |f: fn(&Gamepad) -> Vec2| all().map(f).fold(Vec2::ZERO, |a, b| if b.length() > a.length() { b } else { a });
     (p.left, p.right) = (free(far(Gamepad::left_stick)), free(far(Gamepad::right_stick)));
     // The club follows the hands of one player.
-    let mut at = p.path.last().copied().unwrap_or_default();
-    p.path.clear();
+    let mut at = [0, 1].map(|i| p.paths[i].last().copied().unwrap_or_default());
+    p.paths.iter_mut().for_each(Vec::clear);
     let last = p.last;
     for e in turned.read().filter(|e| last == Some(e.entity)) {
-        match e.axis {
-            Axis::RightStickX => at.x = e.value,
-            Axis::RightStickY => at.y = e.value,
+        let (i, x) = match e.axis {
+            Axis::LeftStickX => (0, true),
+            Axis::LeftStickY => (0, false),
+            Axis::RightStickX => (1, true),
+            Axis::RightStickY => (1, false),
             _ => continue,
+        };
+        if x {
+            at[i].x = e.value;
+        } else {
+            at[i].y = e.value;
         }
-        p.path.push(at);
+        p.paths[i].push(at[i]);
     }
-    let now = p.last.and_then(|e| pads.get(e).ok()).map_or(Vec2::ZERO, |x| x.1.right_stick());
-    if p.path.last() != Some(&now) {
-        p.path.push(now);
+    let now = p.last.and_then(|e| pads.get(e).ok()).map_or([Vec2::ZERO; 2], |x| [x.1.left_stick(), x.1.right_stick()]);
+    for (path, now) in p.paths.iter_mut().zip(now) {
+        if path.last() != Some(&now) {
+            path.push(now);
+        }
     }
 }
 

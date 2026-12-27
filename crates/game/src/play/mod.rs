@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The round: whose turn it is, the swing, the ball and what follows.
 
+pub mod binds;
 pub mod input;
 pub mod lesson;
 pub mod pointer;
@@ -90,6 +91,44 @@ pub enum Moment {
     Cheer(Size),
     /// A new shot is being set up.
     Setup,
+    /// A full pull was held until the boost was there.
+    Boost,
+    /// The player has begun to turn the ball in the air.
+    Twist,
+}
+
+/// The player turns the ball in the air, seconds before the end of this frame: right and forward.
+#[derive(Clone, Copy, Debug)]
+pub struct Push {
+    pub ago: f64,
+    pub way: DVec2,
+}
+
+/// Where and when a ball will land and stop.
+#[derive(Clone, Copy, Debug)]
+pub struct Ahead {
+    pub end: DVec3,
+    pub end_time: f64,
+    pub land_time: f64,
+    pub land: DVec3,
+}
+
+impl Ahead {
+    fn of(mut sim: Sim, map: &HoleMap) -> Self {
+        let mut land_time = None;
+        while !sim.ball.phase.done() {
+            sim.step(map, &mut |_| {});
+            if sim.landed.is_some() && land_time.is_none() {
+                land_time = Some(sim.time);
+            }
+        }
+        Self {
+            end: sim.ball.pos,
+            end_time: sim.time,
+            land_time: land_time.unwrap_or(sim.time),
+            land: sim.landed.unwrap_or(sim.ball.pos),
+        }
+    }
 }
 
 /// A ball in motion.
@@ -113,6 +152,8 @@ pub struct Live {
     pub land: DVec3,
     pub measured: Option<Reading>,
     pub before: DVec3,
+    /// How the player has turned it in the air so far.
+    pub twist: DVec2,
     spare: f64,
     /// Seconds the ball waits on the club face.
     pub freeze: f32,
@@ -121,21 +162,15 @@ pub struct Live {
 impl Live {
     /// A ball that sets off, with the end of its way worked out.
     pub fn new(sim: Sim, map: &HoleMap) -> Self {
-        let mut ahead = sim.clone();
-        let mut land_time = None;
-        while !ahead.ball.phase.done() {
-            ahead.step(map, &mut |_| {});
-            if ahead.landed.is_some() && land_time.is_none() {
-                land_time = Some(ahead.time);
-            }
-        }
+        let Ahead { end, end_time, land_time, land } = Ahead::of(sim.clone(), map);
         Self {
             path: vec![sim.ball.pos.as_vec3()],
             times: vec![0.0],
-            end: ahead.ball.pos,
-            end_time: ahead.time,
-            land_time: land_time.unwrap_or(ahead.time),
-            land: ahead.landed.unwrap_or(ahead.ball.pos),
+            end,
+            end_time,
+            land_time,
+            land,
+            twist: DVec2::ZERO,
             before: sim.ball.pos,
             sim,
             club: Club::Driver,
@@ -202,6 +237,16 @@ pub struct Game {
     pub view: u8,
     pub grid: bool,
     pub pointer: input::Pointer,
+    /// The bar of a swing with a button, and whether it empties. The boost loaded without a drag, 0 to 1.
+    pub bar: Option<(f32, bool)>,
+    pub load: f64,
+    pushes: Vec<Push>,
+    /// The rest of the flight after the player has turned the ball.
+    ahead: Option<Task<Ahead>>,
+    /// It has turned again since.
+    stale: bool,
+    /// The last swing on screen.
+    pub last: Option<Strike>,
     speech_left: f32,
     /// Predicted run of the chosen club, for the landing mark.
     pub reach: Option<Reach>,
@@ -278,6 +323,12 @@ impl Game {
     pub fn go(&mut self, s: Stage) {
         self.stage = s;
         self.clock = 0.0;
+    }
+    /// Turns the ball in the air. Never a measured one, and no putt.
+    pub fn push(&mut self, p: Push) {
+        if self.live.as_ref().is_some_and(|l| l.measured.is_none() && l.club != Club::Putter && l.sim.twist > 0.0) {
+            self.pushes.push(p);
+        }
     }
     pub fn aim_dir(&self) -> Vec3 {
         Vec3::new(self.heading.sin() as f32, 0.0, -self.heading.cos() as f32)

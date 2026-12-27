@@ -24,8 +24,8 @@ use crate::display::PHONE;
 use crate::world::mips::blocks;
 use crate::{
     app::{
-        Act, Book, CREW, Colours, Hud, Mode, Monitor, Plan, Play, Profile, Round, Screen, Seat, SensorKind, Stage, Toast,
-        ToastKind,
+        Act, Book, CREW, Colours, Hud, MeterSide, Mode, Monitor, Plan, Play, Profile, Round, Scheme, Screen, Seat, SensorKind,
+        Stage, Toast, ToastKind,
     },
     camera::Front,
     insets::Insets,
@@ -137,6 +137,8 @@ pub enum Opt {
     Colours,
     Rumble,
     Reach,
+    Meter,
+    Scheme,
     Distance,
     Altitude,
     AirWind,
@@ -1122,6 +1124,8 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::Colours => s.colours = step(&[Colours::Usual, Colours::Safe], s.colours, by),
         Opt::Rumble => s.rumble = !s.rumble,
         Opt::Reach => s.reach = ((s.reach * 50.0).round() + by as f32).clamp(8.0, 30.0) / 50.0,
+        Opt::Scheme => s.with = step(&Scheme::ALL, s.with, by),
+        Opt::Meter => s.meter = step(&[MeterSide::Hand, MeterSide::Left, MeterSide::Right], s.meter, by),
         Opt::Distance => {
             let v = s.tee_distance.map_or(if by > 0 { 1.7 } else { 0.0 }, |d| d + by as f64 * 0.1);
             s.tee_distance = (v > 1.55).then(|| (v.min(2.6) * 10.0).round() / 10.0);

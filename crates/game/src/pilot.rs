@@ -9,7 +9,7 @@
 //! ```
 
 use crate::{
-    app::{Hud, Round, Screen, Stage},
+    app::{Hud, Profile, Round, Scheme, Screen, Stage},
     play::Game,
     ui::{
         Tap,
@@ -22,6 +22,7 @@ use bevy::{
     },
     prelude::*,
 };
+use fairwhirl_core::{Club, swing::FULL};
 use std::collections::{HashSet, VecDeque};
 
 #[derive(Clone, Debug)]
@@ -213,7 +214,7 @@ pub fn fly(
     time: Res<Time>,
     (mut out, mut plugs): (MessageWriter<RawGamepadEvent>, MessageWriter<GamepadConnectionEvent>),
     (focus, hud, screen): (Res<Focus>, Res<Hud>, Res<State<Screen>>),
-    (game, round): (Option<Res<Game>>, Option<Res<Round>>),
+    (game, round, me): (Option<Res<Game>>, Option<Res<Round>>, Res<Profile>),
     board: Board,
     (texts, kids): (Query<&Text>, Query<&Children>),
 ) {
@@ -267,21 +268,33 @@ pub fn fly(
         && let Some(mut a) = p.auto.take()
     {
         if let (Some(g), Some(r)) = (game, round) {
-            swing(p, &mut a, &g, &r, time.delta_secs());
+            swing(p, &mut a, &g, &r, me.settings.with, time.delta_secs());
         }
         p.auto = Some(a);
     }
     p.act(&mut commands, time.delta_secs(), &mut out, &mut plugs);
 }
 
-/// Plays one hole after the other: with the stick, and now and then with the button.
-fn swing(p: &mut Pilot, a: &mut Auto, g: &Game, r: &Round, dt: f32) {
+/// Plays one hole after the other, the way the player likes to swing. Now and then with a boost, and with spin in
+/// the air.
+fn swing(p: &mut Pilot, a: &mut Auto, g: &Game, r: &Round, with: Scheme, dt: f32) {
     use GamepadButton::*;
     if a.stage != Some(g.stage) {
         *a = Auto { stage: Some(g.stage), shots: a.shots, ..default() };
     }
     a.time += dt;
+    let turned = g.club != Club::Putter && a.shots % 5 == 2;
     match g.stage {
+        Stage::Flight if turned && a.did == 0 && a.time > 0.6 => {
+            // Towards the flag, if it would miss it.
+            let ahead = glam::DVec2::new(g.heading.sin(), -g.heading.cos());
+            let end = g.live.as_ref().map_or(g.map.pin, |l| glam::DVec2::new(l.end.x, l.end.z));
+            let side = (g.map.pin - end).dot(glam::DVec2::new(-ahead.y, ahead.x)).signum() as f32;
+            p.todo.push_back(Do::Stick(false, Vec2::X * side, 0.05));
+            p.press(South, 0.07);
+            p.todo.push_back(Do::Stick(false, Vec2::ZERO, 0.05));
+            (a.did, a.time) = (1, 0.0);
+        }
         Stage::Flyover | Stage::Flight | Stage::Rest | Stage::Replay if a.time > 0.8 => {
             p.press(South, 0.07);
             a.time = 0.0;
@@ -301,15 +314,23 @@ fn swing(p: &mut Pilot, a: &mut Auto, g: &Game, r: &Round, dt: f32) {
             let play = g.play(r.turn);
             info!("shot {} {:?} from {:?}, {:.0} m left, power {guide:.2}", play.strokes + 1, g.club, play.lie, play.to_pin());
             a.shots += 1;
-            if a.shots.is_multiple_of(4) {
-                p.press(South, share / crate::play::input::LOAD);
-                p.todo.pop_back();
-                p.todo.push_back(Do::Wait(crate::play::input::FALL - 0.02));
-                p.press(South, 0.07);
+            let boost = guide >= FULL && g.club != Club::Putter && a.shots % 3 == 1;
+            if with == Scheme::Clicks || with == Scheme::Right && a.shots.is_multiple_of(4) {
+                use crate::play::input::{FALL, LOAD};
+                let press = |p: &mut Pilot| p.todo.extend([Do::Button(South, true), Do::Wait(0.05), Do::Button(South, false)]);
+                press(p);
+                p.todo.push_back(Do::Wait((if boost { 1.05 } else { share } / LOAD - 0.05).max(0.0)));
+                press(p);
+                p.todo.push_back(Do::Wait(FALL - 0.05));
+                press(p);
             } else {
                 let deep = -crate::play::stick::pull(share);
-                let to = |x: f32, y: f32, s: f32| Do::Stick(true, Vec2::new(x, y), s);
-                p.todo.extend([to(0.0, deep, 0.45), Do::Wait(0.2), to(0.0, 0.9, 0.09), Do::Wait(0.05), to(0.0, 0.0, 0.05)]);
+                let to = |x: f32, y: f32, s: f32| Do::Stick(with == Scheme::Right, Vec2::new(x, y), s);
+                p.todo.extend([to(0.0, deep, 0.45), Do::Wait(0.05)]);
+                if boost {
+                    (0..3).for_each(|_| p.press(South, 0.05));
+                }
+                p.todo.extend([Do::Wait(0.15), to(0.0, 0.9, 0.09), Do::Wait(0.05), to(0.0, 0.0, 0.05)]);
             }
             (a.did, a.time) = (2, 0.0);
         }

@@ -295,11 +295,26 @@ pub struct Marks {
     pub birdies: BTreeMap<String, Run>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bests {
     pub screen: Marks,
     pub sensor: Marks,
+    /// Scores and closest shots on screen from before a ball could be turned in the air. Nothing is compared with them.
+    pub before: Option<Marks>,
+    /// The book on screen began with the spin in the air, or began again.
+    #[serde(default = "no")]
+    pub air: bool,
+}
+
+fn no() -> bool {
+    false
+}
+
+impl Default for Bests {
+    fn default() -> Self {
+        Self { screen: Marks::default(), sensor: Marks::default(), before: None, air: true }
+    }
 }
 
 /// Takes `v` if it is better than what is there, and says how it went.
@@ -350,6 +365,39 @@ impl Bests {
     }
     pub fn book_mut(&mut self, sensor: bool) -> &mut Marks {
         if sensor { &mut self.sensor } else { &mut self.screen }
+    }
+
+    /// Spin in the air saves strokes, so a book from before it puts its scores and closest shots aside. Drives, carries
+    /// and speeds stay: nothing goes further than it did.
+    pub fn renew(&mut self) {
+        use core::mem::take;
+        if self.air {
+            return;
+        }
+        self.air = true;
+        let s = &mut self.screen;
+        let mut old = Marks { pin: s.pin.take(), pars: take(&mut s.pars), birdies: take(&mut s.birdies), ..Marks::default() };
+        for (id, c) in &mut s.courses {
+            let mut o = CourseMarks {
+                holes: BTreeMap::new(),
+                round: take(&mut c.round),
+                front: take(&mut c.front),
+                back: take(&mut c.back),
+                pace: take(&mut c.pace),
+            };
+            for (i, h) in &mut c.holes {
+                let was = HoleMarks { score: take(&mut h.score), drive: None, pin: h.pin.take() };
+                if was != HoleMarks::default() {
+                    o.holes.insert(*i, was);
+                }
+            }
+            c.holes.retain(|_, h| *h != HoleMarks::default());
+            if o != CourseMarks::default() {
+                old.courses.insert(id.clone(), o);
+            }
+        }
+        s.courses.retain(|_, c| *c != CourseMarks::default());
+        self.before = (old != Marks::default()).then_some(old);
     }
 
     /// The club has met the ball: only its speed is certain.
@@ -683,6 +731,46 @@ mod tests {
         b.adopt("c", &[4; 18], &Card { holes: vec![hole(4); 9] }, false);
         assert_eq!((b.screen.courses["c"].round["none"], b.screen.hole("c", 0).unwrap().score["none"]), (72, 3));
         assert_eq!(b.hole(&at(0), 2, 4, 9)[0].old, Some(3.0));
+    }
+
+    #[test]
+    fn a_book_from_before_the_spin_in_the_air_begins_again() {
+        let mut b = Bests::default();
+        let near = Hit { before: 120.0, left: 1.5, on_green: true, from_tee: false, ..drive(119.0) };
+        for sensor in [false, true] {
+            let at = |hole| Scene { sensor, ..at(hole) };
+            b.struck(&at(0), Club::Driver, 70.0);
+            b.stopped(&at(0), &drive(240.0));
+            b.stopped(&at(1), &near);
+            for i in 0..18 {
+                b.hole(&at(i), 3, 4, 1);
+            }
+            b.nine(&at(8), false, 27);
+            b.round(&at(17), &[3; 18]);
+        }
+        // As an older version wrote it.
+        let mut text = serde_json::to_value(&b).unwrap();
+        text.as_object_mut().unwrap().retain(|k, _| k == "screen" || k == "sensor");
+        let mut now: Bests = serde_json::from_value(text).unwrap();
+        assert!(!now.air && now.screen == b.screen);
+        now.renew();
+        assert_eq!(now.sensor, b.sensor, "real clubs keep everything");
+        let (s, o) = (&now.screen, now.before.clone().unwrap());
+        assert_eq!((s.drive, s.ball_speed, s.carry.len()), (Some(240.0), Some(70.0), 1));
+        assert_eq!((s.hole("c", 0).unwrap().drive, s.pin, s.courses["c"].round.len()), (Some(240.0), None, 0));
+        assert_eq!((o.pin, o.drive, o.courses["c"].round["none"], o.courses["c"].front["none"]), (Some(1.5), None, 54, 27));
+        assert_eq!((o.hole("c", 1).unwrap().pin, o.hole("c", 17).unwrap().score["none"]), (Some(1.5), 3));
+        assert_eq!((o.pars["none"].best, o.pace("c", PuttRule::default(), 9)), (18, Some((27, 54))));
+        // The first score is a quiet first mark, and a second start changes nothing.
+        assert_eq!(kinds(&now.hole(&at(0), 5, 4, 2)), [(What::HoleScore, Kind::First)]);
+        assert_eq!(kinds(&now.stopped(&at(0), &drive(250.0)))[0], (What::Drive, Kind::Beat));
+        let mut again = now.clone();
+        again.renew();
+        assert_eq!(again, now);
+        // A new player has nothing to put aside.
+        let mut new = Bests::default();
+        new.renew();
+        assert_eq!(new, Bests::default());
     }
 
     #[test]

@@ -240,6 +240,8 @@ fn moments(
                     out.write(Effect(c, 0.9, 1.0));
                 }
             }
+            Moment::Boost => _ = out.write(Effect("ring_closed", 0.7, 1.35)),
+            Moment::Twist => _ = out.write(Effect("swing_whoosh_soft", 0.8, 1.5)),
             Moment::Setup | Moment::Freed | Moment::Cheer(_) => {}
         }
     }

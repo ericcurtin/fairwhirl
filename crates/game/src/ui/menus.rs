@@ -3,7 +3,7 @@
 
 use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::Icon, kit::*};
 use crate::{
-    app::{Colours, Screen, SensorKind, today},
+    app::{Colours, MeterSide, Scheme, Screen, SensorKind, today},
     sensor, splash,
 };
 use bevy::prelude::*;
@@ -709,6 +709,18 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         &format!("{:.0}%", s.reach * 100.0),
                         Opt::Reach,
                     );
+                    let (way, how) = match s.with {
+                        Scheme::Left => ("Left stick", "On a controller. The right one shapes the shot."),
+                        Scheme::Right => ("Right stick", "On a controller. The left one aims."),
+                        Scheme::Clicks => ("Three clicks", "Start, power, strike. Mouse, touch and controller."),
+                    };
+                    one("Swing with", how, way, Opt::Scheme);
+                    let (side, which) = match s.meter {
+                        MeterSide::Hand => ("Beside the ball", "On the free side of the golfer."),
+                        MeterSide::Left => ("Left", "Your finger may go down anywhere."),
+                        MeterSide::Right => ("Right", "Your finger may go down anywhere."),
+                    };
+                    one("Swing meter", which, side, Opt::Meter);
                     let rule = s.rule.putting;
                     stepper(p, t, "Putting", &rule.rule(s.units), rule.label(), Tap::Rule(-1), Tap::Rule(1));
                 }

@@ -8,6 +8,7 @@ use super::{
     *,
 };
 use crate::{
+    finger::{self, Finger},
     pilot::{self, Pilot},
     world::{Loaded, Order, sky::Weather},
 };
@@ -21,7 +22,8 @@ fn table(size: UVec2) -> App {
         .init_resource::<Line>()
         .insert_resource(Folder(None))
         .add_message::<crate::sensor::Fire>()
-        .add_systems(PreUpdate, pilot::fly.before(bevy::input::InputSystems))
+        .init_resource::<Finger>()
+        .add_systems(PreUpdate, (pilot::fly, finger::act).before(bevy::input::InputSystems))
         .add_systems(PreUpdate, (pad::read, typing, focus::nav).chain().after(bevy::input::InputSystems).after(fit))
         .add_systems(Update, (unplugged, serve, hints::show).chain().before(pages));
     focus::follow(&mut app);
@@ -293,6 +295,120 @@ fn land(mut commands: Commands, order: Option<Res<Order>>, old: Option<Res<Loade
     let map = std::sync::Arc::new(fairwhirl_content::HoleMap::new(&course.holes[order.hole], seed, order.pin));
     let weather = Weather::new(map.hole.sky, 0.0);
     commands.insert_resource(Loaded { order, map, root: Entity::PLACEHOLDER, weather, fields: default() });
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum With {
+    Hand(finger::By),
+    Pad(Scheme),
+}
+
+/// The first three holes with one thing only, with the real physics. Now and then a boost and spin in the air.
+fn plays(by: With, frame: f32) {
+    let holes = 3;
+    let mut app = table(UVec2::new(1280, 720));
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(frame)))
+        .add_systems(PostUpdate, land);
+    crate::play::round(&mut app);
+    app.world_mut().remove_resource::<Round>();
+    let players = vec![Seat { who: app.world().resource::<Profile>().id, golfer: "saige".into() }];
+    app.insert_resource(Plan { course: 0, first: 0, holes, players, mode: Mode::Stroke, seed: 7 });
+    go(&mut app, Screen::Play);
+    match by {
+        With::Pad(with) => {
+            app.world_mut().resource_mut::<Profile>().settings.with = with;
+            order(&mut app, "play");
+        }
+        With::Hand(by) => assert!(app.world_mut().resource_mut::<Finger>().order(by, &["play"], 0.32)),
+    }
+    let (mut frames, mut seen) = (0, [0; 3]);
+    while *app.world().resource::<State<Screen>>().get() != Screen::Results {
+        app.update();
+        frames += 1;
+        let moments = app.world().resource::<Messages<crate::play::Moment>>();
+        for m in moments.iter_current_update_messages() {
+            match m {
+                crate::play::Moment::Strike { .. } => seen[0] += 1,
+                crate::play::Moment::Boost => seen[1] += 1,
+                crate::play::Moment::Twist => seen[2] += 1,
+                _ => {}
+            }
+        }
+        let hud = app.world().resource::<Hud>();
+        assert!(frames < 90_000, "still on hole {} after {} shots, {:?}", hud.hole, hud.strokes, hud.stage);
+    }
+    let card = &app.world().resource::<Round>().players[0].card;
+    println!("{by:?}: {} to par, shots, boosts, turns {seen:?}, {frames} frames", card.to_par());
+    assert_eq!(card.holes.len(), holes);
+    // As good as the caddie's advice: the hand does what was meant.
+    assert!(card.to_par() <= 4, "{}", card.to_par());
+    assert!(seen[1] > 0 && seen[2] > 0, "{seen:?}");
+}
+
+/// A finger that goes to a side turns the aim, and one that goes down does not.
+#[test]
+fn a_finger_aims_and_swings() {
+    let mut app = table(UVec2::new(1280, 720));
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .add_systems(PostUpdate, land);
+    crate::play::round(&mut app);
+    app.world_mut().remove_resource::<Round>();
+    let players = vec![Seat { who: app.world().resource::<Profile>().id, golfer: "saige".into() }];
+    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode: Mode::Stroke, seed: 7 });
+    go(&mut app, Screen::Play);
+    let look = |app: &App| app.world().get_resource::<Game>().map(|g| (g.stage, g.heading, g.plays[0].strokes));
+    let wait = |app: &mut App, s: Stage| {
+        for _ in 0..4000 {
+            if look(app).is_some_and(|g| g.0 == s) {
+                return;
+            }
+            app.update();
+        }
+        panic!("never {s:?}");
+    };
+    let hand = |app: &mut App, words: &[&str]| {
+        assert!(app.world_mut().resource_mut::<Finger>().order(finger::By::Finger, words, 0.32));
+        while app.world().resource::<Finger>().busy() {
+            app.update();
+        }
+        app.update();
+    };
+    wait(&mut app, Stage::Aim);
+    (0..100).for_each(|_| app.update());
+    let from = look(&app).unwrap().1;
+    hand(&mut app, &["aim", "0.2"]);
+    let (stage, to, _) = look(&app).unwrap();
+    assert!(stage == Stage::Aim && (5.0..10.0).contains(&(to - from).to_degrees()), "{:.1}", (to - from).to_degrees());
+    hand(&mut app, &["swing", "0.7", "line=8"]);
+    wait(&mut app, Stage::Flight);
+    assert_eq!(look(&app).unwrap().1, to, "a slanted swing does not turn it");
+}
+
+#[test]
+fn three_holes_with_a_finger() {
+    plays(With::Hand(finger::By::Finger), 1.0 / 60.0);
+}
+
+#[test]
+fn three_holes_with_a_mouse_and_few_frames() {
+    plays(With::Hand(finger::By::Mouse), 1.0 / 30.0);
+}
+
+#[test]
+fn three_holes_with_the_keyboard() {
+    plays(With::Hand(finger::By::Keys), 1.0 / 60.0);
+}
+
+#[test]
+fn three_holes_with_each_way_to_swing_on_a_controller() {
+    for with in Scheme::ALL {
+        plays(With::Pad(with), 1.0 / 60.0);
+    }
 }
 
 /// Somebody starts the game for the first time, types a name, picks a golfer, plays all 18 holes,

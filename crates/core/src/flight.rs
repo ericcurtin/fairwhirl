@@ -38,6 +38,9 @@ const LIMIT: f64 = 60.0;
 const DRAG: [f64; 4] = [0.1718, 0.5947, -0.4567, 0.30];
 const DRAG_KNEE: f64 = 1.0;
 const LIFT: [f64; 2] = [0.4746, 0.1818];
+/// What the player can change in the air with all there is for one shot: shares of the spin the
+/// ball has, forward, back and to a side.
+const TWIST: [f64; 3] = [0.15, 0.30, 0.18];
 /// Seconds for spin to fall to 37%.
 const SPIN_LIFE: f64 = 25.0;
 
@@ -172,6 +175,8 @@ pub struct Sim {
     in_leaves: bool,
     /// Low hops in a row.
     hops: u32,
+    /// What is left for the player to change the spin in the air, from 1 to 0.
+    pub twist: f64,
     /// How long it has been knocking about on roofs and against walls.
     knocks: u32,
 }
@@ -198,6 +203,7 @@ impl Sim {
             last_dry: start,
             in_leaves: false,
             hops: 0,
+            twist: 1.0,
             knocks: 0,
         }
     }
@@ -207,6 +213,24 @@ impl Sim {
     }
     pub fn total(&self) -> f64 {
         flat(self.ball.pos - self.start).length()
+    }
+
+    /// The player turns the ball in the air: x to the right, y forward. A push of 1 uses all there is, and more
+    /// has no effect. Nothing once it has touched the ground or a tree. Says what it took.
+    /// Only for shots on screen, never for a measured one.
+    pub fn turn(&mut self, push: DVec2) -> DVec2 {
+        let free = self.ball.phase == Phase::Flying && self.landed.is_none() && !self.in_leaves && self.knocks == 0;
+        if !free || !push.is_finite() || self.twist <= 0.0 {
+            return DVec2::ZERO;
+        }
+        let push = push.clamp_length_max(self.twist);
+        self.twist -= push.length();
+        let ahead = flat(self.ball.vel).normalize_or(DVec2::NEG_Y);
+        let right = DVec3::new(-ahead.y, 0.0, ahead.x);
+        let w = self.ball.spin.length();
+        let along = push.y * TWIST[(push.y < 0.0) as usize];
+        self.ball.spin -= (right * along + DVec3::Y * push.x * TWIST[2]) * w;
+        push
     }
 
     /// Runs to rest.
@@ -768,6 +792,44 @@ mod tests {
         let mut s = Sim::new(DVec3::ZERO, Launch { axis: 0.0, ..l }, 0.0, wind, None);
         s.finish(&Flat(Surface::Fairway));
         assert!(s.ball.pos.x < -5.0);
+    }
+
+    #[test]
+    fn spin_in_the_air_goes_the_way_it_is_pushed() {
+        let fly = |angle: f64, rpm: f64, push: [f64; 2], parts: usize| {
+            let l = Launch { speed: 52.0, angle, direction: 0.0, spin: rpm, axis: 0.0 };
+            let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+            let ground = Flat(Surface::Green);
+            for _ in 0..240 {
+                s.step(&ground, &mut |_| {});
+            }
+            for _ in 0..parts {
+                s.turn(DVec2::from(push) / parts as f64);
+            }
+            s.finish(&ground);
+            (s.ball.pos, s.total() - s.carry())
+        };
+        let (still, run) = fly(20.0, 7000.0, [0.0, 0.0], 1);
+        let (right, _) = fly(20.0, 7000.0, [1.0, 0.0], 1);
+        let (left, _) = fly(20.0, 7000.0, [-1.0, 0.0], 1);
+        assert!(right.x > 2.0 && right.x < 12.0 && (right.x + left.x).abs() < 0.2, "{right} {left}");
+        assert!(still.x.abs() < 1e-9);
+        assert!(fly(20.0, 7000.0, [0.0, 1.0], 1).1 > run + 0.5, "forward runs on");
+        assert!(fly(20.0, 7000.0, [0.0, -1.0], 1).1 < run - 0.3, "back stops");
+        // More than there is changes nothing more.
+        assert_eq!(fly(20.0, 7000.0, [5.0, 0.0], 1), fly(20.0, 7000.0, [1.0, 0.0], 1));
+        assert!(fly(20.0, 7000.0, [9.0, 0.0], 30).0.distance(right) < 0.5);
+    }
+
+    #[test]
+    fn nobody_turns_a_ball_that_has_landed() {
+        let l = Launch { speed: 40.0, angle: 15.0, direction: 0.0, spin: 4000.0, axis: 0.0 };
+        let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+        while s.landed.is_none() {
+            s.step(&Flat(Surface::Fairway), &mut |_| {});
+        }
+        let before = s.ball.spin;
+        assert_eq!((s.turn(DVec2::X), s.ball.spin, s.twist), (DVec2::ZERO, before, 1.0));
     }
 
     #[test]

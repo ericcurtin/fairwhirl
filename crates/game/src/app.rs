@@ -177,6 +177,8 @@ pub struct Settings {
     pub rumble: bool,
     /// Full pull as a share of screen height.
     pub reach: f32,
+    pub meter: MeterSide,
+    pub with: Scheme,
     pub rule: PuttRule,
     pub sensor: SensorKind,
     pub port: u16,
@@ -224,6 +226,7 @@ impl Settings {
     /// Takes over what belongs to a person. The rest belongs to the device.
     pub fn own(&mut self, o: &Settings) {
         (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
+        (self.meter, self.with) = (o.meter, o.with);
         self.outfits = o.outfits.clone();
     }
 }
@@ -249,6 +252,8 @@ impl Default for Settings {
             colours: Colours::Usual,
             rumble: true,
             reach: 0.32,
+            meter: MeterSide::Hand,
+            with: Scheme::Left,
             rule: PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() },
             sensor: SensorKind::Off,
             port: fairwhirl_sensors::DEFAULT_PORT,
@@ -259,6 +264,30 @@ impl Default for Settings {
             outfits: default(),
         }
     }
+}
+
+/// How to swing. Mouse and touch always drag, but for the clicks. The keyboard always clicks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Scheme {
+    #[default]
+    Left,
+    Right,
+    /// Start, power, strike.
+    Clicks,
+}
+
+impl Scheme {
+    pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Clicks];
+}
+
+/// Where the meter of the swing stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MeterSide {
+    /// Beside the ball, where the golfer is not.
+    #[default]
+    Hand,
+    Left,
+    Right,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -404,6 +433,17 @@ pub struct Hud {
     /// Current pull and deepest pull, 0 to 1.1.
     pub pull: f64,
     pub power: f64,
+    /// The bar of a swing with a button is there, and whether it empties.
+    pub bar: Option<bool>,
+    /// How far the boost has loaded, 0 to 1, and how far the way up has gone to the right, as a share of a full pull.
+    pub heat: f64,
+    /// Presses for the boost so far, with a stick.
+    pub taps: u8,
+    pub slant: f64,
+    /// Just after the strike: degrees that the way up went to the right, and whether it had the boost.
+    pub way_up: Option<(f64, bool)>,
+    /// While the player can turn the ball in the air: how it was turned, right and forward, and what is left.
+    pub twist: Option<(glam::DVec2, f64)>,
     /// -1 to 1, draw to fade and low to high.
     pub shape: f64,
     pub spin: f64,

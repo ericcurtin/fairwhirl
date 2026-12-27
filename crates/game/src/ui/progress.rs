@@ -276,6 +276,77 @@ pub(super) fn amount(m: Metric, v: f64, u: Units) -> String {
     }
 }
 
+type Tile = (Icon, String, String);
+
+/// The best rounds and nines on every course.
+fn rounds_played(c: &Ctx, m: &Marks, rule: &String) -> Vec<Tile> {
+    let none = || "\u{2013}".to_string();
+    let mut cells = Vec::new();
+    for course in &c.book.courses {
+        let Some(x) = m.courses.get(&course.id) else { continue };
+        let par: u32 = course.holes.iter().map(|h| h.par).sum();
+        let s = |v: Option<&u32>| v.map_or(none(), |v| v.to_string());
+        let whole = x.round.get(rule).map_or(none(), |v| format!("{v} ({})", par_text(*v as i32 - par as i32)));
+        cells.push((Icon::Trophy, "Course record".into(), whole));
+        cells.push((Icon::Trophy, "Front nine".into(), s(x.front.get(rule))));
+        cells.push((Icon::Trophy, "Back nine".into(), s(x.back.get(rule))));
+    }
+    cells
+}
+
+fn tiles(p: &mut Kids, t: &Theme, cells: Vec<Tile>) {
+    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(12), flex_shrink: 0.0, ..row(12.0) }).with_children(|p| {
+        for (i, name, v) in cells {
+            p.spawn(card(Node { flex_grow: 1.0, flex_basis: px(280), min_width: px(280), ..row(16.0) })).with_children(|p| {
+                p.spawn((
+                    Node {
+                        width: px(54),
+                        height: px(54),
+                        justify_content: JustifyContent::Center,
+                        border_radius: round(17.0),
+                        ..row(0.0)
+                    },
+                    slope(0xFFD75E, 0xFFB51F),
+                ))
+                .with_children(|p| {
+                    icon(p, t, i, 31.0, hue(INK));
+                });
+                p.spawn(col(0.0)).with_children(|p| {
+                    text(p, t, v, 27.0, Face::Slant, hue(INK));
+                    text(p, t, name, SMALL + 1.0, Face::Semi, hue(MUTED));
+                });
+            });
+        }
+    });
+}
+
+/// The marks on every hole.
+fn holes_played(p: &mut Kids, c: &Ctx, m: &Marks, rule: &String) {
+    let (t, u) = (c.t, c.me.settings.units);
+    let none = || "\u{2013}".to_string();
+    for course in &c.book.courses {
+        let Some(x) = m.courses.get(&course.id) else { continue };
+        section(p, t, &format!("{}, hole by hole", course.name));
+        let drives = x.holes.values().any(|h| h.drive.is_some());
+        for (i, h) in course.holes.iter().enumerate() {
+            let Some(b) = x.holes.get(&(i as u32)) else { continue };
+            let all = [
+                (b.score.get(rule).map(|v| *v as f64), What::HoleScore, "best score"),
+                (b.drive, What::HoleDrive, "longest drive"),
+                (b.pin, What::HolePin, "closest"),
+            ];
+            hole_line(p, t, i, h.par, |p| {
+                for (v, what, name) in all.into_iter().filter(|x| drives || x.1 != What::HoleDrive) {
+                    p.spawn(Node { width: px(130.0 * t.text), align_items: AlignItems::End, ..col(0.0) }).with_children(|p| {
+                        text(p, t, v.map_or(none(), |v| what.value(v, u, false)), LEAD, Face::Slant, hue(INK));
+                        text(p, t, name, SMALL, Face::Semi, hue(MUTED));
+                    });
+                }
+            });
+        }
+    }
+}
+
 fn records(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let pr = &c.me.progress;
@@ -286,9 +357,12 @@ fn records(p: &mut Kids, c: &Ctx) {
     let sensor = if empty(pr.bests.book(real)) { !real } else { real };
     let m = pr.bests.book(sensor);
     let rule = rule_key(c.me.settings.rule);
-    let known = |k: &String| m.courses.values().any(|c| c.holes.values().any(|h| h.score.contains_key(k)));
-    let other = m.courses.values().flat_map(|c| c.holes.values()).flat_map(|h| h.score.keys()).next().cloned();
-    let rule = if known(&rule) { rule } else { other.unwrap_or(rule) };
+    // The putting rule of now, or one there is something for.
+    let within = |m: &Marks| {
+        let all = || m.courses.values().flat_map(|c| c.holes.values()).flat_map(|h| h.score.keys());
+        if all().any(|k| *k == rule) { rule.clone() } else { all().next().unwrap_or(&rule).clone() }
+    };
+    let (rule, old) = (within(m), pr.bests.before.as_ref().filter(|_| !sensor).map(|b| (b, within(b))));
     sheet(p, t, "records", 1000.0, |p| {
         let what = if sensor { "With a launch monitor" } else { "On screen" };
         section(p, t, &format!("{what}  \u{b7}  {}", rule_name(&rule)));
@@ -303,60 +377,9 @@ fn records(p: &mut Kids, c: &Ctx) {
             (Icon::Check, "Pars or better in a row".into(), count(m.pars.get(&rule))),
             (Icon::Star, "Birdies in a round".into(), count(m.birdies.get(&rule))),
         ];
-        for course in &c.book.courses {
-            let Some(x) = m.courses.get(&course.id) else { continue };
-            let par: u32 = course.holes.iter().map(|h| h.par).sum();
-            let s = |v: Option<&u32>| v.map_or(none(), |v| v.to_string());
-            let whole = x.round.get(&rule).map_or(none(), |v| format!("{v} ({})", par_text(*v as i32 - par as i32)));
-            cells.push((Icon::Trophy, "Course record".into(), whole));
-            cells.push((Icon::Trophy, "Front nine".into(), s(x.front.get(&rule))));
-            cells.push((Icon::Trophy, "Back nine".into(), s(x.back.get(&rule))));
-        }
-        p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(12), flex_shrink: 0.0, ..row(12.0) }).with_children(|p| {
-            for (i, name, v) in cells {
-                p.spawn(card(Node { flex_grow: 1.0, flex_basis: px(280), min_width: px(280), ..row(16.0) })).with_children(|p| {
-                    p.spawn((
-                        Node {
-                            width: px(54),
-                            height: px(54),
-                            justify_content: JustifyContent::Center,
-                            border_radius: round(17.0),
-                            ..row(0.0)
-                        },
-                        slope(0xFFD75E, 0xFFB51F),
-                    ))
-                    .with_children(|p| {
-                        icon(p, t, i, 31.0, hue(INK));
-                    });
-                    p.spawn(col(0.0)).with_children(|p| {
-                        text(p, t, v, 27.0, Face::Slant, hue(INK));
-                        text(p, t, name, SMALL + 1.0, Face::Semi, hue(MUTED));
-                    });
-                });
-            }
-        });
-        for course in &c.book.courses {
-            let Some(x) = m.courses.get(&course.id) else { continue };
-            section(p, t, &format!("{}, hole by hole", course.name));
-            for (i, h) in course.holes.iter().enumerate() {
-                let Some(b) = x.holes.get(&(i as u32)) else { continue };
-                let cells = [
-                    (b.score.get(&rule).map(|v| *v as f64), What::HoleScore, "best score"),
-                    (b.drive, What::HoleDrive, "longest drive"),
-                    (b.pin, What::HolePin, "closest"),
-                ];
-                hole_line(p, t, i, h.par, |p| {
-                    for (v, what, name) in cells {
-                        p.spawn(Node { width: px(130.0 * t.text), align_items: AlignItems::End, ..col(0.0) }).with_children(
-                            |p| {
-                                text(p, t, v.map_or(none(), |v| what.value(v, u, false)), LEAD, Face::Slant, hue(INK));
-                                text(p, t, name, SMALL, Face::Semi, hue(MUTED));
-                            },
-                        );
-                    }
-                });
-            }
-        }
+        cells.extend(rounds_played(c, m, &rule));
+        tiles(p, t, cells);
+        holes_played(p, c, m, &rule);
         if !m.carry.is_empty() || m.any_carry.is_some() {
             section(p, t, "Longest carry with each club");
             p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(8), flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
@@ -367,6 +390,18 @@ fn records(p: &mut Kids, c: &Ctx) {
                     chip(p, t, None, &format!("{}  {}", club.name(), far(Some(*v))), hue(WHITE), hue(INK));
                 }
             });
+        }
+        if let Some((b, rule)) = old {
+            section(p, t, &format!("Before spin in the air  \u{b7}  {}", rule_name(&rule)));
+            let near = b.pin.map_or(none(), |v| What::Pin.value(v, u, false));
+            let mut cells = vec![
+                (Icon::Flag, "Closest to the pin".to_string(), near),
+                (Icon::Check, "Pars or better in a row".into(), count(b.pars.get(&rule))),
+                (Icon::Star, "Birdies in a round".into(), count(b.birdies.get(&rule))),
+            ];
+            cells.extend(rounds_played(c, b, &rule));
+            tiles(p, t, cells);
+            holes_played(p, c, b, &rule);
         }
         section(p, t, "Rounds");
         if c.me.history.is_empty() {

@@ -4,35 +4,18 @@
 
 use super::{Desk, draw::Icon, focus::Focus, kit::*};
 use crate::{
-    app::{Hud, Monitor, Screen, SensorKind, Stage},
+    app::{Hud, Monitor, Profile, Scheme, Screen, SensorKind, Stage},
     pad::Pads,
-    play::input::Keys,
+    play::{
+        binds::{Do, Sign, Sign::*, find, signs},
+        input::Keys,
+    },
 };
 use bevy::prelude::*;
 use fairwhirl_core::Surface;
 
 /// Height kept free for it, in units of the interface.
 pub const FOOT: f32 = 40.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sign {
-    South,
-    East,
-    West,
-    North,
-    /// The directional buttons, or only left and right of them.
-    Cross,
-    Sides,
-    Up,
-    Down,
-    /// Shoulder buttons.
-    L,
-    R,
-    LeftStick,
-    RightStick,
-    Start,
-}
-use Sign::*;
 
 type Line = Vec<(&'static [Sign], &'static str)>;
 
@@ -77,20 +60,27 @@ fn page(s: Screen, paused: bool, focus: &Focus, desk: &Desk) -> Line {
 }
 
 /// On the course.
-fn shot(h: &Hud, real: bool, keys: &Keys) -> Line {
+fn shot(h: &Hud, real: bool, keys: &Keys, with: Scheme) -> Line {
     let mut v: Line = Vec::new();
-    let drop = h.drop.map(|past| (&[East][..], if past { "Drop past the water" } else { "Drop before the water" }));
+    let say = |what: Do| (signs(what, with), find(what).hint);
+    let drop = h.drop.map(|past| (signs(Do::Drop, with), if past { "Drop past the water" } else { "Drop before the water" }));
     match h.stage {
         Stage::Loading | Stage::HoleOver => {}
-        Stage::Flyover | Stage::Flight => v.push((&[South], "Skip")),
-        Stage::Replay => v.push((&[South], "Go on")),
+        Stage::Flyover => v.push((&[South], "Skip")),
+        Stage::Flight => {
+            if h.twist.is_some_and(|t| t.1 > 0.02) {
+                v.push(say(Do::Turn));
+            }
+            v.push((&[South], "Skip"));
+        }
+        Stage::Replay => v.push(say(Do::Next)),
         Stage::Rest => {
-            v.push((&[South], "Go on"));
+            v.push(say(Do::Next));
             if h.last.is_some() {
-                v.push((&[West], "Replay"));
+                v.push(say(Do::Replay));
             }
             if h.again && real {
-                v.push((&[North], "Mulligan"));
+                v.push(say(Do::Mulligan));
             }
             v.extend(drop);
             if let Some((_, sure)) = h.guess {
@@ -100,26 +90,32 @@ fn shot(h: &Hud, real: bool, keys: &Keys) -> Line {
                 }
             }
         }
-        Stage::Aim | Stage::Swing if keys.loading() => v.push((&[South], "Let go at the mark")),
-        Stage::Aim | Stage::Swing if keys.falling() => v.push((&[South], "Press when the bar is empty")),
-        Stage::Swing => v.push((&[RightStick], "Up through the ball")),
-        Stage::Aim => {
-            v.push((&[LeftStick], "Aim"));
-            v.push((&[L, R], "Club"));
-            if !real || h.putting {
-                v.push((&[RightStick, South], "Swing"));
+        Stage::Aim | Stage::Swing if keys.loading() => v.push((&[South], "Press at the mark")),
+        Stage::Aim | Stage::Swing if keys.falling() => v.push((&[South], "Press when the ball is at the top")),
+        Stage::Swing => {
+            v.push((signs(Do::Swing, with), "Up through the ball"));
+            if h.guide >= 0.6 && !h.putting {
+                v.push(say(Do::Boost));
             }
+        }
+        Stage::Aim => {
+            if !real || h.putting {
+                v.push(say(Do::Swing));
+            }
+            v.push(if real { (&[LeftStick, Sides], "Aim") } else { say(Do::Aim) });
+            v.push(say(Do::Club));
             if !real && !h.putting {
-                v.push((&[Cross], "Shape, spin"));
+                v.push(say(Do::Shape));
             }
             let last = h.guess.filter(|_| real && !h.putting);
             // The line has an end.
             let busy = last.is_some() || h.drop.is_some();
             if !h.putting && !busy {
-                v.push((&[North], "Caddie"));
+                v.push(say(Do::Caddie));
             }
-            if !busy {
-                v.push((&[West], "View"));
+            // With the left stick it is the same stick pushed up, and the line is full.
+            if !busy && with != Scheme::Left {
+                v.push(say(Do::Look));
             }
             if let Some((_, sure)) = last {
                 if !sure {
@@ -128,10 +124,10 @@ fn shot(h: &Hud, real: bool, keys: &Keys) -> Line {
                 v.push((&[Down], "Other club"));
             }
             if h.lie == Surface::Green {
-                v.push((&[East], "Slope"));
+                v.push(say(Do::Slope));
             }
             v.extend(drop);
-            v.push((&[Start], "Menu"));
+            v.push(say(Do::Menu));
         }
     }
     v
@@ -143,7 +139,7 @@ pub struct Foot;
 pub fn show(
     mut commands: Commands,
     (t, pads, focus, desk): (Res<Theme>, Res<Pads>, Res<Focus>, Res<Desk>),
-    (screen, hud, monitor, keys): (Res<State<Screen>>, Res<Hud>, Res<Monitor>, Res<Keys>),
+    (screen, hud, monitor, keys, me): (Res<State<Screen>>, Res<Hud>, Res<Monitor>, Res<Keys>, Res<Profile>),
     old: Query<Entity, With<Foot>>,
     mut last: Local<Line>,
 ) {
@@ -155,7 +151,7 @@ pub fn show(
     } else if s != Screen::Play || hud.paused || focus.on {
         page(s, hud.paused, &focus, &desk)
     } else {
-        shot(&hud, monitor.kind != SensorKind::Off, &keys)
+        shot(&hud, monitor.kind != SensorKind::Off, &keys, me.settings.with)
     };
     if *last == line && !t.is_changed() {
         return;
@@ -232,8 +228,8 @@ fn sign(p: &mut Kids, t: &Theme, s: Sign, k: f32) {
                 dot(p, 0.0, 0.0, 8.0, 0.0, dim);
             });
         }
-        L | R | LeftStick | RightStick => {
-            let stick = matches!(s, LeftStick | RightStick);
+        L | R | LeftStick | RightStick | RightClick => {
+            let stick = matches!(s, LeftStick | RightStick | RightClick);
             let shape = if stick {
                 round(12.0)
             } else {

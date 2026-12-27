@@ -8,18 +8,20 @@
 //! play hole=1 holes=2 golfer=saige rule=none seed=7 mode=stroke
 //! screen home | wait 2 | until aim | next | view | grid | suggest | replay
 //! club 1 | aim -3 | shape 0.5 0.2
-//! swing 0.95 line=2 tempo=0.1 | best
+//! swing 0.95 line=2 tempo=0.1 hold=0.7 | best | twist 0.6 -1
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
 //! safe 110,0,30,0 | safe off | away | back | lost | memory | census
 //! set text=1.3 units=metres calm=1 quality=low | quit
 //! tap Play golf | monkey 60 seed=3
 //! pad south | pad go Play golf | pad play, see `pilot.rs`
+//! finger swing 0.9 | finger play | mouse play, see `finger.rs`
 //! ```
 
 use crate::{
-    app::{Act, Mode, Plan, Profile, Round, Screen, Seat, Stage},
+    app::{Act, MeterSide, Mode, Plan, Profile, Round, Scheme, Screen, Seat, Stage},
     camera,
     director::{Director, View},
+    finger::{self, Finger},
     handheld,
     insets::Insets,
     pilot::{self, Pilot},
@@ -351,6 +353,7 @@ impl Plugin for StudioPlugin {
             }
             app.init_resource::<Fake>().init_resource::<Reel>();
             app.init_resource::<Pilot>().add_systems(PreUpdate, pilot::fly.before(bevy::input::InputSystems));
+            app.init_resource::<Finger>().add_systems(PreUpdate, finger::act.before(bevy::input::InputSystems));
             app.add_systems(PreUpdate, run.run_if(not(resource_exists::<Sitting>)));
             app.add_systems(Update, portraits::take.run_if(resource_exists::<Sitting>));
             app.add_systems(PostUpdate, bare.run_if(resource_exists::<Bare>));
@@ -556,7 +559,7 @@ fn run(
     mut commands: Commands,
     mut args: ResMut<Args>,
     mut reel: ResMut<Reel>,
-    (mut fake, mut pilot): (ResMut<Fake>, ResMut<Pilot>),
+    (mut fake, mut pilot, mut finger): (ResMut<Fake>, ResMut<Pilot>, ResMut<Finger>),
     mut director: ResMut<Director>,
     (mut profile, mut roster): (ResMut<Profile>, ResMut<Roster>),
     mut acts: MessageWriter<Act>,
@@ -596,7 +599,7 @@ fn run(
                     p.lie,
                     g.map.facts().pin.distance(p.ball.xz())
                 );
-                *fake = Fake::swing(g.guide(r.turn), 0.0, 0.0);
+                *fake = Fake::swing(g.guide(r.turn), 0.0, 0.0, 0.12);
                 did = 2;
             }
             Stage::Aim if did == 2 && t > 8.0 => (t, did) = (0.0, 0),
@@ -631,7 +634,7 @@ fn run(
         reel.wait -= time.delta_secs();
         return;
     }
-    if pilot.busy() {
+    if pilot.busy() || finger.busy() {
         return;
     }
     if reel.settle > 0 {
@@ -661,6 +664,17 @@ fn run(
         "pad" => {
             if !pilot.order(&words[1..]) {
                 warn!("no such thing on a controller: {line}");
+            }
+        }
+        // A finger, a mouse or a keyboard and nothing else, see `finger.rs`.
+        "finger" | "mouse" | "keys" => {
+            let by = match words[0] {
+                "mouse" => finger::By::Mouse,
+                "keys" => finger::By::Keys,
+                _ => finger::By::Finger,
+            };
+            if !finger.order(by, &words[1..], profile.settings.reach) {
+                warn!("no such thing with a {}: {line}", words[0]);
             }
         }
         "auto" => reel.auto = (words.get(1) != Some(&"off")).then_some((0.0, 0, Stage::Loading)),
@@ -775,7 +789,17 @@ fn run(
         "swing" | "best" => {
             let guide = game.as_ref().zip(round.as_ref()).map_or(1.0, |(g, r)| g.guide(r.turn));
             let power = num(1).unwrap_or(guide);
-            *fake = Fake::swing(power, knum("line").unwrap_or(0.0), knum("tempo").unwrap_or(0.0));
+            *fake = Fake::swing(power, knum("line").unwrap_or(0.0), knum("tempo").unwrap_or(0.0), knum("hold").unwrap_or(0.12));
+        }
+        // A swipe while the ball flies: right, forward. 1 is all there is.
+        "twist" => {
+            let way = glam::DVec2::new(num(1).unwrap_or(0.0), num(2).unwrap_or(0.0));
+            commands.queue(move |w: &mut World| {
+                if let Some(mut g) = w.get_resource_mut::<Game>() {
+                    g.push(crate::play::Push { ago: 0.0, way });
+                }
+                w.write_message(Moment::Twist);
+            });
         }
         // Puts the ball so many metres right of and in front of the pin, or where the ground slopes: `drop uphill`.
         "drop" => {
@@ -1005,6 +1029,20 @@ fn run(
             if let Some(c) = knum("calm") {
                 s.calm = c > 0.0;
             }
+            if let Some(m) = key("with") {
+                s.with = match m {
+                    "right" => Scheme::Right,
+                    "clicks" => Scheme::Clicks,
+                    _ => Scheme::Left,
+                };
+            }
+            if let Some(m) = key("meter") {
+                s.meter = match m {
+                    "left" => MeterSide::Left,
+                    "right" => MeterSide::Right,
+                    _ => MeterSide::Hand,
+                };
+            }
             if let Some(l) = knum("left") {
                 s.left_handed = l > 0.0;
             }
@@ -1060,6 +1098,7 @@ fn run(
         }),
         // Earlier marks on every hole: `mark drive=200 score=5 pin=9 round=80 speed=60`.
         "mark" => {
+            let old = words.contains(&"old");
             let (drive, pin, score, round, speed) = (knum("drive"), knum("pin"), knum("score"), knum("round"), knum("speed"));
             commands.queue(move |w: &mut World| {
                 let course = w.resource::<crate::app::Book>().courses[0].clone();
@@ -1076,6 +1115,11 @@ fn run(
                     }
                     c.round.extend(round.map(|v| (key.clone(), v as u32)));
                     c.pace.extend(round.map(|v| (key.clone(), vec![v as u32 / 18; 18])));
+                }
+                // As if all this came from an older version.
+                if old {
+                    me.progress.bests.air = false;
+                    me.progress.bests.renew();
                 }
             });
         }

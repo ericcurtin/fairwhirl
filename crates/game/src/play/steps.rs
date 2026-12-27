@@ -13,7 +13,7 @@ use fairwhirl_core::{
     likely::{Clues, Numbers, USUAL_PACE},
     progress::ClubShot,
     round::{Card, HolePlay, Putting, Tees, score_name},
-    swing::{Situation, putt_power, resolve},
+    swing::{FULL, Situation, putt_power, resolve},
     units::MPH,
 };
 
@@ -182,6 +182,12 @@ impl Game {
             view: 0,
             grid: false,
             pointer: default(),
+            bar: None,
+            load: 0.0,
+            pushes: Vec::new(),
+            ahead: None,
+            stale: false,
+            last: None,
             speech_left: 0.0,
             reach: None,
             reach_key: None,
@@ -229,6 +235,7 @@ impl Game {
         let (ball, lie) = (play.ball, play.lie);
         let known = self.advice.take().filter(|_| self.stage == Stage::Flyover);
         self.live = None;
+        self.last = None;
         self.line = None;
         self.cheer = None;
         self.pending = None;
@@ -275,7 +282,7 @@ impl Game {
     }
 
     /// Lets go of the ball.
-    fn launch(&mut self, launch: Launch, contact: Contact, power: f64, measured: Option<Reading>, turn: usize) {
+    fn launch(&mut self, launch: Launch, contact: Contact, strike: &Strike, measured: Option<Reading>, turn: usize) {
         let play = self.play(turn);
         let (ball, from) = (play.ball, play.lie);
         let start = DVec3::new(ball.x, self.map.height(ball.x, ball.z), ball.z);
@@ -287,13 +294,16 @@ impl Game {
         };
         let mut sim = Sim::new(start + DVec3::Y * lift, launch, self.heading, self.air, Some(self.map.pin));
         sim.turf = self.turf;
+        sim.twist = if measured.is_some() { 0.0 } else { strike.spare() };
+        (self.pushes, self.ahead, self.stale) = (Vec::new(), None, false);
+        self.last = measured.is_none().then_some(*strike);
         self.live = Some(Live {
             club: self.club,
             launch,
             contact,
             heading: self.heading,
             from,
-            power,
+            power: strike.power,
             measured,
             before: ball,
             ..Live::new(sim, &self.map)
@@ -723,7 +733,7 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     let at = g.play(turn).ball.as_vec3();
     moments.write(Moment::Strike { club: g.club, contact, lie: sit.lie, speed: launch.speed as f32, at });
     g.motion = Motion::Through(0.0, strike.power as f32);
-    g.launch(launch, contact, strike.power, measured, turn);
+    g.launch(launch, contact, &strike, measured, turn);
     if round.plan.mode != Mode::Lesson {
         // The ball's speed is certain at once.
         let at = desk.scene(g, round, measured.is_some());
@@ -764,6 +774,13 @@ pub fn fly(game: Option<ResMut<Game>>, hud: Res<Hud>, time: Res<Time>, mut momen
         return;
     }
     let map = g.map.clone();
+    let g = &mut *g;
+    if let Some(a) = g.ahead.as_mut().and_then(|t| block_on(poll_once(t))) {
+        g.ahead = None;
+        if let Some(l) = &mut g.live {
+            (l.end, l.end_time, l.land, l.land_time) = (a.end, a.end_time, a.land, a.land_time);
+        }
+    }
     let Some(l) = &mut g.live else { return };
     let mut dt = time.delta_secs().min(0.1);
     if l.freeze > 0.0 {
@@ -772,8 +789,15 @@ pub fn fly(game: Option<ResMut<Game>>, hud: Res<Hud>, time: Res<Time>, mut momen
         dt -= used;
     }
     l.spare += dt as f64;
+    // At the step of its time, whatever the length of the frame.
+    let until = l.sim.time + l.spare;
+    let mut pushes = g.pushes.drain(..).map(|p| (until - p.ago, p.way)).peekable();
+    let was = l.twist;
     while l.spare >= STEP && !l.sim.ball.phase.done() {
         l.spare -= STEP;
+        while let Some((_, way)) = pushes.next_if(|p| p.0 <= l.sim.time + STEP) {
+            l.twist += l.sim.turn(way);
+        }
         let mut seen = Vec::new();
         l.sim.step(&*map, &mut |e| seen.push(e));
         let at = l.sim.ball.pos.as_vec3();
@@ -785,6 +809,15 @@ pub fn fly(game: Option<ResMut<Game>>, hud: Res<Hud>, time: Res<Time>, mut momen
             l.path.push(at);
             l.times.push(l.sim.time as f32);
         }
+    }
+    // Between two steps.
+    pushes.for_each(|p| l.twist += l.sim.turn(p.1));
+    // The camera wants to know where it goes now. One flight at a time, beside the game.
+    g.stale |= l.twist != was;
+    if g.stale && g.ahead.is_none() {
+        g.stale = false;
+        let sim = l.sim.clone();
+        g.ahead = Some(AsyncComputeTaskPool::get().spawn(async move { Ahead::of(sim, &map) }));
     }
 }
 
@@ -1014,6 +1047,20 @@ pub fn report(
         Motion::Through(t, p) if t < 1.5 => (0.0, p as f64),
         _ => (0.0, 0.0),
     };
+    if let Some((at, _)) = g.bar {
+        h.pull = at as f64;
+    }
+    h.bar = g.bar.map(|b| b.1);
+    h.taps = if g.bar.is_none() { (g.load * 3.0).round() as u8 } else { 0 };
+    let whole = g.club != Club::Putter && h.power >= FULL;
+    h.heat = g.gesture.heat().max(g.load) * whole as u8 as f64;
+    h.slant = if g.stage == Stage::Swing { g.gesture.slant() } else { 0.0 };
+    h.way_up = g.last.filter(|_| g.stage == Stage::Flight && g.clock < 0.75).map(|s| (s.line, s.boosted() > 0.0));
+    h.twist = g
+        .live
+        .as_ref()
+        .filter(|l| l.measured.is_none() && l.club != Club::Putter && l.sim.landed.is_none())
+        .map(|l| (l.twist, l.sim.twist));
     (h.shape, h.spin) = (g.intent.shape, g.intent.spin);
     let st = bot::stance(&*g.map, play.ball, g.heading);
     h.slope = (st.up, st.side);
@@ -1398,6 +1445,57 @@ mod tests {
                 assert!((l.speed / 58.3 - lie.feel().speed).abs() < 1e-12);
             }
         }
+    }
+
+    /// A push in the air belongs to its moment and not to the frame it came in.
+    #[test]
+    fn a_ball_is_turned_the_same_at_every_frame_rate() {
+        let play = |frame: f32, way: DVec2| {
+            let mut a = app(false, None);
+            a.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(frame)));
+            a.world_mut().resource_mut::<Profile>().settings.calm = true;
+            let s = Strike { power: 0.9, ..default() };
+            a.world_mut().resource_mut::<Game>().commit(s, None, SwingStyle::Smooth);
+            for _ in 0..20_000 {
+                let mut g = a.world_mut().resource_mut::<Game>();
+                if let Some(l) = &g.live {
+                    let (from, to) = (l.sim.time + l.spare, l.sim.time + l.spare + frame as f64);
+                    for at in [0.7013, 0.9021] {
+                        if from < at && at <= to {
+                            g.push(Push { ago: to - at, way: way * 0.5 });
+                        }
+                    }
+                }
+                a.update();
+                if stage(&a) == Stage::Rest {
+                    let l = a.world().resource::<Game>().tape.clone().unwrap().live;
+                    return (l.sim.ball.pos, l.twist);
+                }
+            }
+            panic!("the ball never stopped");
+        };
+        let base = play(1.0 / 60.0, DVec2::X);
+        assert!((base.1.x - 1.0).abs() < 1e-9 && base.0.distance(play(1.0 / 60.0, DVec2::ZERO).0) > 1.5, "{base:?}");
+        for fps in [24.0, 30.0, 90.0, 144.0] {
+            assert_eq!(play(1.0 / fps, DVec2::X), base, "{fps}");
+        }
+    }
+
+    #[test]
+    fn nobody_turns_a_measured_ball() {
+        let play = |push: bool| {
+            let mut a = app(true, None);
+            hit(&mut a, 60.0);
+            while stage(&a) != Stage::Rest {
+                if push {
+                    a.world_mut().resource_mut::<Game>().push(Push { ago: 0.0, way: DVec2::new(1.0, 1.0) });
+                }
+                a.update();
+            }
+            let l = a.world().resource::<Game>().tape.clone().unwrap().live;
+            (l.sim.ball.pos, l.sim.time, l.twist)
+        };
+        assert_eq!(play(true), play(false));
     }
 
     /// The player hits what they like. What the game shows, suggests or was told is only shown.
