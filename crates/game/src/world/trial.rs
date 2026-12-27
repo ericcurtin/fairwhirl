@@ -51,7 +51,7 @@ fn everywhere(r: &VisibilityRange) -> VisibilityRange {
 }
 
 pub fn end(commands: Commands, whole: Whole, all: Query<(Entity, &Trial)>, mut calm: Local<u32>) {
-    *calm = if !all.is_empty() && whole.ready() { *calm + 1 } else { 0 };
+    *calm = if !all.is_empty() && whole.drawn() { *calm + 1 } else { 0 };
     // As long as a hole waits before it opens.
     if *calm >= 6 {
         *calm = 0;

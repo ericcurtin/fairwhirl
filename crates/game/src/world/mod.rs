@@ -245,11 +245,19 @@ pub struct Whole<'w, 's> {
 impl Whole<'_, '_> {
     /// Shaders are only asked for when something is drawn, so this has to hold for a few frames.
     pub fn ready(&self) -> bool {
+        self.crew.as_ref().is_none_or(|c| c.here) && self.lit()
+    }
+
+    /// The same, also for the title and the menus, where nobody is waited for.
+    pub fn drawn(&self) -> bool {
+        self.crew.as_ref().is_none_or(|c| c.here || c.none) && self.lit()
+    }
+
+    fn lit(&self) -> bool {
         let here = matches!((&self.loaded, &self.order), (Some(l), Some(o)) if l.order == **o);
-        let people = self.crew.as_ref().is_none_or(|c| c.here);
         // New cameras have no light at first, and every shader is made once more when it comes.
         let light = self.glow.is_empty() || self.eyes.iter().all(|lit| lit);
-        here && self.making.is_none() && people && light && self.pipes.waiting() == 0
+        here && self.making.is_none() && light && self.pipes.waiting() == 0
     }
 }
 

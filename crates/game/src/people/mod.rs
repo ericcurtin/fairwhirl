@@ -280,6 +280,8 @@ impl Mood {
 pub struct Crew {
     pub here: bool,
     called: bool,
+    /// It is the title or a menu, where no golfer comes.
+    pub none: bool,
 }
 
 fn fetch(server: Res<AssetServer>, mut kit: ResMut<Kit>) {
@@ -318,7 +320,7 @@ fn cast(
     }
     let _t = crate::pace::took("cast");
     *done = Some(key);
-    crew.called = playing;
+    (crew.called, crew.none) = (playing, !playing);
     for (e, a) in &old {
         if a.who != Who::Model {
             commands.entity(e).try_despawn();
