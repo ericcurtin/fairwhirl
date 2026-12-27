@@ -874,6 +874,9 @@ impl HoleMap {
         let (names, all) = &b.pack.buildings;
         for t in all {
             let (p, name) = (b.own(t.at), &names[t.name as usize]);
+            if p.distance(mid) > 1800.0 {
+                continue;
+            }
             let y = self.water(p.x, p.y).unwrap_or_else(|| self.height(p.x, p.y));
             let thing = (name.clone(), DVec3::new(p.x, y, p.y), b.heading(t.turn), t.scale);
             if name.starts_with("town_") {
@@ -881,7 +884,7 @@ impl HoleMap {
                     self.land.towns.push((p, DVec2::NEG_Y, 0.0));
                 }
                 self.homes.push(thing);
-            } else if p.distance(mid) < 2000.0 {
+            } else {
                 self.sites.push(thing);
             }
         }

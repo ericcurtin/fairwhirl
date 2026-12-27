@@ -135,7 +135,7 @@ impl Property {
         let near = far.iter().map(|t| t.1).fold(f64::MAX, f64::min);
         let behind = smooth(62.0, 130.0, near);
         let share = |(i, d): &(usize, f64)| {
-            far.iter().filter(|o| o.0 != *i).fold(1.0, |k, (j, e)| {
+            far.iter().filter(|o| o.0 != *i).fold(1.0 - smooth(140.0, 228.0, *d), |k, (j, e)| {
                 let core = (self.gaps[*i][*j] * 0.36).min(42.0);
                 let (a, b) = ((d - core).max(0.0), (e - core).max(0.0));
                 let give = if a + b > 0.0 { smooth(0.0, 1.0, a / (a + b)) } else { 0.5 };
@@ -356,6 +356,32 @@ fn settle(f: &mut Folder, land: &Property, plan: &Plan) -> Result {
     Ok(())
 }
 
+/// The land around, 8 m apart. Far away the game draws a corner every 48 m only, so what is smaller goes:
+/// ridges would be seen as rows of pyramids.
+fn far(land: &Property) -> Grid {
+    const N: usize = 1025;
+    let low = DVec2::splat(-4096.0);
+    let sharp = Grid::new(low, 8.0, N, N, |p| land.height(p));
+    let at = |v: &[f64], i: i64, j: i64| v[(j.clamp(0, N as i64 - 1) * N as i64 + i.clamp(0, N as i64 - 1)) as usize];
+    let first: Vec<f64> = sharp.cells.iter().map(|c| sharp.low + sharp.unit * f64::from(*c)).collect();
+    let mut soft = first.clone();
+    for (x, y) in [(1i64, 0i64), (0, 1), (1, 0), (0, 1)] {
+        let mean = |k: usize| {
+            let (i, j) = ((k % N) as i64, (k / N) as i64);
+            (-3..=3).map(|d| at(&soft, i + x * d, j + y * d)).sum::<f64>() / 7.0
+        };
+        soft = (0..N * N).map(mean).collect();
+    }
+    Grid::new(low, 8.0, N, N, |p| {
+        let q = ((p - low) / 8.0).round();
+        let k = q.y as usize * N + q.x as usize;
+        // The coast stays where it is.
+        let w = smooth(1100.0, 1500.0, p.abs().max_element()) * smooth(2.0, 16.0, first[k]);
+        first[k] + (soft[k] - first[k]) * w
+    })
+    .coarser(0.02)
+}
+
 pub fn run(plan: &str, out: &str) -> Result {
     let plan: Plan = toml::from_str(&fs::read_to_string(plan)?)?;
     let all = courses();
@@ -367,7 +393,7 @@ pub fn run(plan: &str, out: &str) -> Result {
     println!("heights are done");
     let mut shapes = sea(&inner);
     shapes.extend((0..land.lots.len()).flat_map(|i| drawn(&land, i)));
-    let outer = Grid::new(DVec2::splat(-4096.0), 8.0, 1025, 1025, |p| land.height(p)).coarser(0.02);
+    let outer = far(&land);
     let mut f = Folder {
         about: About {
             format: FORMAT,

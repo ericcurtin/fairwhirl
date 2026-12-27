@@ -3,7 +3,11 @@
 
 use crate::Result;
 use fairwhirl_content::{HoleMap, bot, course, courses, hole_seed};
-use fairwhirl_core::{Air, Ground, Rng, Surface, round::PuttRule, swing::Skill};
+use fairwhirl_core::{
+    Air, Ground, Rng, Sim, Surface,
+    round::{HolePlay, PuttRule},
+    swing::Skill,
+};
 use glam::DVec2;
 use std::fs;
 
@@ -15,6 +19,21 @@ struct Row {
 fn slope(m: &HoleMap, p: DVec2) -> DVec2 {
     let n = m.normal(p.x, p.y);
     DVec2::new(n.x, n.z) / n.y * 100.0
+}
+
+/// Every stroke of the bot in one try.
+fn shots(m: &HoleMap, bag: &bot::Bag) -> String {
+    let mut play = HolePlay::new(m.facts());
+    let mut out = String::new();
+    while play.finished.is_none() && out.len() < 900 {
+        let p = bot::plan(m, play.ball, play.lie, bag, Air::default(), false);
+        let l = bag.launch(p.club, p.power, play.lie, bot::stance(m, play.ball, p.heading));
+        let mut sim = Sim::new(play.ball, l, p.heading, Air::default(), Some(m.pin));
+        sim.finish(m);
+        play.apply(&sim, p.club, &l, p.heading, m, PuttRule::default());
+        out += &format!("| {:?} {:.0}% to ({:.0}, {:.0}) {:?} ", p.club, p.power * 100.0, play.ball.x, -play.ball.z, play.lie);
+    }
+    out
 }
 
 pub fn run(file: &str, rounds: u64) -> Result {
@@ -49,6 +68,9 @@ pub fn run(file: &str, rounds: u64) -> Result {
             let one = |s| bot::play_hole(m, &bag, 0.8, Air::default(), PuttRule::default(), &mut Rng::new(s)).score;
             (0..rounds).map(one).collect()
         };
+        if std::env::var_os("SHOTS").is_some() {
+            println!("{} {}\n{} {}", h.name, shots(&a, &bag), h.name, shots(&b, &bag));
+        }
         let (x, y) = (play(&a), play(&b));
         let mut most: Vec<_> = other.into_iter().collect();
         most.sort_by_key(|m| std::cmp::Reverse(m.1));
