@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Title, home, golfers, settings and launch monitor.
 
-use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, draw::Icon, kit::*};
+use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::Icon, kit::*};
 use crate::{
     app::{Colours, Screen, SensorKind, today},
     sensor, splash,
@@ -435,74 +435,81 @@ pub fn golfers(p: &mut Kids, c: &Ctx) {
     shade(p, t, Side::Right, 0.55, 60.0);
     full(p, t, Node { justify_content: JustifyContent::SpaceBetween, ..col(if t.small { 6.0 } else { 10.0 }) }, |p| {
         top(p, t, "Golfers", |p| level_chip(p, c));
-        p.spawn(Node { flex_grow: 1.0, justify_content: JustifyContent::End, align_items: AlignItems::Center, ..row(0.0) })
+        let place = Node { min_height: px(0), justify_content: JustifyContent::End, align_items: AlignItems::Center, ..row(0.0) };
+        p.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, ..place }).with_children(|p| {
+            let wide = if t.small { 490.0 } else { 570.0 };
+            p.spawn((
+                Node {
+                    width: px(wide),
+                    max_height: percent(100),
+                    padding: UiRect::axes(px(if t.small { 14.0 } else { 26.0 }), px(if t.small { 14.0 } else { 20.0 })),
+                    border_radius: round(28.0),
+                    ..col(if t.small { 6.0 } else { 11.0 })
+                },
+                paper(),
+                Enter(Vec2::new(90.0, 0.0), 0.05),
+            ))
             .with_children(|p| {
-                let wide = if t.small { 490.0 } else { 520.0 };
-                p.spawn((
-                    Node {
-                        width: px(wide),
-                        padding: UiRect::all(px(if t.small { 14.0 } else { 26.0 })),
-                        border_radius: round(28.0),
-                        ..col(if t.small { 6.0 } else { 14.0 })
-                    },
-                    paper(),
-                    Enter(Vec2::new(90.0, 0.0), 0.05),
-                ))
-                .with_children(|p| {
-                    let level = c.me.progress.golfer_level(&g.id);
-                    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Start, ..row(8.0) })
-                        .with_children(|p| {
-                            p.spawn(col(1.0)).with_children(|p| {
-                                text(p, t, g.title.clone(), BODY, Face::Heavy, hue(CORAL));
-                                text(p, t, g.name.clone(), if t.small { 28.0 } else { 40.0 }, Face::Slant, hue(INK));
-                                if !t.small {
-                                    text(p, t, format!("From {}", g.home), SMALL + 1.0, Face::Semi, hue(MUTED));
-                                }
-                            });
-                            chip(p, t, None, &format!("Level {level} of {MAX_LEVEL}"), hue(SUN), hue(INK));
+                let level = c.me.progress.golfer_level(&g.id);
+                p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Start, ..row(8.0) })
+                    .with_children(|p| {
+                        p.spawn(col(1.0)).with_children(|p| {
+                            text(p, t, g.title.clone(), BODY, Face::Heavy, hue(CORAL));
+                            text(p, t, g.name.clone(), if t.small { 28.0 } else { 40.0 }, Face::Slant, hue(INK));
+                            if !t.small {
+                                text(p, t, format!("From {}", g.home), SMALL + 1.0, Face::Semi, hue(MUTED));
+                            }
                         });
-                    // A phone has room for two sentences.
-                    let short = g.bio.match_indices(". ").nth(1).map_or(g.bio.as_str(), |(i, _)| &g.bio[..=i]);
-                    let (bio, size) = if t.small { (short, SMALL) } else { (g.bio.as_str(), BODY) };
+                        chip(p, t, None, &format!("Level {level} of {MAX_LEVEL}"), hue(SUN), hue(INK));
+                    });
+                // A phone has room for two sentences.
+                let short = g.bio.match_indices(". ").nth(1).map_or(g.bio.as_str(), |(i, _)| &g.bio[..=i]);
+                let (bio, size) = if t.small { (short, SMALL) } else { (g.bio.as_str(), BODY) };
+                // With large letters the words scroll, and the buttons stay.
+                scroller(p, "golfer", if t.small { 6.0 } else { 11.0 }, |p| {
                     text(p, t, bio, size, Face::Regular, hue(INK_SOFT));
                     if !t.small {
                         text(p, t, g.story.clone(), BODY, Face::Regular, hue(MUTED));
                     }
-                    stats(p, t, &g.skill(level), &g.peak);
-                    if !t.small {
+                });
+                stats(p, t, &g.skill(level), &g.peak);
+                if !t.small {
+                    outfits(p, c, g);
+                }
+                p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(12.0) }).with_children(|p| {
+                    // On a phone the clothes take the place of the favourite club.
+                    if t.small && !g.outfits.is_empty() {
                         outfits(p, c, g);
+                    } else {
+                        p.spawn(row(10.0)).with_children(|p| {
+                            icon(p, t, Icon::Heart, 20.0, hue(CORAL));
+                            text(p, t, format!("Favourite: {}", g.favourite.name()), BODY, Face::Semi, hue(INK));
+                        });
                     }
-                    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(12.0) }).with_children(|p| {
-                        // On a phone the clothes take the place of the favourite club.
-                        if t.small && !g.outfits.is_empty() {
-                            outfits(p, c, g);
-                        } else {
-                            p.spawn(row(10.0)).with_children(|p| {
-                                icon(p, t, Icon::Heart, 20.0, hue(CORAL));
-                                text(p, t, format!("Favourite: {}", g.favourite.name()), BODY, Face::Semi, hue(INK));
-                            });
-                        }
-                        let mine = c.me.golfer == g.id;
-                        let e = button(p, t, Style::Main, Some(Icon::Check), if mine { "Keep" } else { "Choose" }, Tap::Take);
-                        p.commands_mut().entity(e).insert(Begin);
-                    });
+                    let mine = c.me.golfer == g.id;
+                    let e = button(p, t, Style::Main, Some(Icon::Check), if mine { "Keep" } else { "Choose" }, Tap::Take);
+                    p.commands_mut().entity(e).insert(Begin);
                 });
             });
-        p.spawn((Node { justify_content: JustifyContent::Center, ..row(14.0) }, Enter(Vec2::new(0.0, 60.0), 0.08)))
-            .with_children(|p| {
-                for (i, g) in c.book.golfers.iter().enumerate() {
-                    let on = i == c.desk.golfer;
-                    let n = Node {
-                        padding: UiRect { left: px(6), right: px(20), top: px(6), bottom: px(6) },
-                        border_radius: round(36.0),
-                        ..row(12.0)
-                    };
-                    pad(p, if on { Style::On } else { Style::Light }, n, Tap::Golfer(i), |p| {
-                        face(p, c, &g.id, if t.small { 36.0 } else { 58.0 });
-                        text(p, t, g.name.clone(), BODY, Face::Bold, if on { Color::WHITE } else { hue(INK) });
-                    });
-                }
-            });
+        });
+        p.spawn((
+            Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..row(14.0) },
+            Enter(Vec2::new(0.0, 60.0), 0.08),
+        ))
+        .with_children(|p| {
+            for (i, g) in c.book.golfers.iter().enumerate() {
+                let on = i == c.desk.golfer;
+                let n = Node {
+                    padding: UiRect { left: px(6), right: px(20), top: px(6), bottom: px(6) },
+                    border_radius: round(36.0),
+                    ..row(12.0)
+                };
+                pad(p, if on { Style::On } else { Style::Light }, n, Tap::Golfer(i), |p| {
+                    face(p, c, &g.id, if t.small { 36.0 } else { 58.0 });
+                    text(p, t, g.name.clone(), BODY, Face::Bold, if on { Color::WHITE } else { hue(INK) });
+                });
+            }
+        });
     });
 }
 

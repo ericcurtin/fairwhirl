@@ -277,6 +277,12 @@ fn every_screen(size: UVec2, scale: f32, insets: Insets) -> Vec<String> {
             outside(&mut app, size, &format!("{s:?} {tab}"), &mut bad);
         }
     }
+    (1..app.world().resource::<Book>().golfers.len()).for_each(|i| {
+        go(&mut app, Golfers);
+        app.world_mut().resource_mut::<Desk>().golfer = i;
+        outside(&mut app, size, &format!("golfer {i}"), &mut bad);
+    });
+    app.world_mut().resource_mut::<Desk>().golfer = 0;
     let mut me = app.world_mut().resource_mut::<Profile>();
     let usual = std::mem::take(&mut me.progress);
     me.progress.counts.insert(fairwhirl_core::progress::Metric::SensorSwings, 9.0);
@@ -356,12 +362,38 @@ fn a_press_counts_though_the_page_is_built_again() {
     assert_eq!(told, [tap]);
 }
 
+/// The card of a short round leaves room for the putting rule.
+#[test]
+fn the_pause_page_shows_the_putting_rule() {
+    for (x, y, scale) in [(1920, 1080, 1.0), (1280, 720, 1.0), (1280, 800, 1.0), (2400, 1080, 2.6)] {
+        let size = UVec2::new(x, y);
+        let mut app = phone(size, scale, Insets::default());
+        go(&mut app, Screen::Play);
+        for (holes, again) in [(1, false), (3, false), (3, true), (18, true)] {
+            round(&mut app, holes, 1, false, Mode::Stroke);
+            app.insert_resource(Hud { paused: true, again, ..hud(Stage::HoleOver, size.as_vec2() / scale, false, false) });
+            (0..4).for_each(|_| app.update());
+            let w = app.world_mut();
+            let mut all = w.query::<(&Text, &ComputedNode, &UiGlobalTransform, Option<&CalculatedClip>)>();
+            let (_, n, g, clip) = all.iter(w).find(|a| a.0.starts_with("Putting:")).expect("the rule");
+            let r = Rect::from_center_size(g.translation, n.size);
+            let Some(CalculatedClip::Rects(list)) = clip else { panic!("{size}, {holes} holes: out of sight") };
+            for c in list {
+                let foot =
+                    c.world_to_clip_local.inverse().transform_point2(c.rect.max.clamp(Vec2::splat(-1e5), Vec2::splat(1e5)));
+                assert!(r.max.y <= foot.y + 1.0, "{size}, {holes} holes: {r:?} is cut at {foot}");
+            }
+        }
+    }
+}
+
 #[test]
 fn nothing_to_read_or_press_is_under_the_camera_hole() {
     let wide = UVec2::new(2400, 1080);
     let mut bad = every_screen(wide, 2.6, Insets::new([110.0, 0.0, 32.0, 0.0]));
     bad.extend(every_screen(wide, 2.6, Insets::new([32.0, 0.0, 110.0, 48.0])));
     bad.extend(every_screen(UVec2::new(1280, 720), 1.0, Insets::new([60.0, 0.0, 20.0, 0.0])));
+    bad.extend(every_screen(UVec2::new(1920, 1080), 1.0, default()));
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }
 

@@ -332,7 +332,7 @@ fn score(p: &mut Kids, t: &Theme, r: Option<&HoleResult>, s: f32) {
 }
 
 /// The part of a card that scrolls when four players are too many for the screen. The buttons stay.
-fn scroller(p: &mut Kids, name: &'static str, gap: f32, fill: impl FnOnce(&mut Kids)) {
+pub fn scroller(p: &mut Kids, name: &'static str, gap: f32, fill: impl FnOnce(&mut Kids)) {
     p.spawn((
         Node { flex_shrink: 1.0, min_height: px(0), overflow: Overflow::scroll_y(), ..col(gap) },
         Scroll(name),
@@ -411,7 +411,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
     .with_children(|p| {
         p.spawn((
             Node {
-                min_width: px(540),
+                min_width: px(620),
                 max_width: percent(100),
                 max_height: percent(100),
                 padding: UiRect::all(px(if t.small { 14.0 } else { 26.0 })),
@@ -444,17 +444,22 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     );
                 }
             });
-            p.spawn(Node { justify_content: JustifyContent::Center, flex_wrap: FlexWrap::Wrap, row_gap: px(10), ..row(10.0) })
-                .with_children(|p| {
-                    if c.hud.again {
-                        button(p, t, Style::Light, Some(Icon::Replay), "Hit it again", Tap::Act(Act::Mulligan));
-                    }
-                    button(p, t, Style::Light, Some(Icon::Flag), "Pick up", Tap::Act(Act::PickUp));
-                    button(p, t, Style::Light, Some(Icon::Home), "Leave the round", Tap::Act(Act::Leave));
-                    if !cfg!(any(target_os = "ios", target_os = "android")) {
-                        button(p, t, Style::Light, Some(Icon::Close), "Quit the game", Tap::Quit);
+            let mut all =
+                vec![(Icon::Flag, "Pick up", Tap::Act(Act::PickUp)), (Icon::Home, "Leave the round", Tap::Act(Act::Leave))];
+            if c.hud.again {
+                all.insert(0, (Icon::Replay, "Hit it again", Tap::Act(Act::Mulligan)));
+            }
+            if !cfg!(any(target_os = "ios", target_os = "android")) {
+                all.push((Icon::Close, "Quit the game", Tap::Quit));
+            }
+            // Lines of our own: one that breaks by itself is not counted in the height, and the putting rule went under.
+            for line in all.chunks(if all.len() > 3 || t.text > 1.05 { 2 } else { 3 }) {
+                p.spawn(Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
+                    for (i, label, tap) in line {
+                        button(p, t, Style::Light, Some(*i), label, *tap);
                     }
                 });
+            }
         });
     });
 }
