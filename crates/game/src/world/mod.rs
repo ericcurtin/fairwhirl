@@ -192,7 +192,7 @@ fn prepare(
     if ready.0 {
         return;
     }
-    art.pack(&mut images, q.layer_size, q.aniso);
+    art.pack(&server, &mut images, q.layer_size, q.aniso);
     if art.ready && lights.0.iter().all(|l| images.contains(&l.1)) && kit.loaded(&server) {
         let _t = crate::pace::took("nursery and yard");
         let mut nursery = plants::Nursery::new(&kit, &parts, &mut foliage);

@@ -91,7 +91,10 @@ pub struct GroundArt {
     pub reliefs: Handle<Image>,
     pub noise: Handle<Image>,
     pub ready: bool,
-    work: Option<Task<[Image; 2]>>,
+    /// Layers that are being made, by their place.
+    work: Vec<(usize, Task<Option<[Vec<u8>; 2]>>)>,
+    /// All layers one behind the other, as far as they are made.
+    stacks: [Vec<u8>; 2],
 }
 
 impl GroundArt {
@@ -103,88 +106,110 @@ impl GroundArt {
         if self.names == names {
             return;
         }
-        let kinds: &[&str] = if crate::bundle::phone() { &["c", "n"] } else { &["c", "n", "r"] };
-        let part = |n: &String| {
+        (self.names, self.parts, self.ready) = (names.to_vec(), vec![], false);
+        (self.work, self.stacks) = (vec![], default());
+        self.noise = server.load("ground/noise.png");
+        self.ask(server);
+    }
+    /// The pictures of a layer take 25 MB before they are packed, so only a few are on their way together.
+    fn ask(&mut self, server: &AssetServer) {
+        let phone = crate::bundle::phone();
+        let kinds: &[&str] = if phone { &["c", "n"] } else { &["c", "n", "r"] };
+        let busy = |a: &Self| a.parts.iter().filter(|p| !p.is_empty()).count() + a.work.len();
+        while self.parts.len() < self.names.len() && (phone || busy(self) < 3) {
+            let n = &self.names[self.parts.len()];
             let load = |k: &&str| {
                 let plain = |s: &mut ImageLoaderSettings| s.is_srgb = false;
                 let file = format!("ground/{n}_{k}.jpg");
                 if *k == "c" { server.load(file) } else { server.load_builder().with_settings(plain).load(file) }
             };
-            kinds.iter().map(load).collect()
-        };
-        (self.names, self.parts, self.ready) = (names.to_vec(), names.iter().map(part).collect(), false);
-        self.work = None;
-        self.noise = server.load("ground/noise.png");
+            self.parts.push(kinds.iter().map(load).collect());
+        }
     }
-    /// Packs the layers once every picture has arrived, on other threads.
-    pub fn pack(&mut self, images: &mut Assets<Image>, size: usize, aniso: u16) {
-        if self.ready {
+    /// Packs each layer as soon as its pictures have arrived, on other threads.
+    pub fn pack(&mut self, server: &AssetServer, images: &mut Assets<Image>, size: usize, aniso: u16) {
+        if self.ready || self.names.is_empty() {
             return;
         }
-        if let Some(work) = &mut self.work {
-            let Some([colours, reliefs]) = block_on(poll_once(work)) else { return };
-            (self.colours, self.reliefs) = (images.add(colours), images.add(reliefs));
-            (self.work, self.ready) = (None, true);
-            return;
-        }
-        if self.parts.is_empty() || !self.parts.iter().flatten().chain([&self.noise]).all(|h| images.contains(h)) {
-            return;
-        }
-        // Two layers may share a picture.
-        let ids: Vec<Vec<_>> = self.parts.iter().map(|p| p.iter().map(Handle::id).collect()).collect();
-        let art: Art = ids.iter().flatten().filter_map(|id| Some((*id, images.remove(*id)?))).collect();
-        self.parts.clear();
         if crate::bundle::phone() {
+            if !self.parts.iter().flatten().chain([&self.noise]).all(|h| images.contains(h)) {
+                return;
+            }
+            // Two layers may share a picture.
+            let ids: Vec<Vec<_>> = self.parts.iter().map(|p| p.iter().map(Handle::id).collect()).collect();
+            let art: HashMap<_, _> = ids.iter().flatten().filter_map(|id| Some((*id, images.remove(*id)?))).collect();
+            self.parts.clear();
             [self.colours, self.reliefs] = [0, 1].map(|k| images.add(stack(ids.iter().map(|p| art.get(&p[k])), aniso)));
             self.ready = true;
             return;
         }
-        self.work = Some(AsyncComputeTaskPool::get().spawn(async move { layers(&ids, &art, size, aniso) }));
+        for k in 0..self.parts.len() {
+            if self.parts[k].is_empty() || !self.parts[k].iter().all(|h| images.contains(h)) {
+                continue;
+            }
+            let own = std::mem::take(&mut self.parts[k]);
+            let mut get = |h: &Handle<Image>| {
+                let shared = self.parts.iter().flatten().any(|o| o == h);
+                if shared { images.get(h).cloned() } else { images.remove(h) }
+            };
+            let art: Vec<_> = own.iter().map(&mut get).collect();
+            self.work.push((k, AsyncComputeTaskPool::get().spawn(async move { layer(art, size) })));
+        }
+        let mut failed = false;
+        let stacks = &mut self.stacks;
+        self.work.retain_mut(|(k, task)| {
+            let Some(made) = block_on(poll_once(task)) else { return true };
+            for (all, one) in stacks.iter_mut().zip(made.iter().flatten()) {
+                all.resize(one.len() * LAYERS.len(), 0);
+                all[*k * one.len()..][..one.len()].copy_from_slice(one);
+            }
+            failed |= made.is_none();
+            false
+        });
+        if failed {
+            error!("some ground pictures could not be read");
+            (self.work, self.stacks, self.ready) = (vec![], default(), true);
+            return;
+        }
+        self.ask(server);
+        if self.work.is_empty() && self.parts.iter().all(Vec::is_empty) && images.contains(&self.noise) {
+            let [colours, reliefs] = std::mem::take(&mut self.stacks);
+            self.colours = images.add(array(colours, size, TextureFormat::Rgba8UnormSrgb, aniso));
+            self.reliefs = images.add(array(reliefs, size, TextureFormat::Rgba8Unorm, aniso));
+            self.ready = true;
+        }
     }
 }
 
-type Art = HashMap<AssetId<Image>, Image>;
+/// The colours of a layer with their smaller levels, and the same for its relief.
+fn layer(art: Vec<Option<Image>>, size: usize) -> Option<[Vec<u8>; 2]> {
+    let [c, n, r]: [Vec<u8>; 3] = (art.into_iter())
+        .map(|img| {
+            let img = img?;
+            Some(fit(img.data.as_deref()?, img.width() as usize, img.height() as usize, size))
+        })
+        .collect::<Option<Vec<_>>>()?
+        .try_into()
+        .ok()?;
+    let mut relief = Vec::with_capacity(n.len());
+    n.chunks_exact(4).zip(r.chunks_exact(4)).for_each(|(n, r)| relief.extend([n[0], n[1], r[1], r[0]]));
+    drop((n, r));
+    Some([levels(c, size), levels(relief, size)])
+}
 
-/// The colours of all layers with their smaller levels, and the same for their relief.
-fn layers(parts: &[Vec<AssetId<Image>>], art: &Art, size: usize, aniso: u16) -> [Image; 2] {
-    let get = |id: &AssetId<Image>| {
-        let img = art.get(id)?;
-        Some(fit(img.data.as_deref()?, img.width() as usize, img.height() as usize, size))
-    };
-    let packed: Vec<_> = std::thread::scope(|s| {
-        let jobs: Vec<_> = parts
-            .iter()
-            .map(|p| {
-                s.spawn(|| {
-                    let (c, n, r) = (get(&p[0])?, get(&p[1])?, get(&p[2])?);
-                    let relief: Vec<u8> =
-                        n.chunks_exact(4).zip(r.chunks_exact(4)).flat_map(|(n, r)| [n[0], n[1], r[1], r[0]]).collect();
-                    Some((levels(&c, size), levels(&relief, size)))
-                })
-            })
-            .collect();
-        jobs.into_iter().filter_map(|j| j.join().ok().flatten()).collect()
-    });
-    if packed.len() != LAYERS.len() {
-        error!("some ground pictures could not be read");
-        return [Image::default(), Image::default()];
-    }
-    let array = |pick: fn(&(Vec<u8>, Vec<u8>)) -> &Vec<u8>, format| {
-        let mut data = Vec::with_capacity(packed.iter().map(|p| pick(p).len()).sum());
-        packed.iter().for_each(|p| data.extend_from_slice(pick(p)));
-        let mut img = Image::new_uninit(
-            Extent3d { width: size as u32, height: size as u32, depth_or_array_layers: LAYERS.len() as u32 },
-            TextureDimension::D2,
-            format,
-            RenderAssetUsages::RENDER_WORLD,
-        );
-        img.data = Some(data);
-        img.texture_descriptor.mip_level_count = size.ilog2() + 1;
-        img.sampler = smooth_sampler(false, aniso);
-        img.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..default() });
-        img
-    };
-    [array(|p| &p.0, TextureFormat::Rgba8UnormSrgb), array(|p| &p.1, TextureFormat::Rgba8Unorm)]
+/// Layers with all of their levels as one picture.
+fn array(data: Vec<u8>, size: usize, format: TextureFormat, aniso: u16) -> Image {
+    let mut img = Image::new_uninit(
+        Extent3d { width: size as u32, height: size as u32, depth_or_array_layers: LAYERS.len() as u32 },
+        TextureDimension::D2,
+        format,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.data = Some(data);
+    img.texture_descriptor.mip_level_count = size.ilog2() + 1;
+    img.sampler = smooth_sampler(false, aniso);
+    img.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..default() });
+    img
 }
 
 /// Pictures of the bundle for phones as they are, one behind the other.
@@ -227,8 +252,11 @@ fn fit(data: &[u8], mut w: usize, mut h: usize, size: usize) -> Vec<u8> {
         .collect()
 }
 
-fn levels(base: &[u8], size: usize) -> Vec<u8> {
-    let (mut all, mut level, mut s) = (base.to_vec(), base.to_vec(), size);
+/// A picture and its smaller levels behind it.
+fn levels(base: Vec<u8>, size: usize) -> Vec<u8> {
+    let mut all = Vec::with_capacity(base.len() * 4 / 3 + 4);
+    all.extend(&base);
+    let (mut level, mut s) = (base, size);
     while s > 1 {
         level = halve(&level, s, s, false);
         s /= 2;
