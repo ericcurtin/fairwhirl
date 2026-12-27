@@ -137,6 +137,10 @@ impl Nursery {
                 if model.height <= 0.0 {
                     model.height = kind.build().height as f32;
                 }
+                // A young one as high as a grown tree would lie on the ground with leaves as large as a car.
+                if kind.is_tree() && model.height < kind.build().height as f32 * 0.4 {
+                    continue;
+                }
                 out.models.entry(kind).or_default().push(model);
             }
         }
