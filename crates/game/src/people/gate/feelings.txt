@@ -18,7 +18,7 @@ crappy menu: club forearm turn | 40
 crappy menu: club wrist sideways | 47
 crappy menu: free elbow like a wing | 40
 crappy menu: free fingers in the head | 56
-crappy menu: free wrist bend | 21
+crappy menu: free wrist bend | 20
 crappy menu: free wrist sideways | 27
 crappy record: club wrist sideways | 49
 crappy record: free shoulder back | 28
@@ -31,7 +31,6 @@ crappy thrilled2: free shoulder turn | 37
 crappy wait: club forearm turn | 34
 crappy wait: club wrist sideways | 64
 crappy wrestle: club wrist sideways | 18
-juno menu: club wrist sideways | 34
 juno record: free shoulder turn | 17
 saige autograph: club forearm turn | 18
 saige dribble: club forearm turn | 21
@@ -39,6 +38,6 @@ saige dribble: free shoulder back | 22
 saige menu: club forearm turn | 95
 saige menu: club wrist sideways | 88
 saige menu: free wrist sideways | 13
-saige record: club forearm turn | 95
-saige record: club shoulder turn | 43
-saige record: club wrist sideways | 55
+saige record: club forearm turn | 93
+saige record: club shoulder turn | 19
+saige record: club wrist sideways | 46

@@ -390,20 +390,21 @@ fn kiss_from(start: Pose, t: f32) -> Pose {
 /// Twirls the club, flicks her hair and takes the cover.
 pub fn headline(t: f32) -> Pose {
     let base = hold_club().with(|p| p.face = face(&[(LAUGH, 0.9), (BROWS, 0.5)]));
-    // The club turns once in the hand, like a baton.
+    // The club turns in the hand, like a baton.
     let spin = |a: f32| {
         base.with(|p| {
-            p.grip = v(0.46, 1.28, 0.24);
-            p.shaft = v(a.sin(), a.cos(), 0.12).normalize();
-            p.club_face = v(a.cos(), -a.sin(), 0.0);
+            // The arm out to the side: the circle stands an arm's length away from her.
+            p.grip = v(0.60, 1.32, 0.14);
+            p.shaft = v(0.22, a.cos(), a.sin()).normalize();
+            p.club_face = v(0.0, -a.sin(), a.cos());
             p.baton = 1.0;
-            p.hands[1] = open(v(-0.52, 1.42, 0.12), v(0.0, 0.4, 1.0), v(-0.75, 0.75, 0.1));
+            p.hands[1] = open(v(-0.52, 1.34, 0.34), v(0.0, 0.4, 1.0), v(-0.75, 0.75, 0.1));
             p.root_yaw = -a.to_degrees() * 0.12;
             p.look = v(0.25, 0.10, 1.0);
         })
     };
     let peak = cover(1.0).with(|p| {
-        p.grip = v(0.44, 1.60, 0.06);
+        p.grip = v(0.46, 1.56, 0.20);
         p.shaft = v(0.12, 0.99, 0.0);
         p.chest.z = 12.0;
         p.look = v(-0.05, 0.12, 1.0);
@@ -555,7 +556,7 @@ fn on_toes(t: f32, side: f32) -> Pose {
     })
 }
 
-/// Jogs in, hops round to the camera, spins the club once in front of her, catches it and waves.
+/// Jogs in, hops round to the camera, twirls the club in her hand and waves.
 fn jog_in(t: f32) -> Pose {
     const STOP: f32 = 0.62;
     const SPIN: (f32, f32) = (0.98, 1.52);
@@ -583,15 +584,18 @@ fn jog_in(t: f32) -> Pose {
             p.look = v(-0.45, 0.02, 0.9);
         })
     };
-    // The club upright in front of her, the hand across.
-    let ready = base.with(|p| {
-        p.grip = v(0.08, 1.12, 0.36);
-        p.shaft = v(-0.10, 0.97, 0.22).normalize();
-        p.club_face = v(0.30, -0.18, 0.93);
-        p.hands[0].elbow = v(1.6, 0.4, 0.0);
-        p.hands[1] = open(v(-0.36, 1.00, 0.22), v(0.3, 0.2, 0.9), v(-0.5, 0.6, 0.5));
-        p.look = v(0.05, 0.12, 1.0);
-    });
+    // The arm out to the side, and the club turns in the hand there, an arm's length away from her.
+    let twirl = |a: f32| {
+        base.with(|p| {
+            p.grip = v(0.60, 1.20, 0.16);
+            p.shaft = v(0.22, -a.cos(), a.sin()).normalize();
+            p.club_face = v(0.0, a.sin(), a.cos());
+            p.baton = 1.0;
+            p.hands[1] = open(v(-0.36, 1.00, 0.22), v(0.3, 0.2, 0.9), v(-0.5, 0.6, 0.5));
+            p.look = v(0.55, 0.05, 0.85);
+        })
+    };
+    let ready = twirl(0.0);
     let hop = ready.with(|p| {
         p.root.y = 0.13;
         p.root_yaw = 22.0;
@@ -599,9 +603,7 @@ fn jog_in(t: f32) -> Pose {
         p.feet[0].heel = 34.0;
         p.feet[1].heel = 40.0;
         p.feet[1].at.z = -0.02;
-        p.grip = v(0.20, 1.02, 0.40);
-        p.shaft = v(0.50, 0.55, 0.66).normalize();
-        p.club_face = v(-0.30, -0.60, 0.74);
+        p.grip = v(0.50, 1.08, 0.16);
     });
     let land = ready.with(|p| {
         p.hips.y = -0.07;
@@ -609,23 +611,7 @@ fn jog_in(t: f32) -> Pose {
     });
     if t > SPIN.0 && t < SPIN.1 {
         let u = (t - SPIN.0) / (SPIN.1 - SPIN.0);
-        let q = Quat::from_rotation_z(-TAU * u);
-        let mid = ready.grip + ready.shaft * 0.42;
-        return ready.with(|p| {
-            let high = 4.0 * u * (1.0 - u);
-            p.hands[0].lock = 0.0;
-            p.hands[0].at = ready.grip + v(0.05 + 0.26 * high, -0.05 - 0.04 * high, -0.08 + 0.06 * high);
-            p.hands[0].palm = v(0.0, 0.3, 0.9);
-            p.hands[0].fingers = v(-0.8, 0.5, 0.2);
-            p.hands[0].curl = 0.35;
-            p.shaft = q * ready.shaft;
-            // Out beside her, so it never turns before her face.
-            p.grip = mid + v(0.42 * high, 0.10 * high, 0.24 * high) - p.shaft * 0.42;
-            p.club_face = q * ready.club_face;
-            p.look = v(0.05 + 0.45 * high, 0.12 + 0.10 * high, 1.0);
-            p.hips.y = -0.05 + 0.05 * u;
-            p.face[SURPRISE] = 0.3 * high;
-        });
+        return twirl(TAU * u * u * (3.0 - 2.0 * u)).with(|p| p.hips.y = -0.05 * (1.0 - u));
     }
     let wave = |x: f32| {
         base.with(|p| {
@@ -635,10 +621,9 @@ fn jog_in(t: f32) -> Pose {
         })
     };
     let aside = ready.with(|p| {
-        p.grip = v(0.30, 1.00, 0.36);
-        p.shaft = v(0.72, 0.10, 0.68).normalize();
-        p.club_face = v(-0.2, -0.95, 0.3);
-        p.hands[0].elbow = v(0.6, 0.0, 0.0);
+        p.baton = 0.6;
+        p.grip = v(0.48, 1.06, 0.14);
+        p.shaft = v(0.32, -0.80, 0.40).normalize();
         p.hands[1] = open(v(-0.42, 1.40, 0.20), v(0.0, 0.0, 1.0), v(-0.2, 1.0, 0.0));
     });
     if t < STOP {
@@ -784,6 +769,7 @@ fn loiter(t: f32) -> Pose {
     };
     // Out in front of the jersey first.
     let ready = base.mix(&deke(1.0), 0.5).with(|p| {
+        p.baton = 0.0;
         p.hands[1].lock = 0.0;
         p.hands[1].at = v(-0.34, 1.00, 0.44);
         p.grip = v(0.28, 1.04, 0.50);
@@ -882,15 +868,23 @@ pub fn boot(t: f32) -> Pose {
         keys.extend([(at, hop(0.0, yaw)), (at + 0.20, hop(0.13, yaw - 16.0))]);
     }
     keys.extend([(3.15, hop(0.0, -8.0)), (3.7, done), (9.0, done)]);
-    // He turns round in two steps: one foot stands while the other goes to its new place.
-    let put =
-        |p: &Pose, s: usize| (p.root + Quat::from_rotation_y(p.root_yaw.to_radians()) * p.feet[s].at, p.root_yaw + p.feet[s].yaw);
+    // He turns round in two steps and stands on the left foot for the kick, hops from there, and puts one foot down after
+    // the other in the end: a foot that stands does not slide.
     let mut p = play(&keys, t);
-    for (s, to, start, until) in [(1, &turned, 0.02, 0.45), (0, &back, 0.24, 0.80)] {
-        if t < until {
-            let u = ((t - start) / 0.20).clamp(0.0, 1.0);
+    let (first, last) = (hop(0.0, 110.0), hop(0.0, -8.0));
+    let steps: [(usize, &Pose, &Pose, f32, f32, f32); 5] = [
+        (1, &base, &turned, 0.02, 0.22, 0.45),
+        (0, &base, &back, 0.24, 0.44, 1.14),
+        (0, &back, &first, 1.14, 1.34, 1.36),
+        (1, &last, &done, 3.15, 3.38, 9.0),
+        (0, &last, &done, 3.40, 3.62, 9.0),
+    ];
+    for (s, from, to, start, down, until) in steps {
+        let begin = if start < 1.0 { 0.0 } else { 3.15_f32.min(start) };
+        if (begin..until).contains(&t) {
+            let u = ((t - start) / (down - start)).clamp(0.0, 1.0);
             let k = u * u * (3.0 - 2.0 * u);
-            let ((a, old), (b, new)) = (put(&base, s), put(to, s));
+            let ((a, old), (b, new)) = (from.stands(s), to.stands(s));
             let at = a.lerp(b, k) + Vec3::Y * 0.09 * (PI * u).sin();
             p.feet[s] = Foot {
                 at: Quat::from_rotation_y(-p.root_yaw.to_radians()) * (at - p.root),

@@ -1088,6 +1088,10 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
         (_, Feeling::Furious) => despair(t),
         (_, Feeling::Calm) => nod(t),
     };
+    // At rest the club hangs beside the foot, not before the shoe.
+    let held = hold_club();
+    let rest = (p.shaft.normalize_or(Vec3::Y).dot(held.shaft.normalize()) - 0.97) / 0.03;
+    p.shaft = p.shaft.lerp(v(0.42, -0.80, 0.36), smooth(rest) * smooth((t - 1.0) / 0.8) * p.hands[0].lock.clamp(0.0, 1.0));
     manner(style, &mut p);
     p
 }
@@ -1457,7 +1461,7 @@ fn pump(t: f32) -> Pose {
         p.look = v(0.1, 0.05, 1.0);
     });
     let pull = up.with(|p| {
-        p.hands[1] = fist(v(-0.30, 1.10, 0.20), v(0.0, 0.8, 0.5));
+        p.hands[1] = fist(v(-0.34, 1.20, 0.26), v(0.0, 0.8, 0.5));
         p.hips.y = -0.05;
         p.chest = v(-8.0, 10.0, 2.0);
         p.face = face(&[(SMILE, 1.0), (JAW, 0.3), (ANGRY, 0.2)]);

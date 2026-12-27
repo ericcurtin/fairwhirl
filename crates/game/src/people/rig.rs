@@ -176,6 +176,14 @@ impl Pose {
         let home = if alone { way * t * smooth(((way.abs() - 3.0) / 12.0).clamp(0.0, 1.0)) } else { 0.0 };
         let old = self.carried(home);
         let mut p = old.mix(to, t);
+        if rate < 50.0 {
+            // Feet go from place to place on the ground: one that stands stays there while the body turns over it.
+            for i in 0..2 {
+                let ((a, from), (b, to)) = (self.stands(i), to.stands(i));
+                p.feet[i].at = Quat::from_rotation_y(-p.root_yaw.to_radians()) * (a.lerp(b, t) - p.root);
+                p.feet[i].yaw = from + (to - from) * t - p.root_yaw;
+            }
+        }
         let most = if rate < 50.0 { TURN * dt } else { 9.0 };
         let from = old.shaft.normalize_or(to.shaft);
         let next = from.lerp(to.shaft.normalize_or(from), t).normalize_or(to.shaft);
@@ -188,6 +196,11 @@ impl Pose {
         p.club_face = Quat::from_axis_angle(p.shaft, (roll * t).clamp(-most, most)) * now;
         (p.off, p.roll) = (self.off, self.roll);
         p
+    }
+    /// Where a foot is, and which way it points, wherever the body has gone.
+    pub fn stands(&self, i: usize) -> (Vec3, f32) {
+        let turn = Quat::from_rotation_y(self.root_yaw.to_radians());
+        (self.root + turn * self.feet[i].at, self.root_yaw + self.feet[i].yaw)
     }
     /// Arms and club turned about the hips.
     fn carried(&self, degrees: f32) -> Pose {
@@ -1008,7 +1021,7 @@ impl Skeleton {
             let back = smooth(((-0.15 - (chest.inverse() * down).z) / 0.35).clamp(0.0, 1.0));
             let roll = roll + ((over - roll + PI).rem_euclid(TAU) - PI) * back;
             let roll = (roll + PI).rem_euclid(TAU) - PI;
-            rolled = roll * alone;
+            rolled = roll * alone * (1.0 - pose.baton.clamp(0.0, 1.0));
         }
         if !pole {
             let down = club * Vec3::NEG_Y;
@@ -1020,6 +1033,27 @@ impl Skeleton {
                 rolled = (old + way.clamp(-most, most) + PI).rem_euclid(TAU) - PI;
             }
             club = (Quat::from_axis_angle(down, rolled) * club).normalize();
+        }
+        // A club that is twirled turns in the fingers: the hand stays as the forearm has it, round the same place of the grip.
+        let twirl = pose.baton.clamp(0.0, 1.0) * (1.0 - smooth(((pose.hands[1 - lead].lock - 0.8) / 0.2).clamp(0.0, 1.0)));
+        if let (Some(hold), Some(hands), true) = (holds[lead].as_mut(), &self.hands, twirl > 0.0 && locked(lead)) {
+            let middle = Vec3::NEG_Y * hold.down;
+            let shape = hands.rest[lead].axes;
+            let to_middle = hold.turn.inverse() * (middle - hold.wrist);
+            let mut still = club * hold.turn;
+            for _ in 0..3 {
+                let wrist = grip + club * middle - still * to_middle;
+                let (elbow, wrist, _) = self.arm_to(lead, shoulder[lead], wrist, chest, &pose.hands[lead], tied);
+                let fore = (wrist - elbow).normalize_or(Vec3::X);
+                let thumb = (Vec3::Y + chest * Vec3::Z * 0.6).reject_from(fore).normalize_or(fore.any_orthonormal_vector());
+                still = turn((shape[0], shape[1]), (fore, thumb));
+            }
+            let (still, was) = (club.inverse() * still, hold.turn);
+            hold.turn = was.slerp(still, twirl).normalize();
+            hold.wrist = middle - hold.turn * to_middle;
+            for (q, bent) in hold.fingers.iter_mut().flatten().zip(hands.fist[lead].iter().flatten()) {
+                *q = q.slerp(hold.turn * *bent, twirl);
+            }
         }
         let mut stretch = Vec3::ZERO;
         if let Some(hold) = &holds[lead] {
