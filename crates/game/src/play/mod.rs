@@ -492,6 +492,7 @@ impl Ledger<'_> {
         let gain = self.profile.progress.apply(Stamp { round, n, day }, fact, &self.book.awards);
         announce(&gain, self.book, self.group.then_some(self.player.name.as_str()), toasts);
         self.player.gain.merge(gain.clone());
+        self.player.news |= gain.tells();
         self.player.level = self.profile.progress.level_bar();
         gain
     }
@@ -660,6 +661,7 @@ mod tests {
                 felt: default(),
                 previews: 0,
                 help: None,
+                news: false,
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {

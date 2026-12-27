@@ -383,6 +383,8 @@ pub struct Player {
     pub previews: u8,
     /// The most swing help they had for a swing on screen in this round.
     pub help: Option<Assist>,
+    /// Something was earned on this hole, so a card comes at its end.
+    pub news: bool,
 }
 
 /// How often in a round.

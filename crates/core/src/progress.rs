@@ -320,6 +320,10 @@ impl Gain {
     pub fn is_empty(&self) -> bool {
         *self == Gain::default()
     }
+    /// More than XP and marks: something the player is told about.
+    pub fn tells(&self) -> bool {
+        self.level_up.is_some() || !self.unlocks.is_empty() || self.ring_closed.contains(&true) || self.challenge.is_some()
+    }
     pub fn merge(&mut self, o: Gain) {
         self.xp += o.xp;
         self.level_up = o.level_up.or(self.level_up);

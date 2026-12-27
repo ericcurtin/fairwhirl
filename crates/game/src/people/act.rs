@@ -479,6 +479,10 @@ pub fn praises(g: &Game, round: &Round, less: bool, left: bool) -> Option<(Vec3,
     if g.feeling != Feeling::Pleased || !round.players[round.turn].felt[Feeling::Pleased as usize].is_multiple_of(2) {
         return None;
     }
+    // The card with the medals comes where he would stand.
+    if g.play(round.turn).finished.is_some() && round.players.iter().any(|p| p.news) {
+        return None;
+    }
     let [at, to, front] = beside(g, round, less, left)?;
     Some((at + to * 1.60 - front * 0.35, (front - to * 0.35).normalize_or(Vec3::Z)))
 }

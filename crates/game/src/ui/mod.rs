@@ -1260,7 +1260,7 @@ fn toasts(
     let over = play && game.as_ref().is_some_and(|g| g.stage == Stage::HoleOver);
     // The card of a hole goes with it, and nothing stands over the picture between two holes.
     let between = *screen.get() == Screen::Loading || play && game.as_ref().is_none_or(|g| g.stage == Stage::Loading);
-    if play && !over {
+    if !over {
         notes.iter().filter(|n| n.1.1).for_each(|(e, ..)| commands.entity(e).despawn());
     }
     // Whoever goes on to another page has seen enough of the round, and wants to see the page.
@@ -1342,7 +1342,7 @@ fn toasts(
         ToastKind::Note => (Icon::Bell, SKY, "ui_toggle"),
     };
     sounds.write(Play(look(list[0].kind).2));
-    let (card, many) = (waits(&list[0]), list.len());
+    let (card, many) = (play && waits(&list[0]), list.len());
     let disc = if many > 1 { 36.0 } else { 46.0 };
     commands.entity(root).with_children(|p| {
         p.spawn((

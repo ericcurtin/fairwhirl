@@ -47,6 +47,7 @@ pub fn begin(
             felt: default(),
             previews: PREVIEWS,
             help: None,
+            news: false,
         });
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
@@ -1101,6 +1102,7 @@ fn hole_over(g: &mut Game, round: &Round, moments: &mut MessageWriter<Moment>) {
 }
 
 fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, book: &Book, next: &mut NextState<Screen>) {
+    round.players.iter_mut().for_each(|p| p.news = false);
     let course = &book.courses[round.plan.course];
     let played = round.players[0].card.holes.len();
     if played < round.plan.holes {
@@ -1381,6 +1383,7 @@ mod tests {
             felt: default(),
             previews: PREVIEWS,
             help: None,
+            news: false,
         };
         let rule = me.settings.rule;
         app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, rule, with_sensor: sensor, plan });
