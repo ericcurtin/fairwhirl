@@ -7,6 +7,7 @@ use super::{
     gallery::after_shot,
     girth::Girth,
     moves::*,
+    pals,
     rig::{Hand, Pose},
     score, show,
 };
@@ -451,10 +452,44 @@ pub fn wrestles(style: SwingStyle, g: &Game, round: &Round, d: &Director, less: 
     style == SwingStyle::SlapShot && cross && d.on_golfer()
 }
 
+/// Where a golfer stands who has hit, with the ways to the caddie's side and to the camera, if there is room for him.
+fn beside(g: &Game, round: &Round, less: bool, left: bool) -> Option<[Vec3; 3]> {
+    let play = g.play(round.turn);
+    // The card covers that side.
+    let covered = left && play.finished.is_some();
+    if acting(round, less, g.feeling) != Acting::Full || covered || g.cheer.is_some() {
+        return None;
+    }
+    let (ball, heading) = g.live.as_ref().map_or((play.ball, g.heading), |l| (l.before, l.heading));
+    let f = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
+    let side = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
+    let at = ball.as_vec3() - side * 0.75;
+    let [to, front] = pals::ways().map(|w| f * w.x + side * w.z);
+    pals::room(&g.map, at, to).then_some([at, to, front])
+}
+
+/// Seconds of a joy after which the caddie comes over, if he can.
+pub fn meets(style: SwingStyle, g: &Game, round: &Round, less: bool, left: bool) -> Option<f32> {
+    beside(g, round, less, left).filter(|_| g.feeling == Feeling::Thrilled)?;
+    Some(score::of(style, g.feeling, g.way).map_or(3.2, |s| s.long) + cut::away(style, g.feeling, g.way).map_or(0.0, |c| c.1))
+}
+
+/// Where the caddie stands with his bag to praise a good shot, and the way he looks. Not every time.
+pub fn praises(g: &Game, round: &Round, less: bool, left: bool) -> Option<(Vec3, Vec3)> {
+    if g.feeling != Feeling::Pleased || !round.players[round.turn].felt[Feeling::Pleased as usize].is_multiple_of(2) {
+        return None;
+    }
+    let [at, to, front] = beside(g, round, less, left)?;
+    Some((at + to * 1.60 - front * 0.35, (front - to * 0.35).normalize_or(Vec3::Z)))
+}
+
 /// How long to stay with a golfer after a shot. Any press goes on.
-pub fn stay(golfer: &Golfer, g: &Game, round: &Round, less: bool) -> f32 {
+pub fn stay(golfer: &Golfer, g: &Game, round: &Round, less: bool, left: bool) -> f32 {
     if acting(round, less, g.feeling) != Acting::Full {
         return 0.0;
+    }
+    if let Some(t) = meets(golfer.style, g, round, less, left) {
+        return HUSH + t + pals::LONG;
     }
     if let Some(s) = score::of(golfer.style, g.feeling, g.way) {
         return HUSH + s.long + cut::away(golfer.style, g.feeling, g.way).map_or(0.0, |c| c.1);

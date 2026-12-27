@@ -25,6 +25,7 @@ pub mod grip;
 #[cfg(test)]
 mod joints;
 pub mod moves;
+mod pals;
 pub mod rig;
 #[cfg(test)]
 mod sand;
@@ -52,6 +53,7 @@ use bevy::{
     camera::visibility::NoFrustumCulling,
     gltf::Gltf,
     light::NotShadowCaster,
+    math::Affine3A,
     mesh::{VertexAttributeValues, morph::MorphWeights, skinning::SkinnedMesh},
     platform::collections::HashMap,
     prelude::*,
@@ -135,6 +137,12 @@ pub struct Actor {
     going: going::Going,
     /// How they stood when the shot was over.
     stood: Option<Pose>,
+    /// And when the caddie came over, with where their hand is as the two meet.
+    met: Option<(Pose, Vec3)>,
+    /// Where a caddie aims to meet it.
+    aim: Option<Vec3>,
+    /// The cap that can come off, with where it was in the hand that took it.
+    cap: Option<(Entity, Option<Affine3A>)>,
     /// How much higher the ground is where they have gone since, metres.
     higher: f32,
     last: Vec3,
@@ -225,6 +233,9 @@ impl Actor {
             since: None,
             going: default(),
             stood: None,
+            met: None,
+            aim: None,
+            cap: None,
             higher: 0.0,
             last: Vec3::ZERO,
             blink: 1.0,
@@ -486,6 +497,17 @@ fn wake(
         a.skel = Some(skel);
         a.bones = bones;
         a.faces = kids.iter_descendants(root).filter(|e| morphs.get(*e).is_ok_and(|m| m.weights().len() == FACE.len())).collect();
+        // A cap goes along with the head by a joint of its own.
+        let hat = kids.iter_descendants(root).find(|e| skins.contains(*e) && names.get(*e).is_ok_and(|n| n.0.starts_with("hat")));
+        let head = a.bones.iter().copied().find(|e| names.get(*e).is_ok_and(|n| n.0.as_str() == "head"));
+        if let (Who::Caddie, Some(hat), Some(head)) = (a.who, hat, head)
+            && let Ok((_, skin)) = skins.get(hat)
+        {
+            let cap = commands.spawn((Transform::default(), Name::new("cap"), ChildOf(head))).id();
+            let joints = skin.joints.iter().map(|j| if *j == head { cap } else { *j }).collect();
+            commands.entity(hat).try_insert(SkinnedMesh { inverse_bindposes: skin.inverse_bindposes.clone(), joints });
+            a.cap = Some((cap, None));
+        }
         if !matches!(a.who, Who::Fan { .. }) {
             for e in kids.iter_descendants(root).filter(|e| skins.contains(*e)) {
                 commands.entity(e).try_insert(NoFrustumCulling);
@@ -667,13 +689,15 @@ fn act(
     mut actors: Query<(Entity, &mut Actor, &mut Transform, &mut Visibility)>,
     mut parts: Query<&mut Transform, (Without<Actor>, Without<Eye>)>,
     mut morphs: Query<&mut MorphWeights>,
-    mut shown: Local<HashMap<Entity, bool>>,
+    (mut shown, mut pair): (Local<HashMap<Entity, bool>>, Local<Option<pals::Pair>>),
 ) {
     let (Some(l), Some(yard), Ok((eye, lens))) = (loaded, yard, eye.single()) else { return };
     let dt = time.delta_secs().min(0.1);
     let t = time.elapsed_secs();
     let left = profile.settings.left_handed;
     let ground = |p: Vec3| l.map.height(p.x as f64, p.z as f64) as f32;
+    // Whoever comes first in this frame takes the one of the frame before.
+    let mut met = pair.take();
     for (root, mut a, mut place, mut vis) in &mut actors {
         let Some(skel) = a.skel.take() else { continue };
         let k = skel.size;
@@ -682,6 +706,7 @@ fn act(
         let mut rate = 8.0;
         let mut club: Option<Club> = None;
         let was = place.translation;
+        let mut off = false;
         let mut show_phone = false;
         let mut thrown: Option<f32> = None;
         let mut spare: Option<act::Spare> = None;
@@ -788,6 +813,20 @@ fn act(
                         }
                         act::Acting::No => (moves::hold_club().with(|p| p.root_yaw += score::CAMERA), moves::settle(s)),
                     };
+                    let style = a.style;
+                    let end = act::meets(a.style, g, round, profile.settings.calm, left).filter(|_| f == Feeling::Thrilled);
+                    if let Some(t) = end.map(|end| act::felt(g, round, since) - end).filter(|t| *t > 0.0) {
+                        let how = pals::Meet::of(round.players[round.turn].felt[f as usize] + n);
+                        let (from, hand) = *a.met.get_or_insert_with(|| (now, pals::hands(how, style, &skel, &now)));
+                        (want, rate) = how.golfer().at(a.style, t, &from);
+                        let out = |p: Vec3| turn * mirror(p);
+                        let [to, front] = pals::ways().map(out);
+                        let hands = at + out(hand);
+                        met = Some(pals::Pair { how, t, at: at + out(from.root.with_y(0.0)) * k, to, front, hands });
+                        *pair = met;
+                    } else {
+                        a.met = None;
+                    }
                     if full && a.style == SwingStyle::Elegant && f == Feeling::Pleased && n % 3 == 2 {
                         (want, spare) = show::autograph(s);
                         want.root_yaw += score::CAMERA;
@@ -805,7 +844,7 @@ fn act(
                     }
                 }
                 if scene.is_none() && !matches!(motion, Motion::Feel(..)) {
-                    a.stood = None;
+                    (a.stood, a.met) = (None, None);
                 }
                 // Eyes on the ball once it is away.
                 if let (Motion::Through(s, _), Some(l)) = (motion, shot)
@@ -850,8 +889,28 @@ fn act(
                     *place =
                         Transform::from_translation(p.with_y(ground(p))).with_rotation(Quat::from_rotation_y(to.x.atan2(to.z)));
                 }
+                if met.is_none() {
+                    a.aim = None;
+                }
+                if let Some(p) = &met {
+                    let (at, to) = p.place(k);
+                    *place =
+                        Transform::from_translation(at.with_y(ground(at))).with_rotation(Quat::from_rotation_y(to.x.atan2(to.z)));
+                    if was.distance(place.translation) > 1.0 {
+                        a.pose = None;
+                    }
+                }
+                let praise =
+                    act::praises(g, round, profile.settings.calm, left).filter(|_| director.on_golfer() && director.aspect > 1.2);
+                if let Some((at, to)) = praise {
+                    *place =
+                        Transform::from_translation(at.with_y(ground(at))).with_rotation(Quat::from_rotation_y(to.x.atan2(to.z)));
+                    if was.distance(place.translation) > 1.0 {
+                        a.pose = None;
+                    }
+                }
                 let at = place.translation;
-                let beside = director.friend.is_some() || does == caddie::Does::Waits;
+                let beside = met.is_none() && (director.friend.is_some() || praise.is_some() || does == caddie::Does::Waits);
                 let ok = !beside
                     || !matches!(l.map.surface(at.x as f64, at.z as f64), Surface::Water | Surface::Sand)
                         && (at.y - ball.y).abs() < 1.2
@@ -884,9 +943,46 @@ fn act(
                 let away = away.filter(|_| director.friend.is_none());
                 let face = away.unwrap_or(ball - line.side * 0.8 + Vec3::Y * 1.3);
                 let look = place.rotation.inverse() * (face - at - Vec3::Y * 1.45).normalize_or(Vec3::Z);
+                if director.friend.is_some() && a.clock == 0.0 {
+                    a.pose = None;
+                }
+                a.clock = if director.friend.is_some() { a.clock + dt } else { 0.0 };
                 want = beside_bag(watch, t, look, place.rotation.inverse() * f, beside);
-                if let caddie::Does::Walks(s) = does {
+                if watch == Watch::Point && l.order.wind.length() > WINDY {
+                    pals::holds_cap(&mut want, usize::from((place.rotation.inverse() * f).x > 0.0), t);
+                }
+                if praise.is_some()
+                    && let Motion::Feel(_, s) = g.motion
+                {
+                    let bag = caddie::bag_lies(&l.map, at);
+                    want = pals::praise(s, bag);
+                    if left {
+                        want = want.mirror();
+                    }
+                    rate = 22.0;
+                }
+                if director.friend.is_some() && a.cap.is_some() {
+                    (want, off) = pals::cap_off(a.clock);
+                    rate = 22.0;
+                }
+                if let Some(p) = &met {
+                    let mirror = |v: Vec3| if left { Vec3::new(-v.x, v.y, v.z) } else { v };
+                    let there = pals::Pair { t: pals::MEETS, ..*p }.place(k);
+                    let turn = Quat::from_rotation_y(there.1.x.atan2(there.1.z));
+                    let hands = mirror(turn.inverse() * (p.hands - there.0.with_y(ground(there.0)))) / k;
+                    let aim = *a.aim.get_or_insert_with(|| p.aim(hands, &skel));
+                    want = p.caddie(aim, k);
+                    if left {
+                        want = want.mirror();
+                    }
+                    rate = 34.0;
+                } else if let caddie::Does::Walks(s) = does {
                     gallery::walk(&mut want, s);
+                    // Quick enough for the feet to stand where they are put, but no arm falls like a stone.
+                    rate = 34.0;
+                    if let Some(old) = &a.pose {
+                        want.hands = old.follow(&want, 16.0, dt).hands;
+                    }
                 }
             }
             Who::Fan { seed } => {
@@ -1056,6 +1152,17 @@ fn act(
                 *b = if i == 0 { base * s.bones[0] } else { s.bones[i] };
             }
         }
+        if let Some((e, held)) = &mut a.cap
+            && let Ok(mut b) = parts.get_mut(*e)
+        {
+            *b = if off {
+                let to = *held.get_or_insert(s.palms[1].inverse() * s.head);
+                Transform::from_matrix(Mat4::from(s.head.inverse() * s.palms[1] * to))
+            } else {
+                *held = None;
+                Transform::default()
+            };
+        }
         for e in &a.faces {
             if let Ok(mut m) = morphs.get_mut(*e) {
                 m.weights_mut().iter_mut().zip(&whole.face).for_each(|(w, v)| *w = v.clamp(0.0, 1.0));
@@ -1156,6 +1263,8 @@ fn act(
     }
 }
 
+/// Metres a second that take a cap off.
+const WINDY: f32 = 3.4;
 /// Half the flagstick: he holds it in the middle.
 const POLE: f32 = 1.05;
 /// Whether somebody at `p`, or their shadow, can be in the picture.

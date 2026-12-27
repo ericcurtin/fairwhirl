@@ -10,6 +10,7 @@ use super::{
     grip,
     joints::{self, Body, Raw},
     moves::{self, Stance, THROW, Watch},
+    pals,
     rig::{Limb, Pose, Skeleton, Solved},
     score, show, swing_pose,
 };
@@ -555,6 +556,15 @@ pub(super) fn asides(st: &Stance) -> Vec<Script> {
             s
         })
         .collect();
+    for (name, how) in [("high five", pals::Meet::Five), ("fists", pals::Meet::Bump)] {
+        let from = moves::feel(st.style, Thrilled, 3.2, 0).with(|p| p.root_yaw += score::CAMERA);
+        let mut s = vec![];
+        add(&mut s, DT, "before", 0.3, |t| {
+            (moves::feel(st.style, Thrilled, 2.9 + t, 0).with(|p| p.root_yaw += score::CAMERA), 14.0)
+        });
+        add(&mut s, DT, name, pals::LONG + 0.5, |t| how.golfer().at(st.style, t, &from));
+        all.push(s);
+    }
     for (name, f) in [("a nod", Pleased), ("a shake", Cross)] {
         let mut s = vec![];
         add(&mut s, DT, "finish", 0.3, |t| swing_pose(st, st.style, Motion::Through(3.3 + t, 1.0), t));

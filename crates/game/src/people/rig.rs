@@ -44,7 +44,7 @@ pub struct Hand {
     pub fingers: Vec3,
     /// 0 open, 1 fist.
     pub curl: f32,
-    /// 1 keeps the first finger straight whatever the others do.
+    /// 1 keeps the first finger straight whatever the others do, -1 the thumb, up from the fist, and 2 both.
     pub point: f32,
     /// 1 holds the club.
     pub lock: f32,
@@ -1339,11 +1339,14 @@ impl Skeleton {
             let fist = self.hands.as_ref().map(|a| &a.fist[s]);
             for (fi, joints) in id.fingers.iter().flat_map(|f| f[s].iter()).enumerate() {
                 let mut q = dh;
-                let bent = if fi == 1 { 1.0 - h.point.clamp(0.0, 1.0) } else { 1.0 };
+                let up = (-h.point).max(h.point - 1.0).clamp(0.0, 1.0);
+                let bent = [1.0 - up, 1.0 - h.point.clamp(0.0, 1.0), 1.0][fi.min(2)];
                 for (j, bone) in joints.iter().enumerate() {
                     let step = if fi == 0 {
-                        Quat::from_axis_angle(f0.cross(n0), [0.16, 0.30, 0.22][j] * h.curl * (1.0 + 1.6 * h.point))
-                            * Quat::from_axis_angle(n0 * side, -[0.10, 0.06, 0.0][j] * h.curl)
+                        Quat::from_axis_angle(
+                            f0.cross(n0),
+                            [0.16, 0.30, 0.22][j] * h.curl * bent * (1.0 + 1.6 * h.point.clamp(0.0, 1.0)),
+                        ) * Quat::from_axis_angle(n0 * side, -[0.10, 0.06, 0.0][j] * h.curl * bent + [0.55, 0.15, -0.1][j] * up)
                     } else {
                         Quat::from_axis_angle(
                             f0.cross(n0),
@@ -1450,6 +1453,7 @@ impl Skeleton {
             fit: self.fit,
             hands: [at[id.hand[0]], at[id.hand[1]]],
             palms: [0, 1].map(|s| Affine3A::from_rotation_translation(d[id.hand[s]].unwrap_or_default(), at[id.hand[s]])),
+            head: Affine3A::from_rotation_translation(d[id.head].unwrap_or_default() * b[id.head].rot, at[id.head]),
             shoulders: shoulder,
             wrists,
             need,
@@ -1618,6 +1622,8 @@ pub struct Solved {
     #[allow(dead_code)]
     pub hands: [Vec3; 2],
     pub palms: [Affine3A; 2],
+    /// The bone of the head.
+    pub head: Affine3A,
     pub shoulders: [Vec3; 2],
     /// Where the club wants the wrists.
     pub wrists: [Vec3; 2],

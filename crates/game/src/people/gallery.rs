@@ -34,7 +34,7 @@ const ROUND: f32 = 5.5;
 const BEHIND: f32 = 12.0;
 const WALK: f32 = 1.7;
 /// From one footprint to the next.
-const STEP: f32 = 0.66;
+pub(super) const STEP: f32 = 0.66;
 /// Radians a second.
 const TURN: f32 = 3.6;
 /// Shoulder to shoulder.
@@ -297,7 +297,8 @@ pub fn walk(p: &mut Pose, s: f32) {
         let u = (a - 1.0).max(0.0);
         let far = if a < 1.0 { 0.5 - a } else { u * u * (3.0 - 2.0 * u) - 0.5 };
         foot.at.z += far * STEP;
-        foot.at.y += (u * PI).sin() * 0.05;
+        // Off the ground at once, not along it.
+        foot.at.y += (u * PI).sin().max(0.0).sqrt() * 0.055;
         foot.heel += if a < 1.0 { ((a - 0.55) / 0.45).max(0.0) } else { (1.0 - u * 1.6).max(0.0) } * 28.0;
     }
     for (i, hand) in p.hands.iter_mut().enumerate() {

@@ -733,7 +733,8 @@ pub fn advance(
             let wait: f32 = if g.plays[turn].finished.is_some() {
                 2.4
             } else {
-                stay(book.golfer(&round.players[turn].golfer), &g, &round, profile.settings.calm).max(2.0)
+                stay(book.golfer(&round.players[turn].golfer), &g, &round, profile.settings.calm, profile.settings.left_handed)
+                    .max(2.0)
             };
             // Time to enjoy a record. Any press, or the next real shot, cuts it short.
             let wait = wait.max(g.cheer.map_or(0.0, crate::party::length));
