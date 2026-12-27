@@ -102,6 +102,10 @@ fn dot(edge: f32) -> Image {
     Image::new(size, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD)
 }
 
+/// Everything made in [`setup`]: hidden until it is needed.
+#[derive(Component)]
+struct Ours;
+
 fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -119,7 +123,8 @@ fn setup(
         fog_enabled: false,
         ..default()
     };
-    let common = || (NotShadowCaster, NotShadowReceiver, NoFrustumCulling, RenderLayers::layer(MAIN_ONLY), Visibility::Hidden);
+    let common =
+        || (Ours, NotShadowCaster, NotShadowReceiver, NoFrustumCulling, RenderLayers::layer(MAIN_ONLY), Visibility::Hidden);
     commands.spawn((Tracer, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 0.0))), common()));
     commands.spawn((Marks, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 60.0))), common()));
     commands.spawn((
@@ -154,12 +159,28 @@ fn furnish(
     mut done: Local<Option<Entity>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    ours: Query<&MeshMaterial3d<StandardMaterial>, With<Ours>>,
 ) {
     let (Some(l), Some(yard)) = (loaded, yard) else { return };
     if *done == Some(l.root) {
         return;
     }
     *done = Some(l.root);
+    // A piece of each without any size, each with its own shape for the trial, so that their shaders are ready before the first swing.
+    let mut none = Strip::default();
+    none.quad([Vec3::ZERO; 4], [[0.0; 2]; 4], [0.0; 4]);
+    let mut nothing = empty();
+    none.fill(&mut nothing);
+    for m in &ours {
+        let still = (NotShadowCaster, NotShadowReceiver, RenderLayers::layer(MAIN_ONLY));
+        commands.spawn((
+            Mesh3d(meshes.add(nothing.clone())),
+            m.clone(),
+            still,
+            Transform::from_xyz(0.0, -400.0, 0.0),
+            ChildOf(l.root),
+        ));
+    }
     let at = |x: f64, z: f64| Vec3::new(x as f32, l.map.height(x, z) as f32, z as f32);
     let pin = at(l.map.pin.x, l.map.pin.y);
     let wind = l.order.wind;
@@ -525,11 +546,12 @@ fn flag(
         // Somebody has pulled it out when it would stand before a golfer's face.
         let there = !(taken || d.on_golfer() && far < 7.0);
         root.scale = Vec3::splat((far / 95.0).clamp(1.0, 2.6) * there as u32 as f32);
-        if !there || far > 90.0 {
-            continue;
-        }
         for (mesh, at, mat) in kids.iter().filter_map(|k| parts.get(k).ok()) {
             if at.translation.y < 1.0 {
+                continue;
+            }
+            // The first time from anywhere: the moving cloth has a shader of its own.
+            if (!there || far > 90.0) && flat.as_ref().is_some_and(|f| f.0 == mesh.0.id()) {
                 continue;
             }
             let Some(mut m) = meshes.get_mut(&mesh.0) else { continue };

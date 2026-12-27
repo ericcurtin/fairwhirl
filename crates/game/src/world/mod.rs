@@ -90,6 +90,7 @@ impl Plugin for WorldPlugin {
         .init_resource::<kit::Kit>()
         .init_resource::<Ready>()
         .init_resource::<Later>()
+        .init_resource::<trial::Row>()
         .add_systems(Startup, fetch)
         .add_systems(
             Update,

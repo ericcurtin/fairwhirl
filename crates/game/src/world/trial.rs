@@ -15,30 +15,51 @@ use bevy::{
 pub struct Trial(Option<VisibilityRange>);
 
 type Thing<'a> = (&'a Mesh3d, Option<&'a VisibilityRange>, Option<&'a RenderLayers>);
+type Things<'w, 's> = Query<'w, 's, Thing<'static>, Without<NoFrustumCulling>>;
+
+/// What was drawn so far for the hole that is there.
+#[derive(Resource, Default)]
+pub struct Row {
+    root: Option<Entity>,
+    seen: HashSet<(AssetId<Mesh>, bool, Option<Vec<usize>>)>,
+    /// Something may still come, such as the people.
+    open: bool,
+}
 
 pub fn begin(
     commands: Commands,
     loaded: Option<Res<Loaded>>,
+    whole: Whole,
     kids: Query<&Children>,
-    things: Query<Thing, Without<NoFrustumCulling>>,
+    above: Query<&ChildOf>,
+    things: Things,
+    new: Query<Entity, Added<Mesh3d>>,
+    mut row: ResMut<Row>,
 ) {
-    if let Some(l) = loaded.filter(|l| l.is_changed()) {
-        mark(In(l.root), commands, kids, things);
-    }
+    let Some(l) = loaded else { return };
+    row.open |= !whole.drawn();
+    let list: Vec<_> = if l.is_changed() {
+        *row = Row { root: Some(l.root), open: true, ..default() };
+        kids.iter_descendants(l.root).collect()
+    } else if row.open {
+        new.iter().filter(|e| above.iter_ancestors(*e).any(|a| Some(a) == row.root)).collect()
+    } else {
+        return;
+    };
+    mark(commands, list, &things, &mut row);
 }
 
-fn mark(In(root): In<Entity>, mut commands: Commands, kids: Query<&Children>, things: Query<Thing, Without<NoFrustumCulling>>) {
-    let mut seen = HashSet::new();
-    for e in kids.iter_descendants(root) {
+fn mark(mut commands: Commands, list: Vec<Entity>, things: &Things, row: &mut Row) {
+    for e in list {
         let Ok((mesh, range, layers)) = things.get(e) else { continue };
         let fades = range.is_some_and(|r| !r.is_abrupt());
-        if !seen.insert((mesh.id(), fades, layers.map(|l| l.iter().collect::<Vec<_>>()))) {
+        if !row.seen.insert((mesh.id(), fades, layers.map(|l| l.iter().collect()))) {
             continue;
         }
         let mut e = commands.entity(e);
-        e.insert((Trial(range.cloned()), NoFrustumCulling));
+        e.try_insert((Trial(range.cloned()), NoFrustumCulling));
         if let Some(r) = range {
-            e.insert(everywhere(r));
+            e.try_insert(everywhere(r));
         }
     }
 }
@@ -50,11 +71,11 @@ fn everywhere(r: &VisibilityRange) -> VisibilityRange {
     VisibilityRange { start_margin: 0.0..0.0, end_margin: end, use_aabb: r.use_aabb }
 }
 
-pub fn end(commands: Commands, whole: Whole, all: Query<(Entity, &Trial)>, mut calm: Local<u32>) {
-    *calm = if !all.is_empty() && whole.drawn() { *calm + 1 } else { 0 };
+pub fn end(commands: Commands, whole: Whole, all: Query<(Entity, &Trial)>, mut row: ResMut<Row>, mut calm: Local<u32>) {
+    *calm = if row.open && whole.drawn() { *calm + 1 } else { 0 };
     // As long as a hole waits before it opens.
     if *calm >= 6 {
-        *calm = 0;
+        (*calm, row.open) = (0, false);
         give_back(commands, all);
     }
 }
@@ -91,7 +112,11 @@ mod tests {
             e
         };
         let all = [put(&a, None), put(&a, None), put(&b, Some(&near)), put(&b, Some(&near)), put(&b, Some(&fading))];
-        w.run_system_once_with(mark, root).unwrap();
+        let first = move |commands: Commands, kids: Query<&Children>, things: Things, mut row: ResMut<Row>| {
+            mark(commands, kids.iter_descendants(root).collect(), &things, &mut row);
+        };
+        w.init_resource::<Row>();
+        w.run_system_once(first).unwrap();
         assert_eq!(all.map(|e| w.get::<NoFrustumCulling>(e).is_some()), [true, false, true, false, true]);
         for (e, was) in [(all[2], &near), (all[4], &fading)] {
             let now = w.get::<VisibilityRange>(e).unwrap();
