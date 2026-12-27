@@ -385,8 +385,8 @@ fn best_line(
         ) {
             continue;
         }
-        // The ball lies in a gap, not under a dash.
-        if on(a, d).distance(g.ball(turn)) < 1.3 {
+        // The ball lies in a gap. The camera is near it then, and a dash would look like a sheet of paper.
+        if on(a, d).distance(g.ball(turn)) < if g.stage == Stage::Rest { 5.0 } else { 1.3 } {
             continue;
         }
         let (w, long) = (gap * 0.32, if past { 0.8 } else { 0.55 });

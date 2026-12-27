@@ -1084,8 +1084,8 @@ pub fn report(
     };
     let first = play.strokes == 0 || (play.strokes == 1 && g.stage == Stage::Rest && g.live.is_some());
     h.best_line = h.here.drive.filter(|_| first).and_then(|d| {
-        // As it was before this shot, so that beating it can be seen.
-        let d = g.line.unwrap_or(d);
+        // As it was before this shot, so that beating it can be seen. The first drive has nothing to beat.
+        let d = if play.strokes == 0 { g.line.unwrap_or(d) } else { g.line? };
         let tee = play.facts.tee;
         let p = g.map.land.axis().at(g.map.land.axis().near(tee.xz()).along + d);
         let run = g.live.as_ref().filter(|l| l.sim.time > 1.0).map(|l| l.sim.total());
