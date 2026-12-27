@@ -202,9 +202,14 @@ fn clear_with(map: &HoleMap, look: Vec3, eye: Vec3, ball: Option<(Vec3, Vec3)>) 
     let from = eye - look;
     let mut best = (now + 2.0, eye);
     for near in [1.0, 0.85, 0.7, 0.55] {
-        for turn in [0.0f32, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4, 0.6, -0.6] {
+        // At the ball it stays behind the player. Later it goes round rather than up: nobody wants to see the top of a head.
+        for turn in [0.0f32, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8] {
+            if turn.abs() > 0.7 && ball.is_some() {
+                break;
+            }
             for up in [0.0f32, -0.3, -0.6, 0.5, 1.0, 1.7, 2.5, 3.5, 4.5] {
-                let cost = (1.0 - near) * 3.0 + turn.abs() * 1.5 + up.abs() * 0.5;
+                let high = if ball.is_none() { up.max(0.0) * 0.7 } else { 0.0 };
+                let cost = (1.0 - near) * 3.0 + turn.abs() * 1.5 + up.abs() * 0.5 + high;
                 if cost >= best.0 {
                     continue;
                 }
