@@ -3,7 +3,7 @@ use super::*;
 use crate::app::{Conditions, Here, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
-use crate::people::act::{calm, says, stay};
+use crate::people::act::{calm, count, says, stay};
 use crate::roster::Roster;
 use crate::world::{Loaded, Whole};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
@@ -607,7 +607,7 @@ pub fn advance(
             let wait: f32 = if g.plays[turn].finished.is_some() {
                 2.4
             } else {
-                stay(book.golfer(&round.players[turn].golfer), g.feeling).max(2.0)
+                stay(book.golfer(&round.players[turn].golfer), g.feeling, count(&g, &round)).max(2.0)
             };
             // Time to enjoy a record. Any press, or the next real shot, cuts it short.
             let wait = wait.max(g.cheer.map_or(0.0, crate::party::length));

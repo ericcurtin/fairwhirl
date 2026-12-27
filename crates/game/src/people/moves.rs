@@ -1065,7 +1065,7 @@ pub fn portrait(style: SwingStyle) -> [f32; 11] {
 pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
     let mut p = match (style, f) {
         (SwingStyle::SlapShot, Feeling::Record) => show::ride(t),
-        (SwingStyle::SlapShot, Feeling::Thrilled) if n % 2 == 1 => show::slide(t),
+        (SwingStyle::SlapShot, Feeling::Thrilled) if n % 3 == 1 => show::slide(t),
         (SwingStyle::SlapShot, Feeling::Thrilled) => slap_joy(t),
         (SwingStyle::SlapShot, Feeling::Pleased) => roar(t),
         (SwingStyle::SlapShot, Feeling::Calm) => show::sniff(t),

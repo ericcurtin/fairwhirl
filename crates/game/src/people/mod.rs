@@ -25,6 +25,7 @@ pub mod moves;
 pub mod rig;
 #[cfg(test)]
 mod sand;
+mod score;
 mod show;
 pub mod sitter;
 pub mod skin;
@@ -129,6 +130,8 @@ pub struct Actor {
     since: Option<f32>,
     /// On the way to the ball.
     going: going::Going,
+    /// How they stood when the shot was over.
+    stood: Option<Pose>,
     last: Vec3,
     blink: f32,
     skip: u8,
@@ -216,6 +219,7 @@ impl Actor {
             bag: None,
             since: None,
             going: default(),
+            stood: None,
             last: Vec3::ZERO,
             blink: 1.0,
             skip: 0,
@@ -753,23 +757,27 @@ fn act(
                 }
                 if let Motion::Feel(f, since) = motion {
                     let (n, s) = (act::count(g, round), act::felt(g, round, since));
-                    want = moves::feel(a.style, f, s, n);
+                    let now = a.pose.map_or_else(moves::hold_club, |p| if left { p.mirror() } else { p });
+                    let from = *a.stood.get_or_insert(now);
+                    (want, rate) = score::feels(a.style, f, s, n, &from);
                     if a.style == SwingStyle::Elegant && f == Feeling::Pleased && n % 3 == 2 {
                         (want, spare) = show::autograph(s);
+                        want.root_yaw += score::CAMERA;
                     }
                     wrestles = act::wrestles(a.style, g, round, &director);
                     if wrestles {
                         // He is at it when the camera comes to him.
-                        want = show::wrestle((since - 1.1).max(0.0));
+                        want = show::wrestle((since - 1.1).max(0.0)).with(|p| p.root_yaw += score::CAMERA);
                     }
-                    want.root_yaw += 38.0;
-                    rate = moves::settle(s);
                     if a.style == SwingStyle::Elegant && f == Feeling::Calm {
                         show_phone = (PHONE.0..PHONE.1).contains(&s);
                     }
                     if !wrestles && moves::hurls(a.style, f, n) && s > THROW.0 {
                         thrown = Some(s - THROW.0);
                     }
+                }
+                if !matches!(motion, Motion::Feel(..)) {
+                    a.stood = None;
                 }
                 // Eyes on the ball once it is away.
                 if let (Motion::Through(s, _), Some(l)) = (motion, shot)

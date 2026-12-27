@@ -11,7 +11,7 @@ use super::{
     joints::{self, Body, Raw},
     moves::{self, Stance, THROW, Watch},
     rig::{Limb, Pose, Skeleton, Solved},
-    show, swing_pose,
+    score, show, swing_pose,
 };
 use crate::play::{Feeling, Motion, SLAP};
 use bevy::prelude::*;
@@ -142,7 +142,9 @@ fn shot(st: &Stance, dt: f32, power: f32, f: Feeling, n: u32) -> Script {
     }
     go("down", long + dt, &|t| Motion::Down((long - t).max(0.0), power));
     go("through", 3.6, &|t| Motion::Through(t, power));
-    p.shows("mood", 5.0, |t| (moves::feel(style, f, t, n).with(|p| p.root_yaw += 38.0), moves::settle(t)));
+    let from = p.now.unwrap_or_default();
+    let long = score::of(style, f, n).map_or(5.0, |s| s.long + 0.5);
+    p.shows("mood", long, |t| score::feels(style, f, t, n, &from));
     let mut s = p.script;
     if moves::hurls(style, f, n) {
         // From here the club flies by itself.
@@ -317,8 +319,9 @@ fn scripts(st: &Stance, i: usize, dt: f32) -> Vec<Script> {
         all.extend(turns(st, dt));
     }
     for (j, f) in FEELINGS.into_iter().enumerate() {
+        let third = score::of(st.style, f, 2).is_some().then_some(2);
         // Every mood with the first club, two with each of the others.
-        for n in (0..2).filter(|n| i == 0 || (j + n * 2) % 4 == i - 1) {
+        for n in (0..2).filter(|n| i == 0 || (j + n * 2) % 4 == i - 1).chain(third) {
             all.push(shot(st, dt, if (j + n).is_multiple_of(3) { 0.6 } else { 1.0 }, f, n as u32));
         }
     }
@@ -390,12 +393,8 @@ fn a_held_club_is_steady() {
                 }
                 let moods: Vec<_> = FEELINGS
                     .iter()
-                    .flat_map(|f| [0, 1].map(|n| (*f, n)))
-                    .map(|(f, n)| {
-                        (format!("{f:?} {n}"), move |t: f32| {
-                            (moves::feel(st.style, f, t, n).with(|p| p.root_yaw += 38.0), moves::settle(t))
-                        })
-                    })
+                    .flat_map(|f| [0, 1, 2].map(|n| (*f, n)))
+                    .map(|(f, n)| (format!("{f:?} {n}"), move |t: f32| score::feels(st.style, f, t, n, &moves::hold_club())))
                     .collect();
                 if i < 2 && k == 0 {
                     holds.extend(moods.iter().map(|(name, mood)| (name.as_str(), mood as &dyn Fn(f32) -> _)));
@@ -530,10 +529,9 @@ pub(super) fn asides(st: &Stance) -> Vec<Script> {
         .map(|(name, f, n)| {
             let mut s = vec![];
             add(&mut s, DT, "finish", 0.3, |t| swing_pose(st, st.style, Motion::Through(3.3 + t, 1.0), t));
-            add(&mut s, DT, name, 5.0 + HUSH, |t| {
-                let t = (t - HUSH).max(0.0);
-                (moves::feel(st.style, f, t, n), moves::settle(t))
-            });
+            let from = swing_pose(st, st.style, Motion::Through(3.6, 1.0), 0.3).0;
+            let long = score::of(st.style, f, n).map_or(5.0, |s| s.long + 0.5);
+            add(&mut s, DT, name, long + HUSH, |t| score::feels(st.style, f, (t - HUSH).max(0.0), n, &from));
             if moves::hurls(st.style, f, n) {
                 // From here the club flies by itself.
                 for f in s.iter_mut().filter(|f| f.0 == name && f.1 > HUSH + THROW.0) {

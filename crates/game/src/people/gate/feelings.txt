@@ -26,8 +26,6 @@ crappy record: free shoulder turn | 87
 crappy thrilled0: free shoulder back | 15
 crappy thrilled0: free shoulder turn | 37
 crappy thrilled1: club forearm turn | 17
-crappy thrilled2: free shoulder back | 15
-crappy thrilled2: free shoulder turn | 37
 crappy wait: club forearm turn | 34
 crappy wait: club wrist sideways | 64
 crappy wrestle: club wrist sideways | 18

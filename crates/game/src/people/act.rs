@@ -8,7 +8,7 @@ use super::{
     girth::Girth,
     moves::*,
     rig::{Hand, Pose},
-    show,
+    score, show,
 };
 use crate::{
     app::{Book, Play, Profile, Round, Screen, Stage},
@@ -411,7 +411,10 @@ pub fn wrestles(style: SwingStyle, g: &Game, round: &Round, d: &Director) -> boo
 }
 
 /// How long to stay with a golfer after a shot. Any press goes on.
-pub fn stay(golfer: &Golfer, f: Feeling) -> f32 {
+pub fn stay(golfer: &Golfer, f: Feeling, n: u32) -> f32 {
+    if let Some(s) = score::of(golfer.style, f, n) {
+        return HUSH + s.long;
+    }
     match (golfer.style, f) {
         (SwingStyle::SlapShot, Feeling::Cross | Feeling::Furious) => 4.0,
         (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Thrilled) => 3.6,

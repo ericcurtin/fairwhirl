@@ -439,7 +439,7 @@ struct Ids {
     hem: Vec<usize>,
 }
 
-fn euler(v: Vec3) -> Quat {
+pub(super) fn euler(v: Vec3) -> Quat {
     // Lean first, then turn about the leaning spine.
     Quat::from_rotation_x(v.y.to_radians()) * Quat::from_rotation_z(-v.z.to_radians()) * Quat::from_rotation_y(v.x.to_radians())
 }
