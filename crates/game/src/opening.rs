@@ -129,6 +129,11 @@ fn frames(windows: Query<&ExtractedWindow>, (page, mut shown, mut whole): (Res<W
         if *whole == 3 {
             splash::done();
             mark("the loading picture is out");
+            // Until now Android showed its own.
+            #[cfg(feature = "steps")]
+            if let Ok(mut c) = crate::pace::CALLED.lock() {
+                *c = Some("hidden".into());
+            }
         }
     }
     if *shown < 3 && (windows.is_empty() || windows.iter().any(|w| w.swap_chain_texture_format.is_some())) {
@@ -139,9 +144,14 @@ fn frames(windows: Query<&ExtractedWindow>, (page, mut shown, mut whole): (Res<W
 
 /// Bytes sent to the graphics card per frame, before the title and after it.
 fn bytes(loading: bool) -> usize {
-    let most = if loading { 64 << 20 } else { 16 << 20 };
-    // They wait in memory twice until they are sent.
-    if crate::bundle::lean() { most / 4 } else { most }
+    // A phone sends a megabyte in 5 ms, beside all else it does for a picture.
+    if crate::bundle::lean() {
+        2 << 20
+    } else if loading {
+        64 << 20
+    } else {
+        16 << 20
+    }
 }
 
 /// Only pictures may wait for a later frame. The engine never draws a thing whose shape came
@@ -174,7 +184,7 @@ fn open(
     o.most = o.most.max(waiting);
     let shaders = if o.most == 0 { 0.0 } else { 1.0 - waiting as f32 / o.most as f32 };
     // A shader that never comes must not keep anybody out.
-    let calm = o.quiet > 5 || o.time > 60.0;
+    let calm = o.quiet > 5 && pipes.pictures() == 0 || o.time > 60.0;
     // How far the bar gets in this act, slower and slower, and how fast, so that it never stands.
     let (room, pace) = match o.act {
         Act::Read => (0.45, 0.4),

@@ -381,6 +381,13 @@ pub struct PrepareNextFrameAssets<A: RenderAsset> {
     assets: Vec<(AssetId<A::SourceAsset>, A::SourceAsset)>,
 }
 
+impl<A: RenderAsset> PrepareNextFrameAssets<A> {
+    /// Fairwhirl: how many wait for their turn.
+    pub fn waiting(&self) -> usize {
+        self.assets.len()
+    }
+}
+
 impl<A: RenderAsset> Default for PrepareNextFrameAssets<A> {
     fn default() -> Self {
         Self {
@@ -389,9 +396,15 @@ impl<A: RenderAsset> Default for PrepareNextFrameAssets<A> {
     }
 }
 
-/// Fairwhirl: an asset of up to so many bytes never waits for a later frame. The letters of the
-/// interface are such a picture, and new ones would take all others away until it is their turn.
+/// Fairwhirl: assets of up to so many bytes may use as much again as the limit. The letters of the
+/// interface are such a picture, and they must not wait behind all that a course needs.
 const SMALL: usize = 1 << 20;
+
+/// Fairwhirl: whether an asset has to wait for a later frame. One that takes the place of another never
+/// does, or neither would be there until it is its turn.
+fn waits(bpf: &RenderAssetBytesPerFrameLimiter, size: usize, replaces: bool) -> bool {
+    !replaces && bpf.exhausted() && (size > SMALL || bpf.twice())
+}
 
 /// This system prepares all assets of the corresponding [`RenderAsset::SourceAsset`] type
 /// which where extracted this frame for the GPU.
@@ -417,7 +430,7 @@ pub fn prepare_assets<A: RenderAsset>(
             // forward progress even if the asset is larger than the max bytes per frame.
             // this way we always write at least one (sized) asset per frame.
             // in future we could also consider partial asset uploads.
-            if bpf.exhausted() && size > SMALL {
+            if waits(&bpf, size, false) {
                 prepare_next_frame.assets.push((id, extracted_asset));
                 continue;
             }
@@ -457,7 +470,7 @@ pub fn prepare_assets<A: RenderAsset>(
         let previous_asset = render_assets.remove(id);
 
         let write_bytes = if let Some(size) = A::byte_len(&extracted_asset) {
-            if bpf.exhausted() && size > SMALL {
+            if waits(&bpf, size, previous_asset.is_some()) {
                 prepare_next_frame.assets.push((id, extracted_asset));
                 continue;
             }
@@ -573,6 +586,16 @@ impl RenderAssetBytesPerFrameLimiter {
         if self.max_bytes.is_some() && bytes > 0 {
             self.bytes_written.fetch_add(bytes, Ordering::Relaxed);
         }
+    }
+
+    /// Fairwhirl: whether twice the limit has been written this frame.
+    fn twice(&self) -> bool {
+        self.max_bytes.is_some_and(|max| self.bytes_written.load(Ordering::Relaxed) >= 2 * max)
+    }
+
+    /// Fairwhirl: whether there is a limit at all.
+    pub(crate) fn limited(&self) -> bool {
+        self.max_bytes.is_some()
     }
 
     /// Returns `true` if there are no remaining bytes available for writing this frame.

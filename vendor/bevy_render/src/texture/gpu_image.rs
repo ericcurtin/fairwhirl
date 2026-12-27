@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use crate::{
-    render_asset::{AssetExtractionError, PrepareAssetError, RenderAsset},
+    render_asset::{
+        AssetExtractionError, PrepareAssetError, RenderAsset, RenderAssetBytesPerFrameLimiter,
+    },
     render_resource::{DefaultImageSampler, Sampler, Texture, TextureView},
     renderer::{RenderDevice, RenderQueue},
+    texture::Slices,
 };
 use bevy_asset::{AssetId, RenderAssetUsages};
-use bevy_ecs::system::{lifetimeless::SRes, SystemParamItem};
+use bevy_ecs::system::{
+    lifetimeless::{SRes, SResMut},
+    SystemParamItem,
+};
 use bevy_image::{Image, ImageSampler};
 use bevy_log::warn;
 use bevy_math::{AspectRatio, UVec2};
@@ -30,6 +36,8 @@ impl RenderAsset for GpuImage {
         SRes<RenderDevice>,
         SRes<RenderQueue>,
         SRes<DefaultImageSampler>,
+        SResMut<Slices>,
+        SRes<RenderAssetBytesPerFrameLimiter>,
     );
 
     #[inline]
@@ -60,11 +68,20 @@ impl RenderAsset for GpuImage {
         image.data.as_ref().map(Vec::len)
     }
 
+    fn unload_asset(
+        id: AssetId<Self::SourceAsset>,
+        (_, _, _, slices, _): &mut SystemParamItem<Self::Param>,
+    ) {
+        slices.forget(id);
+    }
+
     /// Converts the extracted image into a [`GpuImage`].
     fn prepare_asset(
         image: Self::SourceAsset,
-        _: AssetId<Self::SourceAsset>,
-        (render_device, render_queue, default_sampler): &mut SystemParamItem<Self::Param>,
+        id: AssetId<Self::SourceAsset>,
+        (render_device, render_queue, default_sampler, slices, limit): &mut SystemParamItem<
+            Self::Param,
+        >,
         previous_asset: Option<&Self>,
     ) -> Result<Self, PrepareAssetError<Self::SourceAsset>> {
         let had_data = image.data.is_some();
@@ -101,6 +118,12 @@ impl RenderAsset for GpuImage {
 
             // reuse previous texture
             prev.texture.clone()
+        } else if let Some(sent) = slices.send(id, &image, render_device, render_queue, limit) {
+            // Fairwhirl: a large one takes several frames.
+            match sent {
+                Ok(texture) => texture,
+                Err(()) => return Err(PrepareAssetError::RetryNextUpdate(image)),
+            }
         } else if let Some(ref data) = image.data {
             render_device.create_texture_with_data(
                 render_queue,

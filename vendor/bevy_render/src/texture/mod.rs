@@ -2,6 +2,7 @@
 mod fallback_image;
 mod gpu_image;
 mod manual_texture_view;
+mod slices;
 mod texture_attachment;
 mod texture_cache;
 
@@ -10,6 +11,7 @@ use bevy_image::{CompressedImageFormatSupport, CompressedImageFormats, ImageLoad
 pub use fallback_image::*;
 pub use gpu_image::*;
 pub use manual_texture_view::*;
+pub use slices::*;
 pub use texture_attachment::*;
 pub use texture_cache::*;
 
@@ -36,6 +38,7 @@ impl Plugin for TexturePlugin {
         if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
             render_app
                 .init_resource::<ManualTextureViews>()
+                .init_resource::<Slices>()
                 .init_gpu_resource::<TextureCache>()
                 .allow_ambiguous_resource::<TextureCache>()
                 .add_systems(

@@ -7,7 +7,7 @@ use bevy::{
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
-        render_asset::RenderAssets,
+        render_asset::{PrepareNextFrameAssets, RenderAssets},
         render_resource::{CachedPipeline, CachedPipelineState, PipelineCache, PipelineDescriptor},
         texture::GpuImage,
     },
@@ -21,13 +21,19 @@ use std::{
     },
 };
 
-/// How many are waiting, whether text and buttons have been drawn, and the names of those that failed.
+/// How many are waiting, whether text and buttons have been drawn, the names of those that failed, and
+/// how many pictures are on their way to the graphics card.
 #[derive(Resource, Clone, Default)]
-pub struct Pipes(Arc<AtomicUsize>, Arc<AtomicBool>, Arc<Mutex<BTreeSet<String>>>);
+pub struct Pipes(Arc<AtomicUsize>, Arc<AtomicBool>, Arc<Mutex<BTreeSet<String>>>, Arc<AtomicUsize>);
 
 impl Pipes {
     pub fn waiting(&self) -> usize {
         self.0.load(Ordering::Relaxed)
+    }
+
+    /// Pictures that have not reached the graphics card yet.
+    pub fn pictures(&self) -> usize {
+        self.3.load(Ordering::Relaxed)
     }
 
     /// Whether all of the loading page can be drawn.
@@ -75,11 +81,13 @@ fn there(nodes: &ExtractedUiNodes, images: &RenderAssets<GpuImage>) -> bool {
 fn count(
     (cache, pipes): (Res<PipelineCache>, Res<Pipes>),
     (nodes, images): (Option<Res<ExtractedUiNodes>>, Res<RenderAssets<GpuImage>>),
+    later: Res<PrepareNextFrameAssets<GpuImage>>,
     (mut told, mut quiet, mut seen): (Local<usize>, Local<u32>, Local<usize>),
 ) {
     let still: BTreeSet<_> = cache.waiting_pipelines().collect();
     let waiting = still.len();
     pipes.0.store(waiting, Ordering::Relaxed);
+    pipes.3.store(later.waiting(), Ordering::Relaxed);
     if !pipes.page() {
         let whole = cache.interface_is_ready() && nodes.is_none_or(|n| there(&n, &images));
         pipes.1.store(whole, Ordering::Relaxed);

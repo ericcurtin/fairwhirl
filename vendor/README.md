@@ -14,6 +14,8 @@ Both are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2
 - what the driver makes of the shaders is kept in a file for the next start, one for each graphics card and driver, with a checksum, and thrown away when a start with it did not get through;
 - finished stages go to Vulkan as they are;
 - `src/slab_allocator.rs`: the list of what is in a buffer for shapes takes 0.5 MB and not 4;
+- new `src/texture/slices.rs`, used in `src/texture/gpu_image.rs`: with a limit of bytes per frame a picture over 1 MB goes to the graphics card in slices;
+- `PrepareNextFrameAssets::waiting` in `src/render_asset.rs` tells how many wait;
 - `SurfaceData::surface` in `src/view/window/mod.rs` gives the surface of the window to the game.
 
 Tests: `cargo test --manifest-path vendor/bevy_shader/Cargo.toml`.

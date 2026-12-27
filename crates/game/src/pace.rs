@@ -300,9 +300,14 @@ impl Plugin for PacePlugin {
                     s.0.extend(&gaps);
                     s.1 = beat;
                 }
-                #[cfg(feature = "steps")]
-                crate::steps::picture(false);
                 let ms = (now - last).as_secs_f32() * 1000.0;
+                #[cfg(feature = "steps")]
+                {
+                    crate::steps::picture(false);
+                    if let Some(l) = crate::steps::large(last) {
+                        info!("large step at {:.2} s, {:?}: {l}", (now - born).as_secs_f32(), screen.get());
+                    }
+                }
                 last = now;
                 part.push(ms);
                 loads.push(beat::parts());

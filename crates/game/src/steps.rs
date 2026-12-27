@@ -146,6 +146,14 @@ pub fn told(from: Instant, least: f32, most: usize) -> Option<String> {
     (!list.is_empty()).then(|| list.join("; "))
 }
 
+/// Steps that worked more than 4 ms and ended after `from`, also when the picture was in time.
+pub fn large(from: Instant) -> Option<String> {
+    let done = DONE.lock().ok()?;
+    let all = done.iter().rev().take_while(|s| s.end > from).filter(|s| s.work > 4.0 && s.thread != "helper");
+    let list: Vec<_> = all.map(|s| format!("{} {} {:.1}", s.thread, s.name, s.work)).collect();
+    (!list.is_empty()).then(|| list.join("; "))
+}
+
 /// Every step since the last call, those with the most work in one picture first, and before them
 /// the work of whole pictures.
 pub fn heaviest(most: usize) -> Vec<String> {
