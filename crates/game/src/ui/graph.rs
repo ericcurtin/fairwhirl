@@ -160,6 +160,9 @@ fn explore(app: &mut App, at: &str, open: &dyn Fn(&mut App), bad: &mut Vec<Strin
 fn stand(app: &mut App, n: &Node) -> bool {
     if let Some(l) = n.0.strip_prefix("list ") {
         app.world_mut().run_system_cached_with(focus::reading, (l.to_string(), n.1 as f32)).expect("a system");
+        (0..3).for_each(|_| app.update());
+        // With somebody else in the picture the same words may fit without scrolling.
+        return app.world().resource::<Focus>().reads == Some(l);
     } else {
         let all = items(app);
         let Some(x) = all.iter().filter(|x| kind(x.tap) == n.0).nth(n.1).cloned() else { return false };
@@ -169,84 +172,99 @@ fn stand(app: &mut App, n: &Node) -> bool {
     true
 }
 
-fn screens(size: UVec2) -> Vec<String> {
-    let mut app = table(size);
-    let mut bad = vec![];
+/// A page, and one of its tabs, or something else that lies over it.
+#[derive(Clone, Copy, Debug)]
+enum Page {
+    Tab(Screen, u8),
+    Keyboard,
+    /// The last one asks whether to delete.
+    One(u8),
+    Pause,
+    Over,
+}
+
+/// Those that are the same whatever the size, and take as long as all others together.
+fn long(p: &Page) -> bool {
+    matches!(p, Page::Keyboard | Page::Tab(Screen::Progress, 1 | 2))
+}
+
+fn all_pages() -> Vec<Page> {
     use Screen::*;
-    let page = |s: Screen, tab: u8| {
-        move |app: &mut App| {
-            let mut d = app.world_mut().resource_mut::<Desk>();
-            (d.tab, d.look, d.keys, d.letters, d.typed) = (tab, None, false, 0, String::new());
-            go(app, s);
+    let one = [Title, Home, Golfers, Who, Name, Players, Courses, Results, Sensor].map(|s| Page::Tab(s, 0));
+    let tabs = (0..4).map(|t| Page::Tab(Progress, t)).chain((0..5).map(|t| Page::Tab(Settings, t)));
+    let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over]);
+    one.into_iter().chain(tabs).chain(more).collect()
+}
+
+fn open(app: &mut App, page: Page, size: UVec2) {
+    let who = app.world().resource::<Profile>().id;
+    let mut d = app.world_mut().resource_mut::<Desk>();
+    (d.tab, d.look, d.keys, d.letters, d.typed) = (0, None, false, 0, String::new());
+    // The one with the longest story.
+    d.golfer = 1;
+    let to = match page {
+        Page::Tab(s, tab) => {
+            d.tab = tab;
+            s
+        }
+        Page::Keyboard => {
+            d.keys = true;
+            Screen::Name
+        }
+        Page::One(tab) => {
+            (d.tab, d.look, d.sure) = (tab, Some(who), (tab == 3).then_some(who));
+            Screen::Players
+        }
+        Page::Pause | Page::Over => {
+            let paused = matches!(page, Page::Pause);
+            let stage = if paused { Stage::Aim } else { Stage::HoleOver };
+            app.insert_resource(Hud { paused, ..hud(stage, size.as_vec2(), false, false) });
+            Screen::Play
         }
     };
-    for (s, tabs) in [
-        (Title, 1),
-        (Home, 1),
-        (Golfers, 1),
-        (Who, 1),
-        (Name, 1),
-        (Players, 1),
-        (Courses, 1),
-        (Results, 1),
-        (Progress, 4),
-        (Settings, 5),
-        (Sensor, 1),
-    ] {
-        for tab in 0..tabs {
-            explore(&mut app, &format!("{size} {s:?} {tab}"), &page(s, tab), &mut bad);
-        }
-    }
-    explore(
-        &mut app,
-        &format!("{size} keyboard"),
-        &|app| {
-            page(Name, 0)(app);
-            app.world_mut().resource_mut::<Desk>().keys = true;
-        },
-        &mut bad,
-    );
-    let who = app.world().resource::<Profile>().id;
-    for tab in 0..4 {
-        let sure = tab == 3;
-        explore(
-            &mut app,
-            &format!("{size} one player {tab}"),
-            &|app| {
-                page(Players, tab)(app);
-                let mut d = app.world_mut().resource_mut::<Desk>();
-                (d.look, d.sure) = (Some(who), sure.then_some(who));
-            },
-            &mut bad,
-        );
-    }
-    let logical = size.as_vec2();
-    for (what, stage, paused) in [("pause", Stage::Aim, true), ("end of a hole", Stage::HoleOver, false)] {
-        explore(
-            &mut app,
-            &format!("{size} {what}"),
-            &|app| {
-                app.insert_resource(Hud { paused, ..hud(stage, logical, false, false) });
-                go(app, Play);
-            },
-            &mut bad,
-        );
-    }
-    bad
+    go(app, to);
 }
 
+fn reach(size: UVec2, pages: impl Fn(&Page) -> bool) {
+    let mut app = table(size);
+    let mut bad = vec![];
+    for page in all_pages().into_iter().filter(pages) {
+        explore(&mut app, &format!("{size} {page:?}"), &|app| open(app, page, size), &mut bad);
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}
+
+// Several tests, so that they run side by side.
 #[test]
 fn a_controller_reaches_everything() {
-    let bad = screens(UVec2::new(1280, 720));
-    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+    reach(UVec2::new(1280, 720), |p| !long(p));
 }
 
 #[test]
-#[ignore = "takes a minute, run it after a change of a page"]
+fn a_controller_reaches_everything_in_long_lists() {
+    reach(UVec2::new(1280, 720), long);
+}
+
+#[test]
 fn a_controller_reaches_everything_on_large_screens() {
-    let sizes = [UVec2::new(1280, 800), UVec2::new(1920, 1080), UVec2::new(2560, 1080)];
-    let bad: Vec<_> = sizes.into_iter().flat_map(screens).collect();
-    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+    reach(UVec2::new(1920, 1080), |p| !long(p));
+}
+
+#[test]
+fn a_controller_reaches_everything_on_wide_screens() {
+    reach(UVec2::new(2560, 1080), |p| !long(p));
+}
+
+/// Another golfer while a story is read that has to be scrolled: on to the button that chooses.
+#[test]
+fn the_next_golfer_leaves_no_story_half_read() {
+    let mut app = table(UVec2::new(1280, 800));
+    order(&mut app, "up");
+    open(&mut app, Page::Tab(Screen::Golfers, 0), UVec2::new(1280, 800));
+    (0..4).for_each(|_| app.update());
+    assert!(stand(&mut app, &("list golfer".into(), 0)), "nothing to scroll in the longest story");
+    order(&mut app, "r");
+    assert_eq!((app.world().resource::<Desk>().golfer, here(&mut app)), (2, Some((format!("{:?}", Tap::Take), 0))));
 }
 
 /// The button on the right goes back from everywhere, and the selection is where it was.
