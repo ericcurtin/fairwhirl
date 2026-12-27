@@ -131,8 +131,10 @@ pub struct Baked {
     /// Heights round the hole, then the finer pieces.
     land: Grid,
     fine: Vec<Grid>,
-    fields: [Edges; 7],
+    fields: [Edges; 8],
     pub sea: bool,
+    /// The property has a drawn edge.
+    edge: bool,
 }
 
 impl Baked {
@@ -146,6 +148,7 @@ impl Baked {
             fine: vec![],
             fields: core::array::from_fn(|_| Edges::default()),
             sea: false,
+            edge: false,
             pack,
         };
         let corners = [low, high, DVec2::new(low.x, high.y), DVec2::new(high.x, low.y)].map(|p| out.out(p));
@@ -163,7 +166,13 @@ impl Baked {
             *e = Edges::new(all.iter().filter(|o| o.field == *f).flat_map(|o| &o.rings), l, h);
         }
         out.sea = all.iter().any(|o| o.field == Field::Water && o.level == 0.0);
+        out.edge = all.iter().any(|o| o.field == Field::Bounds);
         Some(out)
+    }
+
+    /// Whether a place lies outside the drawn edge of the property, if there is one.
+    pub fn beyond(&self, own: DVec2) -> Option<bool> {
+        self.edge.then(|| self.fields[Field::Bounds as usize].distance(self.out(own)) > 0.0)
     }
 
     /// From the frame of the hole to that of the property.

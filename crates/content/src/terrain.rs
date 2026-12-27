@@ -1378,7 +1378,7 @@ impl HoleMap {
             let [x, y, a, b, variant, size, turn] = luck[j * wide + i];
             let (variant, size, turn) = ((variant * 1e9) as u32, mix(0.82, 1.22, size), turn * core::f64::consts::TAU);
             let p = mid + (DVec2::new(i as f64, j as f64) - n as f64 + DVec2::new(x, y) - 0.5) * step;
-            if p.distance(mid) > reach || self.covers(p.x, p.y) || !keep(p) {
+            if p.distance(mid) > reach || (self.land.baked.is_none() && self.covers(p.x, p.y)) || !keep(p) {
                 return None;
             }
             let guess = self.land.wild(p, 99.0, 0.97);
@@ -1534,7 +1534,8 @@ impl Ground for HoleMap {
         self.land.ponds.iter().find(|(edge, level)| h < *level && outline(edge, p) < 4.0).map(|(_, level)| *level)
     }
     fn out_of_bounds(&self, x: f64, z: f64) -> bool {
-        self.spot(x, z).off as f64 > self.hole.place.as_ref().map_or(BOUNDS, |p| p.beside) && self.water(x, z).is_none()
+        let beside = || self.spot(x, z).off as f64 > self.hole.place.as_ref().map_or(BOUNDS, |p| p.beside);
+        self.land.baked.as_ref().and_then(|b| b.beyond(DVec2::new(x, z))).unwrap_or_else(beside) && self.water(x, z).is_none()
     }
     fn leaves(&self, p: DVec3) -> f64 {
         self.crowns(p, |_| 0.0, |r, v| r * r + v * v < 0.86)

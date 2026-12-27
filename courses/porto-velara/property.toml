@@ -22,3 +22,144 @@ holes = [
     [-884.72, -182.76, 36.562],
     [-595.84, 159.97, 49.046],
 ]
+
+[country]
+mainland = [
+    [880, 1010], [960, 1130], [1250, 1600], [1700, 2300], [1900, 4300], [4400, 4400], [4400, -3000], [3000, -2300], [2300, -1300],
+    [1700, -700], [1300, -330], [950, -190], [820, -150], [840, 300], [860, 700],
+]
+beaches = [[800, 1040, 60], [-160, 330, 45], [-1010, 60, 50], [700, 180, 60]]
+
+# Land and sea where the holes leave it open.
+[[country.stroke]]
+land = true
+line = [[-640, -640], [-560, -720], [-740, -700]]
+wide = 260.0
+[[country.stroke]]
+land = true
+line = [[150, 440], [130, 400]]
+wide = 230.0
+[[country.stroke]]
+land = true
+line = [[-307, 95], [-262, -10]]
+wide = 54.0
+[[country.stroke]]
+land = true
+line = [[-420, 260], [-540, 60]]
+wide = 120.0
+[[country.stroke]]
+land = false
+line = [[610, 640], [640, 480], [620, 330]]
+wide = 170.0
+[[country.stroke]]
+land = false
+line = [[600, 905], [582, 860], [600, 790]]
+wide = 26.0
+[[country.stroke]]
+land = false
+line = [[-640, -350], [-560, -230], [-480, -120]]
+wide = 190.0
+[[country.stroke]]
+land = false
+line = [[330, -60], [120, 60], [60, 180]]
+wide = 180.0
+
+# Behind the green of 7, with the old quarter on its side.
+[[country.hill]]
+at = [130, 435]
+size = [125, 105]
+high = 88.0
+[[country.hill]]
+at = [-640, -680]
+size = [190, 140]
+high = 105.0
+[[country.hill]]
+at = [1420, 640]
+size = [430, 520]
+high = 210.0
+turn = 20.0
+[[country.hill]]
+at = [2100, 1500]
+size = [620, 800]
+high = 330.0
+turn = -20.0
+[[country.hill]]
+at = [2300, 0]
+size = [700, 600]
+high = 300.0
+[[country.hill]]
+at = [1500, -120]
+size = [330, 260]
+high = 120.0
+[[country.hill]]
+at = [1150, 1000]
+size = [230, 200]
+high = 70.0
+
+[[country.island]]
+at = [470, 1780]
+size = [420, 270]
+high = 260.0
+turn = 12.0
+[[country.island]]
+at = [-1050, 1030]
+size = [250, 320]
+high = 230.0
+turn = 25.0
+[[country.island]]
+at = [-2050, -680]
+size = [420, 560]
+high = 290.0
+turn = -15.0
+[[country.island]]
+at = [-930, -1960]
+size = [480, 300]
+high = 260.0
+turn = 8.0
+[[country.island]]
+at = [760, -1560]
+size = [430, 330]
+high = 290.0
+turn = -20.0
+[[country.island]]
+at = [104, 1330]
+size = [38, 30]
+high = 12.0
+[[country.island]]
+at = [-1190, -1090]
+size = [34, 30]
+high = 12.0
+
+[[town]]
+at = [190, 395]
+look = 125.0
+[[town]]
+at = [1090, 560]
+look = 265.0
+[[town]]
+at = [1120, 380]
+look = 280.0
+[[town]]
+at = [-560, -610]
+look = 40.0
+
+[[site]]
+model = "lighthouse"
+at = [104, 1330]
+[[site]]
+model = "lighthouse"
+at = [-1190, -1090]
+[[site]]
+model = "lighthouse"
+at = [600, 205]
+size = 0.7
+[[site]]
+model = "aqueduct"
+at = [1000, 1010]
+turn = 250.0
+[[site]]
+model = "watchtower"
+at = [-690, -760]
+[[site]]
+model = "balloon"
+at = [-300, -640]

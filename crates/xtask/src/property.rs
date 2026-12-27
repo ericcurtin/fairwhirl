@@ -2,18 +2,24 @@
 //! Lays the holes of a course, each with a land of its own by the formula, on one property and
 //! writes it as a course folder.
 
-use crate::Result;
+use crate::{
+    Result,
+    country::{Claim, Country, Sketch},
+};
 use fairwhirl_content::{
-    Course, HoleMap, courses, hole_seed,
+    Course, HoleMap,
+    baked::Baked,
+    course, courses, hole_seed,
     shape::{outline, smooth},
     terrain::{Spot, is_town},
 };
-use fairwhirl_core::Ground;
+use fairwhirl_core::{Ground, Rng};
 use fairwhirl_course::{
     Building, Folder, Plant,
     contour::{area, areas, fewer, rings},
     files::{About, FORMAT, Hole, Scene, Source, Water, What},
     heights::{Grid, Land},
+    pack,
     svg::Shape,
 };
 use glam::DVec2;
@@ -28,6 +34,36 @@ struct Plan {
     size: f64,
     /// East, north and heading of each back tee.
     holes: Vec<[f64; 3]>,
+    #[serde(default)]
+    country: Sketch,
+    #[serde(default, rename = "town")]
+    towns: Vec<Town>,
+    /// Set pieces that belong to no hole.
+    #[serde(default, rename = "site")]
+    sites: Vec<Piece>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Town {
+    at: [f64; 2],
+    /// Heading that its houses look to.
+    look: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Piece {
+    model: String,
+    at: [f64; 2],
+    #[serde(default)]
+    turn: f64,
+    #[serde(default = "one")]
+    size: f64,
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 struct Lot {
@@ -54,11 +90,11 @@ struct Property {
     lots: Vec<Lot>,
     /// How near the lines of play of two holes come.
     gaps: Vec<Vec<f64>>,
-    behind: Grid,
+    country: Country,
 }
 
 impl Property {
-    fn new(c: &Course, plan: &Plan, behind: Grid) -> Self {
+    fn new(c: &Course, plan: &Plan) -> Self {
         let lot = |(i, h): (usize, &[f64; 3])| {
             let a = h[2].to_radians();
             Lot {
@@ -73,16 +109,31 @@ impl Property {
         let near =
             |a: &Vec<DVec2>, b: &Vec<DVec2>| a.iter().flat_map(|p| b.iter().map(|q| p.distance(*q))).fold(f64::MAX, f64::min);
         let gaps = lines.iter().map(|a| lines.iter().map(|b| near(a, b)).collect()).collect();
-        Self { lots, gaps, behind }
+        let ask = |p: DVec2| {
+            let far: Vec<(usize, f64)> = lots.iter().enumerate().map(|(i, l)| (i, l.off(p))).filter(|t| t.1 < 340.0).collect();
+            let weight = |d: f64| 1.0 / (d + 15.0).powi(5);
+            let sum: f64 = far.iter().map(|t| weight(t.1)).sum();
+            let claim = |(i, off): (usize, f64)| {
+                let (m, w) = (&lots[i].map, lots[i].own(p));
+                let s = m.land.spot(w);
+                let sea = m.land.has_sea();
+                let shore = if sea { s.shore as f64 } else { 200.0 };
+                let height = if m.covers(w.x, w.y) { m.height(w.x, w.y) } else { s.height as f64 };
+                (weight(off) / sum, Claim { off, shore, height, beach: s.beach as f64, sea })
+            };
+            far.into_iter().map(claim).collect()
+        };
+        let country = Country::new(plan.country.clone(), ask);
+        Self { lots, gaps, country }
     }
 
     /// Holes that shape this place, with their shares, and the share of the country behind them.
-    fn shares(&self, p: DVec2) -> (Vec<(usize, f64)>, f64) {
+    fn shares(&self, p: DVec2) -> (Vec<(usize, f64)>, f64, f64) {
         let far: Vec<(usize, f64)> =
             self.lots.iter().enumerate().filter(|l| l.1.at.distance(p) < 900.0).map(|(i, l)| (i, l.off(p))).collect();
         let far: Vec<_> = far.into_iter().filter(|t| t.1 < 230.0).collect();
         let near = far.iter().map(|t| t.1).fold(f64::MAX, f64::min);
-        let behind = smooth(105.0, 215.0, near);
+        let behind = smooth(62.0, 130.0, near);
         let share = |(i, d): &(usize, f64)| {
             far.iter().filter(|o| o.0 != *i).fold(1.0, |k, (j, e)| {
                 let core = (self.gaps[*i][*j] * 0.36).min(42.0);
@@ -94,19 +145,19 @@ impl Property {
         let all: Vec<(usize, f64)> = far.iter().map(|t| (t.0, share(t))).filter(|t| t.1 > 1e-6).collect();
         let sum: f64 = all.iter().map(|t| t.1).sum();
         if sum <= 0.0 {
-            return (vec![], 1.0);
+            return (vec![], 1.0, near);
         }
-        (all.into_iter().map(|(i, k)| (i, k / sum * (1.0 - behind))).collect(), behind)
+        (all.into_iter().map(|(i, k)| (i, k / sum * (1.0 - behind))).collect(), behind, near)
     }
 
     fn height(&self, p: DVec2) -> f64 {
-        let (all, behind) = self.shares(p);
+        let (all, behind, off) = self.shares(p);
         // The land that is played today, not the formula behind it.
         let own = |(i, k): &(usize, f64)| {
             let w = self.lots[*i].own(p);
             if *k > 0.0 { self.lots[*i].map.height(w.x, w.y) * k } else { 0.0 }
         };
-        all.iter().map(own).sum::<f64>() + if behind > 0.0 { self.behind.height(p) * behind } else { 0.0 }
+        all.iter().map(own).sum::<f64>() + if behind > 0.0 { self.country.height(p, off) * behind } else { 0.0 }
     }
 
     /// Whether this hole is nearer than any other.
@@ -236,7 +287,9 @@ fn text(c: &Course, f: &mut Folder, land: &Property) {
         }
         for (name, p, turn, size) in m.sites.iter().filter(|s| !is_town(&s.0)) {
             let q = l.out(DVec2::new(p.x, p.z));
-            if l.off(q) < 130.0 && land.mine(i, q) {
+            let boat = ["sailboat_a", "sailboat_b", "yacht", "fishing_boat"].contains(&name.as_str());
+            let alone = f.buildings.iter().all(|b| b.at.distance(q) > 35.0);
+            if if boat { alone && land.height(q) < -1.5 } else { l.off(q) < 100.0 && land.mine(i, q) } {
                 let turn = (turn.to_degrees() + l.heading).rem_euclid(360.0);
                 f.buildings.push(Building { model: name.clone(), at: q, turn, size: *size });
             }
@@ -259,24 +312,62 @@ fn sea(g: &Grid) -> Vec<Shape> {
     all.enumerate().map(shape).collect()
 }
 
-/// `behind` holds the heights of the country round the holes: numbers of 32 bits, 8 m apart, 513 each way.
-pub fn run(plan: &str, behind: &str, out: &str) -> Result {
+/// Towns and what grows between the holes. They need the finished land, so the course is packed once before.
+fn settle(f: &mut Folder, land: &Property, plan: &Plan) -> Result {
+    let open = |f: &Folder| -> Result<Course> { Ok(course::open(&pack::pack(f)?)?) };
+    let c = open(f)?;
+    let nearest =
+        |p: DVec2| (0..land.lots.len()).min_by(|a, b| land.lots[*a].off(p).total_cmp(&land.lots[*b].off(p))).unwrap_or(0);
+    let plant = |b: &Baked, p: &fairwhirl_content::terrain::Plant, heading: f64| Plant {
+        kind: p.kind.file().into(),
+        at: b.out(DVec2::new(p.pos.x, p.pos.z)),
+        height: p.kind.build().height * p.scale,
+        turn: (p.turn.to_degrees() + heading).rem_euclid(360.0),
+        low: true,
+    };
+    for (i, t) in plan.towns.iter().enumerate() {
+        let k = nearest(t.at.into());
+        let m = HoleMap::of(&c, k, 0);
+        let (b, heading) = (m.land.baked().ok_or("no land")?, land.lots[k].heading);
+        let a = (t.look - heading).to_radians();
+        let (homes, gardens) = m.town(b.own(t.at.into()), DVec2::new(a.sin(), -a.cos()), &mut Rng::new(77 + i as u64));
+        println!("town {}: {} houses", i + 1, homes.len());
+        for (model, p, turn, size) in homes {
+            let turn = (turn.to_degrees() + heading).rem_euclid(360.0);
+            f.buildings.push(Building { model, at: b.out(DVec2::new(p.x, p.z)), turn, size });
+        }
+        f.plants.extend(gardens.iter().map(|p| plant(b, p, heading)));
+    }
+    let c = open(f)?;
+    let old = f.plants.len();
+    for i in 0..land.lots.len() {
+        let m = HoleMap::of(&c, i, 0);
+        let b = m.land.baked().ok_or("no land")?;
+        let keep = |w: DVec2| {
+            let p = b.out(w);
+            let off = land.lots[i].off(p);
+            (land.mine(i, p) && off < 1000.0) && (off < 90.0 || !m.covers(w.x, w.y) || off > 104.0)
+        };
+        let seen = m.scenery(0.0, 1.0, 0).len();
+        let all = m.wild_plants(1000.0, 8.0, hole_seed(&c, i), keep);
+        f.plants.extend(all[seen..].iter().map(|p| plant(b, p, land.lots[i].heading)));
+    }
+    println!("{} plants between the holes", f.plants.len() - old);
+    Ok(())
+}
+
+pub fn run(plan: &str, out: &str) -> Result {
     let plan: Plan = toml::from_str(&fs::read_to_string(plan)?)?;
     let all = courses();
     let c = all.iter().find(|c| c.id == plan.course && c.pack.is_none()).ok_or("no such course")?;
-    let far: Vec<f64> =
-        fs::read(behind)?.chunks_exact(4).map(|b| f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))).collect();
-    let n = (far.len() as f64).sqrt() as usize;
-    let half = (n - 1) as f64 * 4.0;
-    let index = |p: DVec2| ((p + half) / 8.0).round();
-    let behind = Grid::new(DVec2::splat(-half), 8.0, n, n, |p| far[index(p).y as usize * n + index(p).x as usize]);
-    let land = Property::new(c, &plan, behind);
+    let land = Property::new(c, &plan);
+    println!("the coast is drawn");
     let points = (plan.size / 0.5) as usize + 1;
     let inner = Grid::new(DVec2::splat(-plan.size * 0.5), 0.5, points, points, |p| land.height(p)).coarser(0.004);
     println!("heights are done");
     let mut shapes = sea(&inner);
     shapes.extend((0..land.lots.len()).flat_map(|i| drawn(&land, i)));
-    let outer = Grid::new(land.behind.corner, 8.0, n, n, |p| land.height(p)).coarser(0.02);
+    let outer = Grid::new(DVec2::splat(-4096.0), 8.0, 1025, 1025, |p| land.height(p)).coarser(0.02);
     let mut f = Folder {
         about: About {
             format: FORMAT,
@@ -307,6 +398,13 @@ pub fn run(plan: &str, behind: &str, out: &str) -> Result {
     f.holes.beside = fairwhirl_course::files::beside();
     (f.game.shape, f.game.look, f.game.scenery) = (c.shape, c.look.clone(), c.scenery.clone());
     text(c, &mut f, &land);
+    f.buildings.extend(plan.sites.iter().map(|s| Building {
+        model: s.model.clone(),
+        at: s.at.into(),
+        turn: s.turn,
+        size: s.size,
+    }));
+    settle(&mut f, &land, &plan)?;
     f.write(Path::new(out))?;
     println!("{} plants, {} buildings, written to {out}", f.plants.len(), f.buildings.len());
     Ok(())

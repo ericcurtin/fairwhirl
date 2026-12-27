@@ -143,6 +143,11 @@ pub fn check(f: &Folder) -> Report {
             }
         }
         let way = line(DVec2::from(h.tees[0]), h);
+        if let Some(b) = f.drawing.shapes.iter().find(|s| s.what == What::Bounds)
+            && let Some(p) = way.points.iter().find(|p| b.distance(**p) > -3.0)
+        {
+            r.faults.push(format!("hole {}: the line of play is out of bounds at ({:.0}, {:.0})", h.number, p.x, p.y));
+        }
         if way.points.iter().any(|p| inner.within(*p) < 60.0) {
             r.notes.push(format!("hole {}: it comes nearer than 60 m to the edge of the property", h.number));
         }

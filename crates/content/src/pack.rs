@@ -247,11 +247,13 @@ pub enum Field {
     /// Sea and ponds.
     Water,
     Beach,
+    /// Outside of it a ball is out of bounds.
+    Bounds,
 }
 
 impl Field {
-    pub const ALL: [Field; 7] =
-        [Field::Fairway, Field::Green, Field::Bunker, Field::Tee, Field::Path, Field::Water, Field::Beach];
+    pub const ALL: [Field; 8] =
+        [Field::Fairway, Field::Green, Field::Bunker, Field::Tee, Field::Path, Field::Water, Field::Beach, Field::Bounds];
 }
 
 /// An outline on the property. Rings inside others are gaps.

@@ -379,6 +379,9 @@ pub fn read(text: &str, size: At, own: &BTreeMap<String, String>) -> Result<Draw
             out.notes.push(format!("{}: a {} of nearly no size, left out", s.name, what.label()));
             continue;
         }
+        if s.name == What::Bounds.label() {
+            out.shapes.push(Shape { what: What::Bounds, ..s.clone() });
+        }
         out.shapes.push(s);
     }
     for (f, n) in strange {

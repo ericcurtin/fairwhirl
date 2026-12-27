@@ -204,12 +204,14 @@ pub enum What {
     Beach,
     /// Ground past the rough of the kind in game.toml.
     Waste,
+    /// The edge of the course: a shape with the name `boundary`, whatever its fill.
+    Bounds,
     /// Houses, roads and what the game does not need.
     Other,
 }
 
 impl What {
-    pub const ALL: [(What, &str); 12] = [
+    pub const ALL: [(What, &str); 13] = [
         (What::Rough, "rough"),
         (What::DeepRough, "deep rough"),
         (What::SemiRough, "semi rough"),
@@ -221,6 +223,7 @@ impl What {
         (What::Water, "water"),
         (What::Beach, "beach"),
         (What::Waste, "waste"),
+        (What::Bounds, "boundary"),
         (What::Other, "other"),
     ];
 

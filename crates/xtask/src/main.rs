@@ -6,6 +6,7 @@ mod assets;
 mod capture;
 mod check;
 mod compare;
+mod country;
 mod drawn;
 mod folder;
 mod icon;
@@ -48,7 +49,7 @@ const HELP: &str = "cargo xtask <task>
            Make the file that players get
   course compare FILE.fwcourse [ROUNDS]
            Hold a packed course against the same course of the older kind
-  course lay PLAN.toml HEIGHTS FOLDER
+  course lay PLAN.toml FOLDER
            Put the holes of a course of the older kind on one property
   assets [--from FOLDER|ARCHIVE] [--check]
            Fetch the asset bundle into ./assets and check every file
@@ -90,8 +91,8 @@ fn main() -> ExitCode {
                 None => Err("usage: cargo xtask course compare FILE.fwcourse [ROUNDS]".into()),
             },
             Some(f) if f == "lay" => match &args[2..] {
-                [plan, behind, out] => property::run(plan, behind, out),
-                _ => Err("usage: cargo xtask course lay PLAN.toml HEIGHTS FOLDER".into()),
+                [plan, out] => property::run(plan, out),
+                _ => Err("usage: cargo xtask course lay PLAN.toml FOLDER".into()),
             },
             Some(f) if ["make", "check"].contains(&f.as_str()) => match (f.as_str(), args.get(2)) {
                 ("make", Some(dir)) => folder::make(dir),

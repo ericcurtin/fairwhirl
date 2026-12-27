@@ -171,6 +171,16 @@ fn a_packed_course_is_the_same_land() {
     assert_eq!((m.plants.len(), m.sites.len(), m.solids.len()), (1, 1, 1));
     let tree = m.plants[0].pos;
     assert!(m.post(tree + glam::DVec3::Y).is_some() && b.out(DVec2::new(tree.x, tree.z)).distance(f.plants[0].at) < 0.01);
+    assert!(m.out_of_bounds(0.0, 90.0) && !m.out_of_bounds(0.0, 70.0), "metres from the line of play");
+    let mut edge = f.clone();
+    let ring = [(-500.0, -500.0), (500.0, -500.0), (500.0, 500.0), (-500.0, 500.0)].map(DVec2::from).to_vec();
+    edge.drawing.shapes.push(Shape { what: What::Bounds, layer: None, name: "boundary".into(), rings: vec![ring] });
+    let e = HoleMap::of(&fairwhirl_content::course::open(&pack::pack(&edge).unwrap()).unwrap(), 0, 0);
+    let at = |x: f64, y: f64| e.land.baked().unwrap().own(DVec2::new(x, y));
+    assert!(
+        e.out_of_bounds(at(-300.0, -505.0).x, at(-300.0, -505.0).y)
+            && !e.out_of_bounds(at(-300.0, -300.0).x, at(-300.0, -300.0).y)
+    );
     let far = b.own(DVec2::new(400.0, -300.0));
     assert!(m.land.spot(far).shore < -20.0 && m.land.spot(b.own(DVec2::new(400.0, -200.0))).shore > 50.0);
     // Any damage is found.
