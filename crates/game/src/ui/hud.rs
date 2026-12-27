@@ -1052,7 +1052,7 @@ fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             if s.h.spin.abs() > 0.04 {
                 v.push(if s.h.spin > 0.0 { "High" } else { "Low" });
             }
-            if v.is_empty() { "Shape and spin".into() } else { v.join(", ") }
+            if v.is_empty() { "Curve and height".into() } else { v.join(", ") }
         });
         p.spawn((
             ImageNode { image: t.ball.clone(), ..default() },

@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | **Start here** | [Welcome](#welcome) · [Getting started](#getting-started) · [The main menu](#the-main-menu) |
-| **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [Rounds and rules](#rounds-and-rules) |
+| **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The controls](#the-controls) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [Rounds and rules](#rounds-and-rules) |
 | **Who and where** | [The golfers](#the-golfers) · [The caddies](#the-caddies) · [The course](#the-course) |
 | **Keep going** | [Progress](#progress) · [Records](#records) · [Playing together](#playing-together) · [Launch monitor](#playing-with-a-launch-monitor) |
 | **At the back** | [Settings](#settings) · [Ten tips](#ten-tips) · [If something goes wrong](#if-something-goes-wrong) · [Golf words](#golf-words) · [All medals](#all-medals) · [Credits](#credits) |
@@ -34,9 +34,9 @@ There is one course, three golfers and two caddies. There are no accounts, no ad
 The first start:
 
 1. Press **Play**.
-2. Type your name, up to 20 letters. Pick a colour and a golfer. You can change all three later.
+2. Type your name, up to 20 letters. Pick a colour and a golfer (with a controller the golfers are behind the button **Golfer**). You can change all three later.
 3. Press **That's me**. Your records now have an owner. In a hurry? **Play as guest** keeps nothing.
-4. Choose **Learn**, a short lesson on the first hole.
+4. Choose **Learn**, a short lesson on the first hole. It says **Lesson** once you have done it, and for guests.
 
 The game looks at your device and picks the picture quality itself. On a computer it fills the screen; F11 or Alt+Enter switch to a window and back (Control+Command+F on a Mac).
 
@@ -56,58 +56,62 @@ On the right you see today's rings, the week and its three challenges. At the bo
 
 ## Your first round
 
+> **In a hurry?** Play golf, To the course, Tee off. That is all.
+
 1. **Play golf**, then **To the course**.
 2. Press the arrows beside **18 holes** until it says **3 holes**. That is plenty for a start.
 3. Choose **Front tees**. The course is a good deal shorter from there.
 4. Press **Tee off**. The camera flies along the hole. Press anything to skip it.
 5. Your caddie has already picked a club and a line. For now, trust them.
-6. Swing. Walk. Repeat. Three holes later you have a scorecard, and probably an opinion about bunkers.
+6. Swing: [this is how](#the-swing). When the ball has rolled enough for your taste, press anywhere to skip the rest.
+7. Repeat. Three holes later you have a scorecard, and probably an opinion about bunkers.
 
 ## The swing
 
-With a mouse or a finger: press anywhere on the free picture, **pull down** until the ball in the meter reaches the yellow mark, then **flick straight up** in one quick move.
+One move with a finger or the mouse: down, and up again.
 
 ```text
-       82%         the power this shot needs
-       (o)
-      |   |  1. pull down
-      |   |
-      |   |
-   >--+---+--      2. stop at the mark
-      |   |
-      |RED|        3. flick up through the ball
-      +---+
+     92%          the power this shot needs
+     (o)          1. press anywhere on the free picture
+     | |
+     | |          2. pull down: the ball in the meter
+     | |             goes down with you
+     | |
+   >-| |-         3. stop at the yellow mark
+     |#|
+     |#|          the red end: see power boost
+     +-+
+     Pull         4. flick straight up, in one quick move
 ```
 
-- **How far you pull** is how hard you hit. The bottom of the meter is 100%.
-- **How straight you flick** is how the ball curves. Straight up is the longest and the most exact. A little to the right starts the ball right and brings it back to the left, a little to the left does the opposite. A lot is too much: it keeps on curving.
-- **How evenly you flick** is how well you hit it. Quick is good. Snatched or lazy costs distance.
-- **Changed your mind?** Let go without the flick. That is no swing and costs nothing.
+1. **Look** at the yellow mark. That much power brings the ball to the yellow spot on the course.
+2. **Press** anywhere on the free picture. Your finger does not have to be on the meter.
+3. **Pull down** to the mark. Take your time, nothing runs away. Too far? Go back up slowly and the power goes down again.
+4. **Flick up** past the point where you began, quickly and evenly.
+5. **Read** what happened. A line in the meter shows the way you went, and below it stands Straight, Draw, Fade or Too much. The large word tells how cleanly you hit it, from Mishit to **Perfect!** It says nothing about the distance: a perfect half swing is still a half swing.
 
-After the strike a word tells you how it was, and a line in the meter shows the way you went. The best word is **Perfect!**
+Let go without the flick and nothing happens. That is no swing and costs no stroke.
 
-| | Mouse or touch | Keyboard |
-| --- | --- | --- |
-| Swing | Pull down, flick up | Space three times: start, power at the mark, strike when the ball is back at the top |
-| Power boost | Hold still at the bottom until the meter is red | Set the power in the red end |
-| Spin in the air | Swipe while the ball flies | Arrow keys while the ball flies |
-| Aim | Drag to the left or right | Left and right |
-| Club | Arrows beside the club | Up and down |
-| Curve and height | Drag the dot on the ball, lower right | Q and E, R and F |
-| Caddie's club and line | **Caddie** | C |
-| Look from above, at the green, and back | **View** | V |
-| Slope of the green | **Slope** | G |
-| Skip, go on | Press anywhere | Enter or Space |
-| The other place to drop after water | Button on the right | X |
-| Pause | Button with three lines | Esc or P |
+How far you pull is how far it goes. How straight you flick is where it goes. How evenly you flick is how well it goes: too slow or too wild costs distance.
 
-Playing with a controller? The line at the bottom of the screen always says what the buttons do, and [Playing with a controller](controller.md) shows them all. Three clicks also work with a mouse, a finger or a controller: **Settings**, **Swing with**.
+### Draw and fade
 
-**Power boost.** Pull all the way down and hold still for half a second. The meter turns red, and the ball leaves up to 6% faster. The price: every mistake counts nearly double, a bad strike goes shorter than without it, and little is left of the spin in the air. Flick before it turns red and you have an ordinary full swing. With a launch monitor there is no boost and no spin in the air: the real shot decides.
+A flick straight up flies furthest and is the most exact. A flick with a slant makes a curve:
 
-**Spin in the air.** While the ball flies, swipe the way you want it to go. To a side it bends that way, forward it runs on, back it stops sooner. The bar beside the small ball shows what is left for this shot: one long swipe, or a few short ones. It helps a good shot. It does not save a bad one. A tap still skips the flight.
+```text
+        draw          straight          fade
+          \              |              /
+           )             |             (
+          /              |              \
+     slant right     straight up     slant left
+```
 
-**The ball at the lower right** bends your shot on purpose. Move the dot:
+- **A little to the right** starts the ball right and bends it back to the left. That is a draw, good around a tree on the left.
+- **A little to the left** does the opposite, a fade.
+- The ball does not stop at the line. It ends some yards on the other side, so leave room there.
+- **A lot** is too much: it keeps on curving, and flies short.
+
+For a curve without the risk use the ball at the lower right, **Curve and height**, before you swing. Move the dot:
 
 | Dot | The ball |
 | --- | --- |
@@ -115,6 +119,130 @@ Playing with a controller? The line at the bottom of the screen always says what
 | Right | Starts left and comes back to the right |
 | Up | Flies higher and stops sooner |
 | Down | Flies lower and runs on |
+
+### Power boost
+
+Pull all the way to the bottom and **hold still** for half a second. The meter turns red and says **Boost! Up**. Now flick.
+
+- A clean strike with the driver goes about 15 yards further.
+- Every mistake counts nearly double. A slant that costs you 7 yards on other days now costs 40.
+- Little is left of the spin in the air.
+- It needs a full swing, so there is none for short shots and putts.
+- Flick before the meter is red, and it is an ordinary full swing.
+
+Use it on a wide fairway, or when a pond is just too long. Not on hole 10.
+
+### Spin in the air
+
+The ball is gone, but you are not done. Until it first touches the ground, **swipe** the way you want it to go:
+
+| Swipe | The ball | With a driver, all at once |
+| --- | --- | --- |
+| To a side | Bends that way | About 15 yards |
+| Forward | Runs on | About 4 yards |
+| Back | Stops sooner | About 8 yards |
+
+The bar beside the small ball shows what is left for this shot: one long swipe, or a few short ones. Early helps more than late. It makes a good shot better, but it does not save a bad one. A tap is no swipe: it skips the flight.
+
+With a launch monitor there is no boost and no spin in the air. There the real shot decides.
+
+### Three clicks
+
+Would you rather press than pull? The keyboard always works like this, and with **Settings**, **Swing with**, **Three clicks** so do mouse, finger and controller.
+
+1. **Press.** The ball in the meter runs down.
+2. **Press at the mark.** That is your power. The whole way takes a little over a second. In the red end you get the boost.
+3. **Press when the ball is back at the top.** A little early is a fade, a little late a draw, a lot is too much.
+
+With clicks a drag does not aim yet: use the left and right keys, or the stick.
+
+You can also hold the key and let go at the mark for step 2. If you wait too long, the ball comes back up and nothing has happened.
+
+## The controls
+
+### Finger or mouse
+
+| | |
+| --- | --- |
+| Swing | Pull down, flick up |
+| Power boost | Hold still at the bottom until the meter is red |
+| Spin in the air | Swipe while the ball flies |
+| Aim | Drag to the left or right |
+| Club | Arrows beside the club |
+| Curve and height | Drag the dot on the ball, lower right |
+| Caddie's club and line | **Caddie** (the lamp) |
+| Look from above, at the green, and back | **View** (the eye) |
+| Slope of the green | **Slope** (the grid), on the green |
+| Skip, go on | Press anywhere |
+| Replay | Round arrow, after the shot |
+| The other place to drop after water | Button on the right |
+| Hit it again, in practice | On the pause page |
+| Pause | Button with three lines |
+
+Sideways aims, down swings: the first bit of your move decides. Putts turn more finely than long shots.
+
+### Keyboard
+
+| On the course | Keyboard |
+| --- | --- |
+| Swing | Space, three times: start, power, strike |
+| Power boost | Stop the bar in its red end |
+| Spin while the ball flies | Arrow keys |
+| Aim | Left and right, or A and D |
+| Shorter or longer club | Down and up, or S and W |
+| Curve to a side, low or high | Q and E, F and R |
+| Look from above, at the green, and back | V |
+| The caddie's club and line | C |
+| Slope of the green | G |
+| Skip, go on | Enter or Space |
+| Replay, after the shot | R |
+| The other place to drop after water | X |
+| A mulligan, in practice and with a launch monitor | M |
+| Pause | Escape or P |
+
+In the menus the arrow keys move, Enter chooses and Escape goes back.
+
+### Controller
+
+Press any button and a line at the bottom of the screen shows what the buttons do at that moment. It goes away when you use the mouse, a finger or a key. Buttons are named here by where they are, because every maker prints something else on them.
+
+| On the course | Left stick (usual) | Right stick | Three clicks |
+| --- | --- | --- | --- |
+| Swing | Left stick | Right stick, Lower button | Lower button |
+| Power boost | Lower button, three times while the club goes back | Lower button, three times while the club goes back | – |
+| Spin while the ball flies | Lower button and Left stick, together | Lower button and Left stick, together | Lower button and Left stick, together |
+| Aim | Left and right of the directional buttons | Left stick | Left stick |
+| Shorter or longer club | Left shoulder button, Right shoulder button | Left shoulder button, Right shoulder button | Left shoulder button, Right shoulder button |
+| Curve to a side, low or high | Right stick | Directional buttons | Directional buttons |
+| Straight again | Right stick pressed in | – | – |
+| Look from above, at the green, and back | Left stick, pushed up | Left button | Left button |
+| The caddie's club and line | Upper button | Upper button | Upper button |
+| Slope of the green | Right button | Right button | Right button |
+| Skip, go on | Lower button | Lower button | Lower button |
+| Replay, after the shot | Left button | Left button | Left button |
+| The other place to drop after water | Right button | Right button | Right button |
+| A mulligan, in practice and with a launch monitor | Upper button, after the shot | Upper button, after the shot | Upper button, after the shot |
+| Pause | Menu button | Menu button | Menu button |
+
+**Settings**, **Swing with** chooses the column.
+
+- **A stick as the club:** pull it down for power, push it up through the middle to hit. Letting go is no swing. The mark is at about two thirds of the way, so that short putts have as much room for your thumb as long drives. Only a full swing goes all the way.
+- **Boost:** three presses while the club goes back on a full swing. The meter counts them.
+- **Spin in the air:** hold the stick in a direction and press the lower button. Four presses, or holding it, use up all there is.
+
+| In the menus | |
+| --- | --- |
+| Stick or directional buttons | Move. In a row with a value, left and right change it |
+| Lower button | Choose |
+| Right button | Back |
+| Shoulder buttons | The next page of tabs, or the panel beside this one |
+| Right stick | Scroll |
+| Menu button | Straight to the main button of the page |
+| While typing a name | Left button erases, upper button is a space, shoulders change the letters |
+
+On the course page the hole you stand on is the hole you start from.
+
+Several controllers can take turns. When the one in use is unplugged or its battery is empty, the round stops until something is pressed. Controllers do not work on Android and iOS yet.
 
 ## The screen
 
@@ -141,8 +269,8 @@ Playing with a controller? The line at the bottom of the screen always says what
 7. Pause: the scorecard, the putting rule, pick up, leave the round.
 8. **Red** is the flag, with its distance and how far up or down it is. **Yellow** is where the ball will land with this club, hit to the mark.
 9. Buttons for the caddie, other views and, on the green, the slope.
-10. The swing meter: how far to pull.
-11. See [the swing](#the-swing).
+10. The swing meter: how far to pull. See [the swing](#the-swing).
+11. Curve and height, before the shot. While the ball flies, the spin in the air is at the lower left.
 
 After the shot you read carry, total, how far off line it was, ball speed, launch angle and spin. The round arrow shows a replay.
 
@@ -500,7 +628,7 @@ No monitor at hand? The **Simulated monitor** sends made-up shots, so you can se
 | Good strikes a day | The middle ring, 20 at first |
 | Active minutes a day | The inner ring, 20 at first |
 
-The whole game can be played with the keyboard alone, or with a controller alone.
+The whole game can be played with the keyboard alone, or with a controller alone. See [the controls](#the-controls).
 
 ## Ten tips
 

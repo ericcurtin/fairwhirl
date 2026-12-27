@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What every button and key does on the course, in one table. The input asks it what was pressed, the line of
-//! hints and the lesson take their signs from it, and a test compares the tables in `docs/controller.md` with it.
+//! hints and the lesson take their signs from it, and a test compares the tables in `docs/manual.md` with it.
 //! Buttons are named by where they are, because every maker prints something else on them.
 
 use crate::{app::Scheme, pad::Pads};
@@ -162,7 +162,7 @@ pub const TABLE: [Row; 15] = [
     ),
     row(
         Do::Shape,
-        "Shape, spin",
+        "Curve, height",
         "Curve to a side, low or high",
         [&[RightStick], &[Cross], &[Cross]],
         "",
@@ -243,9 +243,9 @@ impl Hands<'_> {
     }
 }
 
-/// The tables of the docs: one for the controller, one for the keyboard.
+/// The tables of the manual: one for the controller, one for the keyboard.
 #[cfg(test)]
-pub fn page() -> String {
+pub fn pages() -> [String; 2] {
     let mut out =
         String::from("| On the course | Left stick (usual) | Right stick | Three clicks |\n| --- | --- | --- | --- |\n");
     for r in &TABLE {
@@ -261,11 +261,11 @@ pub fn page() -> String {
         };
         out += &format!("| {} | {} | {} | {} |\n", r.text, cell(0), cell(1), cell(2));
     }
-    out += "\n| On the course | Keyboard |\n| --- | --- |\n";
+    let mut keys = String::from("| On the course | Keyboard |\n| --- | --- |\n");
     for r in TABLE.iter().filter(|r| !r.key.is_empty()) {
-        out += &format!("| {} | {} |\n", r.text, r.key);
+        keys += &format!("| {} | {} |\n", r.text, r.key);
     }
-    out
+    [out, keys]
 }
 
 #[cfg(test)]
@@ -274,8 +274,10 @@ mod tests {
 
     #[test]
     fn the_docs_say_what_the_buttons_do() {
-        let docs = include_str!("../../../../docs/controller.md");
-        assert!(docs.contains(&page()), "docs/controller.md needs these tables:\n\n{}", page());
+        let docs = include_str!("../../../../docs/manual.md");
+        for page in pages() {
+            assert!(docs.contains(&page), "docs/manual.md needs this table:\n\n{page}");
+        }
     }
 
     #[test]

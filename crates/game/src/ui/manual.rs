@@ -4,7 +4,14 @@
 
 use super::{fits::*, *};
 use fairwhirl_content::{HoleMap, bot::Bag, golfers::MAX_LEVEL, hole_seed};
-use fairwhirl_core::{Club, Surface, progress::Metric, swing::Skill, units::YARD};
+use fairwhirl_core::{
+    Air, Club, Rng, Sim, Surface,
+    ground::Flat,
+    progress::Metric,
+    swing::{Intent, Situation, Skill, Stance, Strike, resolve},
+    units::YARD,
+};
+use glam::{DVec2, DVec3};
 use std::collections::BTreeSet;
 
 const BOOK: &str = include_str!("../../../../docs/manual.md");
@@ -62,6 +69,40 @@ fn the_manual_has_the_numbers_of_the_game() {
     want.push(format!("There are {} medals", medals.len()));
     let bad = missing(want);
     assert!(bad.is_empty(), "docs/manual.md needs these lines:\n{bad}");
+}
+
+/// The yards in the chapters about the boost and the spin in the air, a driver in Juno's hands.
+#[test]
+fn the_manual_tells_what_boost_and_spin_bring() {
+    let skill = Skill { control: 1.0, ..fairwhirl_content::golfers()[0].skill(1) };
+    let still = (Stance::default(), Intent::default(), Assist::Relaxed);
+    let hit = |boost: f64, line: f64, push: DVec2| {
+        let strike = Strike { power: 1.0, boost, line, ..default() };
+        let sit = Situation { club: Club::Driver, lie: Surface::Tee, stance: still.0, skill, intent: still.1, assist: still.2 };
+        let (l, _) = resolve(&strike, &sit, &mut Rng::new(1));
+        let (ground, mut n) = (Flat(Surface::Fairway), 0);
+        let mut sim = Sim::new(DVec3::Y * 0.035, l, 0.0, Air::default(), None);
+        while !sim.ball.phase.done() {
+            sim.step(&ground, &mut |_| {});
+            n += 1;
+            if n == 200 {
+                sim.turn(push);
+            }
+        }
+        (sim.total() / YARD, sim.ball.pos.x / YARD)
+    };
+    let (plain, none) = (hit(0.0, 0.0, DVec2::ZERO).0, DVec2::ZERO);
+    let near = |v: f64, told: f64, words: &str| {
+        assert!((v - told).abs() < told * 0.2 + 1.0, "{words}: {v:.1} yards");
+        assert!(BOOK.contains(words), "docs/manual.md does not say: {words}");
+    };
+    let boosted = hit(1.0, 0.0, none).0;
+    near(boosted - plain, 15.0, "goes about 15 yards further");
+    near(plain - hit(0.0, 6.0, none).0, 7.0, "A slant that costs you 7 yards");
+    near(boosted - hit(1.0, 6.0, none).0, 40.0, "now costs 40");
+    near(hit(0.0, 0.0, DVec2::X).1, 15.0, "| To a side | Bends that way | About 15 yards |");
+    near(hit(0.0, 0.0, DVec2::Y).0 - plain, 4.0, "| Forward | Runs on | About 4 yards |");
+    near(plain - hit(0.0, 0.0, -DVec2::Y).0, 8.0, "| Back | Stops sooner | About 8 yards |");
 }
 
 /// The first words in everything of one kind that can be chosen on the page.
