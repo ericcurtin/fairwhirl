@@ -48,7 +48,7 @@ impl Packed {
         if w == 0 || h == 0 || !w.is_multiple_of(4) || !h.is_multiple_of(4) || px.len() != (w * h * 4) as usize {
             return None;
         }
-        let (all, levels) = chain(px, w as usize, h as usize, leaves);
+        let (all, levels) = chain(px.to_vec(), w as usize, h as usize, leaves);
         let (mut out, mut from) = (vec![], 0);
         for (w, h) in sizes(w, h, levels) {
             let level = &all[from..from + w * h * 4];

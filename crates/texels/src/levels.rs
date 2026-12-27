@@ -35,12 +35,22 @@ fn coverage(px: &[u8], scale: f32) -> f32 {
 
 /// All levels one after another, and how many. With `leaves` whatever has holes keeps its density as
 /// it shrinks. Icons and the like must not: they would turn pale.
-pub fn chain(base: &[u8], w: usize, h: usize, leaves: bool) -> (Vec<u8>, u32) {
+///
+/// The largest pictures have 64 MB, so there is no second copy of one on the way.
+pub fn chain(base: Vec<u8>, w: usize, h: usize, leaves: bool) -> (Vec<u8>, u32) {
     let cutout = base.chunks_exact(4).any(|p| p[3] < 250);
-    let want = if cutout { coverage(base, 1.0) } else { 1.0 };
-    let (mut all, mut level, mut lw, mut lh, mut n) = (base.to_vec(), base.to_vec(), w, h, 1);
+    let want = if cutout { coverage(&base, 1.0) } else { 1.0 };
+    let (mut lw, mut lh) = (w, h);
+    let mut rest = 0;
     while lw > 1 || lh > 1 {
-        level = halve(&level, lw, lh, cutout);
+        (lw, lh) = ((lw / 2).max(1), (lh / 2).max(1));
+        rest += lw * lh * 4;
+    }
+    let mut all = base;
+    all.reserve_exact(rest);
+    let (mut level, mut lw, mut lh, mut n) = (vec![], w, h, 1);
+    while lw > 1 || lh > 1 {
+        level = halve(if n == 1 { &all } else { &level }, lw, lh, cutout);
         (lw, lh) = ((lw / 2).max(1), (lh / 2).max(1));
         n += 1;
         if leaves && cutout && lw * lh > 16 {
@@ -69,7 +79,7 @@ mod tests {
         for (i, p) in px.chunks_exact_mut(4).enumerate() {
             p[3] = if i % 4 == 0 { 255 } else { 0 };
         }
-        let (all, n) = chain(&px, 64, 32, true);
+        let (all, n) = chain(px, 64, 32, true);
         assert_eq!(n, 7);
         let texels: usize = [64 * 32, 32 * 16, 16 * 8, 8 * 4, 4 * 2, 2, 1].iter().sum();
         assert_eq!(all.len(), texels * 4);
@@ -82,7 +92,7 @@ mod tests {
         for (i, p) in px.chunks_exact_mut(4).enumerate() {
             p[3] = if i % 32 < 16 { 255 } else { 0 };
         }
-        let (all, _) = chain(&px, 32, 32, false);
+        let (all, _) = chain(px, 32, 32, false);
         let levels = [32 * 32, 16 * 16, 8 * 8, 4 * 4];
         for n in 1..levels.len() {
             let from: usize = levels[..n].iter().sum();

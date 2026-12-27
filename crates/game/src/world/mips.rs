@@ -86,7 +86,8 @@ fn complete(img: &mut Image, file: &Path) {
     for t in 0..times {
         small = Some(halve(small.as_deref().unwrap_or(data), w >> t, h >> t, holes));
     }
-    let (all, n) = chain(small.as_deref().unwrap_or(data), w >> times, h >> times, true);
+    let first = small.or_else(|| img.data.take()).unwrap_or_default();
+    let (all, n) = chain(first, w >> times, h >> times, true);
     let clamp = matches!(&img.sampler, ImageSampler::Descriptor(s) if s.address_mode_u == ImageAddressMode::ClampToEdge);
     img.data = Some(all);
     (img.texture_descriptor.size.width, img.texture_descriptor.size.height) = ((w >> times) as u32, (h >> times) as u32);
@@ -175,19 +176,26 @@ impl GltfExtensionHandler for Inside {
             return;
         }
         let file = at.path().path().to_path_buf();
-        let found = (0..).map_while(|i| {
-            let name = GltfAssetLabel::Texture(i).to_string();
-            at.get_labeled(&name).and_then(|a| a.get::<Image>()).cloned().map(|img| (name, img))
-        });
-        let mut found: Vec<_> = found.collect();
-        std::thread::scope(|s| {
-            for (_, img) in &mut found {
-                let file = &file;
-                s.spawn(move || complete(img, file));
+        // Each needs room for a copy of itself, so not all of a golfer's come at the same time.
+        for first in (0..).step_by(4) {
+            let found = (first..first + 4).map_while(|i| {
+                let name = GltfAssetLabel::Texture(i).to_string();
+                at.get_labeled(&name).and_then(|a| a.get::<Image>()).cloned().map(|img| (name, img))
+            });
+            let mut found: Vec<_> = found.collect();
+            std::thread::scope(|s| {
+                for (_, img) in &mut found {
+                    let file = &file;
+                    s.spawn(move || complete(img, file));
+                }
+            });
+            let last = found.len() < 4;
+            for (name, img) in found {
+                at.add_labeled_asset(name, img);
             }
-        });
-        for (name, img) in found {
-            at.add_labeled_asset(name, img);
+            if last {
+                break;
+            }
         }
     }
 }
