@@ -275,6 +275,8 @@ impl Plugin for PacePlugin {
         let late = if crate::bundle::lean() { 40.0 } else { 25.0 };
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             r.add_systems(Render, draws.in_set(RenderSystems::PrepareBindGroups));
+            #[cfg(feature = "steps")]
+            r.add_systems(Render, (|| crate::steps::picture(true)).in_set(RenderSystems::PostCleanup));
         }
         if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
             app.add_plugins(RenderDiagnosticsPlugin);
@@ -298,6 +300,8 @@ impl Plugin for PacePlugin {
                     s.0.extend(&gaps);
                     s.1 = beat;
                 }
+                #[cfg(feature = "steps")]
+                crate::steps::picture(false);
                 let ms = (now - last).as_secs_f32() * 1000.0;
                 last = now;
                 part.push(ms);
@@ -311,6 +315,8 @@ impl Plugin for PacePlugin {
                         say(&busy);
                         costs(&store);
                     }
+                    #[cfg(feature = "steps")]
+                    crate::steps::heaviest(if name == "-" { 0 } else { 24 }).iter().for_each(|l| info!("heavy in {name}: {l}"));
                     then = threads();
                     part.clear();
                     loads.clear();
@@ -352,6 +358,11 @@ impl Plugin for PacePlugin {
                         pipes.waiting(),
                         list.join(", ")
                     );
+                    // The picture before may be drawn at the same time.
+                    #[cfg(feature = "steps")]
+                    if let Some(l) = crate::steps::told(now - std::time::Duration::from_secs_f32(ms / 1000.0 + 0.02), 0.8, 14) {
+                        info!("steps {at:6.2} s: {l}");
+                    }
                 }
             })
             .after(beat::Waits),

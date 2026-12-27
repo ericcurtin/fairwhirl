@@ -40,6 +40,8 @@ mod smaller;
 #[cfg(feature = "desktop")]
 mod speaker;
 mod splash;
+#[cfg(feature = "steps")]
+mod steps;
 mod still;
 mod store;
 mod studio;

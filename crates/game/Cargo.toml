@@ -21,6 +21,8 @@ desktop = [
 ]
 # Android loads a library, not a program: the same code, built only on request.
 android = []
+# Names the steps that make a picture late, see `steps.rs`. For measuring only.
+steps = ["bevy/debug", "bevy/trace"]
 
 [dependencies]
 bevy.workspace = true

@@ -60,6 +60,9 @@ impl<S: Subscriber> Layer<S> for Keep {
 
 /// Listens to the log.
 pub fn layer(_: &mut App) -> Option<BoxedLayer> {
+    #[cfg(feature = "steps")]
+    return Some(Box::new(vec![Box::new(Keep) as BoxedLayer, Box::new(crate::steps::Steps)]));
+    #[cfg(not(feature = "steps"))]
     Some(Box::new(Keep))
 }
 
