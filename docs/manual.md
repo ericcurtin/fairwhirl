@@ -679,8 +679,8 @@ There are 64 medals. The numbers are the steps from bronze upwards.
 | --- | --- | --- |
 | First Swing | Take … swings | 1, 100, 500, 2000, 10000 |
 | Good Hands | Make … good strikes | 10, 100, 500, 2000 |
-| Pure | Strike … pure shots | 1, 25, 150, 600 |
-| In the Zone | … pure shots in a row | 2, 4, 7 |
+| Pure | Strike … pure shots | 1, 10, 50, 200 |
+| In the Zone | … pure shots in a row | 2, 3, 4 |
 | Signed Card | Finish … full rounds | 1, 10, 50, 150 |
 | Eighteen and Counting | Finish … holes | 9, 90, 360, 1800 |
 | Steady As She Goes | Make … pars | 1, 25, 150, 600 |
@@ -730,7 +730,7 @@ There are 64 medals. The numbers are the steps from bronze upwards.
 | First to the Tee | Finish … rounds | 300, 600 |
 | Straight Arrow | Hit … fairways | 2500 |
 | Pinpoint | Reach … greens in regulation | 2500 |
-| Goldsmith | Strike … pure shots | 2000, 5000 |
+| Goldsmith | Strike … pure shots | 700, 1700 |
 | Clocked In | Play for … minutes | 15000 |
 | Side Quest | Complete … weekly challenges | 100, 200 |
 | Local Legend | Reach level … | 75, 100 |
