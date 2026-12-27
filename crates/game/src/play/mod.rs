@@ -23,7 +23,7 @@ use fairwhirl_content::{
     golfers::SwingStyle,
 };
 use fairwhirl_core::{
-    Air, BallEvent, Club, Launch, Rng, Sim, Surface,
+    Air, BallEvent, Club, Ground, Launch, Rng, Sim, Surface,
     bests::{Kind, Size, What},
     flight::Turf,
     ground::Lies,
@@ -112,15 +112,43 @@ pub struct Ahead {
     pub end_time: f64,
     pub land_time: f64,
     pub land: DVec3,
+    /// From when on nothing more is decided: it only rolls out.
+    pub quiet: f64,
+}
+
+/// Seconds after the landing that are always seen as they are, and metres to the flag and to water.
+const FRESH: f64 = 2.0;
+const NEAR_PIN: f64 = 25.0;
+const NEAR_WATER: f64 = 8.0;
+/// How much faster a ball that only rolls out is shown, at most, and the metres at the end that are not.
+const HASTE: f32 = 3.0;
+const LAST: f32 = 1.0;
+
+/// Whether something can still happen to a ball at `p`.
+fn eventful(map: &HoleMap, p: DVec3) -> bool {
+    let wet = |far: f64| {
+        (0..8).any(|i| {
+            let q = p.xz() + DVec2::from_angle(i as f64 * std::f64::consts::FRAC_PI_4) * far;
+            map.water(q.x, q.y).is_some()
+        })
+    };
+    p.xz().distance(map.pin) < NEAR_PIN || map.surface(p.x, p.z) == Surface::Sand || wet(NEAR_WATER) || wet(NEAR_WATER * 0.5)
 }
 
 impl Ahead {
     fn of(mut sim: Sim, map: &HoleMap) -> Self {
-        let mut land_time = None;
+        let (mut land_time, mut quiet, mut look) = (None, 0.0f64, 0.0);
         while !sim.ball.phase.done() {
             sim.step(map, &mut |_| {});
             if sim.landed.is_some() && land_time.is_none() {
                 land_time = Some(sim.time);
+                quiet = sim.time + FRESH;
+            }
+            if land_time.is_some() && sim.time >= look {
+                look = sim.time + 0.1;
+                if eventful(map, sim.ball.pos) {
+                    quiet = quiet.max(sim.time + 0.3);
+                }
             }
         }
         Self {
@@ -128,6 +156,7 @@ impl Ahead {
             end_time: sim.time,
             land_time: land_time.unwrap_or(sim.time),
             land: sim.landed.unwrap_or(sim.ball.pos),
+            quiet: if land_time.is_some() { quiet } else { sim.time },
         }
     }
 }
@@ -151,6 +180,7 @@ pub struct Live {
     pub end_time: f64,
     pub land_time: f64,
     pub land: DVec3,
+    pub quiet: f64,
     pub measured: Option<Reading>,
     pub before: DVec3,
     /// How the player has turned it in the air so far.
@@ -161,9 +191,20 @@ pub struct Live {
 }
 
 impl Live {
+    /// How fast its time runs on screen: a ball that only rolls out does so faster, but for the last metre. It stops at
+    /// the same place. Real balls and putts always take their time.
+    pub fn pace(&self) -> f32 {
+        if self.club == Club::Putter || self.measured.is_some() {
+            return 1.0;
+        }
+        let ease = |x: f32| x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
+        let left = self.sim.ball.pos.xz().distance(self.end.xz()) as f32;
+        1.0 + (HASTE - 1.0) * ease((self.sim.time - self.quiet) as f32 / 0.9) * ease((left - LAST) / 1.4)
+    }
+
     /// A ball that sets off, with the end of its way worked out.
     pub fn new(sim: Sim, map: &HoleMap) -> Self {
-        let Ahead { end, end_time, land_time, land } = Ahead::of(sim.clone(), map);
+        let Ahead { end, end_time, land_time, land, quiet } = Ahead::of(sim.clone(), map);
         Self {
             path: vec![sim.ball.pos.as_vec3()],
             times: vec![0.0],
@@ -171,6 +212,7 @@ impl Live {
             end_time,
             land_time,
             land,
+            quiet,
             twist: DVec2::ZERO,
             before: sim.ball.pos,
             sim,
@@ -518,9 +560,70 @@ mod tests {
     use crate::roster::Roster;
     use bevy::ecs::system::RunSystemOnce;
     use fairwhirl_core::{
+        STEP,
         progress::Metric,
-        round::{Card, HoleResult, Putting},
+        round::{Card, HoleResult, PuttRule, Putting},
+        swing::{Situation, resolve},
     };
+
+    /// A good player on every hole: the ball stops at the same place to the last bit, in less time, and nothing is
+    /// hurried near the flag or the water, or at the end.
+    #[test]
+    fn a_ball_that_only_rolls_out_does_so_faster() {
+        let c = &fairwhirl_content::courses()[0];
+        let g = fairwhirl_content::golfers().into_iter().find(|g| g.id == "juno").unwrap();
+        let bag = Bag::new(g.skill(10));
+        let (mut whole, mut shown, mut shots, mut most) = (0.0, 0.0, 0u64, 0.0f64);
+        let mut drives = (0.0, 0.0, 0);
+        for (i, h) in c.holes.iter().enumerate() {
+            let map = HoleMap::new(h, fairwhirl_content::hole_seed(c, i), 0);
+            let mut play = HolePlay::new(map.facts());
+            while play.finished.is_none() {
+                let p = bot::plan(&map, play.ball, play.lie, &bag, Air::default(), false);
+                let strike = Strike { power: p.power, ..default() };
+                let sit = Situation {
+                    club: p.club,
+                    lie: play.lie,
+                    stance: bot::stance(&map, play.ball, p.heading),
+                    skill: bag.skill,
+                    intent: default(),
+                    assist: default(),
+                    kind: ShotKind::Full,
+                };
+                let (l, _) = resolve(&strike, &sit, &mut Rng::new(shots));
+                let sim = Sim::new(play.ball, l, p.heading, Air::default(), Some(map.pin));
+                let mut plain = sim.clone();
+                plain.finish(&map);
+                let mut live = Live::new(sim, &map);
+                live.club = p.club;
+                let (mut t, mut spare) = (0.0, 0.0);
+                while !live.sim.ball.phase.done() {
+                    let pace = live.pace();
+                    let at = live.sim.ball.pos;
+                    let near = at.xz().distance(map.pin) < NEAR_PIN - 1.0 || at.xz().distance(live.end.xz()) < LAST as f64;
+                    assert!((1.0..=HASTE).contains(&pace) && (!near || pace == 1.0), "hole {}: {pace} at {at}", i + 1);
+                    spare += pace as f64 / 60.0;
+                    while spare >= STEP && !live.sim.ball.phase.done() {
+                        spare -= STEP;
+                        live.sim.step(&map, &mut |_| {});
+                    }
+                    t += 1.0 / 60.0;
+                }
+                assert_eq!(live.sim.ball.pos.to_array().map(f64::to_bits), plain.ball.pos.to_array().map(f64::to_bits));
+                (whole, shown, shots) = (whole + plain.time, shown + t, shots + 1);
+                most = most.max(plain.time - t);
+                if play.strokes == 0 && h.par > 3 {
+                    let ground = plain.time - live.land_time;
+                    drives = (drives.0 + ground, drives.1 + ground - (plain.time - t), drives.2 + 1);
+                }
+                play.apply(&live.sim, p.club, &l, p.heading, &map, PuttRule { putting: Putting::None, ..default() });
+            }
+        }
+        println!("{shots} shots, {whole:.0} s on their way, {shown:.0} s as shown, at most {most:.1} s less for one");
+        let n = drives.2 as f64;
+        println!("{n} drives roll {:.1} s each, {:.1} s as shown", drives.0 / n, drives.1 / n);
+        assert!(shown < whole - 30.0, "{whole:.0} {shown:.0}");
+    }
 
     /// Two friends take turns: each hole goes into the book of whoever played it.
     #[test]

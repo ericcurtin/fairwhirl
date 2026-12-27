@@ -1149,7 +1149,7 @@ mod tests {
             let (mut worst, mut blind) = (std::collections::BTreeMap::<&str, (f32, f32)>::new(), 0.0);
             let mut cuts = 0;
             while !l.sim.ball.phase.done() {
-                (0..(FRAME as f64 / STEP) as usize).for_each(|_| {
+                (0..((FRAME * l.pace()) as f64 / STEP) as usize).for_each(|_| {
                     if !l.sim.ball.phase.done() {
                         l.sim.step(map, &mut |_| {})
                     }

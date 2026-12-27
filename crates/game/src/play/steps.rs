@@ -896,7 +896,7 @@ pub fn fly(game: Option<ResMut<Game>>, hud: Res<Hud>, time: Res<Time>, mut momen
     if let Some(a) = g.ahead.as_mut().and_then(|t| block_on(poll_once(t))) {
         g.ahead = None;
         if let Some(l) = &mut g.live {
-            (l.end, l.end_time, l.land, l.land_time) = (a.end, a.end_time, a.land, a.land_time);
+            (l.end, l.end_time, l.land, l.land_time, l.quiet) = (a.end, a.end_time, a.land, a.land_time, a.quiet);
         }
     }
     let Some(l) = &mut g.live else { return };
@@ -906,7 +906,7 @@ pub fn fly(game: Option<ResMut<Game>>, hud: Res<Hud>, time: Res<Time>, mut momen
         l.freeze -= used;
         dt -= used;
     }
-    l.spare += dt as f64;
+    l.spare += (dt * l.pace()) as f64;
     // At the step of its time, whatever the length of the frame.
     let until = l.sim.time + l.spare;
     let mut pushes = g.pushes.drain(..).map(|p| (until - p.ago, p.way)).peekable();
