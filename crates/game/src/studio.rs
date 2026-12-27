@@ -110,6 +110,8 @@ pub struct Args {
     pub split: bool,
     /// See `handheld.rs`.
     pub handheld: bool,
+    /// Get the newest version instead of playing.
+    pub update: bool,
     pub help: bool,
 }
 
@@ -132,6 +134,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --memory      log the memory in use every ten seconds
   --shaders FILE
                 list the shaders that were needed, for `cargo xtask shaders`
+  --update      get the newest version and end, --version says which one this is
   --watch       log what must never be seen, such as a club in somebody
 Settings and progress live in the user data folder, or in FAIRWHIRL_DATA.";
 
@@ -173,6 +176,7 @@ impl Args {
             sort: false,
             split: false,
             handheld: false,
+            update: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -217,6 +221,12 @@ impl Args {
                 "--watch" => a.watch = true,
                 "--windowed" => a.windowed = Some(true),
                 "--fullscreen" => a.windowed = Some(false),
+                "--update" => a.update = true,
+                "--version" => {
+                    println!("{}", crate::VERSION);
+                    a.help = true;
+                    return a;
+                }
                 "--help" | "-h" => a.help = true,
                 _ => eprintln!("unknown option {k}, see --help"),
             }
@@ -1301,7 +1311,7 @@ fn tap(w: &mut World, said: &str) {
 
 fn monkey(w: &mut World, pick: f64) {
     let mut all = buttons(w);
-    all.retain(|b| !matches!(b.0, ui::Tap::Quit | ui::Tap::Export(_) | ui::Tap::Spin));
+    all.retain(|b| !matches!(b.0, ui::Tap::Quit | ui::Tap::Update | ui::Tap::Export(_) | ui::Tap::Spin));
     if let Some((tap, said)) = all.get((pick * all.len() as f64) as usize) {
         info!("monkey: {tap:?} {said}");
         w.write_message(ui::Tapped(*tap));

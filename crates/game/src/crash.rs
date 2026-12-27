@@ -104,7 +104,12 @@ pub fn guard() {
         if let (true, Some(by), Ok(own)) = (cfg!(windows), next, std::env::current_exe()) {
             let mut c = std::process::Command::new(own);
             c.args(std::env::args_os().skip(1)).env("WGPU_BACKEND", by).env(AGAIN, by);
-            if c.spawn().is_ok() {
+            if crate::update::on_trial() {
+                // Somebody waits for this program to see whether the new version works.
+                if let Ok(end) = c.status() {
+                    std::process::exit(end.code().unwrap_or(101));
+                }
+            } else if c.spawn().is_ok() {
                 std::process::exit(101);
             }
         }

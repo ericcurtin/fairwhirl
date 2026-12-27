@@ -197,6 +197,7 @@ pub struct Settings {
     /// Metres above the sea where you play, for a monitor that wants it.
     pub altitude: f64,
     pub conditions: Conditions,
+    pub updates: Updates,
     /// What each golfer wears, by golfer.
     pub outfits: BTreeMap<String, u8>,
 }
@@ -271,6 +272,7 @@ impl Default for Settings {
             tee_distance: None,
             altitude: 0.0,
             conditions: Conditions::default(),
+            updates: default(),
             outfits: default(),
         }
     }
@@ -290,6 +292,19 @@ impl Short {
     pub fn on(self, with_sensor: bool) -> bool {
         self == Short::Always || self == Short::Screen && !with_sensor
     }
+}
+
+/// Whether newer versions come by themselves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Updates {
+    #[default]
+    Automatic,
+    Ask,
+    Off,
+}
+
+impl Updates {
+    pub const ALL: [Self; 3] = [Self::Automatic, Self::Ask, Self::Off];
 }
 
 /// How to swing. Mouse and touch always drag, but for the clicks. The keyboard always clicks.

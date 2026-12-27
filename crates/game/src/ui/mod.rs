@@ -25,7 +25,7 @@ use crate::world::mips::blocks;
 use crate::{
     app::{
         Act, Book, CREW, Colours, Hud, MeterSide, Mode, Monitor, Plan, Play, Profile, Round, Scheme, Screen, Seat, SensorKind,
-        Short, Stage, Toast, ToastKind,
+        Short, Stage, Toast, ToastKind, Updates,
     },
     camera::Front,
     insets::Insets,
@@ -34,6 +34,7 @@ use crate::{
     quality::Tier,
     roster::Roster,
     store::{Folder, Line},
+    update::News,
 };
 use bevy::{
     image::CompressedImageFormatSupport,
@@ -122,6 +123,8 @@ pub enum Tap {
     Help,
     /// The booklet, in the browser.
     Manual,
+    /// Look for a newer version, get it, or start it.
+    Update,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,6 +158,7 @@ pub enum Opt {
     Lies,
     StandardDay,
     Lan,
+    Updates,
     Goal(u8),
 }
 
@@ -266,6 +270,7 @@ pub struct Ctx<'a> {
     pub round: Option<&'a Round>,
     pub monitor: &'a Monitor,
     pub g: &'a Gallery,
+    pub news: &'a News,
 }
 
 #[derive(Component)]
@@ -683,7 +688,7 @@ fn pages(
     screen: Res<State<Screen>>,
     (t, book, me, crew, desk): (Res<Theme>, Res<Book>, Res<Profile>, Res<Roster>, Res<Desk>),
     (hud, monitor, g): (Res<Hud>, Res<Monitor>, Res<Gallery>),
-    round: Option<Res<Round>>,
+    (round, versions): (Option<Res<Round>>, Res<News>),
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
     mut last: Local<(Option<Screen>, bool, u8)>,
@@ -700,6 +705,7 @@ fn pages(
         || desk.is_changed()
         || g.is_changed()
         || live
+        || (matches!(s, Screen::Title | Screen::Settings) && versions.is_changed())
         || round_new)
     {
         return;
@@ -723,6 +729,7 @@ fn pages(
         round: round.as_deref(),
         monitor: &monitor,
         g: &g,
+        news: &versions,
     };
     let build: fn(&mut Kids, &Ctx) = match s {
         Screen::Loading => menus::loading,
@@ -780,7 +787,7 @@ fn serve(
     mut sounds: MessageWriter<Play>,
     mut exit: MessageWriter<AppExit>,
     mut fire: MessageWriter<crate::sensor::Fire>,
-    (mut focus, pads): (ResMut<Focus>, Res<Pads>),
+    (mut focus, pads, news): (ResMut<Focus>, Res<Pads>, Res<News>),
 ) {
     for Tapped(tap) in taps.read().copied() {
         let mut go = |s: Screen| next.set(s);
@@ -1123,6 +1130,11 @@ fn serve(
             }
             Tap::Spin => {}
             Tap::Help => desk.help = !desk.help,
+            Tap::Update => {
+                if crate::update::press(&news) {
+                    exit.write(AppExit::Success);
+                }
+            }
             Tap::Manual => {
                 if !crate::platform::here().browse(&crate::manual()) {
                     let text = "github.com/ericcurtin/fairwhirl, docs, manual".into();
@@ -1187,6 +1199,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::StandardDay => s.conditions = default(),
         Opt::Altitude => s.altitude = (s.altitude + by as f64 * 100.0).clamp(0.0, 3000.0),
         Opt::Lan => s.lan = !s.lan,
+        Opt::Updates => s.updates = step(&Updates::ALL, s.updates, by),
         Opt::Goal(i) => {
             let g = &mut me.progress.goals;
             let v = |now: u32, unit: u32, lo: u32, hi: u32| (now as i32 + by * unit as i32).clamp(lo as i32, hi as i32) as u32;

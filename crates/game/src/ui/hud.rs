@@ -1972,6 +1972,7 @@ fn over(
         round: round.as_deref(),
         monitor: &monitor,
         g: &g,
+        news: &crate::update::News::None,
     };
     commands.spawn((OverRoot, Top, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
 }

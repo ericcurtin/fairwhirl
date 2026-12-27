@@ -11,16 +11,18 @@ pub fn folder() -> String {
     crate::platform::here().assets()
 }
 
-/// `FAIRWHIRL_ASSETS`, then `assets` beside the program, then `assets` here.
+/// `FAIRWHIRL_ASSETS`, then `assets` beside the program or where an update has put them, then
+/// `assets` here.
 pub fn usual() -> String {
     if cfg!(any(target_os = "android")) {
         return "assets".into();
     }
     let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("assets")));
     let mac = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("../Resources/assets")));
+    let newer = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join(format!("v{}/assets", crate::VERSION))));
     let named = std::env::var_os("FAIRWHIRL_ASSETS").map(PathBuf::from);
     let there = |p: &PathBuf| p.join("sky/sky.json").exists();
-    [named, beside, mac, Some(PathBuf::from("assets"))]
+    [named, newer, beside, mac, Some(PathBuf::from("assets"))]
         .into_iter()
         .flatten()
         .find(there)

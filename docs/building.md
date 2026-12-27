@@ -130,6 +130,8 @@ There is nothing to do by hand. When every job of a CI run on `main` is green, t
 - **Version:** one more than the last release. To begin a new series, raise `version` in `Cargo.toml`, for example to `0.2.0`. `FAIRWHIRL_VERSION` tells the build, and `.github/version.sh` works it out.
 - **Manual:** [manual.md](manual.md) describes what players see. A test compares its tables and names with the game; the words around them are yours to keep true.
 - **Notes:** `.github/release-notes.md`. Keep the known faults true in the same commit that changes them.
+- **Updates:** `publish` cuts the packages into pieces and writes `update.txt`, which the game reads, see `crates/update`. Pieces that an older release has are not uploaded again. **Never delete a release that has `fairwhirl-pieces.bin`:** newer ones refer to it. `publish` stops if such a piece is missing. Afterwards the release before gets the new one by itself on Linux and Windows, as a test.
+- **Key of the updates:** the secret `FAIRWHIRL_UPDATE_KEY`, an ed25519 key as PEM. The game knows its public half and that of a reserve key (`crates/update/src/keys.rs`). If it is lost, sign with the reserve key and put a new pair into the game.
 - **Android key:** the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASS`. It has to stay the same for ever, or phones refuse the update. CI compares its fingerprint.
 - **A rerun** never makes a second release, and never puts an older commit in front.
 
@@ -140,3 +142,11 @@ cargo xtask check
 cargo xtask notices
 cargo deny check licenses
 ```
+
+### Trying an update
+
+Set these while you build two versions with `cargo xtask package`, with another `FAIRWHIRL_VERSION` each. They then look at your own server and trust your own key and certificate. Never set them for a release.
+
+- `FAIRWHIRL_TEST_RELEASES`: the address instead of `https://github.com/ericcurtin/fairwhirl/releases`
+- `FAIRWHIRL_TEST_KEY`: the public key, base64
+- `FAIRWHIRL_TEST_CERT`: the path of the server's certificate (DER) on the machine that plays

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "fairwhirl-update"
+description = "Finds, fetches and puts in place newer versions of Fairwhirl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = ["make"]
+# Makes what the game reads: the pieces and the signed list of a release. The game goes without.
+make = ["fairwhirl-pack/make"]
+
+[dependencies]
+base64 = "0.22"
+fairwhirl-pack = { workspace = true, features = ["std"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { workspace = true, features = ["std"] }
+serde_json = { workspace = true, features = ["std"] }
+
+# The certificates that the system trusts. Android has them in a folder.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier = "0.7"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+
+[[bin]]
+name = "updates"
+required-features = ["make"]
+
+# Plays the game itself: it is copied, and the copies update each other.
+[[test]]
+name = "swap"
+harness = false
+required-features = ["make"]
+
+[[test]]
+name = "fetch"
+required-features = ["make"]

@@ -25,6 +25,13 @@ CloseApplications=yes
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\assets"
+Type: filesandordirs; Name: "{app}\v*"
+
+; An update puts new versions into folders of their own, see crates/update.
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\assets"
+Type: filesandordirs; Name: "{app}\v*"
+Type: files; Name: "{app}\fairwhirl.exe"
 
 [Files]
 Source: "{#From}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion

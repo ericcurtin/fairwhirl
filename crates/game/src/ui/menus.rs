@@ -3,8 +3,9 @@
 
 use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::Icon, kit::*};
 use crate::{
-    app::{Colours, MeterSide, Scheme, Screen, SensorKind, Short, today},
+    app::{Colours, MeterSide, Scheme, Screen, SensorKind, Short, Updates, today},
     sensor, splash,
+    update::News,
 };
 use bevy::prelude::*;
 use fairwhirl_content::golfers::{Golfer, MAX_LEVEL};
@@ -173,7 +174,8 @@ pub fn title(p: &mut Kids, c: &Ctx) {
         });
     });
     p.spawn(pinned(Node { right: px(t.edge), bottom: px(14), ..default() })).with_children(|p| {
-        over(p, t, format!("Version {}", crate::VERSION), SMALL, Face::Semi, fade(WHITE, 0.85));
+        let next = if let News::Ready(v) = c.news { format!(", {v} is ready") } else { default() };
+        over(p, t, format!("Version {}{next}", crate::VERSION), SMALL, Face::Semi, fade(WHITE, 0.85));
     });
 }
 
@@ -794,6 +796,15 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         if s.colours == Colours::Safe { "Colour-blind safe" } else { "Standard" },
                         Opt::Colours,
                     );
+                    let mode = match s.updates {
+                        Updates::Automatic => "Automatic",
+                        Updates::Ask => "Ask me",
+                        Updates::Off => "Off",
+                    };
+                    one("Updates", &c.news.line(s.updates), mode, Opt::Updates);
+                    if let Some(b) = c.news.button() {
+                        button(p, t, Style::Light, None, b, Tap::Update);
+                    }
                 }
                 _ => {
                     let g = &c.me.progress.goals;

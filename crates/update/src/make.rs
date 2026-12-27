@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Makes the update of a release from its packages.
+
+use crate::{
+    Block, FORM, Fault, File, Head, List, Named, PIECES, Result, Sum, Version, cut,
+    list::{MOST_HEAD, MOST_LIST, safe},
+    sum::Summer,
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use fairwhirl_pack::{self as pack, Kind, Reader, WIDE, WINDOW};
+use ring::signature::{Ed25519KeyPair, KeyPair};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    fs,
+    io::{Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    thread,
+};
+
+/// Bytes in a block before it is packed. Larger ones pack a little better, but more of them is
+/// fetched in vain by somebody who needs only a part. A program is always one block.
+const BLOCK: usize = 16 << 20;
+
+pub struct Key(Ed25519KeyPair);
+
+impl Key {
+    /// Reads what `openssl genpkey -algorithm ed25519` writes.
+    pub fn read(pem: &str) -> Result<Self> {
+        let bad = || Fault::Bad("not an ed25519 key".into());
+        let inner: String = pem.lines().map(str::trim).filter(|l| !l.starts_with("---")).collect();
+        let der = STANDARD.decode(inner).map_err(|_| bad())?;
+        Ed25519KeyPair::from_pkcs8_maybe_unchecked(&der).map(Self).map_err(|_| bad())
+    }
+
+    pub fn public(&self) -> String {
+        STANDARD.encode(self.0.public_key())
+    }
+
+    pub fn sign(&self, text: &[u8]) -> Vec<u8> {
+        let mut all = STANDARD.encode(self.0.sign(text)).into_bytes();
+        all.push(b'\n');
+        all.extend(text);
+        all
+    }
+}
+
+/// The lists of the last release, or none if there is no `update.txt`.
+pub fn last(dir: &Path, keys: &[&str]) -> Result<Vec<List>> {
+    let head = dir.join("update.txt");
+    if !head.exists() {
+        return Ok(Vec::new());
+    }
+    let read = |n: &Named| {
+        let text = fs::read(dir.join(&n.file))?;
+        if Sum::of(&text) == n.sha256 { List::read(&text, n) } else { Err(Fault::Bad(n.file.clone())) }
+    };
+    Head::read(&fs::read(head)?, keys)?.packages.values().flatten().filter(|n| n.form == FORM).map(read).collect()
+}
+
+/// A package and where its files are now.
+pub struct Package {
+    name: String,
+    files: Vec<(String, PathBuf)>,
+}
+
+impl Package {
+    pub fn read(name: &str, path: &Path) -> Result<Self> {
+        let mut files = Vec::new();
+        if path.is_dir() {
+            walk(path, "", &mut files)?;
+            files.sort();
+        } else {
+            files.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), path.into()));
+        }
+        Ok(Self { name: name.into(), files })
+    }
+
+    fn program(&self, path: &str) -> bool {
+        self.files.len() == 1 || matches!(path.rsplit('/').next(), Some("fairwhirl" | "fairwhirl.exe"))
+    }
+}
+
+fn walk(dir: &Path, top: &str, all: &mut Vec<(String, PathBuf)>) -> Result {
+    for e in fs::read_dir(dir)? {
+        let e = e?;
+        let name = format!("{top}{}", e.file_name().to_string_lossy());
+        if e.file_type()?.is_dir() {
+            walk(&e.path(), &format!("{name}/"), all)?;
+        } else if e.file_type()?.is_file() && safe(&name) {
+            all.push((name, e.path()));
+        } else {
+            return Err(Fault::Bad(format!("{} cannot be in a list", e.path().display())));
+        }
+    }
+    Ok(())
+}
+
+/// A piece and where it is now.
+#[derive(Clone, Copy)]
+struct Piece<'a> {
+    sum: Sum,
+    file: &'a Path,
+    at: u64,
+    len: u32,
+}
+
+/// One file of a package.
+struct Made<'a> {
+    file: File,
+    kind: Kind,
+    pieces: Vec<Piece<'a>>,
+    /// The block that is this file and nothing else.
+    own: Option<usize>,
+}
+
+impl<'a> Made<'a> {
+    fn new(path: &str, from: &'a Path, program: bool) -> Result<Self> {
+        let mut head = Vec::new();
+        fs::File::open(from)?.take(4096).read_to_end(&mut head)?;
+        let (mut sum, mut bytes, mut pieces) = (Summer::new(), 0, Vec::new());
+        cut::cut(fs::File::open(from)?, |at, b| {
+            sum.add(b);
+            bytes += b.len() as u64;
+            pieces.push(Piece { sum: Sum::of(b), file: from, at, len: b.len() as u32 });
+            Ok(())
+        })?;
+        let file = File { path: path.into(), bytes, sha256: sum.end(), program, pieces: vec![] };
+        Ok(Self { file, kind: Kind::of(&head), pieces, own: None })
+    }
+
+    /// Nearly everything in a program changes a little each time, and its filter needs it whole.
+    fn whole(&self) -> bool {
+        matches!(self.kind, Kind::Arm | Kind::Intel)
+    }
+}
+
+/// Pieces that are packed together.
+struct Group<'a> {
+    kind: Kind,
+    window: u32,
+    pieces: Vec<Piece<'a>>,
+}
+
+impl Group<'_> {
+    fn pack(&self) -> Result<Vec<u8>> {
+        let mut raw = Vec::new();
+        for p in &self.pieces {
+            let mut f = fs::File::open(p.file)?;
+            f.seek(SeekFrom::Start(p.at))?;
+            f.take(p.len.into()).read_to_end(&mut raw)?;
+        }
+        let packed = pack::pack(&raw, self.kind, self.window);
+        let mut back = Vec::new();
+        Reader::new(&packed[..], raw.len() as u64, self.window).read_to_end(&mut back)?;
+        if back == raw { Ok(packed) } else { Err(Fault::Bad("a block does not come back as it was".into())) }
+    }
+}
+
+fn megabytes(b: u64) -> String {
+    format!("{:.2} MB", b as f64 / 1e6)
+}
+
+/// Writes the new pieces, a list for each package and `update.txt`. Says how large all is.
+pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, out: &Path) -> Result<Vec<String>> {
+    fs::create_dir_all(out)?;
+    let mut made = Vec::new();
+    for p in packages {
+        let files: Result<Vec<Made>> = p.files.iter().map(|(path, from)| Made::new(path, from, p.program(path))).collect();
+        made.push((p, files?));
+    }
+    let mut blocks: Vec<Block> = Vec::new();
+    let mut groups: Vec<Group> = Vec::new();
+    let old: Vec<&Block> = last.iter().flat_map(|l| &l.blocks).collect();
+    for (p, files) in &mut made {
+        // Phones have less memory.
+        let window = if p.name.starts_with("android") { WINDOW } else { WIDE };
+        for f in files.iter_mut().filter(|f| f.whole()) {
+            let same = |b: &Block| b.pieces.iter().map(|p| p.0).eq(f.pieces.iter().map(|p| p.sum));
+            if let Some(b) = old.iter().find(|b| same(b)) {
+                f.own = Some(blocks.len());
+                blocks.push((*b).clone());
+            } else {
+                groups.push(Group { kind: f.kind, window, pieces: f.pieces.clone() });
+            }
+        }
+    }
+    // Other old blocks stay in use while at least half of what they hold is needed.
+    let rest = || made.iter().flat_map(|m| &m.1).filter(|f| !f.whole());
+    let need: HashSet<Sum> = rest().flat_map(|f| &f.pieces).map(|p| p.sum).collect();
+    let mut place: HashMap<Sum, usize> = HashMap::new();
+    for b in old {
+        let used: u64 = b.pieces.iter().filter(|p| need.contains(&p.0)).map(|p| p.1 as u64).sum();
+        if used * 2 >= b.unpacked() && !blocks.contains(b) {
+            b.pieces.iter().for_each(|p| _ = place.entry(p.0).or_insert(blocks.len()));
+            blocks.push(b.clone());
+        }
+    }
+    // The rest goes into new ones, each kind of thing into its own.
+    let mut seen = HashSet::new();
+    let mut open: Vec<(Kind, usize, Vec<Piece>)> = Vec::new();
+    for f in rest() {
+        let i = open.iter().position(|o| o.0 == f.kind).unwrap_or_else(|| {
+            open.push((f.kind, 0, Vec::new()));
+            open.len() - 1
+        });
+        let (kind, full, pieces) = &mut open[i];
+        for p in f.pieces.iter().filter(|p| !place.contains_key(&p.sum)) {
+            if seen.insert(p.sum) {
+                if *full + p.len as usize > BLOCK {
+                    groups.push(Group { kind: *kind, window: WINDOW, pieces: std::mem::take(pieces) });
+                    *full = 0;
+                }
+                *full += p.len as usize;
+                pieces.push(*p);
+            }
+        }
+    }
+    groups.extend(open.into_iter().filter(|o| !o.2.is_empty()).map(|(kind, _, pieces)| Group { kind, window: WINDOW, pieces }));
+    let mut store = fs::File::create(out.join(PIECES))?;
+    let mut at = 0;
+    for some in groups.chunks(thread::available_parallelism().map_or(4, |n| n.get())) {
+        let packed: Vec<Result<Vec<u8>>> = thread::scope(|s| {
+            let all: Vec<_> = some.iter().map(|g| s.spawn(|| g.pack())).collect();
+            all.into_iter().map(|t| t.join().expect("packing")).collect()
+        });
+        for (g, packed) in some.iter().zip(packed) {
+            let packed = packed?;
+            store.write_all(&packed)?;
+            let bytes = packed.len() as u64;
+            let pieces: Vec<_> = g.pieces.iter().map(|p| (p.sum, p.len)).collect();
+            if !matches!(g.kind, Kind::Arm | Kind::Intel) {
+                pieces.iter().for_each(|p| _ = place.insert(p.0, blocks.len()));
+            }
+            blocks.push(Block { release: version, at, bytes, sha256: Sum::of(&packed), window: g.window, pieces });
+            at += bytes;
+        }
+    }
+    let mut said = vec![format!("{PIECES}: {}", megabytes(at))];
+    let mut heads = BTreeMap::new();
+    for (p, files) in made {
+        let own = |f: &Made| {
+            let same = |b: &Block| b.pieces.iter().map(|p| p.0).eq(f.pieces.iter().map(|p| p.sum));
+            f.own.or_else(|| blocks.iter().position(same)).ok_or(Fault::Bad("a program is in no block".into()))
+        };
+        let mut used = BTreeSet::new();
+        for f in &files {
+            if f.whole() {
+                used.insert(own(f)?);
+            } else {
+                used.extend(f.pieces.iter().map(|q| place[&q.sum]));
+            }
+        }
+        // The number of the first piece of each block, and of every piece.
+        let (mut first, mut number, mut n) = (HashMap::new(), HashMap::new(), 0);
+        for b in &used {
+            first.insert(*b, n);
+            for q in &blocks[*b].pieces {
+                if place.get(&q.0) == Some(b) {
+                    number.entry(q.0).or_insert(n);
+                }
+                n += 1;
+            }
+        }
+        let mut list = List { version, package: p.name.clone(), files: Vec::new(), blocks: Vec::new() };
+        for f in files {
+            let pieces = if f.whole() {
+                let from = first[&own(&f)?];
+                (from..from + f.pieces.len() as u32).collect()
+            } else {
+                f.pieces.iter().map(|q| number[&q.sum]).collect()
+            };
+            list.files.push(File { pieces, ..f.file });
+        }
+        list.blocks = used.iter().map(|b| blocks[*b].clone()).collect();
+        let new: u64 = list.blocks.iter().filter(|b| b.release == version).map(|b| b.bytes).sum();
+        let all: u64 = list.blocks.iter().map(|b| b.bytes).sum();
+        let text = serde_json::to_vec(&list).map_err(|e| Fault::Bad(e.to_string()))?;
+        let packed = pack::pack(&text, Kind::Plain, WINDOW);
+        let file = format!("fairwhirl-{}.xz", p.name);
+        let n =
+            Named { form: FORM.into(), file, bytes: packed.len() as u64, sha256: Sum::of(&packed), unpacked: text.len() as u64 };
+        if n.unpacked > MOST_LIST || List::read(&packed, &n)? != list {
+            return Err(Fault::Bad(format!("the list of {}", p.name)));
+        }
+        fs::write(out.join(&n.file), &packed)?;
+        said.push(format!("{}: {} new, {} in all, the list {}", p.name, megabytes(new), megabytes(all), megabytes(n.bytes)));
+        heads.insert(p.name.clone(), vec![n]);
+    }
+    let text = serde_json::to_vec(&Head { version, packages: heads }).map_err(|e| Fault::Bad(e.to_string()))?;
+    let text = key.sign(&text);
+    if text.len() as u64 > MOST_HEAD {
+        return Err(Fault::Bad("update.txt is too large".into()));
+    }
+    fs::write(out.join("update.txt"), text)?;
+    Ok(said)
+}

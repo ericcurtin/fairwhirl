@@ -47,6 +47,7 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     .init_resource::<Monitor>()
     .init_resource::<Roster>()
     .init_resource::<Pads>()
+    .init_resource::<crate::update::News>()
     .init_resource::<Finger>()
     .init_resource::<Focus>()
     .init_resource::<Busy>()

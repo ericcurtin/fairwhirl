@@ -17,6 +17,16 @@ The game is not signed with a paid certificate, so most systems warn you the fir
 
 **Your players and records are safe.** They are kept apart from the game. Updating or removing it does not touch them, except on phones, where removing an app removes its data.
 
+## Updates
+
+On Windows and Linux the game updates itself. While you are in the menus it looks for a newer version, fetches only what is new (usually 20 to 30 MB) and says **New version ready**. The next start changes over. Nothing happens during a round. If the new version does not get as far as the title, the old one comes back by itself.
+
+- **Settings > Comfort > Updates:** **Automatic**, **Ask me** or **Off**. The button below looks at once.
+- **What is sent:** nothing but the request for the file. There is no account, no number for you or your computer, and nobody counts. As with every download, GitHub sees your internet address.
+- **What is checked:** each version has a list signed with our own key, and every byte is compared with it before it is used. An older version is never taken.
+- **Your version has no such setting?** Then it is too old for this. Install the newest one once by hand.
+- On a Mac, on Android and on iPhone and iPad you install new versions by hand for now, as described below.
+
 ## Windows
 
 Windows 10 or 11. Which file? Open **Settings > System > About** and read **System type**. If it says "ARM-based processor", take the ARM file. Otherwise take the first one.
@@ -27,7 +37,7 @@ Windows 10 or 11. Which file? Open **Settings > System > About** and read **Syst
 
 You do not need administrator rights.
 
-- **Update:** download and open the newest file. It replaces the old version.
+- **Update:** by itself, see [above](#updates). Or download and open the newest file, it replaces the old version.
 - **Remove:** **Settings > Apps > Installed apps > Fairwhirl > Uninstall**.
 - **Players and records:** `%APPDATA%\Fairwhirl`. Delete that folder too if you want nothing left.
 - **You had the .zip of version 0.1.0:** install as above, your players are still there. Then delete the unpacked folder.
@@ -64,7 +74,7 @@ chmod +x fairwhirl-linux-*.AppImage
 
 The last word is only needed on systems without FUSE.
 
-- **Update:** replace the file with the newest one.
+- **Update:** by itself, see [above](#updates). The file keeps its name and place, so it has to be in a folder you may write to. Or replace the file with the newest one.
 - **Remove:** delete the file.
 - **Players and records:** `~/.local/share/fairwhirl`.
 

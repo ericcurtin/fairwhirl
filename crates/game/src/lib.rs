@@ -48,6 +48,7 @@ mod store;
 mod studio;
 mod threads;
 mod ui;
+mod update;
 mod world;
 
 pub use audio::{Hush, Loop, Sound};
@@ -98,6 +99,12 @@ pub fn run(platform: impl Platform) -> AppExit {
     let mut args = studio::Args::read();
     if args.help {
         return AppExit::Success;
+    }
+    if args.update {
+        return update::now();
+    }
+    if let Some(end) = update::begin(&args) {
+        return end;
     }
     handheld::begin(&mut args);
     let (pace, watch, sort, many) = (args.pace, args.watch, args.sort, args.many);
@@ -150,6 +157,7 @@ pub fn run(platform: impl Platform) -> AppExit {
                 away::AwayPlugin,
                 cheap::CheapPlugin,
                 smaller::SmallerPlugin,
+                update::UpdatePlugin,
             ),
             opening::OpeningPlugin,
             room::RoomPlugin,
@@ -170,5 +178,7 @@ pub fn run(platform: impl Platform) -> AppExit {
     }
     threads::calm(&mut app, many);
     opening::mark("game");
-    app.run()
+    let end = app.run();
+    update::leave();
+    end
 }
