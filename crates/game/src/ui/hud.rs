@@ -22,7 +22,7 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Pop>().add_systems(Update, (build, over, follow, pop, aside).chain().after(super::pages));
+        app.init_resource::<Pop>().add_systems(Update, (build, letters, over, follow, pop, aside).chain().after(super::pages));
     }
 }
 
@@ -169,6 +169,76 @@ fn build(
             over_text(p, t, HUGE, Face::Slant, hue(SUN));
         });
     });
+}
+
+/// All that may stand in a line, in pieces that a phone draws in a frame.
+const LETTERS: [&str; 3] =
+    ["abcdefghijklmnopqrstuvwxyz ", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789.,:;!?%+-/'()\u{b7}\u{b0}\u{2019}"];
+/// The same for the largest ones, which only `pop` and the length of a shot use.
+const LARGE: [&str; 3] = ["Perfct!Gasikodpl", "InthewabuOfFM ", "0123456789 ydm.WMu"];
+/// The kinds of letters in the display and the menus, those that are needed first at the end.
+const KINDS: [(Face, f32); 21] = [
+    (Face::Slant, HEAD),
+    (Face::Slant, 44.0),
+    (Face::Regular, SMALL),
+    (Face::Regular, BODY),
+    (Face::Heavy, HEAD),
+    (Face::Slant, 50.0),
+    (Face::Slant, 60.0),
+    (Face::Slant, 56.0),
+    (Face::Slant, HUGE),
+    (Face::Heavy, SMALL),
+    (Face::Heavy, BODY),
+    (Face::Heavy, LEAD),
+    (Face::Semi, BODY),
+    (Face::Bold, BODY),
+    (Face::Slant, 34.0),
+    (Face::Slant, 25.0),
+    (Face::Slant, LEAD),
+    (Face::Semi, LEAD),
+    (Face::Semi, SMALL),
+    (Face::Bold, SMALL),
+    (Face::Slant, TITLE),
+];
+
+/// A letter is drawn when it is first needed, and all of a new line together take a phone more than a
+/// frame. So behind the loading pictures every kind of letter is used once, where nobody sees it: all
+/// that are known at the start, and before each hole what the display really has.
+fn letters(
+    mut commands: Commands,
+    (screen, hud, t): (Res<State<Screen>>, Res<Hud>, Res<Theme>),
+    root: Query<Entity, With<HudRoot>>,
+    (kids, fonts): (Query<&Children>, Query<&TextFont>),
+    mut of: Local<Option<Option<Entity>>>,
+    mut left: Local<Vec<(TextFont, &'static str)>>,
+    mut now: Local<Option<Entity>>,
+) {
+    if let Some(e) = now.take() {
+        commands.entity(e).try_despawn();
+    }
+    let (start, root) = (*screen.get() == Screen::Loading, root.single().ok());
+    if !(start && t.known || root.is_some() && hud.stage == Stage::Loading) {
+        left.clear();
+        return;
+    }
+    if of.replace(root) != Some(root) {
+        let mut all: Vec<TextFont> = vec![];
+        if let Some(root) = root {
+            for f in kids.iter_descendants(root).filter_map(|e| fonts.get(e).ok()) {
+                if !all.contains(f) {
+                    all.push(f.clone());
+                }
+            }
+        } else {
+            all.extend(KINDS.map(|(f, size)| t.font(f, size)));
+        }
+        let set = |f: &TextFont| if matches!(f.font_size, FontSize::Px(s) if s >= 50.0) { LARGE } else { LETTERS };
+        *left = all.into_iter().flat_map(|f| set(&f).map(|l| (f.clone(), l))).collect();
+    }
+    if let Some((font, letters)) = left.pop() {
+        let hidden = pinned(Node { display: Display::None, ..default() });
+        *now = Some(commands.spawn((hidden, Text::new(letters), font)).id());
+    }
 }
 
 /// Covers the course while it is made.
@@ -1681,5 +1751,28 @@ mod tests {
             .map(|w| d.aim(tag(300.0, 200.0), &[Rect::new(340.0 - w, 90.0, 442.0 + w, 600.0)], room).unwrap().x)
             .collect();
         assert!(sides.iter().all(|x| x.signum() == sides[0].signum() && *x != 0.0), "{sides:?}");
+    }
+}
+
+#[cfg(test)]
+mod letters {
+    use super::*;
+
+    #[test]
+    fn the_largest_letters_are_all_that_is_said_with_them() {
+        let said = [
+            "Perfect!",
+            "Great strike",
+            "Good strike",
+            "In the water",
+            "Out of bounds",
+            "Free drop",
+            "In the hole!",
+            "What a shot!",
+        ];
+        let said = said.into_iter().chain([Contact::Poor, Contact::Fair].map(Contact::label));
+        let has = |c: char| LARGE.iter().any(|l| l.contains(c));
+        let missing: String = said.flat_map(|s| s.chars()).filter(|c| !has(*c)).collect();
+        assert_eq!(missing, "");
     }
 }
