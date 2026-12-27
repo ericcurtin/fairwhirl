@@ -103,13 +103,26 @@ impl Plugin for OpeningPlugin {
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             let turn = whole_shapes.after(prepare_assets::<GpuImage>).before(prepare_assets::<RenderMesh>);
             r.add_systems(Render, turn.in_set(RenderSystems::PrepareAssets));
+            r.init_resource::<Whole>().add_systems(ExtractSchedule, |mut w: ResMut<Whole>| w.0 = WHOLE.load(Ordering::Relaxed));
             r.add_systems(Render, frames.in_set(RenderSystems::Cleanup));
         }
     }
 }
 
+/// Whether the frame that is being drawn has the whole loading picture.
+#[derive(Resource, Default)]
+struct Whole(bool);
+
+/// Whether the loading picture was drawn with all that is in it.
+pub fn out() -> bool {
+    OUT.load(Ordering::Relaxed)
+}
+
 /// Tells when the first pictures are out.
-fn frames(windows: Query<&ExtractedWindow>, mut shown: Local<u32>, mut whole: Local<u32>) {
+fn frames(windows: Query<&ExtractedWindow>, (page, mut shown, mut whole): (Res<Whole>, Local<u32>, Local<u32>)) {
+    if page.0 {
+        OUT.store(true, Ordering::Relaxed);
+    }
     // The picture that is just being drawn may be the one before, and it takes one more to reach the screen.
     if WHOLE.load(Ordering::Relaxed) && *whole < 3 {
         *whole += 1;
@@ -272,6 +285,7 @@ fn fill(
 }
 
 static WHOLE: AtomicBool = AtomicBool::new(false);
+static OUT: AtomicBool = AtomicBool::new(false);
 
 /// The loading picture waits beside the screen until its letters and shaders are there, so that
 /// it comes as a whole.

@@ -6,6 +6,7 @@ use crate::{
     beat::{self, Beat},
     camera::{self, Eye, Front, Mirror, Small},
     even::Even,
+    opening,
     pipes::Pipes,
     play::Game,
     quality::{FOUR, Quality, SOFTWARE, Tier},
@@ -159,13 +160,8 @@ fn look_again(s: &mut Settings, first: Tier) {
     }
 }
 
-/// The window comes with the first picture, not black before it.
-fn show(
-    pipes: Res<Pipes>,
-    time: Res<Time<Real>>,
-    mut w: Query<&mut Window, With<PrimaryWindow>>,
-    screens: Query<(&Monitor, Has<PrimaryMonitor>)>,
-) {
+/// The window comes with the whole loading picture, not black or only blue before it.
+fn show(time: Res<Time<Real>>, mut w: Query<&mut Window, With<PrimaryWindow>>, screens: Query<(&Monitor, Has<PrimaryMonitor>)>) {
     let Ok(mut w) = w.single_mut() else { return };
     if w.visible {
         return;
@@ -180,7 +176,7 @@ fn show(
     {
         w.resolution.set_physical_resolution(m.physical_width, m.physical_height);
     }
-    if pipes.page() || time.elapsed_secs() > 10.0 {
+    if opening::out() || time.elapsed_secs() > 10.0 {
         w.visible = true;
     }
 }
