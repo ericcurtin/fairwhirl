@@ -1402,7 +1402,7 @@ impl Skeleton {
                     p + (v.normalize_or(out_now) + out_now * 0.5).normalize_or(out_now) * deep
                 })
             };
-            Hem { top: clear(top, carry(top, high, false)), tip: clear(tip, carry(tip, low, false)), out: out_now }
+            Hem { top: clear(top, carry(top, high, false)), tip: clear(tip, carry(tip, low, false)), out: out_now, skirt: shirt < 0.5 }
         });
         let hem = hem.collect();
 
@@ -1457,6 +1457,7 @@ impl Skeleton {
                 None
             },
             hem,
+            legs: [0, 1].map(|s| [at[id.thigh[s]], at[id.calf[s]]]),
             placed,
             seat: (at[id.pelvis], d[id.pelvis].unwrap_or_default() * b[id.pelvis].rot),
         }
@@ -1467,7 +1468,16 @@ impl Skeleton {
         for ((h, i), by) in s.hem.iter().zip(&self.ids.hem).zip(by) {
             let rest = &self.bones[*i];
             let out = (rest.pos - self.bones[self.ids.pelvis].pos).with_y(0.0).normalize_or(Vec3::Z);
-            let g = turn((rest.rot * Vec3::Y, out), (h.tip + *by - h.top, h.out)) * rest.rot;
+            // Cloth swings round the legs, not into them.
+            let tip = s.legs.iter().filter(|_| h.skirt).fold(h.tip + *by, |p, [hip, knee]| {
+                let from = |p: Vec3| {
+                    let along = *knee - *hip;
+                    p - *hip - along * ((p - *hip).dot(along) / along.length_squared()).clamp(0.0, 1.0)
+                };
+                let (now, held) = (from(p), from(h.tip));
+                p + now.normalize_or(h.out) * (held.length() - now.length()).max(0.0)
+            });
+            let g = turn((rest.rot * Vec3::Y, out), (tip - h.top, h.out)) * rest.rot;
             let back = s.seat.1.inverse();
             s.bones[*i].translation = back * (h.top - s.seat.0);
             s.bones[*i].rotation = (back * g).normalize();
@@ -1563,16 +1573,18 @@ const HEM: f32 = 0.17;
 /// One of the bones round a hem, held by the body alone.
 #[derive(Clone, Copy, Debug)]
 pub struct Hem {
-    top: Vec3,
+    pub top: Vec3,
     pub tip: Vec3,
     /// Away from the body.
     pub out: Vec3,
+    /// It goes with the thighs and lies close round them, a loose shirt does not.
+    pub skirt: bool,
 }
 
 #[cfg(test)]
 impl Hem {
     pub fn new(top: Vec3, tip: Vec3, out: Vec3) -> Self {
-        Self { top, tip, out }
+        Self { top, tip, out, skirt: false }
     }
 }
 
@@ -1613,6 +1625,8 @@ pub struct Solved {
     #[cfg_attr(not(test), allow(dead_code))]
     pub touch: Option<body::Touch>,
     pub hem: Vec<Hem>,
+    /// Hip and knee of each leg, as the hem has them.
+    legs: [[Vec3; 2]; 2],
     pub placed: Vec<Option<Placed>>,
     seat: (Vec3, Quat),
 }

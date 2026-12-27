@@ -7,6 +7,8 @@ mod caddie;
 mod cloth;
 pub mod cut;
 #[cfg(test)]
+mod cover;
+#[cfg(test)]
 mod drill;
 #[cfg(test)]
 mod feelings;

@@ -10,6 +10,8 @@ const DRAG: f32 = 5.5;
 /// Metres a hem may leave its place, and how little it may go into the body.
 const FREE: f32 = 0.085;
 const INTO: f32 = 0.003;
+/// A skirt swings away from the body, but hardly round it: there the cloth between two weights would go through a leg.
+const ROUND: f32 = 0.010;
 const STEP: f32 = 1.0 / 120.0;
 
 /// Where each weight is in the world, and how fast it goes.
@@ -42,6 +44,11 @@ impl Cloth {
                 }
                 let mut off = back * (*p - to);
                 off += h.out * (-INTO - off.dot(h.out)).max(0.0);
+                let side = h.out.cross(h.tip - h.top).normalize_or_zero();
+                let round = off.dot(side);
+                if h.skirt {
+                    off += side * (round.clamp(-ROUND, ROUND) - round);
+                }
                 off = off.clamp_length_max(FREE);
                 *p = to + place.rotation * off;
                 off
