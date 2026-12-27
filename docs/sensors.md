@@ -5,12 +5,12 @@ Fairwhirl can take real shots from a launch monitor. The real shot decides the r
 
 **One device has measured real shots:** an Approach R10, in a round with real balls on a Windows 11 laptop. Nobody has compared its numbers with another monitor yet. Everything else was tested with synthetic data, or frames recorded by the authors of the drivers.
 
-Fairwhirl is not affiliated with Garmin, GSPro, FlightScope, Square Golf or ExPutt. Their names only say which device or program is meant.
+Fairwhirl is not affiliated with Garmin, FlightScope, Square Golf or ExPutt. Their names only say which device is meant.
 
 | Sensor | How it connects | Status |
 | --- | --- | --- |
 | Garmin Approach R10 | Bluetooth, directly. Windows, macOS, Linux | Tested on hardware on Windows 11, accuracy not checked. macOS and Linux: not tried |
-| Any monitor with a GSPro Open Connect v1 connector | The connector program sends shots over TCP, port 921 | Server tested on synthetic data. Monitors: expected through a connector |
+| Any monitor with a connector program for Open Connect v1 | The connector program sends shots over TCP, port 921 | Server tested on synthetic data. Monitors: expected through a connector |
 | FlightScope Xi | Its own Wi-Fi network. All platforms | Tested on recorded data |
 | FlightScope Mevo+, Mevo Gen2 | Its own Wi-Fi network. All platforms | Not tested here. Same driver as the Xi |
 | Square Golf Omni | Bluetooth, directly. Windows, macOS, Linux | Tested on synthetic data |
@@ -47,11 +47,11 @@ With an unmarked ball the R10 works out the spin itself, so Fairwhirl shows that
 
 ## Open Connect
 
-Many launch monitors have a program that sends shots to GSPro. Fairwhirl listens in the same way, so those programs should work unchanged.
+Many launch monitors have a connector program that sends its shots over Open Connect v1. Fairwhirl listens for them, so those programs should work unchanged.
 
-1. Close GSPro. It uses the same port.
+1. Close every other golf program that takes shots this way. It uses the same port.
 2. In Fairwhirl choose **Open Connect**. It waits on `127.0.0.1`, port 921.
-3. Start the connector program and let it connect to "GSPro".
+3. Start the connector program and let it connect, with whatever name its button has.
 
 - **Port in use:** Fairwhirl says so and offers a free port. Set the same port in the connector.
 - **Linux and macOS:** ports below 1024 may need administrator rights. Use the port that Fairwhirl offers, for example 9210. Do not run the game as administrator.
@@ -121,7 +121,7 @@ It fits the existing `Driver` trait. On the same phone it reads the sensors dire
 | --- | --- |
 | `flightrelay` over the network | Used here only to run the drivers above. `flighthook`, the program that speaks it, can also send Open Connect |
 | `trakr` (SkyTrak) | Its licence forbids commercial use, so it cannot be part of an Apache-2.0 game |
-| `mlm2pro-gspro-connector` (Rapsodo MLM2PRO) | GPL-3.0. Use it as a connector program |
+| Open source connector for the Rapsodo MLM2PRO | GPL-3.0. Use it as a connector program |
 | `thumbswing` (trackball) | Not a launch monitor, and Linux only |
 
 ## For developers

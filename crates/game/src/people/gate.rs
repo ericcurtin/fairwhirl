@@ -2,7 +2,7 @@
 //! Does a golfer stand at the ball like a golfer? Measured on the skinned models and told in words.
 //!
 //! Where the limits come from. They are never taken from what our golfers do today.
-//! - PGA norms: PGA norms for the posture at address, pelvis bent 12 to 27 degrees and trunk 34 to 45,
+//! - Norms of professionals: posture at address, pelvis bent 12 to 27 degrees and trunk 34 to 45,
 //!   as listed in PMC11642117 (2024).
 //!   The hips may tip as far as the chest: the best posture is 45 degrees of trunk with a neutral spine, all of it
 //!   from the hips (review PMC9219256, 2020).

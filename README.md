@@ -57,4 +57,4 @@ The repository holds no images, audio, models or other binary files.
 
 Apache-2.0. See `LICENSE`.
 
-Fairwhirl is an independent project. It is not affiliated with Garmin or GSPro. Product names belong to their owners.
+Fairwhirl is an independent project. It is not affiliated with Garmin or any other maker of launch monitors or golf programs. Product names belong to their owners.

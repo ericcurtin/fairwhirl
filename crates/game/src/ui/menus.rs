@@ -747,7 +747,7 @@ pub fn kind_name(k: SensorKind) -> &'static str {
 const KINDS: [(SensorKind, &str); 7] = [
     (SensorKind::Off, "Mouse, touch, keyboard or controller"),
     (SensorKind::R10, "Straight over Bluetooth. Pair it with this computer first."),
-    (SensorKind::OpenConnect, "Any monitor whose program can send to GSPro."),
+    (SensorKind::OpenConnect, "Any monitor with a program for Open Connect v1."),
     (SensorKind::FlightScope, "Join the monitor's own Wi-Fi first."),
     (SensorKind::SquareOmni, "Over Bluetooth. Do not pair it."),
     (SensorKind::ExPutt, "Putting mat on your Wi-Fi."),

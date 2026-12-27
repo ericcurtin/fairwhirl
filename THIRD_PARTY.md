@@ -11,7 +11,7 @@ Launch monitor support:
 - tenover 0.7.0, flightrelay 0.7.0, ironsight 0.10.1, allsquare 0.6.0, threeputt 0.3.0: Copyright 2026 Eric Thill, MIT OR Apache-2.0. Launch monitor protocols. Our tests also use frames and messages that ship with ironsight and threeputt for testing; none are copied into this repository.
 - btleplug (MIT, Apache-2.0, BSD-3-Clause) and jni-utils (BSD-3-Clause): Bluetooth on Windows and macOS.
 - zbus (MIT): Bluetooth on Linux.
-- GSPro Open Connect v1: our own code, written from the public description at https://gsprogolf.com/GSProConnectV1.html.
+- Open Connect v1, a protocol for launch monitors: our own code, written from its public description.
 
 ## Inside the engine
 

@@ -51,7 +51,7 @@ pub const DEFAULT_PORT: u16 = 921;
 pub enum Source {
     /// Garmin Approach R10 over Bluetooth. Pair it with the computer first.
     R10,
-    /// Any connector program that speaks GSPro Open Connect v1. `lan` also
+    /// Any connector program that speaks Open Connect v1. `lan` also
     /// accepts other computers on the network, without a password.
     OpenConnect { port: u16, lan: bool },
     /// FlightScope Mevo+, Mevo Gen2 or Xi, joined to its own Wi-Fi network.

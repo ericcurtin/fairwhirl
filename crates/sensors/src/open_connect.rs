@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A server for GSPro Open Connect v1: <https://gsprogolf.com/GSProConnectV1.html>
+//! A server for Open Connect v1, the protocol of connector programs.
 use crate::link::{Hand, Link, State};
 use crate::shot::Measurements;
 use fairwhirl_core::{
