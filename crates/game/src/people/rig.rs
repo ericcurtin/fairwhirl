@@ -9,7 +9,11 @@ use super::{
     grip::{Hold, Kind, Shape},
     moves::smooth,
 };
-use bevy::{math::Affine3A, platform::collections::HashMap, prelude::*};
+use bevy::{
+    math::{Affine3A, Vec3Swizzles},
+    platform::collections::HashMap,
+    prelude::*,
+};
 use std::{
     f32::consts::{PI, TAU},
     sync::OnceLock,
@@ -101,6 +105,8 @@ pub struct Pose {
     pub flat: f32,
     /// 1 lets the club turn in the fingers like a baton.
     pub baton: f32,
+    /// 1 stands the club on the ground: `grip` then says where its head is, and the height of that does not count.
+    pub stands: f32,
     /// Length of the club and how far its head sticks out, metres. No length: nothing keeps it out of the body.
     pub long: f32,
     pub toe: f32,
@@ -150,6 +156,7 @@ impl Pose {
         self.taut += o.taut * w;
         self.flat += o.flat * w;
         self.baton += o.baton * w;
+        self.stands += o.stands * w;
         self.long += o.long * w;
         self.toe += o.toe * w;
         self.over += o.over * w;
@@ -255,6 +262,22 @@ impl Pose {
         f(&mut self);
         self
     }
+    /// A club that stands on the ground, told like one that is held. Somebody of size `k` bows deeper to a short one.
+    fn stood(&self, k: f32, ground: [f32; 2], slope: [Vec2; 2]) -> Pose {
+        let on = self.stands.clamp(0.0, 1.0);
+        if on <= 0.0 || self.long <= 0.0 {
+            return *self;
+        }
+        let (long, down) = (self.long / k, self.shaft.normalize_or(Vec3::NEG_Y));
+        let feet = self.feet[0].at.midpoint(self.feet[1].at);
+        let rise = (slope[0] + slope[1]).dot((self.grip - feet).xz()) * 0.5;
+        let head = self.grip.with_y((ground[0] + ground[1]) * 0.5 / k + rise + 0.02);
+        self.with(|p| {
+            p.grip = p.grip.lerp(head - down * long, on);
+            p.chest.y += (0.98 - long).clamp(0.0, 0.2) * 90.0 * on;
+            p.stands = 0.0;
+        })
+    }
     /// The same for a left-handed player.
     pub fn mirror(&self) -> Pose {
         let x = |v: Vec3| Vec3::new(-v.x, v.y, v.z);
@@ -281,6 +304,7 @@ impl Pose {
             taut: self.taut,
             flat: self.flat,
             baton: self.baton,
+            stands: self.stands,
             long: self.long,
             toe: -self.toe,
             over: self.over,
@@ -785,6 +809,7 @@ impl Skeleton {
         rate: f32,
         dt: f32,
     ) -> Solved {
+        let whole = &whole.stood(self.size, ground, slope);
         let fast = if rate < 50.0 { 1.0 } else { 3.0 };
         let last = pose.roll.map(|r| (r, TURN * fast * dt));
         let mut s = self.pose(whole, ground, slope, hair, last);
@@ -813,7 +838,7 @@ impl Skeleton {
 
     /// On uneven ground: its height under each foot, and how much it rises there per metre along x and z.
     pub fn solve_on(&self, pose: &Pose, ground: [f32; 2], slope: [Vec2; 2], hair: [Vec2; 2]) -> Solved {
-        self.pose(pose, ground, slope, hair, None)
+        self.pose(&pose.stood(self.size, ground, slope), ground, slope, hair, None)
     }
 
     /// `last`: how a hand alone had rolled the club, and how far it may roll it now.

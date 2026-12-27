@@ -176,6 +176,10 @@ pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
             one("juggle", show::JUGGLE, &|t| (show::juggle(t).0, 14.0));
             one("dribble", show::JUGGLE, &|t| (show::dribble(t).0, 14.0));
             one("hair", 2.1, &|t| (show::hair_flick(t), 14.0));
+            let there = Vec3::new(st.ball.x - score::BALL.x, 0.0, st.ball.z - score::BALL.z);
+            let off = moves::hold_club().with(|p| p.root = there);
+            let frames = score::routine(st.style, 1).expect("a move");
+            one("framing", frames.long, &|t| frames.at(st.style, t, &off));
             one("autograph", 4.0, &|t| (show::autograph(t).0, 14.0));
         }
         SwingStyle::SlapShot => {

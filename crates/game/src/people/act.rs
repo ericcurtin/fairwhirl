@@ -527,7 +527,10 @@ pub fn scene(
         return score::rival(style).filter(|s| g.clock < s.long).map(|s| (s, g.clock, Some(from)));
     }
     let cross = g.whose == round.turn && matches!(g.feeling, Feeling::Cross | Feeling::Furious);
-    let full = g.club != Club::Putter && g.play(round.turn).lie != Surface::Sand && !(cross && g.play(round.turn).strokes > 0);
+    // With a wedge she plays with the ball instead.
+    let plays = style == SwingStyle::Elegant && g.club.is_wedge();
+    let full =
+        g.club != Club::Putter && !plays && g.play(round.turn).lie != Surface::Sand && !(cross && g.play(round.turn).strokes > 0);
     score::routine(style, n).filter(|s| full && g.clock < s.long).map(|s| (s, g.clock, Some(from)))
 }
 
@@ -772,6 +775,14 @@ fn listen(
             }
             Moment::Rest { feeling: Feeling::Cross | Feeling::Furious, .. } if !c.bad.is_empty() => chat(&mut q, &c.bad, 2, 0.9),
             _ => {}
+        }
+        if matches!(m, Moment::Rest { feeling: Feeling::Cross, .. })
+            && golfer.style == SwingStyle::Elegant
+            && g.way == score::SLATE
+            && acting(&round, calm, Feeling::Cross) == Acting::Full
+        {
+            let late = if g.play(round.turn).finished.is_some() { 2.2 } else { HUSH };
+            q.next.push((late + score::CLAPS, Note::Sound("trunk_knock")));
         }
         if let Moment::Rest { feeling: feeling @ (Feeling::Cross | Feeling::Furious), .. } = m
             && !golfer.fines.is_empty()
