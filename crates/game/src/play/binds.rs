@@ -154,7 +154,7 @@ pub const TABLE: [Row; 18] = [
           keys: &[KeyR], key: "R, after the shot", pad: [&[West]; 3], how: "after the shot" },
     Row { what: Do::Drop, hint: "Drop", text: "The other place to drop after water", hand: "Button on the right",
           keys: &[KeyX], key: "X", pad: [&[East]; 3], how: "" },
-    Row { what: Do::Mulligan, hint: "Mulligan", text: "Hit it again, in practice and with a launch monitor", hand: "Button on the right, or on the pause page",
+    Row { what: Do::Mulligan, hint: "Mulligan", text: "Hit it again, in practice and with a launch monitor", hand: "On the pause page",
           keys: &[KeyM], key: "M", pad: [&[North]; 3], how: "after the shot" },
     Row { what: Do::Menu, hint: "Menu", text: "Pause", hand: "Button with three lines",
           keys: &[Escape, KeyP], key: "Esc or P", pad: [&[Start]; 3], how: "" },

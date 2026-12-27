@@ -15,9 +15,9 @@
 
 The sun is up over Porto Velara. The harbour is full of sails, somebody is cutting the grass on the first, and a man in a hockey jersey is warming up a little too close to the flower beds.
 
-Fairwhirl is golf for five minutes or for an afternoon. Anyone can hit the ball. Hitting it where you want, with the sea on one side and the wind on the other, is what the next eighteen holes are for.
+Anyone can hit the ball. Hitting it where you want, with the sea on one side and the wind on the other, is what the next eighteen holes are for.
 
-There is one course, three golfers and two caddies. There are no accounts, no adverts and nothing to buy, and everything you do stays on your own device.
+One course, three golfers, two caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
 
 ## Getting started
 
@@ -29,42 +29,39 @@ There is one course, three golfers and two caddies. There are no accounts, no ad
 | Android phone or tablet | Android 9 or later | Early days: it runs, but not as smoothly as we want |
 | iPhone, iPad | A computer to sign the app | No simple way yet |
 
-**[Install Fairwhirl](install.md)** has the download for each and every step, also for updating and removing.
-
-The first start:
+**[Install Fairwhirl](install.md)** has the downloads and every step.
 
 1. Press **Play**.
-2. Type your name, up to 20 letters. Pick a colour and a golfer (with a controller the golfers are behind the button **Golfer**). You can change all three later.
-3. Press **That's me**. Your records now have an owner. In a hurry? **Play as guest** keeps nothing.
-4. Choose **Learn**, a short lesson on the first hole. It says **Lesson** once you have done it, and for guests.
+2. Type your name, up to 20 letters, and pick a colour and a golfer (with a controller: the button **Golfer**). All three can be changed later.
+3. Press **That's me**. In a hurry? **Play as guest** keeps nothing.
+4. Choose **Learn**, a short lesson on the first hole.
 
-The game looks at your device and picks the picture quality itself. On a computer it fills the screen; F11 or Alt+Enter switch to a window and back (Control+Command+F on a Mac).
+The game picks the picture quality itself. On a computer it fills the screen; F11 or Alt+Enter switch to a window and back (Control+Command+F on a Mac).
 
 ## The main menu
 
 | | |
 | --- | --- |
-| **Play golf** | Choose who plays, then the holes and the rules, then tee off |
-| **Lesson** | Eight steps on the first hole, each with its own ball: swing, mark, curve, boost, spin, aim, club, putt. It is called Learn until you have done it |
-| **Golfers** | Meet all three and choose one, and what to wear |
+| **Play golf** | Who plays, which holes, which rules, tee off |
+| **Lesson** | Eight short steps, from the first swing to a putt. It says Learn until you have done it |
+| **Golfers** | Choose one, and what to wear |
 | **Players** | Everybody who plays on this device, with their numbers |
 | **Progress** | Rings, medals, records and clubs |
-| **Settings** | Swing help, units, picture, sound, comfort and daily goals |
+| **Settings** | Swing help, units, picture, sound, comfort, daily goals |
 | **Launch monitor** | Play with your real clubs |
 
-On the right you see today's rings, the week and its three challenges. At the bottom stands who is playing now: press it to change.
+On the right are today's rings and the week's three challenges. At the bottom stands who is playing now: press it to change.
 
 ## Your first round
 
 > **In a hurry?** Play golf, To the course, Tee off. That is all.
 
 1. **Play golf**, then **To the course**.
-2. Press the arrows beside **18 holes** until it says **3 holes**. That is plenty for a start.
-3. Choose **Front tees**. The course is a good deal shorter from there.
-4. Press **Tee off**. The camera flies along the hole. Press anything to skip it.
-5. Your caddie has already picked a club and a line. For now, trust them.
-6. Swing: [this is how](#the-swing). When the ball has rolled enough for your taste, press anywhere to skip the rest.
-7. Repeat. Three holes later you have a scorecard, and probably an opinion about bunkers.
+2. Press the arrows beside **18 holes** until it says **3 holes**, and choose **Front tees**.
+3. **Tee off.** The camera flies along the hole. Press anything to skip it.
+4. Your caddie has already picked a club and a line. For now, trust them.
+5. Swing: [this is how](#the-swing). When the ball has rolled enough for your taste, press anywhere.
+6. Three holes later you have a scorecard, and probably an opinion about bunkers.
 
 ## The swing
 
@@ -85,18 +82,17 @@ One move with a finger or the mouse: down, and up again.
 ```
 
 1. **Look** at the yellow mark. That much power brings the ball to the yellow spot on the course.
-2. **Press** anywhere on the free picture. Your finger does not have to be on the meter.
-3. **Pull down** to the mark. Take your time, nothing runs away. Too far? Go back up slowly and the power goes down again.
+2. **Press** anywhere on the free picture, not only on the meter.
+3. **Pull down** to the mark. Take your time. Too far? Go back up slowly.
 4. **Flick up** past the point where you began, quickly and evenly.
-5. **Read** what happened. A line in the meter shows the way you went, and below it stands Straight, Draw, Fade or Too much, or **Too soft** and **Too hard** when the power did not fit the mark. The large word tells how cleanly you hit it, from Mishit to **Perfect!** It says nothing about the distance.
 
-Let go without the flick and nothing happens. That is no swing and costs no stroke.
+How far you pull is how far it goes. How straight you flick is where it goes. How evenly you flick is how well it goes. Let go without the flick, and it was no swing.
 
-How far you pull is how far it goes. How straight you flick is where it goes. How evenly you flick is how well it goes: too slow or too wild costs distance.
+Afterwards a line in the meter shows the way you went, and a word below it says what came of it. **Too soft** or **Too hard** means that the power did not fit the mark. The large word, from Mishit to **Perfect!**, is only about how cleanly you hit it.
 
 ### Draw and fade
 
-A flick straight up flies furthest and is the most exact. A flick with a slant makes a curve:
+Straight up flies furthest and is the most exact. A slant makes a curve:
 
 ```text
         draw          straight          fade
@@ -106,12 +102,11 @@ A flick straight up flies furthest and is the most exact. A flick with a slant m
      slant right     straight up     slant left
 ```
 
-- **A little to the right** starts the ball right and bends it back to the left. That is a draw, good around a tree on the left.
-- **A little to the left** does the opposite, a fade.
-- The ball does not stop at the line. It ends some yards on the other side, so leave room there.
-- **A lot** is too much: it keeps on curving, and flies short.
+- **A little to the right:** the ball starts right and bends back to the left, a draw. **A little to the left** does the opposite, a fade.
+- It ends some yards past the line, so leave room there.
+- **A lot** is too much. It keeps on curving, and flies short.
 
-For a curve without the risk use the ball at the lower right, **Curve and height**, before you swing. Move the dot:
+For a curve without the risk set **Curve and height**, the ball at the lower right, before you swing:
 
 | Dot | The ball |
 | --- | --- |
@@ -122,19 +117,18 @@ For a curve without the risk use the ball at the lower right, **Curve and height
 
 ### Power boost
 
-Pull all the way to the bottom and **hold still** for half a second. The meter turns red and says **Boost! Up**. Now flick.
+Pull all the way down and **hold still** for half a second. The meter turns red. Now flick.
 
 - A clean strike with the driver goes about 15 yards further.
 - Every mistake counts nearly double. A slant that costs you 7 yards on other days now costs 40.
 - Little is left of the spin in the air.
-- It needs a full swing, so there is none for short shots and putts.
-- Flick before the meter is red, and it is an ordinary full swing.
+- Only a full swing can have it. Flick before the meter is red, and it is an ordinary one.
 
 Use it on a wide fairway, or when a pond is just too long. Not on hole 10.
 
 ### Spin in the air
 
-The ball is gone, but you are not done. Until it first touches the ground, **swipe** the way you want it to go:
+The ball is gone, but you are not done. Until it lands, **swipe** the way you want it to go:
 
 | Swipe | The ball | With a driver, all at once |
 | --- | --- | --- |
@@ -142,13 +136,11 @@ The ball is gone, but you are not done. Until it first touches the ground, **swi
 | Forward | Runs on | About 4 yards |
 | Back | Stops sooner | About 8 yards |
 
-The bar beside the four arrows shows what is left for this shot: one long swipe, or a few short ones. Early helps more than late. It makes a good shot better, but it does not save a bad one. A tap is no swipe: it skips the flight.
-
-With a launch monitor there is no boost and no spin in the air. There the real shot decides.
+The bar beside the four arrows shows what is left for this shot: one long swipe, or a few short ones. Early helps more than late. It makes a good shot better, but does not save a bad one. A tap skips the flight.
 
 ### Kinds of shot
 
-The button above the club goes through what that club can do. The meter then belongs to that shot, so a short one has the whole way down and not just the first bit of it.
+The button above the club goes through what that club can do. The whole meter then belongs to that shot.
 
 | | With | When |
 | --- | --- | --- |
@@ -162,23 +154,21 @@ Only the full shot has a power boost.
 
 ### The target
 
-The yellow spot is where the ball comes down. Turn it with your aim, and move it nearer or further if you want to stop short of trouble: press **View** to look from above and drag it, or use Shift with up and down, or up and down of the directional buttons. The mark on the meter goes with it.
+You can move the yellow spot nearer or further, to stop short of trouble. Press **View** and drag it, or use the keys or buttons below. The mark on the meter goes with it.
 
 ### Three clicks
 
-Would you rather press than pull? The keyboard always works like this, and with **Settings**, **Swing with**, **Three clicks** so do mouse, finger and controller.
+Would you rather press than pull? The keyboard always works like this. For mouse, finger and controller choose **Settings**, **Swing with**, **Three clicks**.
 
 1. **Press.** The ball in the meter runs down.
-2. **Press at the mark.** That is your power. The whole way takes a little over a second. In the red end you get the boost.
+2. **Press at the mark** for your power, or in the red end for the boost. The whole way takes a little over a second.
 3. **Press when the ball is back at the top.** A little early is a fade, a little late a draw, a lot is too much.
 
-A drag to the side still aims. With mouse and finger the first click counts when you let go.
-
-You can also hold the key and let go at the mark for step 2. If you wait too long, the ball comes back up and nothing has happened.
+For step 2 you can also hold and let go. If you wait too long, the ball comes back up and nothing has happened. A drag still aims, so with mouse and finger the first click counts when you let go.
 
 ## The controls
 
-During a round, **Controls** on the pause page shows the table for what you hold in your hands. **Manual**, beside it, opens this booklet in your browser on a computer.
+Each of these plays the whole game alone. During a round **Controls** on the pause page shows these tables. On a computer **Manual**, beside it, opens this booklet.
 
 ### Finger or mouse
 
@@ -200,10 +190,10 @@ During a round, **Controls** on the pause page shows the table for what you hold
 | Skip, go on | Press anywhere |
 | Replay | Round arrow, after the shot |
 | The other place to drop after water | Button on the right |
-| Hit it again, in practice and with a launch monitor | Button on the right, or on the pause page |
+| Hit it again, in practice and with a launch monitor | On the pause page |
 | Pause | Button with three lines |
 
-Sideways aims, down swings: the first bit of your move decides. Putts turn more finely than long shots.
+Sideways aims, down swings: the first bit of your move decides.
 
 ### Keyboard
 
@@ -232,7 +222,7 @@ In the menus the arrow keys move, Enter chooses and Escape goes back.
 
 ### Controller
 
-Press any button and a line at the bottom of the screen shows what the buttons do at that moment. It goes away when you use the mouse, a finger or a key. Buttons are named here by where they are, because every maker prints something else on them.
+Buttons are named by where they are, because every maker prints something else on them. A line at the bottom of the screen says what they do at that moment. **Settings**, **Swing with** chooses the column:
 
 | On the course | Left stick (usual) | Right stick | Three clicks |
 | --- | --- | --- | --- |
@@ -255,9 +245,7 @@ Press any button and a line at the bottom of the screen shows what the buttons d
 | Hit it again, in practice and with a launch monitor | Upper button, after the shot | Upper button, after the shot | Upper button, after the shot |
 | Pause | Menu button | Menu button | Menu button |
 
-**Settings**, **Swing with** chooses the column.
-
-- **A stick as the club:** pull it down for power, push it up through the middle to hit. Letting go is no swing. The mark is at about two thirds of the way, so that short putts have as much room for your thumb as long drives. Only a full swing goes all the way.
+- **A stick as the club:** pull down for power, push up through the middle to hit. Letting go is no swing. The mark is at about two thirds of the way; only a full swing goes all the way.
 - **Boost:** three presses while the club goes back on a full swing. The meter counts them.
 - **Spin in the air:** hold the stick in a direction and press the lower button. Four presses, or holding it, use up all there is.
 
@@ -271,9 +259,7 @@ Press any button and a line at the bottom of the screen shows what the buttons d
 | Menu button | Straight to the main button of the page |
 | While typing a name | Left button erases, upper button is a space, shoulders change the letters |
 
-On the course page the hole you stand on is the hole you start from.
-
-Several controllers can take turns. When the one in use is unplugged or its battery is empty, the round stops until something is pressed. Controllers do not work on Android and iOS yet.
+When the controller in use is unplugged or empty, the round stops until something is pressed. Android and iOS cannot use controllers yet.
 
 ## The screen
 
@@ -292,22 +278,22 @@ Several controllers can take turns. When the one in use is unplugged or its batt
 ```
 
 1. Number, par, length and name of the hole.
-2. The shot you are about to play, and your round so far. **E** is level par, −2 is two under.
-3. On the tee: your best score and longest drive here, once you have some.
-4. Where the ball lies and what that costs, how the ground slopes under your feet, the kind of shot, your club, and how far it will carry.
+2. The shot you are about to play, and your round so far: **E** is level par, −2 is two under.
+3. Your best score and longest drive here, on the tee.
+4. Slope under your feet, lie and what it costs, kind of shot, club, and how far it carries.
 5. Your golfer, your caddie or somebody from their story.
-6. The arrow points where the wind blows, seen from where you stand. Up is behind you, down is in your face.
-7. Pause: the scorecard, the putting rule, pick up, leave the round.
-8. **Red** is the flag, with its distance and how far up or down it is. **Yellow** is where the ball will land with this club, hit to the mark.
-9. Buttons for the caddie, other views and, on the green, the slope and the preview.
-10. The swing meter: how far to pull. See [the swing](#the-swing).
-11. Curve and height, before the shot. While the ball flies, the spin in the air is at the lower left.
+6. Where the wind blows, seen from where you stand. Up is behind you, down is in your face.
+7. Scorecard, putting rule, controls, pick up, leave the round.
+8. **Red** is the flag, with its distance and height. **Yellow** is where the ball lands with this club, hit to the mark.
+9. On the green there is a preview, too.
+10. How far to pull.
+11. While the ball flies, the spin in the air is at the lower left.
 
-After the shot you read carry, total, how far off line it was, ball speed, launch angle and spin. The round arrow shows a replay.
+After the shot you see its numbers. The round arrow shows a replay.
 
 ## Clubs
 
-How far each club carries through the air when a new golfer hits it fully and well, in yards, on level ground without wind. For metres take off a tenth.
+How far a new golfer carries each club with a full, clean swing, in yards, on level ground without wind. For metres take off a tenth.
 
 | Club | Juno Abara | Crappy Gilmoor | Saige Marinac |
 | --- | --- | --- | --- |
@@ -326,18 +312,18 @@ How far each club carries through the air when a new golfer hits it fully and we
 | Sand wedge | 85 | 113 | 84 |
 | Lob wedge | 68 | 92 | 67 |
 
-Then the ball rolls: a driver up to 30 yards more, a wedge hardly at all. The putter is for the green, though nobody stops you elsewhere.
+Then the ball rolls: a driver up to 30 yards, a wedge hardly at all.
 
 - **Woods** go far and run. The driver belongs on the tee; from the grass it loses distance.
 - **Irons** are for finding the green.
-- **Wedges** go high and stop quickly. They also get you out of sand.
-- **Half a swing** goes much less than half as far. Around the green, look at the yellow spot and not at your feelings.
+- **Wedges** go high and stop quickly, and get you out of sand.
+- **Half a swing** goes much less than half as far. Trust the yellow spot, not your feelings.
 
 ## Wind, lie and slope
 
-**The yellow spot has done the sums.** Wind, lie, slope and height are already in it, and in the carry under your club. The distance to the flag is only the distance. So choose the club that puts the yellow spot where you want the ball to come down.
+**The yellow spot has done the sums.** Wind, lie, slope and height are in it; the distance to the flag is only the distance. Choose the club that puts the spot where you want the ball to come down.
 
-What to expect, with a 7 iron:
+With a 7 iron:
 
 | | |
 | --- | --- |
@@ -350,7 +336,7 @@ What to expect, with a 7 iron:
 | Uphill | Flies higher |
 | Downhill | Flies lower and runs |
 
-The lie takes a share of your ball speed, and some spin with it. The screen shows the full loss; a golfer with good Recovery wins part of it back.
+A bad lie takes a share of your ball speed, and some spin. A golfer with good Recovery wins part of it back.
 
 | Lie | Loss | |
 | --- | --- | --- |
@@ -361,27 +347,23 @@ The lie takes a share of your ball speed, and some spin with it. The screen show
 
 ## On the green
 
-Pull to the mark and flick, exactly like a full shot, but without boost and spin in the air. A drag to the left or right aims, and more finely than elsewhere. The mark has already counted the way up or down.
+Pull to the mark and flick, as always. The mark has already counted the way up or down. Aiming is finer here than elsewhere.
 
-The grid shows how the green falls:
-
-- **Beads** run downhill. So will your ball.
+- The **beads** on the grid run downhill. So will your ball.
 - **Blue** is nearly flat, **yellow** falls gently, **orange and red** are steep.
-- At the lower left you read it in words: *Breaks 3 cups left, uphill 4 in*. The ball will drift to the left, so aim to the right of the hole, about three cups as a start.
-- Slow putts bend more than firm ones.
+- *Breaks 3 cups left, uphill 4 in*: the ball drifts left, so aim right of the hole, about three cups as a start.
+- **Preview** draws the way of a straight putt hit to the mark. If it misses, turn the aim. You have three for a round.
 
-**Preview** draws the way your putt would take, hit straight and to the mark. If it misses the hole, turn the aim and think again. You have three for a round, so save one for the last green.
-
-Not a friend of putting? You do not have to. See the next chapter.
+Not a friend of putting? You do not have to:
 
 ## Rounds and rules
 
-On the course page you choose, from top to bottom:
+On the course page you choose:
 
-- **Stroke play** or **Practice**. Stroke play counts every shot. Practice is one hole with as many balls as you like: **Hit it again**, on the pause page, puts the last one back.
-- **18, 9, 3 holes or 1 hole**, from any hole you pick on the left.
-- **Putting**, see below.
+- **Stroke play**, where every shot counts, or **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back.
+- **18, 9, 3 holes or 1 hole**, from any hole on the left.
 - **Back, middle or front tees.** The whole course is 6627, 6024 or 5495 yards long.
+- **Putting.** You can change it during the round, on the pause page.
 
 | Putting | What happens |
 | --- | --- |
@@ -392,22 +374,20 @@ On the course page you choose, from top to bottom:
 | Putt on screen | Putt with the mouse, touch or a controller. |
 | Real putts | Putt a real ball. Your launch monitor must be able to read putts. |
 
-You can change the rule in the middle of a round, on the pause page. Real putts only appear with a launch monitor.
-
 The rest is golf, made simple:
 
 | | |
 | --- | --- |
-| In the water | One stroke. You play on from near where it went in. If there is water ahead, **Drop past the water** takes you to the far side for the same stroke |
+| In the water | One stroke, and you play on from near where it went in. If there is more water ahead, **Drop past the water** takes you across for the same stroke |
 | Out of bounds | Very far from the hole. One stroke, and you play from the same place again |
-| Against a wall | Moved clear, for free |
-| A terrible hole | It ends at double par plus three. **Pick up** on the pause page ends it there at once |
+| Against a wall or deep in a bush | Moved clear, for free |
+| A terrible hole | Ends at double par plus three, or at once with **Pick up** on the pause page |
 
-On the card a circle is under par, gold for an eagle or better. A square is over par.
+On the card a circle is under par, gold for an eagle or better. A square is over.
 
 ## The golfers
 
-Five numbers say what each one can do. The first is on level 1, the second on level 20. A golfer gets better when you finish rounds with them, so stay loyal or start again.
+The first number is level 1, the second level 20. Golfers get better when you finish rounds with them.
 
 | | Power | Accuracy | Spin | Recovery | Putting |
 | --- | --- | --- | --- | --- | --- |
@@ -415,27 +395,24 @@ Five numbers say what each one can do. The first is on level 1, the second on le
 | Crappy Gilmoor | 75 to 92 | 8 to 50 | 20 to 45 | 60 to 90 | 0 to 72 |
 | Saige Marinac | 20 to 38 | 78 to 98 | 85 to 100 | 75 to 100 | 65 to 92 |
 
-**Power** is distance. **Accuracy** keeps a slightly bad swing slightly bad. **Spin** makes the ball at the lower right work harder. **Recovery** helps from bad lies. **Putting** steadies the putter.
+**Power** is distance. **Accuracy** keeps a slightly bad swing slightly bad. **Spin** strengthens Curve and height. **Recovery** helps from bad lies. **Putting** steadies the putter.
 
-**Juno Abara, The Calculator.** Physics student, weekend caddie, eleven notebooks. She lives here in Porto Velara and has a theory: whoever measures enough, wins. Big round glasses, big round hair, and an even swing you could set a clock by.
+**Juno Abara, The Calculator.** Physics student, weekend caddie, eleven notebooks. She has a theory: whoever measures enough, wins. Big round glasses, and a swing you could set a clock by.
 
-- Good at: a little of everything, and in time the best putter of the three.
-- Not so good at: long carries. She lays up and does not mind.
+- Good at a little of everything, and in time the best putter. Not so good at long carries.
 - Take her if this is your first round.
 - Favourite: 7 iron. Caddie: Bruno Testa.
 
-**Crappy Gilmoor, The Slap Shot.** Fourteen years in the minor hockey leagues, two goals, one of them in the right net. Now he runs at golf balls in his old jersey to save his gran's little yellow house. The Tour office fines him for shouting at trees.
+**Crappy Gilmoor, The Slap Shot.** Fourteen years in the minor hockey leagues, two goals, one of them in the right net. Now he runs at golf balls to save his gran's little yellow house. The Tour office fines him for shouting at trees.
 
-- Good at: distance. His driver flies nearly seventy yards further than anybody else's.
-- Not so good at: everything that needs quiet. Accuracy 8 and putting 0 are not misprints.
-- Before a putt that could still save par he shuts his eyes and thinks of Gran's kitchen. It helps, a little.
+- Good at distance: his driver flies nearly seventy yards further than the others. Not so good at everything that needs quiet. Accuracy 8 and putting 0 are not misprints.
+- Before a putt that matters he shuts his eyes and thinks of Gran's kitchen. It helps, a little.
 - Take him if you would rather be long than sorry.
 - Favourite: driver. Caddie: Moss.
 
-**Saige Marinac, The Headliner.** Twenty, self-taught on an island course that the tide closed twice a day. She films every round, and her viewers write along while you play. The Tour office called her a poster. She framed the letter.
+**Saige Marinac, The Headliner.** Twenty, self-taught on an island course that the tide closed twice a day. She films every round, and her viewers write along. The Tour office called her a poster. She framed the letter.
 
-- Good at: the short game. Nobody spins it more, and she is at home in the sand.
-- Not so good at: distance. She is the shortest of the three, by a few yards.
+- Good at the short game: nobody spins it more. Not so good at distance.
 - Take her if you like to land it by the flag and let it bite.
 - Favourite: sand wedge. Caddie: Bruno Testa.
 
@@ -443,156 +420,140 @@ Crappy and Saige have three outfits each. Clothes change nothing but the mood.
 
 ## The caddies
 
-Before every shot your caddie tries dozens of shots in his head, in today's wind, and sets the club, the line and the power he likes best. On the tee he has a word about the hole. If you have changed things and want his idea back, press **Caddie**.
+Before every shot your caddie tries dozens in his head, in today's wind, and sets the club, the line and the power he likes best. That is usually the safe way. If you have changed things and want his idea back, press **Caddie**.
 
-**Bruno Testa** carries for Juno and Saige. White moustache, flat cap, has seen it all, says half of it.
-
-**Moss** has carried for Crappy since Tuesday. He found the bag by himself.
-
-They like the safe way. When you feel brave, the club and the line are yours.
+**Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself.
 
 ## The course
 
-**Porto Velara**, a sunny cliff town by the sea. 18 holes, par 72. Lengths are from the back, middle and front tees. Index 1 is the hardest hole and 18 the easiest. The wind changes from round to round, but each hole has a favourite direction.
+**Porto Velara**, 18 holes, par 72. Lengths are from the back, middle and front tees. Index 1 is the hardest hole. The wind changes from round to round, but each hole has a favourite direction.
 
 ### Out
 
 **1. First Light** · par 4 · 376 / 335 / 308 yd · index 11<br>
-Downhill from the tee, with a cliff all along the left. A bunker waits on the left at 225 yards and one on the right at 255. Start in the middle, lean right, and breathe.
+Downhill, with a cliff all along the left. Bunkers wait left at 225 yards and right at 255. Start in the middle and lean right.
 
 **2. Olive Press** · par 4 · 395 / 350 / 328 yd · index 7<br>
-Bends left around the olive trees. Two bunkers on the outside of the corner catch the long straight drive, so take a 3 wood or keep to the left half.
+Bends left around the olive trees. Two bunkers outside the corner catch the long straight drive: take a 3 wood or keep left.
 
 **3. The Ledge** · par 3 · 167 / 167 / 167 yd · index 15<br>
-It looks like all sea, but it is dry land from about 125 yards on. Take enough club for the middle and forget the water. The bunker behind the green is for those who overdo it.
+It looks like all sea, but from 125 yards on it is dry land. Take enough club for the middle. There is sand behind the green for those who overdo it.
 
 **4. Long Harbour** · par 5 · 527 / 490 / 408 yd · index 3<br>
-Boats on the right from tee to green. The wind usually comes off the water and pushes you away from it. Three easy shots beat two big ones here.
+Boats on the right all the way. The wind usually comes off the water and helps you stay away from it. Three easy shots beat two big ones.
 
 **5. Bell Tower** · par 4 · 386 / 338 / 303 yd · index 5<br>
-Aim at the tower. The fairway dips and then climbs to a green 60 feet above the tee, so take one club more for the second shot. Long hitters: a bunker sits in the middle of the fairway at 320 yards.
+Aim at the tower. The fairway dips, then climbs to a green 60 feet above the tee: one club more for the second shot. Long hitters, mind the bunker in the middle at 320 yards.
 
 **6. Lemon Walk** · par 4 · 300 / 267 / 246 yd · index 17<br>
-Short and cheeky. A pond crosses in front of the green from about 255 to 275 yards. Play 200 yards between the lemon trees and pitch on. Crappy can carry the lot, and knows it.
+Short and cheeky. A pond crosses in front of the green, from 255 to 275 yards. Play 200 yards between the lemon trees and pitch on. Crappy can carry the lot, and knows it.
 
 **7. Postcard** · par 3 · 179 / 179 / 179 yd · index 13<br>
-Over the bay to a wide, shallow green with sand in front. The wind likes to blow from left to right, towards the open sea. Be long enough for the sand, and aim a little left.
+Over the bay to a wide, shallow green with sand in front. The wind likes to blow from left to right. Be long enough for the sand, and aim a little left.
 
 **8. Cypress Avenue** · par 4 · 406 / 355 / 327 yd · index 1<br>
-The hardest hole. Nearly 100 feet uphill between two rows of cypresses, usually into the wind. A straight 3 wood is worth more than a wild driver, and a five is no disgrace.
+The hardest hole. Nearly 100 feet uphill between two rows of cypresses, usually into the wind. A straight 3 wood beats a wild driver, and a five is no disgrace.
 
 **9. Homeward** · par 5 · 547 / 498 / 434 yd · index 9<br>
-It bends twice. A lake waits on the right from 130 yards before the green. Keep the second shot left and the third is a simple wedge.
+It bends twice. A lake waits on the right from 130 yards before the green. Keep the second shot left, and the third is a simple wedge.
 
 ### In
 
 **10. Lighthouse** · par 4 · 379 / 339 / 314 yd · index 6<br>
-The cliff is on the left again, and the lighthouse stands right behind the green. Aim at it. The wind mostly helps you away from the edge, towards two bunkers on the right.
+The cliff is on the left again, the lighthouse right behind the green. Aim at it. The wind mostly pushes you towards two bunkers on the right.
 
 **11. Sea Stacks** · par 4 · 366 / 366 / 366 yd · index 4<br>
-A drive across the cove. The further right you aim, the more sea you carry and the less is left afterwards. On the left there is plenty of grass and no shame.
+A drive across the cove. The further right you aim, the more sea you carry and the less is left. On the left there is plenty of grass and no shame.
 
 **12. Smuggler's Cove** · par 3 · 147 / 124 / 100 yd · index 18<br>
 The green hides 70 feet below you: press **View** to find it. It plays more than 20 yards shorter than it says. Long means sand, then beach, then boats.
 
 **13. The Terraces** · par 5 · 525 / 473 / 420 yd · index 2<br>
-Up the hill in three steps, almost 150 feet in all. Forget two shots. Hit three sensible ones, and stop the second short of the bunker at 390 yards.
+Up the hill in three steps, almost 150 feet. Forget two shots. Hit three sensible ones, the second short of the bunker at 390 yards.
 
 **14. Watchtower** · par 4 · 398 / 350 / 316 yd · index 8<br>
-The ground and the wind both move the ball left, where the sea is. Start it on the right side of the fairway and let them bring it back.
+Ground and wind both move the ball left, where the sea is. Start it on the right side of the fairway.
 
 **15. Lavender** · par 4 · 367 / 331 / 305 yd · index 12<br>
-The back of the green is a good step higher than the front. See where the flag stands before you choose the club, because the putt from the wrong floor is no fun.
+The back of the green is a good step higher than the front. See where the flag stands before you choose the club.
 
 **16. The Arch** · par 3 · 193 / 193 / 193 yd · index 10<br>
-Cliff to cliff, in the strongest wind on the course, usually from the left. You need about 160 yards to stay dry. There is sand on both sides but none in front: be long enough and aim for the middle.
+Cliff to cliff, in the strongest wind on the course, usually from the left. You need 160 yards to stay dry. Sand on both sides, none in front: aim for the middle.
 
 **17. Two Bridges** · par 4 · 423 / 377 / 351 yd · index 14<br>
-A stream crosses at 130 yards and again at 290. With the wind behind you a good driver can roll into the second one. A 3 wood never does, unless you are Crappy. He should take an iron.
+A stream crosses at 130 yards and again at 290. With the wind behind you a good driver can roll into the second one. A 3 wood does not, unless you are Crappy. He should take an iron.
 
 **18. Grand Terrace** · par 5 · 546 / 494 / 432 yd · index 16<br>
-Evening sun, sea on the left, everybody on the terrace. It runs downhill, so two very good shots can reach. A bunker guards each side of the green. Enjoy the walk.
+Evening sun, sea on the left, everybody on the terrace. Downhill, so two very good shots can reach. A bunker guards each side of the green. Enjoy the walk.
 
 ## Progress
 
-**Rings.** Three a day: swings, good strikes and active minutes. Set your own goals in the settings.
+**Rings.** Three a day: swings, good strikes and active minutes. You set the goals.
 
-**Streak.** Play on three days of a week, Monday to Sunday, and the week counts. Every fourth week in a row earns a freeze, up to two, and a freeze saves a week you miss.
+**Streak.** Play on three days, Monday to Sunday, and the week counts. Every fourth week in a row earns a freeze, up to two. A freeze saves a week you miss.
 
-**Challenges.** Three new ones each week, the same for everybody.
+**Challenges.** Three new ones each week.
 
-**Levels.** Everything earns XP: a clean strike a little, a birdie more, a challenge a lot. Your own level has no end. Golfers go up to level 20.
+**Levels.** Everything earns XP: a clean strike a little, a birdie more, a challenge a lot. Your own level has no end, a golfer's goes up to 20.
 
-**Medals.** Most come in bronze, silver, gold and platinum. The full list is [at the back](#all-medals). Press a medal in the game to see how far you are.
+**Medals.** Most come in bronze, silver, gold and platinum. [All of them](#all-medals) are at the back.
 
 None of this needs a single putt. The three medals for putting are extras.
 
 ## Records
 
-The game keeps your best score, longest drive and closest shot on every hole, your best nine and full round, fastest ball, longest hole-out, longest run of pars, most birdies in a round, and longest carry with each club.
-
-Beat one and you will know: the banner names the new mark and the old one, at once, while your golfer celebrates. Press anything to go on. The first time on a hole there is nothing to beat, so it stays quiet.
+The game keeps your best score, longest drive and closest shot on every hole, your best nine and round, fastest ball, longest hole-out, longest run of pars, most birdies in a round, and longest carry with each club. Beat one, and a banner names the new mark and the old one at once. Press anything to go on.
 
 To keep it fair:
 
-- Play on screen and play with a launch monitor have separate books.
-- Scores are kept apart for each putting rule and each tee.
+- Screen and launch monitor have separate books. So has each putting rule and each tee, for scores.
 - Practice, guests, picked-up holes and holes with a mulligan set no records.
-- A longest drive has to stay in play, on a par 4 or 5.
-- A course record needs all 18 holes under one rule.
+- A longest drive has to stay in play, on a par 4 or 5. A course record needs all 18 holes under one rule.
 
-Scores and closest shots on screen began again when spin in the air came. The older ones are all still there, under **Before spin in the air**.
-
-You find them under **Progress**, **Records**. **Clubs**, beside it, shows how far and how straight you hit each one.
+They are under **Progress**, **Records**. Scores and closest shots from before there was spin in the air stand at the end of that page.
 
 ## Playing together
 
 Up to four people share one device and take turns.
 
-1. **Play golf** shows everybody who has played here. Whoever has a number is in, and the numbers are the order on the first tee. Press a name to add or remove it. **New player** adds somebody, **Guest** plays without a name.
-2. In the line-up on the right, press a player to give them another golfer. Two people may take the same one.
-3. **To the course**, and off you go. After the tee shots, whoever is furthest from the hole plays next. The name at the upper left says whose turn it is.
+1. **Play golf** shows everybody who has played here. Press a name to add or remove it; the number is the order on the first tee. **New player** adds somebody, **Guest** plays without a name.
+2. In the line-up on the right, press a player to give them another golfer.
+3. After the tee shots, whoever is furthest from the hole plays next. The upper left says whose turn it is.
 
-Each player keeps their own hand, swing help, units, tees, records, medals and level. To change those, open **Players**, choose the name and press **Play as**.
+Each player keeps their own hand, swing help, units, tees, records, medals and level. To change those, open **Players**, choose the name and press **Play as**. There you can also:
 
-Under **Players** you can also:
-
-- open anybody and put a second player beside them,
-- see who holds each record, also hole by hole,
-- change a name or colour (the history stays),
-- **Save to a file** and take a player to another computer: put the file into Documents, Downloads or on the desktop there, or drop it on the game,
+- put two players beside each other, and see who holds each record,
+- change a name or colour,
+- **Save to a file**, to take a player to another computer: put it into Documents, Downloads or on the desktop there, or drop it on the game,
 - **Delete** a player, and bring them back within 30 days.
-
-Take a record from a friend and the game says so, by name.
 
 ## Playing with a launch monitor
 
-Real clubs, real balls, Porto Velara. The game takes the numbers as they were measured. Golfer, level and outfit change nothing, and there is no luck.
+Real clubs, real balls, Porto Velara. Your shot flies as it was measured. Golfer, level and outfit change nothing, there is no luck, no boost and no spin in the air.
 
 ### Connecting
 
-1. Set up your monitor as its maker says, with a net or a screen that can take a golf ball. Leave room to swing.
-2. Open **Launch monitor** and choose yours. **[Launch monitors](sensors.md)** has the list, the steps for the Approach R10 and for connector programs, and what has been tested so far.
+1. Set up your monitor as its maker says, with a net or screen that can take a golf ball, and room to swing.
+2. Open **Launch monitor** and choose yours. **[Launch monitors](sensors.md)** has the list, the steps for each, and what has been tested so far.
 3. Wait for the green light and **Ready**. Hit a ball: its numbers appear at the bottom of the page.
-4. Go back and play.
 
-No monitor at hand? The **Simulated monitor** sends made-up shots, so you can see how it works.
+No monitor at hand? The **Simulated monitor** sends made-up shots.
 
 ### On the course
 
-- The light at the top says **Ready, hit when you like**. Then do.
-- Take any club from your bag. The one on the screen is a suggestion, and changes nothing about the shot.
-- Aim with the left and right keys, or with a controller. Your shot starts from that line.
-- Your numbers stay on the screen until the next shot. **≈** means worked out, not measured.
-- The game guesses which club you used. The arrows beside it, or up and down, put it right, and the tick says yes. Numbers for each club are only kept when the club is certain; the others are filed under **Any club**.
-- **Mulligan** (or M) takes a shot back. That hole and round then set no records.
-- After a ball in the water, **Drop past the water** (or X) puts you on the far side for the same stroke. Press again to come back.
-- Between holes the game goes on by itself. If you are quicker, just hit: the next shot never waits for a celebration.
-- After some shots the course page tells you which tees suit your distances.
+- When the light at the top says **Ready, hit when you like**, do.
+- Take any club. The one on the screen is only a suggestion.
+- Aim with the left and right keys, or with a controller.
+- Your numbers stay until the next shot. **≈** means worked out, not measured.
+- The game guesses which club you used. The arrows beside it, or up and down, put it right, and the tick says yes. Shots with an uncertain club are filed under **Any club**.
+- **Mulligan** (or M) takes a shot back.
+- After a ball in the water, **Drop past the water** (or X) puts you across. Press again to come back.
+- The game goes on by itself. If you are quicker, just hit: the next shot never waits for a celebration.
+- After some shots the course page says which tees suit you.
 
-**Putting** starts as **No putting**: reach the green and the hole is over, with fair putts added. Every other rule is there too, also **Real putts** if your monitor can read them.
+**Putting** starts as **No putting**: reach the green, and fair putts are added. Every other rule is there too.
 
-**Warming up:** choose **Practice** on the course page. It is one hole, not a driving range, with the same ball flight and the same numbers.
+**Warming up:** choose **Practice**. It is one hole, not a driving range, with the same numbers.
 
 ### The monitor page
 
@@ -620,11 +581,11 @@ No monitor at hand? The **Simulated monitor** sends made-up shots, so you can se
 | | |
 | --- | --- |
 | Swing help | **Relaxed** forgives small mistakes, **Standard** is honest, **Expert** counts every degree |
-| Units | Yards and mph, or metres and m/s |
+| Units | Yards or metres |
 | Hand | Right or left |
-| Swing with | On a controller the **left stick** or the **right stick**. **Three clicks** works with everything: start, power, strike |
+| Swing with | **Left stick**, **right stick**, or **three clicks** with anything |
 | Full swing length | How far you pull for 100%. Shorten it if you run out of table |
-| Swing meter | **Beside the ball**, or at the **left** or **right**. Your finger may go down anywhere |
+| Swing meter | **Beside the ball**, **left** or **right** |
 | Putting | The same rule as on the course page |
 
 ### Picture
@@ -634,13 +595,13 @@ No monitor at hand? The **Simulated monitor** sends made-up shots, so you can se
 | Quality | Automatic, or from Lowest to Ultra |
 | Full screen | Or a window. Computers only, like the next two |
 | Wait for the screen | Stops tearing. Off answers a little sooner |
-| Handheld | For small computers in the hand: 30 pictures a second and little memory, from the next start on |
+| Handheld | For small computers in the hand: 30 pictures a second, little memory, from the next start on |
 
 ### Sound
 
 | | |
 | --- | --- |
-| Music | In the menus and on the course |
+| Music | From off to 100%, like the next two |
 | Effects | Clubs, ball and buttons |
 | Sea, wind and crowd | Everything around you |
 | Controller rumble | For the strike, the cup and a record |
@@ -661,8 +622,6 @@ No monitor at hand? The **Simulated monitor** sends made-up shots, so you can se
 | Good strikes a day | The middle ring, 20 at first |
 | Active minutes a day | The inner ring, 20 at first |
 
-The whole game can be played with the keyboard alone, or with a controller alone. See [the controls](#the-controls).
-
 ## Ten tips
 
 1. Aim for the middle of the green. Flags stand near trouble on purpose.
@@ -682,11 +641,10 @@ The whole game can be played with the keyboard alone, or with a controller alone
 | --- | --- |
 | The game does not start | Update the driver of your graphics card. The game needs Vulkan, DirectX 12 or Metal |
 | It is slow or jerky | **Settings**, **Picture**: a lower quality. On a laptop with two graphics chips also switch off **Wait for the screen** |
-| A warning when you install | Normal, the files are not signed with a paid certificate. See [install.md](install.md) |
-| The swing does nothing | Start the pull on the free picture, not on a button, and flick up past the point where you began. With a launch monitor chosen, only the real club swings |
+| A warning when you install | Normal, see [install.md](install.md) |
+| The swing does nothing | Start on the free picture, not on a button, and flick up past the point where you began. With a launch monitor chosen, only the real club swings |
 | The ball always curves to one side | So does your flick. Try **Relaxed** swing help, or a longer **Full swing length** |
-| The controller does nothing | Press any button once. Android and iOS cannot use controllers yet |
-| The monitor is not found | The messages and their cures are in [Launch monitors](sensors.md) |
+| The monitor is not found | See the messages in [Launch monitors](sensors.md) |
 | My records are gone | Look at the bottom of the main menu: is it your name? |
 | Something else | [Tell us](https://github.com/ericcurtin/fairwhirl/issues), with your system and the version from the title screen |
 
@@ -699,19 +657,14 @@ Known faults are listed with each [release](https://github.com/ericcurtin/fairwh
 | Par | The strokes a good player needs for a hole |
 | Birdie, eagle, albatross | One, two, three under par |
 | Bogey, double bogey | One, two over par |
-| Ace | A hole in one |
-| Tee | Where a hole begins, and the peg under the ball |
 | Fairway, first cut, rough | Short grass, a bit longer, long |
-| Bunker | A hole full of sand |
 | Fringe | The collar around the green |
-| Pin | The flagstick |
 | Lie | How and where the ball rests |
 | Carry | How far it flies. The total adds the roll |
 | Lay up | To play short of trouble on purpose |
-| Draw, fade | A gentle curve to the left, to the right (for right-handers) |
+| Draw, fade | A curve to the left, to the right (for right-handers) |
 | Break | How much a putt bends |
-| Green in regulation | On the green with two strokes left for par. The scorecard calls it "in time" |
-| Index | How hard a hole is, 1 to 18 |
+| Green in regulation | On the green with two strokes left for par. The scorecard says "in time" |
 | Mulligan | A second try that never happened |
 | Gimme | A putt so short that your friends give it to you |
 
@@ -784,15 +737,13 @@ There are 64 medals. The numbers are the steps from bronze upwards.
 
 </details>
 
-**Range Regular** counts balls hit in Practice. **Windswept** needs a wind of 16 mph, which only a launch monitor player can set.
-
-Seven medals belong to things the game does not have yet, such as Tour events, matches, daily events and photos: Trophy Shelf, Head to Head, Daily Post, Say Cheese, Fearless, Dynasty and Every Single Day. They wait.
+**Range Regular** counts balls hit in Practice. **Windswept** needs a wind of 16 mph, which only a launch monitor player can set. Seven medals wait for things the game does not have yet: Trophy Shelf, Head to Head, Daily Post, Say Cheese, Fearless, Dynasty and Every Single Day.
 
 ## Credits
 
 Fairwhirl is made by Eric Curtin and contributors, in Rust with the [Bevy](https://bevy.org) engine. It is free software under the Apache-2.0 licence.
 
-The people, buildings, trees, music and most sounds were made for this game. Ground, rock and sky come from the generous people of Poly Haven and ambientCG, the bodies began with MakeHuman, some sounds are from OpenGameArt, and the letters are Aileron by Sora Sagano. Everybody is named in [assets.toml](../assets.toml), and the code we stand on in [THIRD_PARTY.md](../THIRD_PARTY.md).
+People, buildings, trees, music and most sounds were made for this game. Ground, rock and sky come from Poly Haven and ambientCG, the bodies began with MakeHuman, some sounds are from OpenGameArt, and the letters are Aileron by Sora Sagano. Everybody is named in [assets.toml](../assets.toml) and [THIRD_PARTY.md](../THIRD_PARTY.md).
 
 All people, places and events in this game are made up. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
 
