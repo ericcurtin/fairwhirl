@@ -2,7 +2,7 @@
 //! Courses that the player fetches: which there are, how far each has come, and the thread that
 //! does it. See `courses` in the crate `fairwhirl-update`.
 
-use crate::app::{Book, Screen};
+use crate::app::Book;
 use bevy::prelude::*;
 
 /// How it stands with a course.
@@ -18,6 +18,8 @@ pub enum State {
     Coming(u64),
     /// Broken off. The rest comes when it is asked for again.
     Stopped(u64),
+    /// No connection. It is tried again by itself.
+    Later(u64),
     Trouble(String),
     /// Made for a newer version of the game.
     TooNew,
@@ -57,7 +59,8 @@ impl Shop {
         more("Spyglass Hall", State::Coming(43), false, false);
         more("Royal County Dawn", State::Waiting(0), false, false);
         more("Auld Course", State::Stopped(71), false, false);
-        more("Royal Treen", State::Trouble("No connection. What is here can be played.".into()), false, false);
+        more("Royal Treen", State::Trouble("The disk is too full. 49 MB have to be free.".into()), false, false);
+        more("Pebbly Beach", State::Later(12), false, false);
         more("Torrey Pine", State::Here, true, true);
         more("Sawgrace", State::Away, false, false);
         more("Scotsdale", State::TooNew, false, false);
@@ -106,7 +109,7 @@ mod work {
 #[cfg(feature = "desktop")]
 mod work {
     use super::*;
-    use crate::{store, ui::Desk, update as from, world::Order};
+    use crate::{app::Screen, store, ui::Desk, update as from, world::Order};
     use fairwhirl_content::{course, pack::FORMAT};
     use fairwhirl_update::{
         Control, Fault,
@@ -115,7 +118,7 @@ mod work {
     };
     use std::{
         collections::{BTreeMap, VecDeque},
-        path::PathBuf,
+        path::{Path, PathBuf},
         sync::{
             Arc, Mutex, OnceLock,
             atomic::{AtomicBool, Ordering::Relaxed},
@@ -127,6 +130,22 @@ mod work {
     /// The list is asked for again after this long, when somebody looks at it.
     const OLD: Duration = Duration::from_secs(600);
 
+    /// How long after a broken connection it is tried again.
+    pub(super) fn pause(tries: usize) -> Duration {
+        Duration::from_secs([60, 120, 300, 600][tries.min(3)])
+    }
+
+    /// What the network did not give, a course or the list.
+    #[derive(Default)]
+    struct Again {
+        tries: usize,
+        /// None while it is being tried.
+        at: Option<Instant>,
+    }
+
+    /// The list among the courses that are tried again.
+    const ALL: &str = "";
+
     #[derive(Default)]
     struct Said {
         offers: Offers,
@@ -136,6 +155,10 @@ mod work {
         line: VecDeque<Offer>,
         now: Option<String>,
         trouble: BTreeMap<String, String>,
+        again: BTreeMap<String, Again>,
+        /// What lies in the folder: whole courses, and percent of others.
+        have: Vec<(String, u32)>,
+        part: BTreeMap<String, u64>,
         /// A course has come: the book is read again.
         come: bool,
     }
@@ -147,6 +170,37 @@ mod work {
         /// The one that is just fetched is not wanted now.
         stop: AtomicBool,
         bell: std::sync::Condvar,
+        /// Nothing can be fetched until the next start.
+        fell: AtomicBool,
+    }
+
+    impl Said {
+        /// Reads the folder. Not for every picture.
+        fn count(&mut self, dir: &Path) {
+            self.have = server::have(dir);
+            let part = |o: &Offer| (o.id.clone(), server::begun(dir, o) * 100 / o.bytes.max(1));
+            self.part = self.offers.courses.iter().map(part).collect();
+        }
+
+        /// It is tried again after a while.
+        fn later(&mut self, id: &str) {
+            let a = self.again.entry(id.into()).or_default();
+            a.at = Some(Instant::now() + pause(a.tries));
+            a.tries += 1;
+        }
+
+        /// Puts into the line what has waited long enough.
+        fn due(&mut self) {
+            let now = Instant::now();
+            for (id, a) in self.again.iter_mut().filter(|(_, a)| a.at.is_some_and(|t| t <= now)) {
+                a.at = None;
+                if id == ALL {
+                    self.look = true;
+                } else {
+                    self.line.extend(self.offers.courses.iter().find(|o| o.id == *id).cloned());
+                }
+            }
+        }
     }
 
     static COUNTER: OnceLock<Arc<Counter>> = OnceLock::new();
@@ -158,8 +212,9 @@ mod work {
     fn open(folder: Option<Res<store::Folder>>) {
         let Some(dir) = folder.and_then(|f| f.0.clone()) else { return };
         let dir = dir.join("courses");
-        let said = Said { offers: server::kept(&dir, &known()).unwrap_or_default(), ..default() };
-        let c = Counter { dir, said: said.into(), control: default(), stop: default(), bell: default() };
+        let mut said = Said { offers: server::kept(&dir, &known()).unwrap_or_default(), ..default() };
+        said.count(&dir);
+        let c = Counter { dir, said: said.into(), control: default(), stop: default(), bell: default(), fell: default() };
         COUNTER.set(Arc::new(c)).ok();
     }
 
@@ -170,6 +225,7 @@ mod work {
             Wish::Look => s.look |= s.asked.is_none_or(|a| a.elapsed() > OLD),
             Wish::Get(id) => {
                 s.trouble.remove(&id);
+                s.again.remove(&id);
                 let offer = s.offers.courses.iter().find(|o| o.id == id).cloned();
                 if s.now.as_ref() != Some(&id) || c.stop.load(Relaxed) {
                     s.line.retain(|o| o.id != id);
@@ -180,22 +236,37 @@ mod work {
                 c.stop.store(true, Relaxed);
                 c.control.stop.store(true, Relaxed);
             }
-            Wish::Stop(id) => s.line.retain(|o| o.id != id),
+            Wish::Stop(id) => {
+                s.again.remove(&id);
+                s.line.retain(|o| o.id != id);
+            }
             Wish::Delete(id) => {
+                s.again.remove(&id);
+                s.line.retain(|o| o.id != id);
                 if let Err(e) = server::delete(&c.dir, &id) {
                     s.trouble.insert(id, words(&e));
                 } else {
                     course::remove(&id);
                     s.come = true;
                 }
+                s.count(&c.dir);
             }
         }
+        drop(s);
         // The thread begins with the first wish and stays.
         static BEGUN: AtomicBool = AtomicBool::new(false);
         if !BEGUN.swap(true, Relaxed) {
             let own = c.clone();
-            if let Err(e) = thread::Builder::new().name("courses".into()).spawn(move || own.work()) {
+            // Under this name it may fall, and the game goes on.
+            let work = move || {
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| own.work())).is_err() {
+                    warn!("no courses until the next start: the thread fell");
+                    own.fell.store(true, Relaxed);
+                }
+            };
+            if let Err(e) = thread::Builder::new().name(from::THREAD.into()).spawn(work) {
                 warn!("no thread for courses: {e}");
+                c.fell.store(true, Relaxed);
             }
         }
         c.bell.notify_one();
@@ -206,9 +277,27 @@ mod work {
             humble();
             loop {
                 let Ok(mut s) = self.said.lock() else { return };
-                while !s.look && s.line.is_empty() {
-                    let Ok(next) = self.bell.wait(s) else { return };
-                    s = next;
+                loop {
+                    let hold = self.control.hold.load(Relaxed);
+                    if !hold {
+                        s.due();
+                    }
+                    if s.look || !s.line.is_empty() {
+                        break;
+                    }
+                    // Whoever plays is not disturbed: what is due waits for the end of the round.
+                    let next = s.again.values().filter_map(|a| a.at).min().map(|t| t.saturating_duration_since(Instant::now()));
+                    let least = Duration::from_secs(if hold { 5 } else { 0 });
+                    s = match next {
+                        Some(t) => match self.bell.wait_timeout(s, t.max(least)) {
+                            Ok(next) => next.0,
+                            Err(_) => return,
+                        },
+                        None => match self.bell.wait(s) {
+                            Ok(next) => next,
+                            Err(_) => return,
+                        },
+                    };
                 }
                 if std::mem::take(&mut s.look) {
                     s.asked = Some(Instant::now());
@@ -218,12 +307,19 @@ mod work {
                     let Ok(mut s) = self.said.lock() else { return };
                     s.note.clear();
                     match found {
-                        Ok(o) => s.offers = o,
+                        Ok(o) => {
+                            s.offers = o;
+                            s.again.remove(ALL);
+                        }
                         Err(e) => {
                             info!("no list of courses: {e}");
                             (s.asked, s.note) = (None, words(&e));
+                            if matches!(e, Fault::Net(_)) {
+                                s.later(ALL);
+                            }
                         }
                     }
+                    s.count(&self.dir);
                     continue;
                 }
                 let Some(o) = s.line.pop_front() else { continue };
@@ -232,24 +328,32 @@ mod work {
                 self.control.stop.store(false, Relaxed);
                 drop(s);
                 let done = from::shop(self.dir.clone()).and_then(|p| p.load(&o, &self.control));
-                let done = done.map_err(|e| (matches!(e, Fault::Stopped), words(&e))).and_then(|file| {
-                    let open = course::add(course::Source::File(file.into()));
-                    open.map_err(|e| {
-                        error!("{} was fetched but cannot be opened: {e}", o.id);
-                        server::delete(&self.dir, &o.id).ok();
-                        (false, "It cannot be opened, so it was thrown away.".to_string())
-                    })
-                });
+                let done =
+                    done.map_err(|e| (matches!(e, Fault::Stopped), matches!(e, Fault::Net(_)), words(&e))).and_then(|file| {
+                        let open = course::add(course::Source::File(file.into()));
+                        open.map_err(|e| {
+                            error!("{} was fetched but cannot be opened: {e}", o.id);
+                            server::delete(&self.dir, &o.id).ok();
+                            (false, false, "It cannot be opened, so it was thrown away.".to_string())
+                        })
+                    });
                 let Ok(mut s) = self.said.lock() else { return };
                 s.now = None;
+                if let Err((_, true, e)) = &done {
+                    info!("{} did not come, once more later: {e}", o.id);
+                    s.later(&o.id);
+                } else {
+                    s.again.remove(&o.id);
+                }
                 match done {
                     Ok(_) => s.come = true,
-                    Err((true, _)) => {}
-                    Err((_, e)) => {
+                    Err((false, false, e)) => {
                         info!("{} did not come: {e}", o.id);
                         s.trouble.insert(o.id, e);
                     }
+                    Err(_) => {}
                 }
+                s.count(&self.dir);
             }
         }
     }
@@ -274,6 +378,11 @@ mod work {
         if play || *screen.get() == Screen::Loading {
             return;
         }
+        if c.fell.load(Relaxed) {
+            let note = "No more courses can be fetched until the next start.".into();
+            shop.set_if_neq(Shop { items: own(&book), note, open: true });
+            return;
+        }
         let Ok(mut s) = c.said.try_lock() else { return };
         if std::mem::take(&mut s.come) {
             let id = book.courses.get(desk.course).map(|c| c.id.clone());
@@ -287,17 +396,18 @@ mod work {
         } else if *screen.get() != Screen::Shelf && shop.open && !book.is_changed() {
             return;
         }
-        let have = server::have(&c.dir);
         let mut items = own(&book);
         for i in &mut items {
-            i.fetched = have.iter().any(|h| h.0 == i.id);
+            i.fetched = s.have.iter().any(|h| h.0 == i.id);
         }
         for o in &s.offers.courses {
-            let part = server::begun(&c.dir, o) * 100 / o.bytes.max(1);
+            let part = s.part.get(&o.id).copied().unwrap_or(0);
             let coming = if s.now.as_ref() == Some(&o.id) && !c.stop.load(Relaxed) {
                 Some(State::Coming(c.control.share()))
             } else if s.line.iter().any(|l| l.id == o.id) {
                 Some(State::Waiting(part))
+            } else if s.again.contains_key(&o.id) {
+                Some(State::Later(part))
             } else {
                 s.trouble.get(&o.id).map(|t| State::Trouble(t.clone()))
             };
@@ -351,5 +461,16 @@ impl Plugin for ShopPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Shop>();
         work::plug(app);
+    }
+}
+
+#[cfg(all(test, feature = "desktop"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_broken_connection_is_tried_again_less_and_less_often() {
+        let minutes = [0, 1, 2, 3, 4, 50].map(|n| work::pause(n).as_secs() / 60);
+        assert_eq!(minutes, [1, 2, 5, 10, 10, 10]);
     }
 }

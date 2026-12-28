@@ -24,6 +24,7 @@ fn words(x: &Item) -> (String, Option<u64>) {
         State::Waiting(p) => ("Comes next".into(), Some(*p)),
         State::Coming(p) => (format!("{p}% of {}", size(x.bytes)), Some(*p)),
         State::Stopped(p) => (format!("Stopped at {p}% of {}", size(x.bytes)), Some(*p)),
+        State::Later(p) => ("No connection. It goes on by itself.".into(), (*p > 0).then_some(*p)),
         State::Trouble(s) => (s.clone(), None),
         State::TooNew => ("Needs a newer version of the game".into(), None),
     }
@@ -100,6 +101,10 @@ fn line(p: &mut Kids, c: &Ctx, i: usize, x: &Item) {
         }
         match x.state {
             State::Coming(_) | State::Waiting(_) => _ = button(p, t, Style::Light, None, "Stop", Tap::Halt(i)),
+            State::Later(_) => {
+                button(p, t, Style::Main, None, "Try now", Tap::Fetch(i));
+                button(p, t, Style::Light, None, "Stop", Tap::Halt(i));
+            }
             State::Stopped(_) => _ = button(p, t, Style::Main, None, "Go on", Tap::Fetch(i)),
             State::Trouble(_) => _ = button(p, t, Style::Main, None, "Try again", Tap::Fetch(i)),
             State::Away => _ = button(p, t, Style::Main, None, "Get", Tap::Fetch(i)),
