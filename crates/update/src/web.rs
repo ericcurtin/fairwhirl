@@ -7,10 +7,12 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
+/// For one answer of the network, and for a small file as a whole.
 const PATIENCE: Duration = Duration::from_secs(20);
+const SMALL: Duration = Duration::from_secs(120);
 const JUMPS: usize = 5;
 const MOST_LINES: u64 = 64 << 10;
 
@@ -56,8 +58,11 @@ fn parts(url: &str) -> Result<(&str, u16, &str)> {
 
 /// The answer's first line and the lines after it, with names in small letters.
 fn lines(r: &mut impl BufRead) -> Result<(u16, Vec<(String, String)>)> {
-    let mut r = r.take(MOST_LINES);
+    let (mut r, begin) = (r.take(MOST_LINES), Instant::now());
     let mut line = || -> Result<String> {
+        if begin.elapsed() > SMALL {
+            return Err(net("too slow"));
+        }
         let mut s = String::new();
         r.read_line(&mut s).map_err(net)?;
         if s.ends_with('\n') { Ok(s.trim_end().to_string()) } else { Err(net("the answer is not whole")) }
@@ -170,8 +175,15 @@ impl Web {
 
     /// A small file.
     pub fn small(&self, url: &str, most: u64) -> Result<Vec<u8>> {
-        let mut all = Vec::new();
-        self.get(url, None)?.body.take(most + 1).read_to_end(&mut all).map_err(net)?;
+        let (mut all, mut buf, begin) = (Vec::new(), [0; 16 << 10], Instant::now());
+        let mut body = self.get(url, None)?.body.take(most + 1);
+        loop {
+            match body.read(&mut buf).map_err(net)? {
+                0 => break,
+                _ if begin.elapsed() > SMALL => return Err(net("too slow")),
+                n => all.extend(&buf[..n]),
+            }
+        }
         if all.len() as u64 > most { Err(Fault::Bad(format!("{url} is too large"))) } else { Ok(all) }
     }
 }

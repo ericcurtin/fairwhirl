@@ -14,11 +14,13 @@ use std::{
     io::{self, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::atomic::Ordering::Relaxed,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Breaks without a single new byte, after which it is left for another time.
 const TRIES: u32 = 4;
+/// Less than this in a minute counts as a break, too.
+const LEAST: u64 = 32 << 10;
 
 /// A file on a server, or a part of one.
 pub struct Want<'a> {
@@ -39,7 +41,7 @@ fn beside(p: &Path, end: &str) -> PathBuf {
 pub fn keep(web: &Web, w: &Want, to: &Path, c: &Control) -> Result {
     let right = |p: &Path| -> Result<bool> {
         let Ok(f) = fs::File::open(p) else { return Ok(false) };
-        Ok(f.metadata()?.len() == w.bytes && Sum::read(f, || c.step())? == w.sha256)
+        Ok(f.metadata()?.len() == w.bytes && Sum::read(f, || c.step().map(|_| ()))? == w.sha256)
     };
     if right(to)? {
         c.done.fetch_add(w.bytes, Relaxed);
@@ -114,8 +116,17 @@ fn some(web: &Web, w: &Want, f: &mut fs::File, have: &mut u64, c: &Control) -> R
             n => skip -= n as u64,
         }
     }
+    let (mut minute, mut then) = (Instant::now(), *have);
     while *have < w.bytes {
-        c.step()?;
+        if c.step()? {
+            // The game has held it up, not the network.
+            (minute, then) = (Instant::now(), *have);
+        } else if minute.elapsed() > Duration::from_secs(60) {
+            if *have - then < LEAST {
+                return Err(Fault::Net("too slow".into()));
+            }
+            (minute, then) = (Instant::now(), *have);
+        }
         let most = (w.bytes - *have).min(buf.len() as u64) as usize;
         let n = a.body.read(&mut buf[..most]).map_err(net)?;
         if n == 0 {
@@ -160,7 +171,7 @@ impl Have {
             cut::cut(fs::File::open(&path)?, |at, p| {
                 s.add(p);
                 h.pieces.entry(Sum::of(p)).or_insert((n, at));
-                c.step()
+                c.step().map(|_| ())
             })?;
             h.whole.insert(s.end(), n);
             h.files.push(path);

@@ -280,7 +280,8 @@ fn updates(kind: Kind) {
         let part = || {
             let all = fs::read_dir(p.dir.join("work/blocks")).ok()?;
             let one = all.flatten().find(|e| e.file_name().to_string_lossy().ends_with(".part"))?;
-            one.metadata().ok().map(|m| m.len())
+            // What the folder says of a file that is being written is old on Windows.
+            fs::metadata(one.path()).ok().map(|m| m.len())
         };
         while part().unwrap_or(0) <= sizes.last().map_or(0, |n| n + 100_000) {
             assert!(c.try_wait().unwrap().is_none(), "it ended before it was killed, {sizes:?}: {:?}", p.log());

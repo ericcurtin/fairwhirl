@@ -14,16 +14,18 @@ use std::{
     ffi::{OsStr, OsString},
     fs, io,
     path::{Path, PathBuf},
-    process::{Command, ExitStatus, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     sync::Mutex,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Tells the one that plays that it is on trial.
 const TRIAL: &str = "FAIRWHIRL_TRIAL";
 /// Starts without a title, after which a version counts as broken.
 const TRIES: u32 = 2;
+/// So long may the first start take. Without a graphics driver it takes minutes.
+const PATIENCE: Duration = Duration::from_secs(20 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -103,6 +105,16 @@ fn start(program: &Path) -> Begin {
     };
     eprintln!("cannot start {}: {failed}", program.display());
     Begin::Play
+}
+
+/// Another one may hold it for the moment in which it tidies up. Nobody waits longer than that.
+fn shared(f: &fs::File) -> bool {
+    (0..20).any(|_| {
+        f.try_lock_shared().is_ok() || {
+            thread::sleep(Duration::from_millis(100));
+            false
+        }
+    })
 }
 
 /// `by` takes the place of `program`, which is kept as `aside`.
@@ -286,7 +298,7 @@ impl Home {
 
     fn play(&self) -> Begin {
         if let Ok(f) = fs::File::create(self.note("running"))
-            && f.lock_shared().is_ok()
+            && shared(&f)
             && let Ok(mut r) = RUNNING.lock()
         {
             *r = Some(f);
@@ -295,7 +307,7 @@ impl Home {
     }
 
     fn watch(&self, t: Trial) -> Begin {
-        let end = command(&self.program).env(TRIAL, t.new.to_string()).status();
+        let end = command(&self.program).env(TRIAL, t.new.to_string()).spawn().and_then(|c| self.wait(c));
         let code = |s: ExitStatus| s.code().unwrap_or(1);
         let mut s = self.state();
         match end {
@@ -308,6 +320,22 @@ impl Home {
             }
             _ => self.back(t),
         }
+    }
+
+    /// Until the one that plays has ended. If it hangs before the title it is ended.
+    fn wait(&self, mut c: Child) -> io::Result<ExitStatus> {
+        let begin = Instant::now();
+        while begin.elapsed() < PATIENCE {
+            if let Some(end) = c.try_wait()? {
+                return Ok(end);
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+        if self.state().trial.is_some() {
+            eprintln!("no title for {} minutes", PATIENCE.as_secs() / 60);
+            c.kill()?;
+        }
+        c.wait()
     }
 
     /// The old version comes back.
@@ -370,7 +398,7 @@ impl Home {
             }
             f.unlock().ok();
         }
-        if f.lock_shared().is_ok() {
+        if shared(&f) {
             *running = Some(f);
         }
     }
