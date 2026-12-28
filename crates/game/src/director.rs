@@ -999,7 +999,7 @@ pub fn close(map: &HoleMap, body: Vec3, (f, r): (Vec3, Vec3), angle: f32, tall: 
     let fov: f32 = if upright(wide) { 0.80 } else { 0.62 };
     let eye = clear(map, body + Vec3::Y * 1.2, eye);
     // Leaves or a wall may have sent it nearer: the head stays in, with the hair on it.
-    let head = (look - eye).angle_between(body + Vec3::Y * (tall * 1.14) - eye);
+    let head = (look - eye).angle_between(body + Vec3::Y * (tall * 1.24) - eye);
     View { eye, look, fov: fov.max(head * 2.12) }
 }
 
@@ -1070,7 +1070,7 @@ pub fn replay_index(l: &Live, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fairwhirl_core::{Air, Rng, Sim, flight::STEP};
+    use fairwhirl_core::{Air, Launch, Rng, Sim, flight::STEP};
     use glam::Vec3Swizzles;
 
     /// Whoever is looked at after a shot has a head, also where leaves or a wall send the camera nearer.
@@ -1093,7 +1093,7 @@ mod tests {
                 let body = Vec3::new(p.x as f32, map.height(p.x, p.y) as f32, p.y as f32) - right * 0.75;
                 for wide in [2.28, 0.44] {
                     let v = close(&map, body, (f, right), turned(false, 1.0), 1.75, wide);
-                    let (way, head) = (v.look - v.eye, body + Vec3::Y * 1.95 - v.eye);
+                    let (way, head) = (v.look - v.eye, body + Vec3::Y * (1.75 * 1.22) - v.eye);
                     assert!(way.angle_between(head) < v.fov * 0.49, "hole {} at {p}: no head, {:.1} m away", h + 1, way.length());
                     all += 1;
                     near += (v.eye.distance(body) < 3.3) as u32;
@@ -1102,6 +1102,72 @@ mod tests {
         }
         println!("{all} places, {near} of them near");
         assert!(near > 20);
+    }
+
+    /// While a putt rolls the golfer is whole in the picture or not in it, but for the moment of going by.
+    #[test]
+    fn nobody_is_cut_while_a_putt_rolls() {
+        const FRAME: f32 = 1.0 / 30.0;
+        let c = &fairwhirl_content::courses()[0];
+        let mut worst = std::collections::BTreeMap::<(u32, u32), (f32, bool, f32)>::new();
+        for (h, hole) in c.holes.iter().enumerate() {
+            let map = HoleMap::new(hole, fairwhirl_content::hole_seed(c, h), 0);
+            for far in [2.0f64, 3.0, 4.0, 5.0, 6.5, 8.0, 11.0, 15.0] {
+                for k in 0..4 {
+                    let from = map.pin + glam::DVec2::from_angle(k as f64 * 1.6 + h as f64) * far;
+                    if map.surface(from.x, from.y) != Surface::Green {
+                        continue;
+                    }
+                    let to = map.pin - from;
+                    let heading = to.x.atan2(-to.y);
+                    let start = glam::DVec3::new(from.x, map.height(from.x, from.y), from.y);
+                    let speed = (2.0 * 0.95 * (far + 0.3)).sqrt();
+                    for wide in [1.78f32, 2.28] {
+                        let sim = Sim::new(start, Launch { speed, ..default() }, heading, Air::default(), None);
+                        let mut l = Live::new(sim, &map);
+                        (l.club, l.heading) = (Club::Putter, heading);
+                        let ahead = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
+                        let foot = start.as_vec3() + ahead.cross(Vec3::Y) * -0.75;
+                        let base = behind(&map, start.as_vec3(), ahead, false, true, wide);
+                        let mut d = Director { now: base, goal: base, kind: Kind::Address, aspect: wide, ..default() };
+                        let (mut cut, mut last, mut small) = (0.0, false, 9.9f32);
+                        while !l.sim.ball.phase.done() {
+                            (0..((FRAME * l.pace()) as f64 / STEP) as usize).for_each(|_| {
+                                if !l.sim.ball.phase.done() {
+                                    l.sim.step(&map, &mut |_| {})
+                                }
+                            });
+                            let (kind, want, speed) = in_flight(&mut d, &map, &l, base, false, FRAME);
+                            d.now = go_to(&mut d, &map, kind, want, speed, Some(l.pos()), FRAME);
+                            let v = d.now;
+                            let across = (foot - v.eye).with_y(0.0).normalize().cross(Vec3::Y) * 0.25;
+                            let body = [0.1f32, 0.9, 1.6]
+                                .iter()
+                                .flat_map(|up| [across, -across].map(|a| foot + a + Vec3::Y * *up))
+                                .map(|p| v.sees(p, wide).is_some_and(|q| q.abs().max_element() < 1.0));
+                            let on = body.filter(|x| *x).count();
+                            last = on > 0 && on < 6;
+                            cut += if last { FRAME } else { 0.0 };
+                            assert!(v.sees(l.pos(), wide).is_some_and(|q| q.abs().max_element() < 0.95), "the ball is lost");
+                            small = small.min(1.0 / v.eye.distance(l.pos()));
+                        }
+                        let w = worst.entry(((far * 10.0) as u32, (wide * 100.0) as u32)).or_insert((0.0, false, 9.9));
+                        *w = (w.0.max(cut), w.1 | last, w.2.min(small));
+                    }
+                }
+            }
+        }
+        for (k, w) in &worst {
+            println!(
+                "{:.1} m, {}: cut for {:.2} s, at the end {}, ball up to {:.1} m away",
+                k.0 as f32 / 10.0,
+                k.1,
+                w.0,
+                w.1,
+                1.0 / w.2
+            );
+        }
+        assert!(worst.values().all(|w| w.0 < 0.7 && !w.1));
     }
 
     /// Frames of any length show the ball at the same place on the screen.
