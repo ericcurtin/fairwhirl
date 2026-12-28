@@ -38,6 +38,14 @@ const NEAR: [&str; 5] = ["fairway", "rough", "green", "sand", "sand_smooth"];
 
 /// Buildings that are only seen from far away.
 const FAR: [&str; 5] = ["_lod1", "village_a", "village_b", "village_white", "town_"];
+/// Their windows are single faces laid on the wall. The far versions are light as they are and stay whole.
+const LIGHT: [&str; 2] = ["village/villa_", "village/garage_"];
+/// They bring their plainest shape in a file of its own, and it is off by so many millimetres: the tiles and the caps of a roof.
+const PLAINEST: u32 = 200;
+
+fn light(name: &str) -> bool {
+    name.contains("_lod1") && LIGHT.iter().any(|f| name.starts_with(f))
+}
 
 /// The share of triangles that a part of a model keeps where it is not worth more, see `simpler`.
 /// A golfer is no more than 250 pixels tall on the phones that get these.
@@ -46,6 +54,7 @@ fn share(name: &str, part: &str) -> f32 {
         "people" if ["brows", "lashes", "eyes", "mouth", "moustache"].contains(&part) => 0.5,
         "people" if part == "skin" => 0.35,
         "people" => 0.25,
+        "village" if light(name) => 1.0,
         "village" if FAR.iter().any(|f| name.contains(f)) => 0.4,
         "village" => 0.7,
         "props" if name.contains("_lod1") => 0.4,
@@ -981,6 +990,14 @@ fn models(from: &Path, keep: &Kept, name: &str, mut m: Model) -> Result<Vec<(Str
         let (px, w, h) = join::shine();
         out.push((format!("{folder}/{SHINE}"), Packed::new(&px, w, h, true).ok_or("an odd size")?.write()));
     }
+    let plainest = from.join(name.replace("_lod1", "_lod2"));
+    if light(name) && plainest.exists() {
+        // Both have the one picture of all far houses.
+        let mut copy = Model::read(&read(&plainest)?)?;
+        copy.json["images"] = m.json["images"].clone();
+        copy.gather();
+        plainer = vec![(PLAINEST, copy)];
+    }
     all.push((name.to_string(), m, false));
     for (name, mut m, copy) in all {
         m.sort(|part| share(&name, part), care(&name, copy));
@@ -999,6 +1016,7 @@ fn convert(from: &Path, keep: &Kept, name: &str) -> Result<Vec<(String, Vec<u8>)
     let sky = name.strip_prefix("sky/");
     let ground = name.strip_prefix("ground/").and_then(|n| n.strip_suffix(".jpg"));
     match () {
+        _ if name.ends_with("_lod2.glb") => Ok(vec![]),
         _ if name.ends_with(".glb") => model(from, keep, name, &bytes),
         // Pictures of the interface stay sharp, and these are read as numbers.
         _ if !picture || name.starts_with("cover/") || name.ends_with(".rgbe.png") => one(bytes),

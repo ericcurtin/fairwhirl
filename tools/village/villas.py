@@ -2,6 +2,7 @@
 """Large low villas of a warm western coast, and their garages: wings round a court, broad roofs of clay tiles or grey shakes.
 Usage: blender -b -P villas.py -- <tex dir> <out dir> [names...]   The front, with the court or the terrace, faces the course."""
 import sys, os
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit
 from kit import *
@@ -22,6 +23,14 @@ def plainly(g, f, *a, **k):
 
 def cover(g, x0, y0, x1, y1, z, kind, pitch, oe, shakes, wallmat):
     """A roof over a wing, of tiles or of shakes."""
+    if g.bare:
+        m = "shakes" if shakes else "roof*" + g.clay; e = oe * pitch; X0, X1, Y0, Y1 = x0 - oe, x1 + oe, y0 - oe, y1 + oe; ze = z - e; q = lambda *p: g.poly(p, m, [(0, 0)] * len(p))
+        if kind == "gy": xm = (x0 + x1) / 2; zr = z + (x1 - x0) / 2 * pitch; a, b = y0 - .5, y1 + .5; q((X0, b, ze), (X0, a, ze), (xm, a, zr), (xm, b, zr)); q((X1, a, ze), (X1, b, ze), (xm, b, zr), (xm, a, zr)); [g.poly([(x0, y, z), (x1, y, z), (xm, y, zr)][::s], wallmat) for y, s in ((y0, 1), (y1, -1))]; return zr
+        if kind == "gx": ym = (y0 + y1) / 2; zr = z + (y1 - y0) / 2 * pitch; a, b = x0 - .5, x1 + .5; q((a, Y0, ze), (b, Y0, ze), (b, ym, zr), (a, ym, zr)); q((b, Y1, ze), (a, Y1, ze), (a, ym, zr), (b, ym, zr)); [g.poly([(x, y1, z), (x, y0, z), (x, ym, zr)][::s], wallmat) for x, s in ((x0, 1), (x1, -1))]; return zr
+        h = min(X1 - X0, Y1 - Y0) / 2; zr = ze + h * pitch; u, v = ((X0 + h, (Y0 + Y1) / 2, zr), (X1 - h, (Y0 + Y1) / 2, zr)) if X1 - X0 > Y1 - Y0 else (((X0 + X1) / 2, Y0 + h, zr), ((X0 + X1) / 2, Y1 - h, zr)); c = [(X0, Y0, ze), (X1, Y0, ze), (X1, Y1, ze), (X0, Y1, ze)]
+        if X1 - X0 > Y1 - Y0: q(c[0], c[1], v, u); q(c[1], c[2], v); q(c[2], c[3], u, v); q(c[3], c[0], u)
+        else: q(c[0], c[1], u); q(c[1], c[2], v, u); q(c[2], c[3], v); q(c[3], c[0], u, v)
+        return zr
     n = len(g.p); clay = "*" + g.clay; top = plainly(g, roof, x0, y0, x1, y1, z, kind, pitch, oe, .5, wallmat)
     if shakes:
         for i in range(n, len(g.p)):
@@ -58,6 +67,10 @@ def over(o, x, y, pitch):
 
 def panes(g, L, h, ops, m):
     """For the distance: a wall in one piece with its windows laid on it. Arches are dark, only gates stay open."""
+    if g.bare:
+        g.quad((0, 0, 0), (L, 0, 0), (L, 0, h), (0, 0, h), m)
+        for o in ops: a, b, e = o["x"] - o["w"] / 2, o["x"] + o["w"] / 2, 0 if o.get("arch") else .08; g.quad((a - e, -.07, o["z"] - e), (b + e, -.07, o["z"] - e), (b + e, -.07, o["z"] + o["h"] + e), (a - e, -.07, o["z"] + o["h"] + e), "paint:dark" if o.get("arch") else o.get("pane", "paint:french" if o.get("kind") == "french" else "paint:win_white"))
+        return
     deep = [o for o in ops if o.get("kind") == "open"]; wall(g, L, 0, h, [dict(o, trim=None) for o in deep], m)
     for o in ops:
         if o in deep: continue
@@ -99,12 +112,18 @@ def villa(g, wings, mat, shakes=False, sh="green", base="rubble", pitch=.40, oe=
 
 def stack(g, x, y, top, w=1.3, d=.9, mat="rubble", z0=0):
     """Broad chimney with a cope and two pots."""
+    if g.bare: g.box(x - w / 2, y - d / 2, max(z0, top - 4), x + w / 2, y + d / 2, top + .16, mat, skip="d"); return
     g.box(x - w / 2, y - d / 2, z0, x + w / 2, y + d / 2, top, mat, skip="td"); g.box(x - w / 2 - .1, y - d / 2 - .1, top, x + w / 2 + .1, y + d / 2 + .1, top + .16, "paint:trim")
     for s in (-1, 1) if not g.far else (): g.box(x + s * w * .25 - .14, y - .14, top + .16, x + s * w * .25 + .14, y + .14, top + .55, "paint:clay", skip="d")
 
 def yard(g, a, b, h=1.7, t=.3, mat="stucco:cream", gate=None):
     """Wall of a court from a to b, with a tiled cope. gate: metres along it where an arch stands."""
     a, b = V((*a, 0)), V((*b, 0)); L = (b - a).length
+    if g.bare:
+        with g.push(Matrix.Translation(a) @ R(math.atan2(b.y - a.y, b.x - a.x))):
+            [g.box(p, 0, -4, q, t, h + .12, mat, skip="d") for p, q in (((0, L),) if gate is None else ((0, gate - .9), (gate + .9, L)))]
+            if gate is not None: g.box(gate - 1.7, 0, 2.5, gate + 1.7, t, 3.6, mat)
+        return
     with g.push(Matrix.Translation(a) @ R(math.atan2(b.y - a.y, b.x - a.x))):
         for p, q in ((0, L),) if gate is None else ((0, gate - 1.7), (gate + 1.7, L)):
             g.box(p, 0, -4, q, t, h, mat, skip="d"); g.box(p - .06, -.1, h, q + .06, t + .1, h + .12, "paint:clay")
@@ -122,6 +141,7 @@ def terrace(g, x0, y0, x1, y1, z=.1, mat="tilefloor", wall_=None):
 
 def pergola(g, x0, y0, x1, y1, z=2.7, green=True):
     """Beams on posts, with a climber over them."""
+    if g.bare: g.quad((x0, y0, z + .4), (x1, y0, z + .4), (x1, y1, z + .4), (x0, y1, z + .4), "paint:bush" if green else "paint:woodd"); return
     n = max(2, round((x1 - x0) / 3))
     for i in range(n + 1): x = x0 + (x1 - x0) * i / n; g.box(x - .13, y0 - .13, 0, x + .13, y0 + .13, z, "paint:trim", skip="d")
     g.box(x0 - .4, y0 - .1, z, x1 + .4, y0 + .1, z + .22, "paint:woodd"); k = max(3, round((x1 - x0) / (.9 if not g.far else 2.4)))
@@ -176,6 +196,20 @@ def garage_b(g):
     m = C("white"); villa(g, [dict(at=(-5.5, -4, 5.5, 4), h=3.0, roof="gx", pitch=.65, own={"f": gates((2.2, 5.4)) + [dict(x=9.0, z=0, w=1.1, h=2.2, kind="door", pane="paint:door_green", trim=TRIM)]})], m, True, None); stack(g, 5.6, .8, 6.4, .9, 1.4)
 TRIM = "paint:trim"
 
+def means():
+    """Mean colours of the surfaces in the atlas, as factors for its white."""
+    im = kit.image("far_c.jpg"); W, H = im.size; a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(H, W, 4)[::-1, :, :3]; a = np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
+    cell = lambda c: a[c[1] * H // 2048:(c[1] + c[3]) * H // 2048, c[0] * W // 2048:(c[0] + c[2]) * W // 2048].mean((0, 1)); return {k: cell(c) / cell(kit.ATLAS["paint"]["white"]) for k, c in list(kit.ATLAS["far"].items()) + [("paint:" + k, c) for k, c in kit.ATLAS["paint"].items()]}
+
+def barest(polys):
+    """Everything but windows in one plain colour, so that few corners are left."""
+    M = means(); out = []
+    for p, uv, m, nn in polys:
+        if m.split(":")[-1].split("_")[0] in ("win", "french", "shop", "planks", "door"): out += kit.to_atlas([(p, uv, m, nn)]); continue
+        m, _, tint = m.partition("*"); c = np.array(M[m] if m in M else M["paint:planks"] * np.array(lin("b0dcff")[:3]) if m == "shakes" else M["paint:sand"]) * np.array(lin(tint)[:3] if tint else (1, 1, 1)); c = np.clip(c * {"roof": (.95, .93, .91), "shakes": (.85, .89, .95)}.get(m, (1, 1, 1)), 0, 1); c = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+        out += [(a, b, "far*" + "".join("%02x" % round(float(x) * 255) for x in c), d) for a, b, _, d in kit.to_atlas([(p, [(.5, .5)] * len(p), "paint:white", nn)])]
+    return out
+
 def distant(polys):
     """The atlas of far houses has no shakes: boards in grey stand for them."""
     out = []
@@ -197,8 +231,9 @@ def main():
     col = os.path.join(os.path.dirname(os.path.abspath(__file__)), "colours.json")
     for n in P:
         if ONLY and n not in ONLY: continue
-        for far in (False, True):
-            clear(); setup(TEXD, col, "" if far else "_s"); Geo.tiny = far; g = Geo(sum(map(ord, n)), far=far); g.ridge = 2 if far else 3; g.clay = {"villa_a": "b4a8a2", "villa_b": "a29088", "villa_d": "c2b4aa"}.get(n, "aa9c94"); P[n](g); f = n + "_lod1" if far else n
-            ob = mesh("lod1" if far else n, distant(seen(g.p)) if far else seen(g.p, 90), ao=5 if far else 3, rays=32, ground=False, ao_floor=.3); Geo.tiny = False
+        for step in range(3):                           # as it is, from 140 m on (phones 40 m), and for phones from 200 m on
+            far = step > 0; clear(); setup(TEXD, col, "" if far else "_s"); Geo.tiny = far; g = Geo(sum(map(ord, n)), far=far); g.bare = step == 2; g.ridge = 2 if far else 3
+            g.clay = {"villa_a": "b4a8a2", "villa_b": "a29088", "villa_d": "c2b4aa"}.get(n, "aa9c94"); P[n](g); f = n + ("", "_lod1", "_lod2")[step]; q = seen(g.p, 220 if far else 90)
+            ob = mesh(f"lod{step}" if far else n, (q, distant, barest)[step](q) if far else q, ao=5 if far else 3, rays=32, ground=False, ao_floor=.3); Geo.tiny = False
             export(OUT + f + ".glb", [ob]); d = ob.dimensions; print("PIECE", f, tris(ob), [round(d[0], 1), round(d[2], 1), round(d[1], 1)], [m.name for m in ob.data.materials], flush=True)
 if __name__ == "__main__": main()
