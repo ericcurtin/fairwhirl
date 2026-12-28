@@ -17,6 +17,8 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Also new since 0.1.30.** Medals and levels come together on one card after the hole, long rolls take less time, "Perfect!" is rarer, and with less swing help a crooked shot misses wider. "Relaxed" plays as before. Whoever you pick on the first page is seen whole beside the card. A first round is three holes from the front tees.
 
+**With a launch monitor you now play through your own eyes.** The view looks down the line from the ball, one smooth move follows your shot until it lies still, and the numbers can be read from across the room. A ball you hit while the last one is still rolling counts too. In a group some can play with real balls and others on the screen. "Camera with sensor" in the settings brings the old view back. Tried with made-up shots only, not with a real monitor yet.
+
 **Rounds are kept.** If the game is closed in the middle of a round, also by the phone, the first page offers to carry on, ball for ball.
 
 **Real putts roll differently.** With a launch monitor a putt now slides before it rolls, as measured putts do, so most of them stop shorter than before: the old way was too kind. The length no longer jumps with a small change of spin. Putts on screen are as before.
