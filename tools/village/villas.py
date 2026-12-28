@@ -69,6 +69,14 @@ def panes(g, L, h, ops, m):
 
 def villa(g, wings, mat, shakes=False, sh="green", base="rubble", pitch=.40, oe=.75, pane="paint:win_white", frame="paint:trim"):
     """wings: at (x0, y0, x1, y1), h (height of the eaves), roof (hip, gx, gy), and openings of its own by side."""
+    for i, w in enumerate(wings):                       # two walls in one line would hide each other's windows: the later one steps back
+        q = list(w["at"])
+        for o in wings[:i]:
+            p = o["at"]
+            for k in range(4):
+                a, b = (k + 1) % 2, (k + 1) % 2 + 2
+                if abs(q[k] - p[k]) < .01 and q[a] < p[b] and p[a] < q[b]: q[k] += .35 if k < 2 else -.35
+        w["at"] = tuple(q)
     for i, w in enumerate(wings):
         x0, y0, x1, y1 = w["at"]; h, m, own = w["h"], w.get("mat", mat), w.get("own", {}); floors = max(1, round(h / 3.1))
         for k, (M, L) in sides(x0, y0, x1, y1).items():
@@ -161,7 +169,7 @@ def villa_e(g):
 @piece
 def garage_a(g):
     """Garage with a room above, clay tiles. 10 x 8."""
-    m = C("cream"); villa(g, [dict(at=(-5, -4, 5, 4), h=3.0, own={"f": gates((2.7, 7.3))}), dict(at=(-1.8, -3, 4.8, 4), h=5.4, roof="hip", own={"f": [dict(x=x, z=3.7, w=1.1, h=1.2, trim=TRIM) for x in (1.8, 4.8)]})], m, sh="brown")
+    m = C("cream"); villa(g, [dict(at=(-5, -4, 5, 4), h=3.0, own={"f": gates((2.7, 7.3))}), dict(at=(-1.8, -3, 4.8, 4), h=6.0, roof="hip", own={"f": [dict(x=x, z=3.7, w=1.1, h=1.2, trim=TRIM) for x in (1.8, 4.8)]})], m, sh="brown")
 @piece
 def garage_b(g):
     """Garage or guest house, grey shakes. 11 x 8."""
