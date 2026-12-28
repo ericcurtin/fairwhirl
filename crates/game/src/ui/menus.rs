@@ -5,6 +5,7 @@ use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::
 use crate::{
     app::{Colours, MeterSide, Scheme, Screen, SensorKind, Short, Updates, today},
     sensor, splash,
+    turn::{Hold, OPEN},
     update::News,
 };
 use bevy::prelude::*;
@@ -19,10 +20,21 @@ use fairwhirl_sensors::Origin;
 
 /// Whole screen with free edges.
 fn full(p: &mut Kids, t: &Theme, n: Node, fill: impl FnOnce(&mut Kids)) {
-    let v = if t.small { 14.0 } else { 26.0 };
-    p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..n })
-        .with_children(fill);
+    p.spawn(Node { width: percent(100), height: percent(100), padding: margins(t), ..n }).with_children(fill);
 }
+
+/// Free edges of a page. Upright there is a bar at the bottom, see [`top`].
+pub fn margins(t: &Theme) -> UiRect {
+    let v = match (t.tall, t.small) {
+        (true, _) => 12.0,
+        (_, true) => 14.0,
+        _ => 26.0,
+    };
+    UiRect { bottom: px(if t.tall { BAR } else { v }), ..UiRect::axes(px(t.edge), px(v)) }
+}
+
+/// Height of the bar at the bottom with the space around it.
+pub const BAR: f32 = 88.0;
 
 /// Darkens one side of the picture so light text can be read on it.
 pub fn shade(p: &mut Kids, t: &Theme, from: Side, a: f32, to: f32) {
@@ -30,12 +42,14 @@ pub fn shade(p: &mut Kids, t: &Theme, from: Side, a: f32, to: f32) {
         Side::Left => (0, false),
         Side::Right => (0, true),
         Side::Top => (1, false),
+        Side::Bottom => (1, true),
     };
     let across = i == 0;
     let node = pinned(Node {
-        left: if back { Val::Auto } else { px(0) },
+        left: if back && across { Val::Auto } else { px(0) },
         right: if back { px(0) } else { Val::Auto },
-        top: px(0),
+        top: if back && !across { Val::Auto } else { px(0) },
+        bottom: if back && !across { px(0) } else { Val::Auto },
         width: percent(if across { to } else { 100.0 }),
         height: percent(if across { 100.0 } else { to }),
         ..default()
@@ -43,7 +57,8 @@ pub fn shade(p: &mut Kids, t: &Theme, from: Side, a: f32, to: f32) {
     let image = ImageNode {
         image: t.fades[i].clone(),
         color: fade(INK, a),
-        flip_x: back,
+        flip_x: back && across,
+        flip_y: back && !across,
         image_mode: NodeImageMode::Stretch,
         ..default()
     };
@@ -55,12 +70,24 @@ const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 /// Full screen has no frame with a cross, so there is one here.
 fn quit(p: &mut Kids, t: &Theme) {
     if !cfg!(any(target_os = "ios", target_os = "android")) {
-        knob(p, t, Icon::Close, 46.0, Tap::Quit);
+        knob(p, t, Icon::Close, t.touch(46.0), Tap::Quit);
     }
 }
 
-/// Back button, name of the screen and something on the right.
+/// Back button, name of the screen and something on the right. Upright only the name is at the top,
+/// and the rest in a bar at the bottom, where a thumb gets to.
 pub fn top(p: &mut Kids, t: &Theme, name: &str, right: impl FnOnce(&mut Kids)) {
+    if t.tall {
+        p.spawn((Node { min_height: px(52), flex_shrink: 0.0, ..row(0.0) }, Enter(Vec2::new(0.0, -40.0), 0.0)))
+            .with_children(|p| _ = over(p, t, name, TITLE - 4.0, Face::Slant, Color::WHITE));
+        let bar = Node { left: px(t.edge), right: px(t.edge), bottom: px(14), ..row(10.0) };
+        p.spawn((pinned(bar), ZIndex(1))).with_children(|p| {
+            knob(p, t, Icon::Left, 60.0, Tap::Back);
+            let rest = Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..row(10.0) };
+            p.spawn(Node { justify_content: JustifyContent::End, ..rest }).with_children(right);
+        });
+        return;
+    }
     p.spawn((
         Node {
             width: percent(100),
@@ -126,20 +153,70 @@ const NAME: &str = "Fairwhirl";
 const WORDS: &str = "Big swings. Real physics. Sea views.";
 
 fn name_size(t: &Theme) -> f32 {
-    if t.small { 78.0 } else { 116.0 }
+    if t.tall {
+        82.0 / t.text.max(1.0)
+    } else if t.small {
+        78.0
+    } else {
+        116.0
+    }
+}
+
+fn words_size(t: &Theme) -> f32 {
+    if t.tall { LEAD } else { LEAD + 3.0 }
 }
 
 /// Letters that only the title has, so that they are drawn before it comes, a few at a time.
 pub fn title_letters(t: &Theme) -> Vec<(TextFont, String)> {
     let name = t.font(Face::Slant, name_size(t));
-    let words = t.font(Face::Semi, LEAD + 3.0);
+    let words = t.font(Face::Semi, words_size(t));
     let parts = |s: &str, n: usize| s.chars().collect::<Vec<_>>().chunks(n).map(|c| c.iter().collect()).collect::<Vec<String>>();
     let all = parts(NAME, 3).into_iter().map(|s| (name.clone(), s));
     all.chain(parts(WORDS, 18).into_iter().map(|s| (words.clone(), s))).collect()
 }
 
+fn version(p: &mut Kids, c: &Ctx) {
+    let next = if let News::Ready(v) = c.news { format!(", {v} is ready") } else { default() };
+    over(p, c.t, format!("Version {}{next}", crate::VERSION), SMALL, Face::Semi, fade(WHITE, 0.85));
+}
+
+/// Upright: the name in the sky, and the button for the thumb.
+fn title_tall(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    shade(p, t, Side::Top, 0.5, 55.0);
+    let middle = Node { left: px(t.edge), right: px(t.edge), align_items: AlignItems::Center, ..col(8.0) };
+    p.spawn((pinned(Node { top: percent(9), ..middle.clone() }), Enter(Vec2::new(0.0, -60.0), 0.05))).with_children(|p| {
+        image(p, t.emblem.clone(), 128.0, 128.0);
+        over(p, t, NAME, name_size(t), Face::Slant, Color::WHITE);
+        let e = over(p, t, WORDS, words_size(t), Face::Semi, Color::WHITE);
+        p.commands_mut().entity(e).insert(TextLayout::justify(Justify::Center));
+    });
+    p.spawn((pinned(Node { bottom: px(24), row_gap: px(16), ..middle }), Enter(Vec2::new(0.0, 60.0), 0.05))).with_children(|p| {
+        let n = Node {
+            min_height: px(88),
+            width: percent(100),
+            max_width: px(460),
+            justify_content: JustifyContent::Center,
+            border_radius: round(26.0),
+            ..row(14.0)
+        };
+        let e = pad(p, Style::Main, n, Tap::Go(Screen::Home), |p| {
+            icon(p, t, Icon::Play, 32.0, Color::WHITE);
+            text(p, t, "Play", 34.0, Face::Heavy, Color::WHITE);
+        });
+        p.commands_mut().entity(e).insert(Begin);
+        p.spawn(row(16.0)).with_children(|p| {
+            version(p, c);
+            quit(p, t);
+        });
+    });
+}
+
 pub fn title(p: &mut Kids, c: &Ctx) {
     let t = c.t;
+    if t.tall {
+        return title_tall(p, c);
+    }
     shade(p, t, Side::Left, 0.62, 62.0);
     full(p, t, Node { justify_content: JustifyContent::Center, align_items: AlignItems::Start, ..col(14.0) }, |p| {
         p.spawn((
@@ -174,8 +251,7 @@ pub fn title(p: &mut Kids, c: &Ctx) {
         });
     });
     p.spawn(pinned(Node { right: px(t.edge), bottom: px(14), ..default() })).with_children(|p| {
-        let next = if let News::Ready(v) = c.news { format!(", {v} is ready") } else { default() };
-        over(p, t, format!("Version {}{next}", crate::VERSION), SMALL, Face::Semi, fade(WHITE, 0.85));
+        version(p, c);
     });
 }
 
@@ -205,18 +281,202 @@ pub fn level_chip(p: &mut Kids, c: &Ctx) {
         .with_children(|p| {
             text(p, t, level.to_string(), LEAD, Face::Slant, hue(INK));
         });
-        p.spawn(Node { width: px(150), ..col(5.0) }).with_children(|p| {
+        p.spawn(Node { width: px(if t.tall { 72.0 } else { 150.0 }), ..col(5.0) }).with_children(|p| {
             text(p, t, format!("Level {level}"), SMALL, Face::Heavy, Color::WHITE);
             p.spawn(row(0.0)).with_children(|p| {
                 bar(p, have as f32 / need.max(1) as f32, 0.0, SUN, fade(WHITE, 0.22), 8.0);
             });
         });
-        text(p, t, format!("{} XP to go", need.saturating_sub(have)), SMALL, Face::Semi, fade(WHITE, 0.8));
+        if !t.tall {
+            text(p, t, format!("{} XP to go", need.saturating_sub(have)), SMALL, Face::Semi, fade(WHITE, 0.8));
+        }
     });
+}
+
+/// Who plays now. A press changes it.
+fn playing(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    let g = c.book.golfer(&c.me.golfer);
+    let words = format!("as {}", g.name);
+    p.spawn((
+        Node {
+            padding: UiRect { left: px(8), right: px(20), top: px(7), bottom: px(7) },
+            border_radius: round(30.0),
+            min_width: px(0),
+            min_height: px(t.touch(0.0)),
+            ..row(12.0)
+        },
+        glass(),
+        Press { tap: Tap::Go(Screen::Players), grow: 1.03 },
+        UiTransform::default(),
+    ))
+    .with_children(|p| {
+        super::players::badge(p, c, &c.me.golfer, c.me.colour, 44.0);
+        if t.tall {
+            p.spawn(Node { min_width: px(0), ..col(0.0) }).with_children(|p| {
+                super::players::name_line(p, t, c.me.called(), LEAD, Face::Slant, Color::WHITE);
+                super::players::name_line(p, t, &words, SMALL, Face::Semi, fade(WHITE, 0.85));
+            });
+        } else {
+            text(p, t, c.me.called(), LEAD, Face::Slant, Color::WHITE);
+            text(p, t, words, BODY, Face::Semi, fade(WHITE, 0.8));
+        }
+    });
+}
+
+/// Upright: the player and today above the golfer, everything to press below.
+fn home_tall(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    shade(p, t, Side::Top, 0.45, 30.0);
+    shade(p, t, Side::Bottom, 0.5, 45.0);
+    let doubt = c.me.progress.clubs_in_doubt();
+    let page = Node { justify_content: JustifyContent::SpaceBetween, ..col(10.0) };
+    p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(14)), ..page }).with_children(
+        |p| {
+            p.spawn((Node { flex_shrink: 0.0, ..col(10.0) }, Enter(Vec2::new(0.0, -40.0), 0.0))).with_children(|p| {
+                p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|p| {
+                    playing(p, c);
+                    p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+                        level_chip(p, c);
+                        quit(p, t);
+                    });
+                });
+                if doubt {
+                    let n = Node { padding: UiRect::all(px(16)), border_radius: round(24.0), ..col(10.0) };
+                    p.spawn((n, paper())).with_children(|p| clubs_card(p, t));
+                } else if t.size.y > HIGH {
+                    today_strip(p, c);
+                }
+            });
+            p.spawn((Node { flex_shrink: 0.0, ..col(10.0) }, Enter(Vec2::new(0.0, 60.0), 0.04))).with_children(|p| {
+                play_golf(p, c, 88.0);
+                ways(p, c, 62.0, true);
+            });
+        },
+    );
+}
+
+/// Units that an upright screen has to be high for what is nice to have but not needed.
+pub const HIGH: f32 = 860.0;
+
+/// The rings of the day and the streak in one line. A press has the rest.
+fn today_strip(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    let (pr, day) = (&c.me.progress, today());
+    let (log, g) = (pr.day(day), &pr.goals);
+    p.spawn((
+        Node {
+            padding: UiRect { left: px(8), right: px(16), top: px(7), bottom: px(7) },
+            border_radius: round(26.0),
+            ..row(14.0)
+        },
+        paper(),
+        Press { tap: Tap::Go(Screen::Progress), grow: 1.02 },
+        UiTransform::default(),
+    ))
+    .with_children(|p| {
+        image(p, c.g.ring(log.rings(g), true), 66.0, 66.0);
+        let all = [(log.swings, g.swings), (log.good, g.good), (log.minutes(), g.minutes)];
+        p.spawn(Node { flex_grow: 1.0, justify_content: JustifyContent::SpaceBetween, ..row(6.0) }).with_children(|p| {
+            for (i, (have, goal)) in all.into_iter().enumerate() {
+                p.spawn(col(1.0)).with_children(|p| {
+                    text(p, t, format!("{have} / {goal}"), BODY + 1.0, Face::Heavy, hue(INK));
+                    p.spawn(row(5.0)).with_children(|p| {
+                        let n = Node { width: px(9), height: px(9), border_radius: round(5.0), flex_shrink: 0.0, ..default() };
+                        p.spawn((n, BackgroundColor(hue([CORAL, SUN, TEAL][i]))));
+                        text(p, t, ["Swings", "Good", "Minutes"][i], SMALL, Face::Semi, hue(MUTED));
+                    });
+                });
+            }
+        });
+        if pr.streak > 0 {
+            chip(p, t, Some(Icon::Flame), &pr.streak.to_string(), hue(SUN), hue(INK));
+        }
+    });
+}
+
+/// Somebody new is offered the lesson first, and the round in its place.
+fn new(c: &Ctx) -> bool {
+    !c.me.taught && c.me.novice()
+}
+
+fn play_golf(p: &mut Kids, c: &Ctx, high: f32) {
+    let t = c.t;
+    let big = Node { min_height: px(high), padding: UiRect::axes(px(24), px(12)), border_radius: round(24.0), ..row(18.0) };
+    let (tap, i, title, below) = if new(c) {
+        (Tap::Lesson, Icon::Lesson, "Learn", format!("{} short steps", crate::play::lesson::STEPS))
+    } else {
+        (Tap::Go(Screen::Who), Icon::Flag, "Play golf", c.book.courses[0].name.clone())
+    };
+    let e = pad(p, Style::Main, big, tap, |p| {
+        icon(p, t, i, if t.small { 44.0 } else { 56.0 }, Color::WHITE);
+        p.spawn(col(2.0)).with_children(|p| {
+            text(p, t, title, 34.0, Face::Slant, Color::WHITE);
+            text(p, t, below, BODY, Face::Semi, fade(WHITE, 0.92));
+        });
+    });
+    p.commands_mut().entity(e).insert(Begin);
+}
+
+/// Everything else, two in a row. `pair` puts the last two beside each other as well.
+fn ways(p: &mut Kids, c: &Ctx, high: f32, pair: bool) {
+    let t = c.t;
+    let gap = if t.tall { 10.0 } else { 12.0 };
+    let small = Node {
+        min_height: px(high),
+        padding: UiRect::axes(px(if t.tall { 14.0 } else { 18.0 }), px(8)),
+        flex_grow: 1.0,
+        flex_basis: px(0),
+        ..row(12.0)
+    };
+    let item = |p: &mut Kids, i, s: &str, tap| {
+        pad(p, Style::Light, small.clone(), tap, |p| {
+            icon(p, t, i, 27.0, hue(INK));
+            let e = text(p, t, s, BODY + 1.0, Face::Bold, hue(INK));
+            p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+        });
+    };
+    let monitor = |p: &mut Kids| {
+        let on = c.me.settings.sensor != SensorKind::Off;
+        pad(p, Style::Light, small.clone(), Tap::Go(Screen::Sensor), |p| {
+            icon(p, t, Icon::Radar, 27.0, hue(INK));
+            p.spawn(Node { min_width: if pair { px(0) } else { auto() }, ..col(0.0) }).with_children(|p| {
+                text(p, t, "Launch monitor", BODY + if pair { 0.0 } else { 1.0 }, Face::Bold, hue(INK));
+                let words = if on { kind_name(c.me.settings.sensor) } else { "Play with your real clubs" };
+                if on || !pair {
+                    text(p, t, words, SMALL, Face::Semi, hue(MUTED));
+                }
+            });
+        });
+    };
+    p.spawn(row(gap)).with_children(|p| {
+        if new(c) {
+            item(p, Icon::Flag, "Play golf", Tap::Go(Screen::Who));
+        } else {
+            item(p, Icon::Lesson, if c.me.taught { "Lesson" } else { "Learn" }, Tap::Lesson);
+        }
+        item(p, Icon::Star, "Golfers", Tap::Go(Screen::Golfers));
+    });
+    p.spawn(row(gap)).with_children(|p| {
+        item(p, Icon::Person, "Players", Tap::Go(Screen::Players));
+        item(p, Icon::Chart, "Progress", Tap::Go(Screen::Progress));
+    });
+    p.spawn(row(gap)).with_children(|p| {
+        item(p, Icon::Gear, "Settings", Tap::Go(Screen::Settings));
+        if pair {
+            monitor(p);
+        }
+    });
+    if !pair {
+        p.spawn(row(gap)).with_children(monitor);
+    }
 }
 
 pub fn home(p: &mut Kids, c: &Ctx) {
     let t = c.t;
+    if t.tall {
+        return home_tall(p, c);
+    }
     shade(p, t, Side::Left, 0.55, 45.0);
     shade(p, t, Side::Right, 0.35, 45.0);
     full(p, t, Node { justify_content: JustifyContent::SpaceBetween, ..col(if t.small { 6.0 } else { 12.0 }) }, |p| {
@@ -247,73 +507,8 @@ pub fn home(p: &mut Kids, c: &Ctx) {
                 Enter(Vec2::new(-80.0, 0.0), 0.04),
             ))
             .with_children(|p| {
-                let big = Node {
-                    min_height: px(if t.small { 84.0 } else { 112.0 }),
-                    padding: UiRect::axes(px(24), px(12)),
-                    border_radius: round(24.0),
-                    ..row(18.0)
-                };
-                // Somebody new is offered the lesson first, and the round in its place.
-                let new = !c.me.taught && c.me.novice();
-                let (tap, i, title, below) = if new {
-                    (Tap::Lesson, Icon::Lesson, "Learn", format!("{} short steps", crate::play::lesson::STEPS))
-                } else {
-                    (Tap::Go(Screen::Who), Icon::Flag, "Play golf", c.book.courses[0].name.clone())
-                };
-                let e = pad(p, Style::Main, big, tap, |p| {
-                    icon(p, t, i, if t.small { 44.0 } else { 56.0 }, Color::WHITE);
-                    p.spawn(col(2.0)).with_children(|p| {
-                        text(p, t, title, 34.0, Face::Slant, Color::WHITE);
-                        text(p, t, below, BODY, Face::Semi, fade(WHITE, 0.92));
-                    });
-                });
-                p.commands_mut().entity(e).insert(Begin);
-                let small = Node {
-                    min_height: px(if t.small { 50.0 } else { 62.0 }),
-                    padding: UiRect::axes(px(18), px(8)),
-                    flex_grow: 1.0,
-                    flex_basis: px(0),
-                    ..row(12.0)
-                };
-                let item = |p: &mut Kids, i, s: &str, tap| {
-                    pad(p, Style::Light, small.clone(), tap, |p| {
-                        icon(p, t, i, 27.0, hue(INK));
-                        let e = text(p, t, s, BODY + 1.0, Face::Bold, hue(INK));
-                        p.commands_mut().entity(e).insert(TextLayout::no_wrap());
-                    });
-                };
-                p.spawn(row(12.0)).with_children(|p| {
-                    if new {
-                        item(p, Icon::Flag, "Play golf", Tap::Go(Screen::Who));
-                    } else {
-                        item(p, Icon::Lesson, if c.me.taught { "Lesson" } else { "Learn" }, Tap::Lesson);
-                    }
-                    item(p, Icon::Star, "Golfers", Tap::Go(Screen::Golfers));
-                });
-                p.spawn(row(12.0)).with_children(|p| {
-                    item(p, Icon::Person, "Players", Tap::Go(Screen::Players));
-                    item(p, Icon::Chart, "Progress", Tap::Go(Screen::Progress));
-                });
-                p.spawn(row(12.0)).with_children(|p| {
-                    item(p, Icon::Gear, "Settings", Tap::Go(Screen::Settings));
-                });
-                p.spawn(row(12.0)).with_children(|p| {
-                    let on = c.me.settings.sensor != SensorKind::Off;
-                    pad(p, Style::Light, small.clone(), Tap::Go(Screen::Sensor), |p| {
-                        icon(p, t, Icon::Radar, 27.0, hue(INK));
-                        p.spawn(col(0.0)).with_children(|p| {
-                            text(p, t, "Launch monitor", BODY + 1.0, Face::Bold, hue(INK));
-                            text(
-                                p,
-                                t,
-                                if on { kind_name(c.me.settings.sensor) } else { "Play with your real clubs" },
-                                SMALL,
-                                Face::Semi,
-                                hue(MUTED),
-                            );
-                        });
-                    });
-                });
+                play_golf(p, c, if t.small { 84.0 } else { 112.0 });
+                ways(p, c, if t.small { 50.0 } else { 62.0 }, false);
             });
             // Today.
             p.spawn((
@@ -332,25 +527,7 @@ pub fn home(p: &mut Kids, c: &Ctx) {
             Node { width: percent(100), justify_content: JustifyContent::Center, ..row(0.0) },
             Enter(Vec2::new(0.0, 30.0), 0.12),
         ))
-        .with_children(|p| {
-            let g = c.book.golfer(&c.me.golfer);
-            let words = format!("as {}", g.name);
-            p.spawn((
-                Node {
-                    padding: UiRect { left: px(8), right: px(20), top: px(7), bottom: px(7) },
-                    border_radius: round(30.0),
-                    ..row(12.0)
-                },
-                glass(),
-                Press { tap: Tap::Go(Screen::Players), grow: 1.03 },
-                UiTransform::default(),
-            ))
-            .with_children(|p| {
-                super::players::badge(p, c, &c.me.golfer, c.me.colour, 44.0);
-                text(p, t, c.me.called(), LEAD, Face::Slant, Color::WHITE);
-                text(p, t, words, BODY, Face::Semi, fade(WHITE, 0.8));
-            });
-        });
+        .with_children(|p| playing(p, c));
     });
 }
 
@@ -460,8 +637,94 @@ pub fn challenge(p: &mut Kids, t: &Theme, words: &str, have: f64, goal: f64, don
     });
 }
 
+/// Upright: the golfer above, who it is and what they can do below, and everybody else in a row for the thumb.
+fn golfers_tall(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    let g = &c.book.golfers[c.desk.golfer];
+    let level = c.me.progress.golfer_level(&g.id);
+    shade(p, t, Side::Bottom, 0.5, 55.0);
+    full(p, t, Node { justify_content: JustifyContent::SpaceBetween, ..col(10.0) }, |p| {
+        top(p, t, "Golfers", |p| {
+            let mine = c.me.golfer == g.id;
+            let e = button(p, t, Style::Main, Some(Icon::Check), if mine { "Keep" } else { "Choose" }, Tap::Take);
+            p.commands_mut().entity(e).insert(Begin);
+            super::course::fill(p, e);
+        });
+        // The golfer keeps the upper part, and long words scroll.
+        let lower = Node { min_height: px(0), max_height: percent(66), ..col(10.0) };
+        p.spawn((lower, Enter(Vec2::new(0.0, 80.0), 0.05))).with_children(|p| {
+            let card = Node { min_height: px(0), padding: UiRect::all(px(16)), border_radius: round(26.0), ..col(10.0) };
+            p.spawn((card, paper())).with_children(|p| {
+                let line = Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Start, ..row(8.0) };
+                p.spawn(line).with_children(|p| {
+                    p.spawn(col(1.0)).with_children(|p| {
+                        text(p, t, g.title.clone(), BODY, Face::Heavy, hue(CORAL));
+                        text(p, t, g.name.clone(), 32.0, Face::Slant, hue(INK));
+                    });
+                    chip(p, t, None, &format!("Level {level}"), hue(SUN), hue(INK));
+                });
+                super::course::soft_scroller(p, t, "golfer", 8.0, |p| {
+                    text(p, t, two_sentences(&g.bio), BODY - 1.0, Face::Regular, hue(INK_SOFT));
+                });
+                marks(p, t, &g.skill(level), &g.peak);
+                outfits(p, c, g);
+            });
+            p.spawn(Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
+                for (i, g) in c.book.golfers.iter().enumerate() {
+                    let on = i == c.desk.golfer;
+                    let n = Node {
+                        flex_grow: 1.0,
+                        flex_basis: px(0),
+                        min_width: px(0),
+                        padding: UiRect::axes(px(7), px(6)),
+                        border_radius: round(24.0),
+                        ..row(8.0)
+                    };
+                    pad(p, if on { Style::On } else { Style::Light }, n, Tap::Golfer(i), |p| {
+                        face(p, c, &g.id, 48.0);
+                        let first = g.name.split(' ').next().unwrap_or_default();
+                        super::players::name_line(
+                            p,
+                            t,
+                            first,
+                            BODY / t.text.max(1.0),
+                            Face::Bold,
+                            if on { Color::WHITE } else { hue(INK) },
+                        );
+                    });
+                }
+            });
+        });
+    });
+}
+
+/// As much as a phone has room for.
+fn two_sentences(s: &str) -> &str {
+    s.match_indices(". ").nth(1).map_or(s, |(i, _)| &s[..=i])
+}
+
+/// The five numbers of a golfer beside each other.
+fn marks(p: &mut Kids, t: &Theme, now: &Skill, peak: &Skill) {
+    p.spawn(Node { flex_shrink: 0.0, ..row(6.0) }).with_children(|p| {
+        for (name, i, a, b) in skills(now, peak) {
+            p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), align_items: AlignItems::Center, ..col(3.0) }).with_children(|p| {
+                p.spawn(row(4.0)).with_children(|p| {
+                    icon(p, t, i, 17.0, hue(INK));
+                    text(p, t, format!("{:.0}", a.max(0.0) * 100.0), LEAD, Face::Heavy, hue(INK));
+                });
+                p.spawn(Node { width: percent(88), ..row(0.0) })
+                    .with_children(|p| _ = bar(p, a.max(0.03), b, TEAL, fade(INK, 0.09), 8.0));
+                text(p, t, name, SMALL / t.text.max(1.0), Face::Semi, hue(MUTED));
+            });
+        }
+    });
+}
+
 pub fn golfers(p: &mut Kids, c: &Ctx) {
     let t = c.t;
+    if t.tall {
+        return golfers_tall(p, c);
+    }
     let g = &c.book.golfers[c.desk.golfer];
     shade(p, t, Side::Right, 0.55, 60.0);
     full(p, t, Node { justify_content: JustifyContent::SpaceBetween, ..col(if t.small { 6.0 } else { 10.0 }) }, |p| {
@@ -494,8 +757,7 @@ pub fn golfers(p: &mut Kids, c: &Ctx) {
                         chip(p, t, None, &format!("Level {level} of {MAX_LEVEL}"), hue(SUN), hue(INK));
                     });
                 // A phone has room for two sentences.
-                let short = g.bio.match_indices(". ").nth(1).map_or(g.bio.as_str(), |(i, _)| &g.bio[..=i]);
-                let (bio, size) = if t.small { (short, SMALL) } else { (g.bio.as_str(), BODY) };
+                let (bio, size) = if t.small { (two_sentences(&g.bio), SMALL) } else { (g.bio.as_str(), BODY) };
                 // With large letters the words scroll, and the buttons stay.
                 scroller(p, "golfer", if t.small { 6.0 } else { 11.0 }, |p| {
                     text(p, t, bio, size, Face::Regular, hue(INK_SOFT));
@@ -556,6 +818,9 @@ fn outfits(p: &mut Kids, c: &Ctx, g: &Golfer) {
             let n = Node {
                 padding: UiRect { left: px(8), right: px(if on || !t.small { 13 } else { 8 }), top: px(6), bottom: px(6) },
                 border_radius: round(20.0),
+                min_height: if t.tall { px(60) } else { auto() },
+                flex_grow: t.tall as u8 as f32,
+                justify_content: if t.tall { JustifyContent::Center } else { JustifyContent::Start },
                 ..row(7.0)
             };
             pad(p, if on { Style::On } else { Style::Light }, n, Tap::Outfit(i as u8), |p| {
@@ -596,17 +861,22 @@ pub fn face(p: &mut Kids, c: &Ctx, id: &str, s: f32) {
     });
 }
 
-fn stats(p: &mut Kids, t: &Theme, now: &Skill, peak: &Skill) {
+type Mark = (&'static str, Icon, f32, f32);
+
+fn skills(now: &Skill, peak: &Skill) -> [Mark; 5] {
     let power = |s: f64| ((s - 0.80) / 0.40) as f32;
-    let list = [
+    [
         ("Power", Icon::Bolt, power(now.strength), power(peak.strength)),
         ("Accuracy", Icon::Target, now.control as f32, peak.control as f32),
         ("Spin", Icon::Replay, now.spin as f32, peak.spin as f32),
         ("Recovery", Icon::Wedge, now.recovery as f32, peak.recovery as f32),
         ("Putting", Icon::Putter, now.putting as f32, peak.putting as f32),
-    ];
+    ]
+}
+
+fn stats(p: &mut Kids, t: &Theme, now: &Skill, peak: &Skill) {
     p.spawn(col(if t.small { 3.0 } else { 9.0 })).with_children(|p| {
-        for (name, i, a, b) in list {
+        for (name, i, a, b) in skills(now, peak) {
             p.spawn(row(10.0)).with_children(|p| {
                 icon(p, t, i, 19.0, hue(INK));
                 p.spawn(Node { width: px(88.0 * t.text), ..default() }).with_children(|p| {
@@ -623,35 +893,44 @@ fn stats(p: &mut Kids, t: &Theme, now: &Skill, peak: &Skill) {
 
 /// Tabs across the top.
 pub fn tabs(p: &mut Kids, t: &Theme, now: u8, names: &[&str]) {
-    p.spawn((
-        Node { padding: UiRect::all(px(5)), border_radius: round(20.0), flex_shrink: 0.0, ..row(5.0) },
-        glass(),
-        Tabs(now, names.len() as u8),
-        Enter(Vec2::new(0.0, -40.0), 0.03),
-    ))
-    .with_children(|p| {
-        for (i, s) in names.iter().enumerate() {
-            let on = i as u8 == now;
-            let e = p
-                .spawn((
-                    Node {
-                        padding: UiRect::axes(px(if t.small { 14.0 } else { 20.0 }), px(10)),
-                        border_radius: round(15.0),
-                        ..row(0.0)
-                    },
-                    BackgroundColor(if on { hue(WHITE) } else { Color::NONE }),
-                    Press { tap: Tap::Tab(i as u8), grow: 1.0 },
-                    UiTransform::default(),
-                ))
-                .with_children(|p| {
-                    text(p, t, *s, BODY, Face::Bold, if on { hue(INK) } else { Color::WHITE });
-                })
-                .id();
-            if on {
-                p.commands_mut().entity(e).insert(Begin);
+    // Upright they share the bar at the bottom.
+    let (whole, one) = if t.tall {
+        let part = Node {
+            flex_grow: 1.0,
+            min_height: px(60),
+            min_width: px(60),
+            padding: UiRect::axes(px(3), px(8)),
+            justify_content: JustifyContent::Center,
+            border_radius: round(16.0),
+            ..row(0.0)
+        };
+        (Node { border_radius: round(18.0), flex_grow: 1.0, ..row(0.0) }, part)
+    } else {
+        let part =
+            Node { padding: UiRect::axes(px(if t.small { 14.0 } else { 20.0 }), px(10)), border_radius: round(15.0), ..row(0.0) };
+        (Node { padding: UiRect::all(px(5)), border_radius: round(20.0), flex_shrink: 0.0, ..row(5.0) }, part)
+    };
+    let size = if t.tall { (SMALL + 1.0) / t.text.max(1.0) } else { BODY };
+    p.spawn((whole, glass(), Tabs(now, names.len() as u8), Enter(Vec2::new(0.0, if t.tall { 40.0 } else { -40.0 }), 0.03)))
+        .with_children(|p| {
+            for (i, s) in names.iter().enumerate() {
+                let on = i as u8 == now;
+                let e = p
+                    .spawn((
+                        one.clone(),
+                        BackgroundColor(if on { hue(WHITE) } else { Color::NONE }),
+                        Press { tap: Tap::Tab(i as u8), grow: 1.0 },
+                        UiTransform::default(),
+                    ))
+                    .with_children(|p| {
+                        text(p, t, *s, size, Face::Bold, if on { hue(INK) } else { Color::WHITE });
+                    })
+                    .id();
+                if on {
+                    p.commands_mut().entity(e).insert(Begin);
+                }
             }
-        }
-    });
+        });
 }
 
 /// A panel with a list that scrolls.
@@ -686,6 +965,9 @@ pub fn sheet(p: &mut Kids, t: &Theme, name: &'static str, wide: f32, fill: impl 
             ScrollPosition::default(),
         ))
         .with_children(fill);
+        if t.tall {
+            soft(p, t, 26.0);
+        }
     });
 }
 
@@ -769,6 +1051,15 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         s.quality.map_or("Automatic", |q| q.label()),
                         Opt::Quality,
                     );
+                    if OPEN && (PHONE || t.turns) {
+                        let (word, how) = match s.hold {
+                            Hold::Auto => ("Automatic", crate::turn::AUTO),
+                            Hold::Upright => ("Upright", "Always, for one hand."),
+                            Hold::Sideways => ("Sideways", "Always. Turn it to either side."),
+                            Hold::Free => ("As you hold it", "Turns with the phone."),
+                        };
+                        one("Screen", how, word, Opt::Hold);
+                    }
                     // A phone has one screen, always full, that keeps its own beat.
                     if !PHONE {
                         one("Full screen", if t.foot > 0.0 { "" } else { crate::display::KEYS }, yes(!s.windowed), Opt::Window);
@@ -835,6 +1126,37 @@ const KINDS: [(SensorKind, &str); 7] = [
     (SensorKind::Simulated, "Made-up shots, to try things out."),
 ];
 
+/// How the monitor is doing.
+fn link(p: &mut Kids, c: &Ctx) {
+    let (t, s, st) = (c.t, &c.me.settings, &c.monitor.status);
+    p.spawn((
+        Node { padding: UiRect::axes(px(18), px(14)), border_radius: round(18.0), flex_shrink: 0.0, ..row(14.0) },
+        slope(0x2A3E66, INK),
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node { width: px(20), height: px(20), border_radius: round(10.0), flex_shrink: 0.0, ..default() },
+            BackgroundColor(hue(super::hud::state_ink(t, st.state))),
+        ));
+        p.spawn(Node { flex_shrink: 1.0, flex_grow: 1.0, flex_basis: px(0), ..col(2.0) }).with_children(|p| {
+            let word = if s.sensor == SensorKind::Off { "Playing on screen".into() } else { format!("{:?}", st.state) };
+            text(p, t, word, LEAD, Face::Heavy, Color::WHITE);
+            let line = if s.sensor == SensorKind::Off {
+                "Pick a monitor to play with your real clubs.".into()
+            } else {
+                st.message.clone()
+            };
+            text(p, t, line, SMALL + 1.0, Face::Regular, fade(WHITE, 0.85));
+            if let Some(h) = &st.hint {
+                text(p, t, h.to_string(), SMALL + 1.0, Face::Semi, hue(SUN));
+            }
+        });
+        if let Some(b) = st.battery {
+            chip(p, t, Some(Icon::Bolt), &format!("{b}%"), fade(WHITE, 0.18), Color::WHITE);
+        }
+    });
+}
+
 pub fn sensor(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let s = &c.me.settings;
@@ -842,52 +1164,82 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
     shade(p, t, Side::Top, 0.5, 60.0);
     full(p, t, Node { ..col(14.0) }, |p| {
         top(p, t, "Launch monitor", |_| {});
-        p.spawn(Node { flex_grow: 1.0, min_height: px(0), justify_content: JustifyContent::Center, align_items: AlignItems::Start, ..row(16.0) }).with_children(|p| {
+        // Upright all of it is one list, with the state at the top.
+        let sides = Node { justify_content: JustifyContent::Center, align_items: AlignItems::Start, ..row(16.0) };
+        let whole = |p: &mut Kids, fill: &mut dyn FnMut(&mut Kids)| {
+            if t.tall {
+                sheet(p, t, "monitor", 640.0, |p| fill(p));
+            } else {
+                p.spawn(Node { flex_grow: 1.0, min_height: px(0), ..sides }).with_children(|p| fill(p));
+            }
+        };
+        whole(p, &mut |p| {
+            if t.tall {
+                link(p, c);
+            }
             // Which one.
-            let node = |w: f32| Node { width: px(w), min_height: px(0), max_height: percent(100), padding: UiRect::all(px(8)), border_radius: round(26.0), overflow: Overflow::clip(), ..col(0.0) };
-            let list = Node { flex_shrink: 1.0, min_height: px(0), overflow: Overflow::scroll_y(), padding: UiRect::all(px(12)), ..col(8.0) };
-            p.spawn((node(if t.small { 400.0 } else { 470.0 }), paper(), Solid, Enter(Vec2::new(-80.0, 0.0), 0.04))).with_children(|p| {
-                p.spawn((list.clone(), Scroll("kinds"), ScrollPosition::default())).with_children(|p| {
-                    for (k, note) in KINDS {
-                        let on = s.sensor == k;
-                        let can = sensor::source(k, 0, false).is_none_or(|x| x.supported());
-                        let n = Node { padding: UiRect::axes(px(16), px(10)), min_height: px(58), justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(12.0) };
-                        let ink = if on { hue(WHITE) } else { hue(INK) };
-                        let e = pad(p, if on { Style::On } else { Style::Off }, n, Tap::Sensor(k), |p| {
-                            p.spawn(Node { flex_shrink: 1.0, ..col(1.0) }).with_children(|p| {
-                                text(p, t, kind_name(k), BODY, Face::Bold, ink);
-                                let note = if can { note } else { "Not on this device yet. Use Open Connect." };
-                                text(p, t, note, SMALL, Face::Regular, if on { fade(WHITE, 0.8) } else { hue(MUTED) });
+            let node = |w: f32| Node {
+                width: if t.tall { percent(100) } else { px(w) },
+                min_height: px(0),
+                max_height: if t.tall { auto() } else { percent(100) },
+                flex_shrink: if t.tall { 0.0 } else { 1.0 },
+                padding: UiRect::all(px(8)),
+                border_radius: round(26.0),
+                overflow: Overflow::clip(),
+                ..col(0.0)
+            };
+            let list = Node {
+                flex_shrink: 1.0,
+                min_height: px(0),
+                overflow: if t.tall { Overflow::DEFAULT } else { Overflow::scroll_y() },
+                padding: UiRect::all(px(12)),
+                ..col(8.0)
+            };
+            p.spawn((node(if t.small { 400.0 } else { 470.0 }), paper(), Solid, Enter(Vec2::new(-80.0, 0.0), 0.04)))
+                .with_children(|p| {
+                    let mut kinds = p.spawn(list.clone());
+                    if !t.tall {
+                        kinds.insert((Scroll("kinds"), ScrollPosition::default()));
+                    }
+                    kinds.with_children(|p| {
+                        for (k, note) in KINDS {
+                            let on = s.sensor == k;
+                            let can = sensor::source(k, 0, false).is_none_or(|x| x.supported());
+                            let n = Node {
+                                padding: UiRect::axes(px(16), px(10)),
+                                min_height: px(58),
+                                justify_content: JustifyContent::SpaceBetween,
+                                flex_shrink: 0.0,
+                                ..row(12.0)
+                            };
+                            let ink = if on { hue(WHITE) } else { hue(INK) };
+                            let e = pad(p, if on { Style::On } else { Style::Off }, n, Tap::Sensor(k), |p| {
+                                p.spawn(Node { flex_shrink: 1.0, ..col(1.0) }).with_children(|p| {
+                                    text(p, t, kind_name(k), BODY, Face::Bold, ink);
+                                    let note = if can { note } else { "Not on this device yet. Use Open Connect." };
+                                    text(p, t, note, SMALL, Face::Regular, if on { fade(WHITE, 0.8) } else { hue(MUTED) });
+                                });
+                                if on {
+                                    icon(p, t, Icon::Check, 22.0, hue(SUN));
+                                }
                             });
                             if on {
-                                icon(p, t, Icon::Check, 22.0, hue(SUN));
+                                p.commands_mut().entity(e).insert(Begin);
                             }
-                        });
-                        if on {
-                            p.commands_mut().entity(e).insert(Begin);
-                        }
-                    }
-                });
-            });
-            // How it is doing.
-            p.spawn((Node { flex_grow: 1.0, max_width: px(640), ..node(0.0) }, paper(), Solid, Enter(Vec2::new(80.0, 0.0), 0.04))).with_children(|p| {
-                p.spawn((list, Scroll("state"), ScrollPosition::default())).with_children(|p| {
-                    let st = &m.status;
-                    p.spawn((Node { padding: UiRect::axes(px(18), px(14)), border_radius: round(18.0), flex_shrink: 0.0, ..row(14.0) }, slope(0x2A3E66, INK))).with_children(|p| {
-                        p.spawn((Node { width: px(20), height: px(20), border_radius: round(10.0), flex_shrink: 0.0, ..default() }, BackgroundColor(hue(super::hud::state_ink(t, st.state)))));
-                        p.spawn(Node { flex_shrink: 1.0, flex_grow: 1.0, flex_basis: px(0), ..col(2.0) }).with_children(|p| {
-                            let word = if s.sensor == SensorKind::Off { "Playing on screen".into() } else { format!("{:?}", st.state) };
-                            text(p, t, word, LEAD, Face::Heavy, Color::WHITE);
-                            let line = if s.sensor == SensorKind::Off { "Pick a monitor to play with your real clubs.".into() } else { st.message.clone() };
-                            text(p, t, line, SMALL + 1.0, Face::Regular, fade(WHITE, 0.85));
-                            if let Some(h) = &st.hint {
-                                text(p, t, h.to_string(), SMALL + 1.0, Face::Semi, hue(SUN));
-                            }
-                        });
-                        if let Some(b) = st.battery {
-                            chip(p, t, Some(Icon::Bolt), &format!("{b}%"), fade(WHITE, 0.18), Color::WHITE);
                         }
                     });
+                });
+            // How it is doing.
+            let more = Node { flex_grow: if t.tall { 0.0 } else { 1.0 }, max_width: px(640), ..node(0.0) };
+            p.spawn((more, paper(), Solid, Enter(Vec2::new(80.0, 0.0), 0.04))).with_children(|p| {
+                let mut state = p.spawn(list);
+                if !t.tall {
+                    state.insert((Scroll("state"), ScrollPosition::default()));
+                }
+                state.with_children(|p| {
+                    if !t.tall {
+                        link(p, c);
+                    }
                     if s.sensor == SensorKind::Off {
                         for (i, head, note) in [
                             (Icon::Swing, "Hit real balls", "Your shot flies in the game exactly as it was measured. No boosts, no luck."),
@@ -906,7 +1258,7 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                             });
                         }
                     }
-                    if let Some(port) = st.free_port {
+                    if let Some(port) = m.status.free_port {
                         button(p, t, Style::Gold, None, &format!("Use port {port}"), Tap::Port(port));
                     }
                     if s.sensor == SensorKind::OpenConnect {

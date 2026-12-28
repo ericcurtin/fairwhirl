@@ -41,16 +41,20 @@ mod android {
 
     type OnWindow = unsafe extern "C" fn(*mut ANativeActivity, *mut ANativeWindow);
     static CREATED: OnceLock<OnWindow> = OnceLock::new();
+    static RESIZED: OnceLock<OnWindow> = OnceLock::new();
     static REDRAW: OnceLock<OnWindow> = OnceLock::new();
 
     #[derive(Default)]
     struct State {
         mark: Option<JoinHandle<(usize, Vec<u8>)>>,
+        /// Kept for a window that gets another shape before the game draws.
+        drawn: Option<(usize, Vec<u8>)>,
         cover: Option<Cover>,
         done: bool,
     }
 
-    static STATE: (Mutex<State>, Condvar) = (Mutex::new(State { mark: None, cover: None, done: false }), Condvar::new());
+    static STATE: (Mutex<State>, Condvar) =
+        (Mutex::new(State { mark: None, drawn: None, cover: None, done: false }), Condvar::new());
 
     fn state() -> MutexGuard<'static, State> {
         STATE.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -59,7 +63,7 @@ mod android {
     pub fn done() {
         let mut s = state();
         s.done = true;
-        s.cover = None;
+        (s.cover, s.drawn) = (None, None);
         STATE.1.notify_all();
     }
 
@@ -108,13 +112,18 @@ mod android {
             let config = AConfiguration_new();
             AConfiguration_fromAssetManager(config, (*activity).assetManager);
             let side = (MARK * AConfiguration_getDensity(config) as f32 / 160.0).round() as usize;
+            let tablet = AConfiguration_getSmallestScreenWidthDp(config) >= 600;
             AConfiguration_delete(config);
+            // Before there is a window, so that nothing turns while the game starts.
+            let saves = CStr::from_ptr((*activity).internalDataPath).to_string_lossy();
+            crate::turn::android::first((*activity).vm.cast(), (*activity).clazz.cast(), saves.as_ref(), tablet);
             state().mark = std::thread::Builder::new().spawn(move || (side, ink::emblem(side).bytes())).ok();
 
             ANativeActivity_onCreate(activity, saved, size);
             let calls = &mut *(*activity).callbacks;
             for (call, own, usual) in [
                 (&mut calls.onNativeWindowCreated, created as OnWindow, &CREATED),
+                (&mut calls.onNativeWindowResized, resized, &RESIZED),
                 (&mut calls.onNativeWindowRedrawNeeded, redraw, &REDRAW),
             ] {
                 if let Some(before) = call.replace(own) {
@@ -125,14 +134,31 @@ mod android {
     }
 
     unsafe extern "C" fn created(activity: *mut ANativeActivity, window: *mut ANativeWindow) {
-        let mut s = state();
-        if !s.done {
-            let mark = s.mark.take().and_then(|m| m.join().ok());
-            // SAFETY: the window is alive during this call.
-            s.cover = mark.and_then(|(side, px)| unsafe { Cover::new(window, side, &px) });
-        }
-        drop(s);
+        lay(window);
         if let Some(usual) = CREATED.get() {
+            // SAFETY: the arguments go on as they came.
+            unsafe { usual(activity, window) };
+        }
+    }
+
+    /// Lays the picture over the window, in its shape of now.
+    fn lay(window: *mut ANativeWindow) {
+        let mut s = state();
+        if s.done {
+            return;
+        }
+        if let Some(m) = s.mark.take() {
+            s.drawn = m.join().ok();
+        }
+        // SAFETY: the window is alive while Android tells about it.
+        let new = s.drawn.as_ref().and_then(|(side, px)| unsafe { Cover::new(window, *side, px) });
+        // The old one goes when the new one is there.
+        s.cover = new;
+    }
+
+    unsafe extern "C" fn resized(activity: *mut ANativeActivity, window: *mut ANativeWindow) {
+        lay(window);
+        if let Some(usual) = RESIZED.get() {
             // SAFETY: the arguments go on as they came.
             unsafe { usual(activity, window) };
         }

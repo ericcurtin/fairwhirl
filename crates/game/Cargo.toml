@@ -21,6 +21,9 @@ desktop = [
 ]
 # Android loads a library, not a program: the same code, built only on request.
 android = []
+# Phones and tablets can be held upright, and a tall window has the layout for it. Releases are without it
+# until it is good on a real phone.
+upright = []
 # Names the steps that make a picture late, see `steps.rs`. For measuring only.
 steps = ["bevy/debug", "bevy/trace"]
 
@@ -60,6 +63,12 @@ bevy = { workspace = true, features = ["android-native-activity"] }
 libc = "0.2"
 jni = "0.22"
 ndk-sys = "0.6"
+
+# Which way up the screen is, and that it stays on. The window library brings them anyway.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-foundation = { version = "0.2", features = ["NSThread"] }
+objc2-ui-kit = { version = "0.2", features = ["UIApplication", "UIResponder"] }
+winit = { version = "0.30", default-features = false }
 
 [[example]]
 name = "fairwhirl"

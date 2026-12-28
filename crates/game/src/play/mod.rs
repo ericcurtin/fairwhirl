@@ -373,6 +373,10 @@ pub struct Reading {
 
 impl Game {
     /// Only a full swing has a boost.
+    /// A finger is on its way to a swing or an aim.
+    pub fn held(&self) -> bool {
+        self.pointer.down() || self.gesture.active()
+    }
     pub fn can_boost(&self) -> bool {
         self.club != Club::Putter && self.kind.with(self.club) == ShotKind::Full
     }

@@ -112,10 +112,7 @@ pub fn change(
                     let of = small.map(|s| s.0.clone()).or_else(|| {
                         let size = camera.physical_target_size()?;
                         let format = if bright { TextureFormat::Rgba16Float } else { TextureFormat::Rgba8UnormSrgb };
-                        let mut i = Image::new_target_texture(size.x, size.y, format, None);
-                        (i.data, i.copy_on_resize) = (None, false);
-                        i.sampler = bevy::image::ImageSampler::linear();
-                        let i = images.add(i);
+                        let i = images.add(camera::canvas(size, format));
                         commands.entity(e).insert(Keep(i.clone()));
                         Some(i)
                     });

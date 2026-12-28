@@ -3023,12 +3023,15 @@ dependencies = [
  "lewton",
  "libc",
  "ndk-sys",
+ "objc2-foundation 0.2.2",
+ "objc2-ui-kit",
  "serde",
  "serde_json",
  "wayland-client",
  "wayland-protocols",
  "wgpu",
  "windows-sys 0.61.2",
+ "winit",
 ]
 
 [[package]]

@@ -407,15 +407,21 @@ fn apply(
 fn resize(
     q: Res<Quality>,
     windows: Query<&Window, (With<PrimaryWindow>, Changed<Window>)>,
-    small: Query<&Small>,
+    mut small: Query<(&Small, &mut Projection)>,
     mut images: ResMut<Assets<Image>>,
     mut pictures: ResMut<Assets<camera::Picture>>,
 ) {
-    let (Ok(w), Ok(s)) = (windows.single(), small.single()) else { return };
+    let (Ok(w), Ok(s)) = (windows.single(), small.single_mut()) else { return };
     fit(w.physical_size(), &q, s, &mut images, &mut pictures);
 }
 
-pub fn fit(screen: UVec2, q: &Quality, small: &Small, images: &mut Assets<Image>, pictures: &mut Assets<camera::Picture>) {
+pub fn fit(
+    screen: UVec2,
+    q: &Quality,
+    (small, mut lens): (&Small, Mut<Projection>),
+    images: &mut Assets<Image>,
+    pictures: &mut Assets<camera::Picture>,
+) {
     let want = q.picture(screen);
     if images.get(&small.0).is_some_and(|i| i.size() != want)
         && let Some(mut i) = images.get_mut(&small.0)
@@ -423,12 +429,18 @@ pub fn fit(screen: UVec2, q: &Quality, small: &Small, images: &mut Assets<Image>
         i.resize(Extent3d { width: want.x, height: want.y, depth_or_array_layers: 1 });
         // What shows it holds on to the picture of before, which nobody draws any more.
         pictures.iter_mut().for_each(|(_, p)| p.renew(small));
+        // The camera would hear of the new size one frame late, draw in the old one and end the game.
+        lens.set_changed();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::{
+        render::{camera::camera_system, texture::ManualTextureViews},
+        window::{WindowCreated, WindowResized, WindowScaleFactorChanged},
+    };
 
     #[test]
     fn a_few_hitches_do_not_count_as_slow() {
@@ -459,6 +471,9 @@ mod tests {
         app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()));
         app.init_asset::<Image>().init_asset::<camera::Picture>();
         app.insert_resource(Quality::new(Tier::Lowest)).add_systems(Update, resize);
+        app.add_message::<WindowResized>().add_message::<WindowCreated>().add_message::<WindowScaleFactorChanged>();
+        app.init_resource::<ManualTextureViews>();
+        app.add_systems(PostUpdate, camera_system.before(bevy::asset::AssetEventSystems));
         let window = app.world_mut().spawn((Window { resolution: (1080, 2460).into(), ..default() }, PrimaryWindow)).id();
         app.add_systems(
             Startup,
@@ -474,6 +489,12 @@ mod tests {
         let news = app.world().resource::<Messages<AssetEvent<camera::Picture>>>();
         let told = news.iter_current_update_messages().any(|e| matches!(e, AssetEvent::Modified { .. }));
         assert!(told, "a phone turned at the start would show the picture of before");
+        let small = app.world_mut().query::<&Small>().single(app.world()).unwrap().0.clone();
+        let picture = app.world().resource::<Assets<Image>>().get(&small).unwrap();
+        assert!(picture.width() > picture.height() && picture.data.is_none(), "nothing is sent for a turn");
+        let size = picture.size();
+        let eye = app.world_mut().query_filtered::<&Camera, With<Small>>().single(app.world()).unwrap();
+        assert_eq!(eye.physical_target_size(), Some(size), "the camera draws in the size of before");
     }
 
     #[test]

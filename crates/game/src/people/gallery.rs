@@ -5,7 +5,7 @@
 use super::{Actor, Who, moves::Habit, rig::Pose};
 use crate::{
     app::{Profile, Round, Stage},
-    director::{ADDRESS, Director, REPLAY, lens, turned},
+    director::{Director, REPLAY, lens, looks, stands, turned},
     play::Game,
     world::Loaded,
 };
@@ -61,9 +61,9 @@ impl Shot {
 
     /// Whether the edge of the picture would cut somebody at `p` in half. Far away it does not matter.
     pub fn cuts(&self, p: Vec3) -> bool {
-        let (back, side, _, fov) = ADDRESS[self.putt as usize];
+        let (back, side, _, fov) = stands(self.putt, self.wide);
         let eye = Vec2::new(side, -back);
-        let way = (Vec2::new(0.0, if self.putt { 5.0 } else { 30.0 }) - eye).normalize();
+        let way = looks(self.putt, self.wide);
         let q = self.side_and_ahead(p) - eye;
         let half = (lens(fov, self.wide) * 0.5).tan() * self.wide;
         let off = (q.perp_dot(way).abs() - half * q.dot(way)) / half.hypot(1.0);
@@ -74,7 +74,7 @@ impl Shot {
     pub fn hides(&self, p: Vec3) -> bool {
         let q = self.side_and_ahead(p);
         let golfer = Vec2::new(if self.putt { -0.5 } else { -0.7 }, 0.0);
-        let (back, side, ..) = ADDRESS[self.putt as usize];
+        let (back, side, ..) = stands(self.putt, self.wide);
         let shown = (0..7).map(|i| after(self.putt, i as f32 - 1.0));
         let replay = Vec2::new(if self.left { -REPLAY.0 } else { REPLAY.0 }, REPLAY.1);
         shown.chain([Vec2::new(side, -back), replay]).any(|eye| {

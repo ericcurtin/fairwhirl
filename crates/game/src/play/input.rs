@@ -45,6 +45,17 @@ pub struct Pointer {
     aims: bool,
 }
 
+impl Pointer {
+    pub fn down(&self) -> bool {
+        self.down
+    }
+}
+
+/// The side of the window that a finger's way is measured by: a swing is as long upright as sideways.
+pub fn measure(size: Vec2) -> f32 {
+    if crate::turn::OPEN { size.min_element() } else { size.y }
+}
+
 /// Pixels that a finger may slip during a tap, in the measure of a screen 800 high.
 const SLIP: f32 = 14.0;
 /// Degrees that a drag to a side as long as the screen is high turns the aim.
@@ -82,6 +93,9 @@ impl Keys {
     }
     pub fn falling(&self) -> bool {
         matches!(self.bar, Some(Bar::Fall(..)))
+    }
+    pub fn busy(&self) -> bool {
+        self.bar.is_some() || self.stick.on()
     }
 }
 
@@ -156,7 +170,7 @@ pub fn read(
         acts.write(Act::Pause);
     }
     let tapped = mouse.just_released(MouseButton::Left) || touches.iter().any(|t| t.phase == TouchPhase::Ended);
-    let height = window.single().map_or(800.0, |w| w.height());
+    let height = window.single().map_or(800.0, |w| measure(w.size()));
     let free = busy.as_ref().is_none_or(|b| !b.0);
     let mut onward = hands.just(Do::Next);
     let swiped = g.stage == Stage::Flight && {

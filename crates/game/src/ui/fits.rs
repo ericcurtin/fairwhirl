@@ -6,6 +6,7 @@ use crate::{
     app::{Here, HoleEnd, LastShot, Player},
     party::{self, Cheer},
     play::Moment,
+    turn::OPEN,
 };
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget},
@@ -23,6 +24,11 @@ use std::time::Duration;
 
 const STAGES: [Stage; 8] =
     [Stage::Loading, Stage::Flyover, Stage::Aim, Stage::Swing, Stage::Flight, Stage::Rest, Stage::HoleOver, Stage::Replay];
+
+/// Upright shapes count only where a phone can be held like that.
+pub fn held(s: &(u32, u32, f32)) -> bool {
+    OPEN || s.0 > s.1
+}
 
 pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     let mut app = App::new();
@@ -228,6 +234,15 @@ fn outside(app: &mut App, size: UVec2, at: &str, bad: &mut Vec<String>) {
             continue;
         }
         seen += 1;
+        // A thumb needs 48 points. What scrolls may be cut.
+        if let (Some(press), None, true) = (press, clip, OPEN && size.x < size.y) {
+            let s = n.size * n.inverse_scale_factor * w.resource::<Theme>().unit;
+            // Ten keys of a keyboard have to share the width, as they do on every phone.
+            let key = matches!(press.tap, Tap::Letter(_));
+            if (if key { s.y } else { s.min_element() }) < 47.9 {
+                bad.push(format!("{size} {at}: {:?} is only {:.0} points large", press.tap, s));
+            }
+        }
         // Small screens in the hands and large ones far away have 720 lines.
         if let (Some((s, f, LineHeight::RelativeToFont(k))), 720) = (text, size.y)
             && let FontSize::Px(px) = f.font_size
@@ -243,6 +258,21 @@ fn outside(app: &mut App, size: UVec2, at: &str, bad: &mut Vec<String>) {
         }
     }
     assert!(seen > 0, "{at} is empty");
+    // Upright everything is close together: no button under another one.
+    // What the pause page covers does not count.
+    if OPEN && size.x < size.y && !at.starts_with("pause") {
+        let mut all = w.query::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility, Option<&CalculatedClip>, &Press)>();
+        let all: Vec<_> = all
+            .iter(w)
+            .filter(|x| x.2.get() && x.3.is_none() && x.0.size.min_element() > 1.0)
+            .map(|x| (Rect::from_center_size(x.1.translation, x.0.size), x.4.tap))
+            .collect();
+        for (i, a) in all.iter().enumerate() {
+            for b in all[..i].iter().filter(|b| a.0.intersect(b.0).size().min_element() > 1.0) {
+                bad.push(format!("{size} {at}: {:?} lies on {:?}", a.1, b.1));
+            }
+        }
+    }
 }
 
 pub fn go(app: &mut App, s: Screen) {
@@ -250,7 +280,12 @@ pub fn go(app: &mut App, s: Screen) {
 }
 
 fn every_screen(size: UVec2, scale: f32, insets: Insets) -> Vec<String> {
+    every_screen_with(size, scale, insets, 1.0)
+}
+
+fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> Vec<String> {
     let mut app = phone(size, scale, insets);
+    app.world_mut().resource_mut::<Profile>().settings.text = letters;
     // With the line about the buttons at the bottom.
     app.world_mut().resource_mut::<Pads>().used = size.y == 720;
     let mut bad = vec![];
@@ -369,7 +404,9 @@ fn a_press_counts_though_the_page_is_built_again() {
 /// The card of a short round leaves room for the putting rule.
 #[test]
 fn the_pause_page_shows_the_putting_rule() {
-    for (x, y, scale) in [(1920, 1080, 1.0), (1280, 720, 1.0), (1280, 800, 1.0), (2400, 1080, 2.6)] {
+    for (x, y, scale) in
+        [(1920, 1080, 1.0), (1280, 720, 1.0), (1280, 800, 1.0), (2400, 1080, 2.6), (1080, 1920, 2.6)].into_iter().filter(held)
+    {
         let size = UVec2::new(x, y);
         let mut app = phone(size, scale, Insets::default());
         go(&mut app, Screen::Play);
@@ -398,6 +435,26 @@ fn nothing_to_read_or_press_is_under_the_camera_hole() {
     bad.extend(every_screen(wide, 2.6, Insets::new([32.0, 0.0, 110.0, 48.0])));
     bad.extend(every_screen(UVec2::new(1280, 720), 1.0, Insets::new([60.0, 0.0, 20.0, 0.0])));
     bad.extend(every_screen(UVec2::new(1920, 1080), 1.0, default()));
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The Redmi 13, 16:9, 21:9, a narrow phone and a tablet, all held upright.
+#[cfg(feature = "upright")]
+const UPRIGHT: [(UVec2, f32, [f32; 4]); 5] = [
+    (UVec2::new(1080, 2460), 2.75, [0.0, 95.0, 0.0, 0.0]),
+    (UVec2::new(1080, 1920), 2.6, [0.0; 4]),
+    (UVec2::new(1080, 2520), 2.75, [0.0, 90.0, 0.0, 48.0]),
+    (UVec2::new(1080, 2340), 3.0, [0.0, 110.0, 0.0, 0.0]),
+    (UVec2::new(1600, 2560), 2.0, [0.0, 48.0, 0.0, 0.0]),
+];
+
+#[cfg(feature = "upright")]
+#[test]
+fn upright_everything_is_in_reach_and_nothing_under_the_camera_hole() {
+    let mut bad: Vec<_> = UPRIGHT.into_iter().flat_map(|(size, scale, i)| every_screen(size, scale, Insets::new(i))).collect();
+    // With large letters, too.
+    let (size, scale, i) = UPRIGHT[0];
+    bad.extend(every_screen_with(size, scale, Insets::new(i), 1.3).into_iter().map(|b| format!("letters 1.3: {b}")));
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }
 
@@ -460,7 +517,9 @@ fn the_monitor_covers_nothing() {
 #[test]
 fn tags_keep_clear_of_the_golfer() {
     let mut bad = vec![];
-    for (x, y, scale) in [(1280, 800, 1.0), (1024, 768, 1.0), (2400, 1080, 2.6)] {
+    for (x, y, scale) in
+        [(1280, 800, 1.0), (1024, 768, 1.0), (2400, 1080, 2.6), (1080, 2460, 2.75), (1080, 1920, 2.6)].into_iter().filter(held)
+    {
         let size = UVec2::new(x, y);
         let mut app = phone(size, scale, Insets::default());
         go(&mut app, Screen::Play);
@@ -468,7 +527,11 @@ fn tags_keep_clear_of_the_golfer() {
         let s = size.as_vec2() / scale;
         let step = |app: &mut App, flag: Vec2, wave: f32, putting: bool| {
             let mut h = hud(Stage::Aim, s, putting, false);
-            let body = Rect::new(s.x * 0.24 - s.y * 0.16 * wave, s.y * 0.27, s.x * 0.24 + s.y * 0.15, s.y * 0.9);
+            let body = if s.x < s.y {
+                Rect::new(s.x * 0.06, s.y * 0.34, s.x * (0.46 + 0.02 * wave), s.y * 0.69)
+            } else {
+                Rect::new(s.x * 0.24 - s.y * 0.16 * wave, s.y * 0.27, s.x * 0.24 + s.y * 0.15, s.y * 0.9)
+            };
             h.golfer = Some(body);
             h.flag = Some(flag);
             h.mark = (!putting).then_some((flag + Vec2::new(s.y * 0.04, s.y * 0.03), 231.0));
@@ -485,7 +548,9 @@ fn tags_keep_clear_of_the_golfer() {
             (tags, things)
         };
         for at in 0..9 {
-            let flag = Vec2::new(s.x * (0.20 + at as f32 * 0.083), s.y * 0.36);
+            // Upright the flag is beside the golfer.
+            let across = if s.x < s.y { 0.54 + at as f32 * 0.04 } else { 0.20 + at as f32 * 0.083 };
+            let flag = Vec2::new(s.x * across, s.y * 0.36);
             for putting in [false, true] {
                 let flag = if putting { flag.with_y(s.y * 0.12) } else { flag };
                 (0..25).for_each(|_| _ = step(&mut app, flag, 0.0, putting));
@@ -536,11 +601,14 @@ fn words_leave_the_face_free() {
             (Stage::Rest, false, 0.5),
             (Stage::HoleOver, false, 0.40),
         ];
+        // Upright heads are lower and smaller, see `director::behind`.
+        let tall = crate::director::upright(logical.x / logical.y);
+        let highs = if tall { [0.33, 0.33, 0.36] } else { [0.15, 0.15, 0.23] };
         for (stage, putting, across) in heads {
-            for (line, high) in [("Quiet, please.", 0.15), (long, 0.15), (long, 0.23)] {
+            for (line, high) in ["Quiet, please.", long, long].into_iter().zip(highs) {
                 let mut h = hud(stage, logical, putting, false);
                 h.speech = Some(("Bruno".into(), line.into()));
-                let head = Vec2::new(logical.y * 0.11, logical.y * 0.15);
+                let head = Vec2::new(0.11, 0.15) * logical.y * if tall { 0.5 } else { 1.0 };
                 let face = Rect::from_center_size(Vec2::new(across, high) * logical, head);
                 h.face = Some(face);
                 app.insert_resource(h);
@@ -553,7 +621,8 @@ fn words_leave_the_face_free() {
                 let unit = app.world().resource::<Theme>().unit;
                 let face = Rect { min: face.min / unit, max: face.max / unit };
                 let words = hud::said(app.world_mut());
-                assert!(words.iter().all(Option::is_some), "{size} {stage:?}: nothing is said");
+                // Upright the word comes first, then what is said.
+                assert!(words[1].is_some() && (tall || words[0].is_some()), "{size} {stage:?}: nothing is said");
                 for r in words.into_iter().flatten() {
                     let on = |o: Rect| !r.intersect(o).is_empty();
                     if on(face) || r.min.x < 0.0 || r.max.x > logical.x / unit {

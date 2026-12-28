@@ -230,7 +230,7 @@ pub fn act(
         (None, _) => TouchPhase::Ended,
     };
     let at = f.from.lerp(to.unwrap_or(f.from), k);
-    let position = start + at * size.y;
+    let position = start + at * input::measure(size);
     let lifts = phase == TouchPhase::Ended;
     if f.down != to.is_some() || !lifts {
         let send = !lifts || k >= 1.0;

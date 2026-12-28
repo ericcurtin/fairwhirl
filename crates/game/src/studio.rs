@@ -31,6 +31,7 @@ use crate::{
     portraits::{self, Sitting},
     quality::{self, Quality, Tier},
     roster::Roster,
+    turn::{Hold, Way},
     ui, world,
 };
 use bevy::{
@@ -45,12 +46,12 @@ use bevy::{
     render::{
         RenderPlugin,
         gpu_readback::{Readback, ReadbackComplete},
-        render_resource::{TextureFormat, TextureUsages},
+        render_resource::{Extent3d, TextureFormat, TextureUsages},
         settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuFeatures, WgpuSettings},
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
-    window::{ExitCondition, PresentMode, ScreenEdge, WindowMode},
+    window::{ExitCondition, PresentMode, PrimaryWindow, ScreenEdge, WindowMode},
 };
 use fairwhirl_core::{
     Club, Ground, Surface,
@@ -112,6 +113,8 @@ pub struct Args {
     pub handheld: bool,
     /// Get the newest version instead of playing.
     pub update: bool,
+    /// The picture turns as on a phone.
+    pub phone: bool,
     pub help: bool,
 }
 
@@ -126,6 +129,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --samples N   1, 2 or 4 samples for smooth edges, --pixels M millions of pixels in 3D
   --plain       the step below lowest, which the game takes by itself where it has to
   --handheld    1280x720, 30 frames a second, the simplest picture and little memory
+  --phone       the picture turns by the setting, as on a phone
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
   --pace        log every late frame and why, and the usual times every ten seconds
@@ -177,6 +181,7 @@ impl Args {
             split: false,
             handheld: false,
             update: false,
+            phone: false,
             help: false,
         };
         let lines = |t: &str| -> VecDeque<String> {
@@ -197,6 +202,7 @@ impl Args {
                 "--headless" => a.headless = true,
                 "--gpu-sort" => a.sort = true,
                 "--split" => a.split = true,
+                "--phone" => a.phone = true,
                 "--handheld" => (a.handheld, a.size, a.fps) = (true, handheld::SIZE, handheld::MOST as u32),
                 "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
                 "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),
@@ -396,6 +402,45 @@ struct Reel {
     result: bool,
     /// Presses anything: seconds left, seconds to the next press.
     monkey: Option<(f32, f32, fairwhirl_core::Rng)>,
+}
+
+/// A phone was asked to turn: the picture or the window gets its other shape.
+pub fn turned(w: &mut World, way: Way) {
+    let other = |s: UVec2| way != Way::Free && (s.x > s.y) != (way == Way::Sideways);
+    if !w.resource::<Args>().phone {
+        return;
+    }
+    if let Some(t) = w.get_resource::<Target>().map(|t| t.0.handle.clone()) {
+        let mut images = w.resource_mut::<Assets<Image>>();
+        let Some(s) = images.get(&t).map(|i| i.size()).filter(|s| other(*s)) else { return };
+        if let Some(mut i) = images.get_mut(&t) {
+            i.resize(Extent3d { width: s.y, height: s.x, depth_or_array_layers: 1 });
+        }
+        fit(w, s.yx());
+        return;
+    }
+    let mut windows = w.query_filtered::<&mut Window, With<PrimaryWindow>>();
+    if let Ok(mut win) = windows.single_mut(w) {
+        let s = win.physical_size();
+        if other(s) {
+            win.resolution.set_physical_resolution(s.y, s.x);
+        }
+    }
+}
+
+/// As if the window got this size.
+fn fit(w: &mut World, size: UVec2) {
+    let mut state = bevy::ecs::system::SystemState::<(
+        Res<Quality>,
+        Query<(&camera::Small, &mut Projection)>,
+        ResMut<Assets<Image>>,
+        ResMut<Assets<camera::Picture>>,
+    )>::new(w);
+    if let Ok((q, mut small, mut images, mut pictures)) = state.get_mut(w)
+        && let Ok(s) = small.single_mut()
+    {
+        crate::display::fit(size, &q, s, &mut images, &mut pictures);
+    }
 }
 
 fn setup(
@@ -952,19 +997,7 @@ fn run(
         // As if the window got another size: `window 2460 1080`.
         "window" => {
             let size = UVec2::new(num(1).unwrap_or(1280.0) as u32, num(2).unwrap_or(720.0) as u32);
-            commands.queue(move |w: &mut World| {
-                let mut state = bevy::ecs::system::SystemState::<(
-                    Res<Quality>,
-                    Query<&camera::Small>,
-                    ResMut<Assets<Image>>,
-                    ResMut<Assets<camera::Picture>>,
-                )>::new(w);
-                if let Ok((q, small, mut images, mut pictures)) = state.get_mut(w)
-                    && let Ok(s) = small.single()
-                {
-                    crate::display::fit(size, &q, s, &mut images, &mut pictures);
-                }
-            });
+            commands.queue(move |w: &mut World| fit(w, size));
         }
         // Smooth edges and soft shadows: `edges 4`, `soft off`.
         "edges" | "soft" => {
@@ -1053,6 +1086,14 @@ fn run(
             let s = &mut profile.settings;
             if let Some(t) = knum("text") {
                 s.text = t as f32;
+            }
+            if let Some(h) = key("screen") {
+                s.hold = match h {
+                    "upright" => Hold::Upright,
+                    "sideways" => Hold::Sideways,
+                    "free" => Hold::Free,
+                    _ => Hold::Auto,
+                };
             }
             if let Some(c) = knum("calm") {
                 s.calm = c > 0.0;

@@ -77,6 +77,15 @@ pub struct MirrorPicture(pub Handle<Image>);
 
 pub const FOV: f32 = 0.82;
 
+/// A picture that only the graphics card draws and reads. It has no bytes here: they would be sent whenever the
+/// size changes, and on a phone that takes several frames in which nothing can be drawn.
+pub fn canvas(size: UVec2, format: TextureFormat) -> Image {
+    let mut i = Image::new_target_texture(size.x, size.y, format, None);
+    (i.data, i.copy_on_resize) = (None, false);
+    i.sampler = bevy::image::ImageSampler::linear();
+    i
+}
+
 pub fn edges(samples: u32) -> Msaa {
     match samples {
         4 => Msaa::Sample4,
@@ -141,9 +150,7 @@ pub fn spawn(
             eye.insert(RenderTarget::Image(t));
         }
     } else {
-        let mut img = Image::new_target_texture(picture.x, picture.y, TextureFormat::Rgba8UnormSrgb, None);
-        img.sampler = bevy::image::ImageSampler::linear();
-        let img = images.add(img);
+        let img = images.add(canvas(picture, TextureFormat::Rgba8UnormSrgb));
         eye.insert((RenderTarget::Image(img.clone().into()), Small(img.clone())));
         if plain {
             eye.insert(crate::passes::Straight);
@@ -176,9 +183,7 @@ pub fn spawn(
     }
     if q.mirror > 0.0 {
         let s = (size.as_vec2() * q.mirror).as_uvec2().max(UVec2::splat(64));
-        let mut img = Image::new_target_texture(s.x, s.y, TextureFormat::Rgba16Float, None);
-        img.sampler = bevy::image::ImageSampler::linear();
-        let img = images.add(img);
+        let img = images.add(canvas(s, TextureFormat::Rgba16Float));
         commands.insert_resource(MirrorPicture(img.clone()));
         commands.spawn((
             Mirror,

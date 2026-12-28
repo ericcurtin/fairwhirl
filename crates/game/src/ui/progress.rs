@@ -5,8 +5,8 @@ use super::{
     Ctx, Tap,
     draw::{Icon, metric_icon},
     kit::*,
-    menus::{challenge, face, ring_list, section, shade, sheet, tabs, top},
-    players::hole_line,
+    menus::{challenge, face, margins, ring_list, section, shade, sheet, tabs, top},
+    players::{cell_width, hole_line},
 };
 use crate::app::{Past, today};
 use bevy::prelude::*;
@@ -30,29 +30,34 @@ pub fn metal(a: &Achievement, tier: u32) -> usize {
 pub fn progress(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     shade(p, t, Side::Top, 0.5, 60.0);
-    let v = if t.small { 14.0 } else { 26.0 };
-    p.spawn(Node { width: percent(100), height: percent(100), padding: UiRect::axes(px(t.edge), px(v)), ..col(14.0) })
-        .with_children(|p| {
-            top(p, t, "Progress", |p| tabs(p, t, c.desk.tab, &["Activity", "Medals", "Records", "Clubs"]));
-            match c.desk.tab {
-                0 => activity(p, c),
-                1 => medals(p, c),
-                2 => records(p, c),
-                _ => clubs(p, c),
-            }
-        });
+    p.spawn(Node { width: percent(100), height: percent(100), padding: margins(t), ..col(14.0) }).with_children(|p| {
+        top(p, t, "Progress", |p| tabs(p, t, c.desk.tab, &["Activity", "Medals", "Records", "Clubs"]));
+        match c.desk.tab {
+            0 => activity(p, c),
+            1 => medals(p, c),
+            2 => records(p, c),
+            _ => clubs(p, c),
+        }
+    });
 }
 
 fn card(n: Node) -> impl Bundle {
     (Node { padding: UiRect::all(px(18)), border_radius: round(20.0), flex_shrink: 0.0, ..n }, BackgroundColor(hue(WHITE)))
 }
 
+/// Two cards beside each other, or below.
+fn sides(t: &Theme) -> Node {
+    let n = if t.tall { col(12.0) } else { Node { align_items: AlignItems::Stretch, ..row(12.0) } };
+    Node { flex_shrink: 0.0, ..n }
+}
+
 fn activity(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let pr = &c.me.progress;
     let (day, g) = (today(), &pr.goals);
+    let half = if t.tall { auto() } else { px(0) };
     sheet(p, t, "activity", 1080.0, |p| {
-        p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(12.0) }).with_children(|p| {
+        p.spawn(sides(t)).with_children(|p| {
             let log = pr.day(day);
             p.spawn(card(Node { ..row(22.0) })).with_children(|p| {
                 let s = if t.small { 150.0 } else { 196.0 };
@@ -60,7 +65,7 @@ fn activity(p: &mut Kids, c: &Ctx) {
                 p.spawn(col(12.0))
                     .with_children(|p| ring_list(p, t, [log.swings, log.good, log.minutes()], [g.swings, g.good, g.minutes]));
             });
-            p.spawn(card(Node { flex_grow: 1.0, flex_basis: px(0), justify_content: JustifyContent::SpaceBetween, ..col(10.0) }))
+            p.spawn(card(Node { flex_grow: 1.0, flex_basis: half, justify_content: JustifyContent::SpaceBetween, ..col(10.0) }))
                 .with_children(|p| {
                     let (level, have, need) = pr.level_bar();
                     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|p| {
@@ -104,11 +109,14 @@ fn activity(p: &mut Kids, c: &Ctx) {
         // Two weeks of days.
         p.spawn(card(col(12.0))).with_children(|p| {
             text(p, t, "Last two weeks", LEAD, Face::Slant, hue(INK));
-            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(4.0) }).with_children(|p| {
+            // Upright a line for each week.
+            let lines = Node { flex_wrap: if t.tall { FlexWrap::Wrap } else { FlexWrap::NoWrap }, row_gap: px(8), ..row(4.0) };
+            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..lines }).with_children(|p| {
                 for d in (0..14).rev() {
                     let date = day - d;
-                    p.spawn(Node { align_items: AlignItems::Center, ..col(4.0) }).with_children(|p| {
-                        let s = if t.small { 42.0 } else { 58.0 };
+                    let n = Node { width: if t.tall { percent(13) } else { auto() }, ..col(4.0) };
+                    p.spawn(Node { align_items: AlignItems::Center, ..n }).with_children(|p| {
+                        let s = if t.small || t.tall { 42.0 } else { 58.0 };
                         image(p, c.g.ring(pr.day(date).rings(g), false), s, s);
                         text(
                             p,
@@ -122,14 +130,14 @@ fn activity(p: &mut Kids, c: &Ctx) {
                 }
             });
         });
-        p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(12.0) }).with_children(|p| {
-            p.spawn(card(Node { flex_grow: 1.0, flex_basis: px(0), ..col(12.0) })).with_children(|p| {
+        p.spawn(sides(t)).with_children(|p| {
+            p.spawn(card(Node { flex_grow: 1.0, flex_basis: half, ..col(12.0) })).with_children(|p| {
                 text(p, t, "Weekly challenges", LEAD, Face::Slant, hue(INK));
                 for (ch, have, done) in pr.challenge_progress(day) {
                     challenge(p, t, &format!("{}  +{} XP", ch.text(), ch.xp), have, ch.goal, done);
                 }
             });
-            p.spawn(card(Node { flex_grow: 1.0, flex_basis: px(0), ..col(9.0) })).with_children(|p| {
+            p.spawn(card(Node { flex_grow: 1.0, flex_basis: half, ..col(9.0) })).with_children(|p| {
                 let r = pr.recap(week_of(day));
                 text(p, t, "This week so far", LEAD, Face::Slant, hue(INK));
                 let line = |p: &mut Kids, a: &str, b: String| {
@@ -157,12 +165,14 @@ fn medals(p: &mut Kids, c: &Ctx) {
     let pr = &c.me.progress;
     let list = &c.book.awards;
     let u = c.me.settings.units;
+    // Upright the chosen one is below the list, beside its words.
+    let sides = if t.tall { col(10.0) } else { row(14.0) };
     p.spawn(Node {
         flex_grow: 1.0,
         min_height: px(0),
         justify_content: JustifyContent::Center,
         align_items: AlignItems::Stretch,
-        ..row(14.0)
+        ..sides
     })
     .with_children(|p| {
         p.spawn(Node { flex_grow: 1.0, max_width: px(800), min_height: px(0), ..col(0.0) }).with_children(|p| {
@@ -185,8 +195,12 @@ fn medals(p: &mut Kids, c: &Ctx) {
                         let on = i == c.desk.award;
                         p.spawn((
                             Node {
-                                width: px(if t.small { 112.0 } else { 134.0 }),
-                                height: px(if t.small { 126.0 } else { 150.0 }),
+                                width: match (t.tall, t.small) {
+                                    (true, _) => percent(31),
+                                    (_, true) => px(112),
+                                    _ => px(134),
+                                },
+                                height: px(if t.small || t.tall { 126.0 } else { 150.0 }),
                                 align_items: AlignItems::Center,
                                 padding: UiRect::all(px(8)),
                                 border_radius: round(18.0),
@@ -199,7 +213,7 @@ fn medals(p: &mut Kids, c: &Ctx) {
                             UiTransform::default(),
                         ))
                         .with_children(|p| {
-                            let s = if t.small { 62.0 } else { 82.0 };
+                            let s = if t.small || t.tall { 62.0 } else { 82.0 };
                             image(p, c.g.medals.get(&(metric_icon(a.metric), metal(a, tier))).cloned().unwrap_or_default(), s, s);
                             let e = text(
                                 p,
@@ -218,20 +232,18 @@ fn medals(p: &mut Kids, c: &Ctx) {
         // The chosen one.
         let a = &list[c.desk.award.min(list.len() - 1)];
         let tier = pr.tier(&a.id);
-        p.spawn((
+        let place = if t.tall {
+            Node { flex_shrink: 0.0, min_height: px(148), padding: UiRect::all(px(14)), border_radius: round(26.0), ..row(14.0) }
+        } else {
             Node {
                 width: px(if t.small { 262.0 } else { 330.0 }),
                 padding: UiRect::all(px(if t.small { 14.0 } else { 24.0 })),
                 border_radius: round(26.0),
                 align_items: AlignItems::Center,
                 ..col(if t.small { 8.0 } else { 14.0 })
-            },
-            paper(),
-            Solid,
-        ))
-        .with_children(|p| {
-            let s = if t.small { 110.0 } else { 190.0 };
-            image(p, c.g.medals.get(&(metric_icon(a.metric), metal(a, tier))).cloned().unwrap_or_default(), s, s);
+            }
+        };
+        let words = |p: &mut Kids| {
             let mid = |p: &mut Kids, s: String, z: f32, f: Face, ink: u32| {
                 let e = text(p, t, s, z, f, hue(ink));
                 p.commands_mut().entity(e).insert(TextLayout::justify(Justify::Center));
@@ -248,12 +260,26 @@ fn medals(p: &mut Kids, c: &Ctx) {
                 mid(p, "Needs putting. Optional extra.".into(), SMALL, Face::Semi, MUTED);
             }
             if next.is_some() && !a.metric.lower_is_better() {
-                p.spawn(Node { width: percent(100), ..row(10.0) }).with_children(|p| {
+                p.spawn(Node { width: percent(100), flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
                     bar(p, (have / goal.max(1e-6)) as f32, 0.0, TEAL, fade(INK, 0.10), 11.0);
                 });
                 mid(p, format!("{} of {}", amount(a.metric, have, u), amount(a.metric, goal, u)), SMALL + 1.0, Face::Semi, MUTED);
             } else if next.is_none() {
                 mid(p, "Complete".into(), BODY, Face::Heavy, 0x0B7C72);
+            }
+        };
+        p.spawn((place, paper(), Solid)).with_children(|p| {
+            let s = match (t.tall, t.small) {
+                (true, _) => 104.0,
+                (_, true) => 110.0,
+                _ => 190.0,
+            };
+            image(p, c.g.medals.get(&(metric_icon(a.metric), metal(a, tier))).cloned().unwrap_or_default(), s, s);
+            if t.tall {
+                let n = Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), align_items: AlignItems::Center, ..col(4.0) };
+                p.spawn(n).with_children(words);
+            } else {
+                words(p);
             }
         });
     });
@@ -298,6 +324,17 @@ fn rounds_played(c: &Ctx, m: &Marks, rule: &String) -> Vec<Tile> {
 fn tiles(p: &mut Kids, t: &Theme, cells: Vec<Tile>) {
     p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(12), flex_shrink: 0.0, ..row(12.0) }).with_children(|p| {
         for (i, name, v) in cells {
+            // Upright two in a line, without the picture.
+            if t.tall {
+                let n = Node { flex_grow: 1.0, flex_basis: percent(40), padding: UiRect::axes(px(14), px(11)), ..col(1.0) };
+                p.spawn((Node { border_radius: round(18.0), flex_shrink: 0.0, ..n }, BackgroundColor(hue(WHITE)))).with_children(
+                    |p| {
+                        text(p, t, v, 25.0, Face::Slant, hue(INK));
+                        text(p, t, name, SMALL, Face::Semi, hue(MUTED));
+                    },
+                );
+                continue;
+            }
             p.spawn(card(Node { flex_grow: 1.0, flex_basis: px(280), min_width: px(280), ..row(16.0) })).with_children(|p| {
                 p.spawn((
                     Node {
@@ -340,7 +377,8 @@ fn holes_played(p: &mut Kids, c: &Ctx, m: &Marks, rule: &String) {
                 for (v, what, name) in all.into_iter().filter(|x| drives || x.1 != What::HoleDrive) {
                     let help = x.helped(what, i as u32, rule).filter(|_| what == What::HoleScore);
                     let name = help.map_or(name.to_string(), |h| format!("best, {}", h.label()));
-                    p.spawn(Node { width: px(130.0 * t.text), align_items: AlignItems::End, ..col(0.0) }).with_children(|p| {
+                    let side = if t.tall { AlignItems::Center } else { AlignItems::End };
+                    p.spawn(Node { width: cell_width(t, 130.0 * t.text), align_items: side, ..col(0.0) }).with_children(|p| {
                         text(p, t, v.map_or(none(), |v| what.value(v, u, false)), LEAD, Face::Slant, hue(INK));
                         text(p, t, name, SMALL, Face::Semi, hue(MUTED));
                     });
@@ -461,13 +499,22 @@ fn clubs(p: &mut Kids, c: &Ctx) {
             let mean = v.iter().map(|s| s.carry).sum::<f32>() / n;
             let off = v.iter().map(|s| s.offline.abs()).sum::<f32>() / n;
             let good = v.iter().filter(|s| s.good).count() as f32 / n;
-            p.spawn(card(Node { padding: UiRect::axes(px(16), px(10)), ..row(16.0) })).with_children(|p| {
+            // Upright the numbers go below.
+            let lines = Node { flex_wrap: if t.tall { FlexWrap::Wrap } else { FlexWrap::NoWrap }, row_gap: px(6), ..row(16.0) };
+            p.spawn(card(Node { padding: UiRect::axes(px(16), px(10)), ..lines })).with_children(|p| {
                 p.spawn(Node { width: px(150.0 * t.text), ..col(0.0) }).with_children(|p| {
                     text(p, t, name, BODY, Face::Heavy, hue(INK));
                     text(p, t, format!("{} shot{}", v.len(), if v.len() == 1 { "" } else { "s" }), SMALL, Face::Semi, hue(MUTED));
                 });
                 // Last shots as bars, oldest first.
-                p.spawn(Node { flex_grow: 1.0, height: px(46), align_items: AlignItems::End, ..row(3.0) }).with_children(|p| {
+                p.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: if t.tall { percent(45) } else { auto() },
+                    height: px(46),
+                    align_items: AlignItems::End,
+                    ..row(3.0)
+                })
+                .with_children(|p| {
                     let last = &v[v.len().saturating_sub(24)..];
                     for s in last {
                         let h = (s.carry / most).clamp(0.05, 1.0) * 100.0;
@@ -484,7 +531,12 @@ fn clubs(p: &mut Kids, c: &Ctx) {
                     }
                 });
                 let cell = |p: &mut Kids, a: String, b: &str| {
-                    p.spawn(Node { width: px(92.0 * t.text), align_items: AlignItems::End, ..col(0.0) }).with_children(|p| {
+                    let n = if t.tall {
+                        Node { width: percent(28), align_items: AlignItems::Center, ..col(0.0) }
+                    } else {
+                        Node { width: px(92.0 * t.text), align_items: AlignItems::End, ..col(0.0) }
+                    };
+                    p.spawn(n).with_children(|p| {
                         text(p, t, a, LEAD, Face::Slant, hue(INK));
                         text(p, t, b, SMALL, Face::Semi, hue(MUTED));
                     });

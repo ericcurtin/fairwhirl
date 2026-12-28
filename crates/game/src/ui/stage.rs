@@ -5,7 +5,7 @@ use super::{Desk, gallery::Gallery};
 use crate::{
     app::{Book, Mode, Profile, Round, Screen, Stage},
     camera::{Eye, FOV},
-    director::{Director, View},
+    director::{Director, View, upright},
     display::PHONE,
     opening::{Act, Opening},
     people::{Actor, Arriving, Leaving, Who},
@@ -36,6 +36,9 @@ impl Plugin for StagePlugin {
     }
 }
 
+/// Where they stand in an upright picture.
+pub const MIDDLE: f32 = 0.02;
+
 /// The hole shown first: cliffs, sea and village.
 const VIEW_HOLE: usize = 6;
 
@@ -65,8 +68,10 @@ fn scene(
     (book, me, desk, kit): (Res<Book>, Res<Profile>, Res<Desk>, Res<Kit>),
     (game, round, opening): (Option<Res<Game>>, Option<Res<Round>>, Res<Opening>),
     (gltfs, server, soon): (Res<Assets<Gltf>>, Res<AssetServer>, Option<Res<Soon>>),
-    mut shown: Local<Option<(Entity, String, Screen, Entity)>>,
+    mut shown: Local<Option<(Entity, String, Screen, Entity, f32)>>,
+    mut stood: Query<&mut Transform, With<Actor>>,
     leaving: Query<Entity, With<Leaving>>,
+    d: Res<Director>,
 ) {
     let mut s = *screen.get();
     if s == Screen::Play && game.zip(round.as_ref()).is_some_and(|(g, r)| nearly_over(g.stage, r)) {
@@ -83,7 +88,10 @@ fn scene(
         _ = kit.person(&server, &gltfs, me.settings.worn(book.golfer(&me.golfer)));
     }
     let Some(l) = loaded else { return };
+    let tall = upright(d.aspect);
     let want = place(s, opening.act).map(|(x, _)| {
+        // Upright they stand in the middle.
+        let x = if tall { MIDDLE } else { x };
         let id = match s {
             Screen::Golfers | Screen::Name => book.golfers[desk.golfer].id.clone(),
             Screen::Results => round.as_ref().map_or(me.golfer.clone(), |r| r.players[0].golfer.clone()),
@@ -92,14 +100,21 @@ fn scene(
         (me.settings.worn(book.golfer(&id)).to_string(), id, x)
     });
     let same = match (&*shown, &want) {
-        (Some((root, id, at, _)), Some((w, ..))) => *root == l.root && id == w && *at == s,
+        (Some((root, id, at, ..)), Some((w, ..))) => *root == l.root && id == w && *at == s,
         (None, None) => true,
         _ => false,
     };
     if same {
+        // The phone was turned.
+        if let (Some(s), Some((_, _, x))) = (&mut *shown, &want)
+            && s.4 != *x
+            && let Ok(mut t) = stood.get_mut(s.3)
+        {
+            (s.4, t.translation.x) = (*x, *x);
+        }
         return;
     }
-    if let Some((_, was, at, e)) = shown.take() {
+    if let Some((_, was, at, e, _)) = shown.take() {
         // On the same menu somebody stands there until the next one is ready.
         if (at == s && want.is_some()) || want.as_ref().is_some_and(|w| w.0 == was) {
             commands.entity(e).try_insert(Leaving);
@@ -117,7 +132,7 @@ fn scene(
     let actor = Actor::new(Who::Model, &id, book.golfer(&id).style);
     let at = at.with_translation(Vec3::new(x, y - DEEP, 0.0));
     let e = commands.spawn((actor, Arriving::default(), WorldAssetRoot(model), at, Visibility::Hidden, ChildOf(l.root))).id();
-    *shown = Some((l.root, worn, s, e));
+    *shown = Some((l.root, worn, s, e, x));
 }
 
 /// Somebody new is drawn this far under the ground first.
@@ -160,7 +175,9 @@ fn look(
     let ground = y(0.0, 0.0);
     d.menu = Some(match place(s, opening.act) {
         Some(at) => {
-            let foot = Vec3::new(at.0, y(at.0, 0.0), 0.0);
+            // Upright they stand in the middle, see `scene`.
+            let x = if upright(d.aspect) { MIDDLE } else { at.0 };
+            let foot = Vec3::new(x, y(x, 0.0), 0.0);
             let wide = d.aspect.max(0.3);
             room.fit(shown(s, at, ground, t), foot, SHOW, wide, time.delta_secs())
         }

@@ -61,7 +61,7 @@ pub fn stand(map: &HoleMap, l: &Line, v: &View, aspect: f32) -> Option<Vec2> {
 /// Where he goes first, out of the picture: through its side, so that the edge cuts him for a moment only, and
 /// not so near the camera that it cuts his feet.
 fn door(aspect: f32, left: bool) -> Vec2 {
-    let (back, side, _, fov) = director::ADDRESS[0];
+    let (back, side, _, fov) = director::stands(false, aspect);
     let ahead = post(aspect, left).y - 0.6;
     Vec2::new(side + (director::lens(fov, aspect) * 0.5).tan() * aspect * (ahead + back) + 0.6, ahead)
 }
@@ -144,7 +144,9 @@ pub fn room(map: &HoleMap, l: &Line, v: &View, aspect: f32) -> bool {
     });
     // Left-handed he would stand among the panels: they say more on a slope, and fill a low picture.
     let tee = map.surface(l.ball.x as f64, l.ball.z as f64) == Surface::Tee;
+    // Upright there is no width for two.
     walks
+        && !director::upright(aspect)
         && (!l.left || tee && aspect < 2.0)
         && corners.into_iter().all(|p| v.sees(p, aspect).is_some_and(|q| q.x.abs() < 0.96 && (-0.68..0.69).contains(&q.y)))
 }
@@ -167,7 +169,7 @@ impl Caddie {
     pub fn go(&mut self, g: &Game, l: &Line, turn: usize, shown: bool, aspect: f32, dt: f32) -> Does {
         let new = self.key.0.distance(l.ball) > 0.05 || (self.key.1 - aspect).abs() > 0.02;
         if new {
-            let v = director::address(g, turn, l.left);
+            let v = director::address(g, turn, l.left, aspect);
             self.comes = room(&g.map, l, &v, aspect);
             self.post = stand(&g.map, l, &v, aspect).unwrap_or(post(aspect, l.left));
         }
@@ -280,7 +282,7 @@ mod tests {
     /// Seconds in which the edge of the picture cuts somebody who walks along `way`.
     fn cut(aspect: f32, left: bool, way: &[Vec2]) -> f32 {
         let l = Line::new(Vec3::ZERO, Vec3::NEG_Z, left);
-        let (back, side, up, fov) = director::ADDRESS[0];
+        let (back, side, up, fov) = director::stands(false, aspect);
         let eye = l.at(Vec2::new(side, -back)) + Vec3::Y * up;
         let v = View { eye, look: l.ahead * 30.0 - Vec3::Y * 1.0, fov };
         let (dt, mut time) = (1.0 / 60.0, 0.0);

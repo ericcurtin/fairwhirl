@@ -20,6 +20,12 @@ impl Insets {
     pub fn scaled(self, k: f32) -> Self {
         Self::new([self.left * k, self.top * k, self.right * k, self.bottom * k])
     }
+    /// The same phone the other way up: the camera hole is at the top, or on the left.
+    #[cfg(any(test, target_os = "android"))]
+    fn turned(self, wide: bool) -> Self {
+        let hole = self.top.max(self.left).max(self.right);
+        if wide { Self { left: hole, top: 0.0, ..self } } else { Self { left: 0.0, top: hole, right: 0.0, ..self } }
+    }
     /// What is left of a screen of this size.
     pub fn inside(self, size: Vec2) -> Vec2 {
         (size - Vec2::new(self.left + self.right, self.top + self.bottom)).max(size * 0.25)
@@ -32,30 +38,46 @@ impl Plugin for InsetsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Insets>();
         #[cfg(target_os = "android")]
-        app.add_systems(PreUpdate, android::read);
+        app.add_systems(First, android::read.after(crate::smaller::shrink));
         #[cfg(all(target_os = "ios", feature = "desktop"))]
         app.add_systems(PreUpdate, ios);
     }
 }
 
 #[cfg(target_os = "android")]
-mod android {
+pub mod android {
     use super::*;
-    use bevy::android::{ANDROID_APP, android_activity::AndroidApp};
+    use crate::app::{Hud, Screen};
+    use bevy::{
+        android::{ANDROID_APP, android_activity::AndroidApp},
+        window::PrimaryWindow,
+    };
     use jni::{Env, JavaVM, errors::Result, jni_sig, jni_str, objects::JObject, refs::Global};
     use std::sync::Mutex;
 
-    static SEEN: Mutex<Option<Insets>> = Mutex::new(None);
+    /// Whether the window was wide then, and what was free.
+    static SEEN: Mutex<Option<(bool, Insets)>> = Mutex::new(None);
 
     /// Turning the phone from one landscape to the other sends no event, so this asks again and again.
     pub fn read(
         mut insets: ResMut<Insets>,
         share: Res<crate::smaller::Share>,
         time: Res<Time<Real>>,
+        (screen, hud): (Res<State<Screen>>, Res<Hud>),
+        windows: Query<&Window, With<PrimaryWindow>>,
         mut wait: Local<f32>,
         mut last: Local<Insets>,
+        mut before: Local<(bool, bool)>,
+        mut known: Local<[Option<Insets>; 2]>,
     ) {
-        if let Some(new) = SEEN.lock().ok().and_then(|mut s| s.take()) {
+        let wide = windows.single().is_ok_and(|w| w.width() > w.height());
+        if wide != before.0 {
+            // What it will be, until the system says so.
+            *last = known[wide as usize].unwrap_or(last.turned(wide));
+        }
+        // An answer from before the turn is worth nothing.
+        if let Some((_, new)) = SEEN.lock().ok().and_then(|mut s| s.take()).filter(|(w, _)| *w == wide) {
+            known[wide as usize] = Some(new);
             *last = new;
         }
         let new = last.scaled(share.0);
@@ -64,17 +86,22 @@ mod android {
             *insets = new;
         }
         *wait -= time.delta_secs();
-        if *wait > 0.0 {
+        // A round has the edges for itself: a finger that aims there is not the gesture for going back.
+        let round = *screen.get() == Screen::Play && !hud.paused;
+        let now = (wide, round);
+        let news = std::mem::replace(&mut *before, now) != now;
+        if *wait > 0.0 && !news {
             return;
         }
-        *wait = 0.3;
+        // Just after a turn the system may not have an answer yet.
+        *wait = if news { 0.05 } else { 0.3 };
         let Some(app) = ANDROID_APP.get() else { return };
         let own = app.clone();
         // The window belongs to the Java main thread.
         app.run_on_java_main_thread(Box::new(move || {
             // SAFETY: the machine this app runs in.
             let vm = unsafe { JavaVM::from_raw(own.vm_as_ptr().cast()) };
-            match vm.attach_current_thread(|env| measure(env, &own)) {
+            match vm.attach_current_thread(|env| measure(env, &own, round)) {
                 Ok(Some(new)) => _ = SEEN.lock().map(|mut s| *s = Some(new)),
                 Ok(None) => {}
                 Err(e) => warn_once!("cannot read the insets of the window: {e}"),
@@ -82,7 +109,42 @@ mod android {
         }));
     }
 
-    fn measure(env: &mut Env, app: &AndroidApp) -> Result<Option<Insets>> {
+    /// Brings the keyboard of the phone, or puts it away. The window system asks for it from the thread of the
+    /// game, and newer versions of Android do not listen to that.
+    pub fn keyboard(show: bool) {
+        let Some(app) = ANDROID_APP.get() else { return };
+        let own = app.clone();
+        app.run_on_java_main_thread(Box::new(move || {
+            // SAFETY: the machine this app runs in.
+            let vm = unsafe { JavaVM::from_raw(own.vm_as_ptr().cast()) };
+            if let Err(e) = vm.attach_current_thread(|env| ask(env, &own, show)) {
+                warn!("no keyboard: {e}");
+            }
+        }));
+    }
+
+    fn ask(env: &mut Env, app: &AndroidApp, show: bool) -> Result<()> {
+        let raw = app.activity_as_ptr() as jni::sys::jobject;
+        // SAFETY: a global reference that lives as long as `app`.
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        let window = env.call_method(activity.as_ref(), jni_str!("getWindow"), jni_sig!("()Landroid/view/Window;"), &[])?.l()?;
+        let view = env.call_method(&window, jni_str!("getDecorView"), jni_sig!("()Landroid/view/View;"), &[])?.l()?;
+        let name = env.new_string("input_method")?;
+        let sig = jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;");
+        let all = env.call_method(activity.as_ref(), jni_str!("getSystemService"), sig, &[(&name).into()])?.l()?;
+        if show {
+            // Zero: somebody asked for it, it is no mere guess of the game.
+            let sig = jni_sig!("(Landroid/view/View;I)Z");
+            env.call_method(&all, jni_str!("showSoftInput"), sig, &[(&view).into(), 0.into()])?;
+        } else {
+            let token = env.call_method(&view, jni_str!("getWindowToken"), jni_sig!("()Landroid/os/IBinder;"), &[])?.l()?;
+            let sig = jni_sig!("(Landroid/os/IBinder;I)Z");
+            env.call_method(&all, jni_str!("hideSoftInputFromWindow"), sig, &[(&token).into(), 0.into()])?;
+        }
+        Ok(())
+    }
+
+    fn measure(env: &mut Env, app: &AndroidApp, round: bool) -> Result<Option<(bool, Insets)>> {
         let raw = app.activity_as_ptr() as jni::sys::jobject;
         // SAFETY: a global reference that lives as long as `app`.
         let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
@@ -136,7 +198,32 @@ mod android {
         if bars.iter().any(|b| *b > 0.0) {
             hide(env, &window, &view)?;
         }
-        Ok(Some(Insets::new(most)))
+        let mut size = |name| env.call_method(&view, name, jni_sig!("()I"), &[])?.i();
+        let size = (size(jni_str!("getWidth"))?, size(jni_str!("getHeight"))?);
+        if crate::turn::OPEN && AndroidApp::sdk_version() >= 29 {
+            edges(env, &view, round, size)?;
+        }
+        Ok(Some((size.0 > size.1, Insets::new(most))))
+    }
+
+    /// Keeps the left and the right edge from the system's gesture, or gives them back. While the bars are hidden
+    /// there is no limit to how much of them.
+    fn edges(env: &mut Env, view: &JObject, own: bool, (w, h): (i32, i32)) -> Result<()> {
+        static NOW: Mutex<Option<(bool, i32, i32)>> = Mutex::new(None);
+        let same = NOW.lock().is_ok_and(|mut n| n.replace((own, w, h)) == Some((own, w, h)));
+        if same {
+            return Ok(());
+        }
+        let list = env.new_object(jni_str!("java/util/ArrayList"), jni_sig!("()V"), &[])?;
+        let wide = w.min(h) / 8;
+        for (left, right) in [(0, wide), (w - wide, w)].into_iter().filter(|_| own) {
+            let all = [left.into(), 0.into(), right.into(), h.into()];
+            let rect = env.new_object(jni_str!("android/graphics/Rect"), jni_sig!("(IIII)V"), &all)?;
+            env.call_method(&list, jni_str!("add"), jni_sig!("(Ljava/lang/Object;)Z"), &[(&rect).into()])?;
+        }
+        let sig = jni_sig!("(Ljava/util/List;)V");
+        env.call_method(view, jni_str!("setSystemGestureExclusionRects"), sig, &[(&list).into()])?;
+        Ok(())
     }
 
     /// Asks for the whole screen. A swipe from the edge still shows the bars for a moment.
@@ -179,4 +266,17 @@ fn ios(
         let bottom = full.height as f32 - size.height as f32 - top;
         insets.set_if_neq(Insets::new([left, top, right, bottom].map(|v| v.max(0.0))));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_camera_hole_turns_with_the_phone() {
+        let up = Insets::new([0.0, 95.0, 0.0, 12.0]);
+        let side = Insets::new([95.0, 0.0, 0.0, 12.0]);
+        assert_eq!((up.turned(true), side.turned(false)), (side, up));
+        assert_eq!(Insets::new([0.0, 0.0, 95.0, 12.0]).turned(false), up);
+    }
 }

@@ -8,6 +8,7 @@ use crate::{
     people::{act, cut},
     play::{Feeling, Game, Live, Moment, Motion},
     room::{Body, Room},
+    turn::OPEN,
     world::Loaded,
 };
 use bevy::prelude::*;
@@ -226,7 +227,41 @@ fn clear_with(map: &HoleMap, look: Vec3, eye: Vec3, ball: Option<(Vec3, Vec3)>) 
 }
 
 /// The camera behind the ball for a full shot and for a putt: metres back, to the side and up, and the angle of view.
-pub const ADDRESS: [(f32, f32, f32, f32); 2] = [(4.0, 0.28, 1.60, FOV), (3.75, 0.60, 1.50, 0.80)];
+const ADDRESS: [(f32, f32, f32, f32); 2] = [(4.0, 0.28, 1.60, FOV), (3.75, 0.60, 1.50, 0.80)];
+/// The same for upright pictures: right behind the ball, so that ball, target and flag are above each other.
+const UPRIGHT: [(f32, f32, f32, f32); 2] = [(4.2, 0.0, 1.60, FOV), (4.0, 0.0, 1.55, 0.80)];
+/// How far upright pictures look past the ball on the golfer's side, in radians, so that both are in them.
+const ASIDE: [f32; 2] = [0.105, 0.10];
+
+/// Whether a picture of this shape is held upright: whoever is in it stands in the middle, and the thumb has the lower part.
+pub fn upright(wide: f32) -> bool {
+    OPEN && wide < 0.8
+}
+
+/// Where the camera stands at address in a picture of this shape, see [`ADDRESS`].
+pub fn stands(putt: bool, wide: f32) -> (f32, f32, f32, f32) {
+    if upright(wide) { UPRIGHT[putt as usize] } else { ADDRESS[putt as usize] }
+}
+
+/// The way it looks, to the side the golfer looks to and ahead.
+pub fn looks(putt: bool, wide: f32) -> Vec2 {
+    let (back, side, ..) = stands(putt, wide);
+    let on = if putt { 5.0 } else { 30.0 };
+    let way = if upright(wide) { Vec2::new(-ASIDE[putt as usize], 1.0) } else { Vec2::new(-side, on + back) };
+    way.normalize()
+}
+
+/// Units of the interface from side to side of an upright picture: phones, and tablets, which are wider.
+pub fn across(wide: f32) -> f32 {
+    if wide > 0.6 { 640.0 } else { 440.0 }
+}
+/// How many of them the thumb has below the ball.
+pub const THUMB: f32 = 300.0;
+
+/// How far below the middle the ball is at address, of the way to the lower edge.
+fn low(wide: f32) -> f32 {
+    if upright(wide) { 1.0 - 2.0 * THUMB * wide / across(wide) } else { 0.473 }
+}
 
 /// How far the camera has gone round the golfer `t` seconds after a shot, from the way of the shot.
 pub fn turned(putt: bool, t: f32) -> f32 {
@@ -237,21 +272,32 @@ pub fn turned(putt: bool, t: f32) -> f32 {
 /// The first camera of a replay: metres to the right and ahead.
 pub const REPLAY: (f32, f32) = (1.6, 4.2);
 
-/// The angle of view on a screen of this shape: tall ones see the same width.
+/// The angle of view on a screen of this shape: tall ones see the same width, very tall ones less, or people would be small.
 pub fn lens(fov: f32, wide: f32) -> f32 {
-    if wide < 1.2 { 2.0 * ((fov * 0.5).tan() * (1.2 / wide).min(2.55)).atan() } else { fov }
+    let most = if OPEN { 1.5 } else { 2.55 };
+    if wide < 1.2 { 2.0 * ((fov * 0.5).tan() * (1.2 / wide).min(most)).atan() } else { fov }
 }
 
-pub fn address(g: &Game, turn: usize, left: bool) -> View {
-    behind(&g.map, g.play(turn).ball.as_vec3(), g.aim_dir(), left, g.club == Club::Putter)
+pub fn address(g: &Game, turn: usize, left: bool, wide: f32) -> View {
+    behind(&g.map, g.play(turn).ball.as_vec3(), g.aim_dir(), left, g.club == Club::Putter, wide)
 }
 
-/// Behind whoever plays the ball along `f`.
-pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool) -> View {
+/// Behind whoever plays the ball along `f`, in a picture of this shape.
+pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool, wide: f32) -> View {
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
-    let (back, side, up, fov) = ADDRESS[putt as usize];
-    let eye = above(map, ball - f * back + r * side + Vec3::Y * up, 1.05);
+    let (back, side, up, fov) = stands(putt, wide);
+    // A flag behind the golfer's head comes out beside it when the camera goes to the other side.
+    let flag = Vec3::new(map.pin.x as f32, 0.0, map.pin.y as f32) - ball;
+    let off = flag.dot(r).atan2(flag.dot(f));
+    let more = if upright(wide) && !putt && (-0.175..0.0).contains(&off) { ((0.075 - off) * back - 0.42).max(0.0) } else { 0.0 };
+    let eye = above(map, ball - f * back + r * (side + more) + Vec3::Y * up, 1.05);
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
+    let far = if upright(wide) {
+        let long = (far - eye).with_y(0.0).dot(f);
+        (eye + f * long - r * long * (ASIDE[putt as usize] + more * 0.09)).with_y(far.y)
+    } else {
+        far
+    };
     // Look along the slope a little, so greens above and below stay in view.
     let tilt = if putt { 0.0 } else { ((map.height(far.x as f64, far.z as f64) as f32 - ball.y) * 0.35).clamp(-3.0, 4.5) };
     let foot = ball - r * 0.75 - f * 0.15;
@@ -265,12 +311,13 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool) -> Vie
     }
     let v = over_the_edge(map, ball, v);
     // Feet stay above the panels at the bottom.
-    let v = ball_in_picture(ball, v, if putt { LOW + 0.045 } else { LOW });
-    ball_in_picture(foot, v, LOW + 0.055)
+    let low = low(wide);
+    if upright(wide) {
+        return ball_in_picture(foot, put(v, ball, low, wide), low + 0.03, wide);
+    }
+    let v = ball_in_picture(ball, v, if putt { low + 0.045 } else { low }, wide);
+    ball_in_picture(foot, v, low + 0.055, wide)
 }
-
-/// How far below the middle the ball is at address, of the way to the lower edge.
-const LOW: f32 = 0.473;
 
 /// How far below the horizon `p` is seen, in radians.
 fn below(eye: Vec3, p: Vec3) -> f32 {
@@ -280,12 +327,18 @@ fn below(eye: Vec3, p: Vec3) -> f32 {
 /// The same view, looking as far down as `pitch`.
 fn pitched(v: View, pitch: f32) -> View {
     let far = (v.look - v.eye).with_y(0.0).length();
-    View { look: v.look.with_y(v.eye.y - far * pitch.min(1.3).tan()), ..v }
+    View { look: v.look.with_y(v.eye.y - far * pitch.clamp(-1.3, 1.3).tan()), ..v }
+}
+
+/// The same view, turned up or down so that `p` is this far below the middle, of the way to the lower edge.
+pub fn put(v: View, p: Vec3, low: f32, wide: f32) -> View {
+    pitched(v, below(v.eye, p) - ((lens(v.fov, wide) * 0.5).tan() * low).atan())
 }
 
 /// On steep ground the ball would lie at the lower edge of the picture or under it: looks down a little more.
-fn ball_in_picture(ball: Vec3, v: View, low: f32) -> View {
-    let pitch = below(v.eye, ball) - ((v.fov * 0.5).tan() * low).atan();
+fn ball_in_picture(ball: Vec3, v: View, low: f32, wide: f32) -> View {
+    let fov = if upright(wide) { lens(v.fov, wide) } else { v.fov };
+    let pitch = below(v.eye, ball) - ((fov * 0.5).tan() * low).atan();
     if pitch > below(v.eye, v.look) { pitched(v, pitch) } else { v }
 }
 
@@ -328,6 +381,21 @@ fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
     let clear = |up: f32| [-2.0, 0.0, 2.0, 5.0, 9.0].iter().all(|on| free(map, eye + dir * *on + Vec3::Y * up));
     let eye = eye + Vec3::Y * (0..9).map(|i| i as f32).find(|up| clear(*up)).unwrap_or(0.0);
     View { eye, look: p + dir * 10.0 - Vec3::Y * (t * 0.6).min(1.5), fov: 0.86 }
+}
+
+/// Upright: from a little behind the ball, as near as shows it above the controls and the target under the texts.
+fn from_above(ball: Vec3, end: Vec3, wide: f32) -> View {
+    let ahead = (end - ball).with_y(0.0);
+    let (long, f) = (ahead.length().max(12.0), ahead.normalize_or(Vec3::NEG_Z));
+    let from = |h: f32| {
+        let v = View { eye: ball + Vec3::Y * h - f * h * 0.15, look: ball + f * long, fov: 0.80 };
+        put(v, ball, low(wide) + 0.04, wide)
+    };
+    let fits = |v: &View| v.sees(end, wide).is_some_and(|p| p.y < 0.58);
+    // From high up it comes down for as long as both are in: lower still they would be again, but side on.
+    // Never so near that a head fills the picture.
+    let heights = (4..70).rev().map(|i| i as f32 * 0.05 * long).filter(|h| *h >= 5.0);
+    heights.map(from).take_while(fits).last().unwrap_or(from(3.5 * long))
 }
 
 /// Room for a camera: not over water, and not in a tree, a building or a wall.
@@ -431,7 +499,7 @@ fn rolling(d: &Director, map: &HoleMap, l: &Live, dt: f32) -> Option<View> {
     let eye = above(map, p + before.lerp(usual - p, 1.0 - (-dt * 1.5).exp()), 1.0);
     let on = (p - eye).with_y(0.0).normalize_or(h);
     let v = View { eye, look: p + on * 5.0 + Vec3::Y * 0.3, fov: 0.80 };
-    (clear_of(map, eye) && sees_well(map, eye, p)).then(|| ball_in_picture(p, v, 0.6))
+    (clear_of(map, eye) && sees_well(map, eye, p)).then(|| ball_in_picture(p, v, 0.6, d.aspect))
 }
 
 /// A place to stand from which the ball is seen for as long as can be on the rest of its way: through a
@@ -589,9 +657,10 @@ pub fn direct(
             Some(d.now)
         } else {
             let v = pick(&mut d, &g, &round, profile.as_deref(), book.golfer(&round.players[round.turn].golfer), dt);
-            // Beside the card of the hole.
+            // Beside the card of the hole, and upright below the numbers of a shot.
+            let clear = d.kind == Kind::Card || d.kind == Kind::Rest && upright(d.aspect);
             Some(match &mut room {
-                Some(room) if d.kind == Kind::Card => {
+                Some(room) if clear => {
                     let foot = stand(&g, round.turn, profile.is_some_and(|p| p.settings.left_handed)) + d.after;
                     room.fit(v, foot, glad(d.tall), d.aspect.max(0.3), dt)
                 }
@@ -624,7 +693,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
     let turn = round.turn;
     let left = profile.is_some_and(|p| p.settings.left_handed);
     let calm = profile.is_some_and(|p| p.settings.calm);
-    let base = address(g, turn, left);
+    let base = address(g, turn, left, d.aspect);
     d.clock += dt;
     d.friend = None;
     let style = golfer.style;
@@ -644,7 +713,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
             party(g, d, turn, left)
         } else {
             let own = goes_along(d, stand(g, turn, left), dt);
-            goes_round(d, own, g.clock - 1.0, |d, own, t| moved(reaction(g, turn, left, d.tall, t), own))
+            goes_round(d, own, g.clock - 1.0, |d, own, t| moved(reaction(g, turn, left, d.tall, t, d.aspect), own))
         }
     };
     let (kind, want, speed) = match g.stage {
@@ -658,7 +727,11 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
                 let long = (end - ball).length().max(20.0);
                 let mid = ball.lerp(end, 0.55);
                 let eye = mid - g.aim_dir() * long * 0.42 + Vec3::Y * long * 0.92;
-                (Kind::Above, View { eye, look: mid + g.aim_dir() * long * 0.08, fov: 0.80 }, 7.0)
+                let v = View { eye, look: mid + g.aim_dir() * long * 0.08, fov: 0.80 };
+                // The end of a putt has no height.
+                let end = end.with_y(g.map.height(end.x as f64, end.z as f64) as f32);
+                let v = if upright(d.aspect) { from_above(ball, end, d.aspect) } else { v };
+                (Kind::Above, v, 7.0)
             }
             2 => {
                 let p = g.map.pin;
@@ -699,13 +772,26 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
         Stage::HoleOver => {
             let own = goes_along(d, stand(g, turn, left), dt);
             let v = goes_round(d, own, g.clock + 1.0, |d, own, t| {
-                for_the_card(moved(reaction(g, turn, left, d.tall, t), own), d.aspect)
+                for_the_card(moved(reaction(g, turn, left, d.tall, t, d.aspect), own), d.aspect)
             });
             (Kind::Card, v, 0.0)
         }
         Stage::Replay => replay(g, d.now),
     };
     go_to(d, &g.map, kind, want, speed, g.live.as_ref().map(Live::pos), dt)
+}
+
+/// Units of the interface that the hole and the word for the strike take at the top.
+const TEXTS: f32 = 245.0;
+
+/// How far the look has to follow a ball so that it stays under what stands at the top. No more, for the golfer
+/// would leave an upright picture.
+fn just_enough(base: View, ball: Vec3, wide: f32) -> f32 {
+    let seen = |k: f32| {
+        let v = View { look: base.look.lerp(ball, k), ..base };
+        v.sees(ball, wide).is_some_and(|p| p.y < 1.0 - 2.0 * TEXTS * wide / across(wide) && p.x.abs() < 0.8)
+    };
+    (0..=20).map(|i| i as f32 * 0.05).find(|k| seen(*k)).unwrap_or(1.0)
 }
 
 /// The camera of a ball on its way, and how fast it goes there.
@@ -726,7 +812,9 @@ fn in_flight(d: &mut Director, map: &HoleMap, l: &Live, base: View, left: bool, 
         // Stay with the golfer and lift the eyes after the ball.
         let p = l.pos();
         let away = (p - base.eye).length();
-        let look = base.look.lerp(p, (t * 1.6).min(0.85));
+        let k = (t * 1.6).min(0.85);
+        let k = if upright(d.aspect) { k.min(just_enough(base, p, d.aspect)) } else { k };
+        let look = base.look.lerp(p, k);
         let v = View { eye: base.eye + Vec3::Y * 0.1, look, fov: base.fov - (away * 0.0008).min(0.12) };
         (Kind::Address, v, 8.0)
     } else if !d.moved && t < air + 0.5 && (t < air - 1.5 || air < 1.4) {
@@ -790,14 +878,14 @@ fn go_to(d: &mut Director, map: &HoleMap, kind: Kind, want: View, speed: f32, ba
 
 /// A record: golfer and caddie side by side, with room for the banner on the left.
 fn party(g: &Game, d: &mut Director, turn: usize, left: bool) -> View {
-    let near = reaction(g, turn, left, d.tall, g.clock - 1.0);
+    let near = reaction(g, turn, left, d.tall, g.clock - 1.0, d.aspect);
     let body = near.look.with_y(near.look.y - d.tall * 0.70);
     let to = (near.eye - body).with_y(0.0).normalize_or(Vec3::Z);
     let right = Vec3::new(to.z, 0.0, -to.x);
     d.friend = Some(body + right * 1.55 - to * 0.35);
     let far = 5.6 - (g.clock * 0.12).min(0.6);
     let eye = above(&g.map, body + to * far + Vec3::Y * 1.45, 1.0);
-    let fov = 0.62f32;
+    let fov = if upright(d.aspect) { 0.84 } else { 0.62f32 };
     let wide = far * (fov * 0.5).tan() * d.aspect;
     let look = if d.aspect > 1.2 { body - right * wide * 0.24 + Vec3::Y * 0.98 } else { body + right * 0.7 + Vec3::Y * 2.1 };
     View { eye: clear(&g.map, body + Vec3::Y * 1.2, eye), look, fov }
@@ -806,7 +894,8 @@ fn party(g: &Game, d: &mut Director, turn: usize, left: bool) -> View {
 /// A look at people beside the course from where the ball lies, waist up. None with something in the way.
 fn look_at(map: &HoleMap, p: Vec3, ball: Vec3, wide: f32, stage: Stage) -> Option<View> {
     let to = (ball - p).with_y(0.0).normalize_or(Vec3::Z);
-    let look = p + Vec3::Y * 1.33;
+    // Upright the card is below.
+    let look = p + Vec3::Y * if stage == Stage::HoleOver && upright(wide) { 0.85 } else { 1.33 };
     let eye = above(map, p + to * 4.1 + Vec3::Y * 1.5, 1.0);
     // The card is on the right.
     let by = if stage == Stage::HoleOver && wide > 1.2 { to.cross(Vec3::Y) * -0.5 } else { Vec3::ZERO };
@@ -872,21 +961,23 @@ pub fn glad(tall: f32) -> Body {
 }
 
 /// The golfer from head to feet after the shot. They turn to this side, and their people stand behind.
-fn reaction(g: &Game, turn: usize, left: bool, tall: f32, t: f32) -> View {
+fn reaction(g: &Game, turn: usize, left: bool, tall: f32, t: f32, wide: f32) -> View {
     let from = g.live.as_ref().map_or(g.play(turn).ball, |l| l.before).as_vec3();
     let h = g.live.as_ref().map_or(g.heading, |l| l.heading);
     let f = Vec3::new(h.sin() as f32, 0.0, -h.cos() as f32);
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
-    close(&g.map, from - r * 0.75, (f, r), turned(g.live.as_ref().is_some_and(|l| l.club == Club::Putter), t), tall)
+    close(&g.map, from - r * 0.75, (f, r), turned(g.live.as_ref().is_some_and(|l| l.club == Club::Putter), t), tall, wide)
 }
 
 /// Somebody who stands at `body`, seen from an angle to the way of the shot. `f` is that way and `r` the side they look to.
-pub fn close(map: &HoleMap, body: Vec3, (f, r): (Vec3, Vec3), angle: f32, tall: f32) -> View {
+pub fn close(map: &HoleMap, body: Vec3, (f, r): (Vec3, Vec3), angle: f32, tall: f32, wide: f32) -> View {
     let k = tall / 1.75;
     let eye = above(map, body + (f * angle.cos() + r * angle.sin()) * 4.0 * k + Vec3::Y * 1.35, 1.0);
     // The feet stay in, with room above the head for a raised arm.
     let look = body + Vec3::Y * (tall * 0.60);
-    View { eye: clear(map, body + Vec3::Y * 1.2, eye), look, fov: 0.62 }
+    // Upright there is less width for arms.
+    let fov = if upright(wide) { 0.80 } else { 0.62 };
+    View { eye: clear(map, body + Vec3::Y * 1.2, eye), look, fov }
 }
 
 fn replay(g: &Game, now: View) -> (Kind, View, f32) {
@@ -1000,13 +1091,13 @@ mod tests {
                         }
                         let ball = Vec3::new(p.x as f32, map.height(p.x, p.y) as f32 + 0.02, p.y as f32);
                         let f = Vec3::new(map.pin.x as f32 - ball.x, 0.0, map.pin.y as f32 - ball.z).normalize_or(Vec3::Z);
-                        let (back, _, up, fov) = ADDRESS[0];
+                        let (back, _, up, fov) = stands(false, 1.78);
                         let eye = above(&map, ball - f * back + Vec3::Y * up, 1.05);
                         let v = View { eye, look: ball + f * 30.0, fov };
-                        let new = ball_in_picture(ball, over_the_edge(&map, ball, v), LOW);
-                        let low = below(new.eye, ball) - below(new.eye, new.look);
+                        let new = ball_in_picture(ball, over_the_edge(&map, ball, v), low(1.78), 1.78);
+                        let down = below(new.eye, ball) - below(new.eye, new.look);
                         assert!(
-                            low.tan() < (fov * 0.5).tan() * 0.82,
+                            down.tan() < (fov * 0.5).tan() * 0.82,
                             "{}, hole {}: the ball is below the picture",
                             c.name,
                             i + 1
@@ -1020,6 +1111,56 @@ mod tests {
             println!("{}: {all} places in sand, hidden before {before}, now {hidden}", c.name);
             assert!(hidden * 200 <= all, "{}: {hidden} of {all} hidden", c.name);
         }
+    }
+
+    /// Upright: the ball is always at the same height above the controls, whatever the ground, the flag is in the picture
+    /// when it is anywhere near the line, and from above ball and target are both between texts and controls.
+    #[cfg(feature = "upright")]
+    #[test]
+    fn upright_pictures_show_ball_and_flag() {
+        let course = &fairwhirl_content::courses()[0];
+        let (mut all, mut lost) = (0, vec![]);
+        for wide in [1080.0 / 2460.0, 1080.0 / 1920.0, 1080.0 / 2520.0, 0.625] {
+            for (i, h) in course.holes.iter().enumerate() {
+                let map = HoleMap::new(h, fairwhirl_content::hole_seed(course, i), 0);
+                let ground = |p: glam::DVec2| Vec3::new(p.x as f32, map.height(p.x, p.y) as f32, p.y as f32);
+                let pin = ground(map.pin);
+                for back in [3.0, 8.0, 40.0, 120.0, 250.0] {
+                    let from = map.pin + (map.land.axis().at(0.0) - map.pin).normalize() * back;
+                    if map.water(from.x, from.y).is_some() || !map.covers(from.x, from.y) {
+                        continue;
+                    }
+                    let (ball, putt) = (ground(from), back < 10.0);
+                    for turn in [0.0f32, 0.08, -0.08] {
+                        let f = Quat::from_rotation_y(turn) * (pin - ball).with_y(0.0).normalize();
+                        for left in [false, true] {
+                            let v = behind(&map, ball, f, left, putt, wide);
+                            let what = format!("hole {} from {back} m, turned {turn}, left {left}, {wide:.2}", i + 1);
+                            let at = v.sees(ball, wide).unwrap_or(Vec2::splat(9.0));
+                            if (at.y + low(wide)).abs() > 0.12 || at.x.abs() > 0.8 {
+                                lost.push(format!("{what}: the ball is at {at}"));
+                            }
+                            let flag = v.sees(pin + Vec3::Y * 2.0, wide).unwrap_or(Vec2::splat(9.0));
+                            all += 1;
+                            if flag.abs().max_element() > 0.95 {
+                                lost.push(format!("{what}: the flag is at {flag}"));
+                            }
+                        }
+                        let end = ball + (pin - ball) * 0.9;
+                        let v = from_above(ball, end, wide);
+                        let seen = [ball, end].map(|p| v.sees(p, wide).unwrap_or(Vec2::splat(9.0)));
+                        let high = v.eye.y - ball.y;
+                        assert!(
+                            high > 4.0 && seen[0].y > -0.6 && seen[1].y < 0.6 && seen[1].y > seen[0].y,
+                            "hole {} from {back} m, {wide:.2}: from {high:.1} m up at {seen:?}",
+                            i + 1
+                        );
+                    }
+                }
+            }
+        }
+        // Past a tree the camera stands somewhere else.
+        assert!(lost.len() * 50 < all, "{} of {all}\n{}", lost.len(), lost.join("\n"));
     }
 
     /// In sand, under trees and behind slopes too.
@@ -1088,7 +1229,7 @@ mod tests {
                         }
                         let ball = Vec3::new(p.x as f32, map.height(p.x, p.y) as f32 + 0.02, p.y as f32);
                         let f = Vec3::new(map.pin.x as f32 - ball.x, 0.0, map.pin.y as f32 - ball.z).normalize_or(Vec3::Z);
-                        let v = behind(&map, ball, f, false, false);
+                        let v = behind(&map, ball, f, false, false, 1.78);
                         let leaves = |p: Vec3| map.twigs(p.as_dvec3()) > 0.0;
                         let turn = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y).rotation;
                         let high = (v.fov * 0.5).tan();
@@ -1163,7 +1304,7 @@ mod tests {
             let mut l = Live::new(sim, map);
             (l.club, l.heading) = (club, heading);
             let ahead = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
-            let base = behind(map, start.as_vec3(), ahead, false, false);
+            let base = behind(map, start.as_vec3(), ahead, false, false, 1.78);
             let mut d = Director { now: base, goal: base, kind: Kind::Address, aspect: 1.78, ..default() };
             let (mut worst, mut blind) = (std::collections::BTreeMap::<&str, (f32, f32)>::new(), 0.0);
             let mut cuts = 0;

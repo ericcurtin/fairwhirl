@@ -6,7 +6,12 @@ use crate::{
     camera::Front,
     director::{View, lens},
     insets::Insets,
-    ui::{Page, hints::Foot, hud::OverRoot, kit::Enter},
+    ui::{
+        Page,
+        hints::Foot,
+        hud::{OverRoot, TOLD, Told},
+        kit::{Enter, Theme},
+    },
 };
 use bevy::{prelude::*, ui::UiSystems};
 
@@ -22,6 +27,8 @@ pub struct Body {
 
 /// Air between a body and a panel or the edge, as a share of the height of the picture.
 const AIR: f32 = 0.012;
+/// Units of the interface.
+const NOTICE: f32 = 78.0;
 /// How fast the picture follows a page that changes under the player's hands.
 const PACE: f32 = 9.0;
 
@@ -61,19 +68,22 @@ type Part = (
 pub fn measure(
     mut room: ResMut<Room>,
     roots: Query<(Entity, Has<Foot>), Or<(With<Page>, With<OverRoot>, With<Foot>)>>,
+    told: Query<(Entity, &ComputedNode, &UiGlobalTransform), With<Told>>,
     (parts, kids): (Query<Part>, Query<&Children>),
     changed: Query<(), (Changed<ComputedNode>, With<Node>)>,
     front: Query<&Camera, With<Front>>,
-    insets: Res<Insets>,
+    (insets, t, over): (Res<Insets>, Option<Res<Theme>>, Query<(), With<OverRoot>>),
 ) {
-    let root = roots.iter().find(|r| !r.1).map(|r| r.0);
+    let page = roots.iter().find(|r| !r.1).map(|r| r.0);
+    let told = told.iter().find(|n| page.is_none() && n.1.size.min_element() > 1.0);
+    let root = page.or(told.map(|n| n.0));
     if root == room.root && (root.is_none() || changed.is_empty() && !insets.is_changed()) {
         return;
     }
     let Some(size) = front.single().ok().and_then(|c| c.physical_target_size()).map(|s| s.as_vec2()) else { return };
     let mut panels = vec![];
     // A page slides in: it counts where it will be.
-    let mut todo: Vec<(Entity, Vec2)> = if root.is_some() { roots.iter().map(|r| (r.0, Vec2::ZERO)).collect() } else { vec![] };
+    let mut todo: Vec<(Entity, Vec2)> = if page.is_some() { roots.iter().map(|r| (r.0, Vec2::ZERO)).collect() } else { vec![] };
     while let Some((e, off)) = todo.pop() {
         let Ok((n, at, back, slope, image, text, moved, slides)) = parts.get(e) else { continue };
         let off = match moved.filter(|_| slides).map(|m| m.translation) {
@@ -91,6 +101,14 @@ pub fn measure(
             continue;
         }
         todo.extend(kids.get(e).into_iter().flatten().map(|k| (*k, off)));
+    }
+    // Upright what was earned slides in above the card of a hole, over nobody's head.
+    if let Some(t) = t.as_ref().filter(|t| t.tall && !over.is_empty()) {
+        panels.push(Rect::new(0.0, 0.0, 1.0, (t.rim.top + NOTICE) / t.high()));
+    }
+    if let Some((_, n, at)) = told {
+        panels.push(Rect::new(0.0, 0.0, 1.0, (at.translation.y + n.size.y * 0.5) / size.y));
+        panels.extend(t.map(|t| Rect::new(0.0, 1.0 - (t.rim.bottom + TOLD) / t.high(), 1.0, 1.0)));
     }
     let i = insets.scaled(1.0);
     let free = Rect::new(i.left / size.x, i.top / size.y, 1.0 - i.right / size.x, 1.0 - i.bottom / size.y);

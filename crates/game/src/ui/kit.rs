@@ -55,6 +55,7 @@ pub enum Side {
     Left,
     Right,
     Top,
+    Bottom,
 }
 
 /// Everything needed to draw the interface.
@@ -75,6 +76,10 @@ pub struct Theme {
     pub unit: f32,
     /// A phone held sideways.
     pub small: bool,
+    /// Held upright: one thing below the other, and what is pressed is low.
+    pub tall: bool,
+    /// The picture can be turned, so there is a setting for it.
+    pub turns: bool,
     /// What holes, round corners and bars take away around it.
     pub rim: Insets,
     /// Space kept free at the left and right edge.
@@ -98,6 +103,14 @@ impl Theme {
     pub fn whole(&self) -> Node {
         let r = self.rim;
         pinned(Node { left: px(-r.left), top: px(-r.top), right: px(-r.right), bottom: px(-r.bottom), ..default() })
+    }
+    /// The side of something to press: at least as large as a thumb where it is all there is.
+    pub fn touch(&self, usual: f32) -> f32 {
+        if self.tall { usual.max(60.0) } else { usual }
+    }
+    /// Height of the whole screen.
+    pub fn high(&self) -> f32 {
+        self.size.y + self.rim.top + self.rim.bottom
     }
     /// First free place at the sides, for a root of its own.
     pub fn left(&self) -> f32 {
@@ -261,8 +274,8 @@ pub fn pad(p: &mut Kids, s: Style, node: Node, tap: Tap, fill: impl FnOnce(&mut 
 
 pub fn button(p: &mut Kids, t: &Theme, s: Style, i: Option<Icon>, label: &str, tap: Tap) -> Entity {
     let node = Node {
-        min_height: px(54),
-        padding: UiRect::axes(px(if label.is_empty() { 14.0 } else { 22.0 }), px(8)),
+        min_height: px(t.touch(54.0)),
+        padding: UiRect::axes(px(if label.is_empty() { t.touch(52.0) * 0.5 - 12.0 } else { 22.0 }), px(8)),
         justify_content: JustifyContent::Center,
         ..row(10.0)
     };
@@ -339,18 +352,24 @@ pub fn chip(p: &mut Kids, t: &Theme, i: Option<Icon>, s: &str, back: Color, fore
 
 /// Label, value and two arrows.
 pub fn stepper(p: &mut Kids, t: &Theme, label: &str, note: &str, value: &str, down: Tap, up: Tap) {
-    p.spawn((
+    // Upright the value goes below the words.
+    let whole = if t.tall {
+        Node { padding: UiRect::all(px(12)), border_radius: round(18.0), flex_shrink: 0.0, ..col(8.0) }
+    } else {
         Node {
             padding: UiRect::axes(px(16), px(9)),
             justify_content: JustifyContent::SpaceBetween,
             border_radius: round(14.0),
             ..row(14.0)
-        },
-        BackgroundColor(hue(WHITE)),
-        Dial { down, up },
-    ))
-    .with_children(|p| {
-        p.spawn(Node { flex_shrink: 1.0, flex_grow: 1.0, flex_basis: px(0), ..col(1.0) }).with_children(|p| {
+        }
+    };
+    let words = if t.tall {
+        Node { padding: UiRect::horizontal(px(4)), ..col(1.0) }
+    } else {
+        Node { flex_shrink: 1.0, flex_grow: 1.0, flex_basis: px(0), ..col(1.0) }
+    };
+    p.spawn((whole, BackgroundColor(hue(WHITE)), Dial { down, up })).with_children(|p| {
+        p.spawn(words).with_children(|p| {
             text(p, t, label, BODY, Face::Bold, hue(INK));
             if !note.is_empty() {
                 text(p, t, note, SMALL, Face::Regular, hue(MUTED));
@@ -359,8 +378,8 @@ pub fn stepper(p: &mut Kids, t: &Theme, label: &str, note: &str, value: &str, do
         p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
             let small = |p: &mut Kids, i, tap| {
                 let n = Node {
-                    width: px(46),
-                    height: px(46),
+                    width: px(t.touch(46.0)),
+                    height: px(t.touch(46.0)),
                     justify_content: JustifyContent::Center,
                     border_radius: round(14.0),
                     ..row(0.0)
@@ -371,13 +390,45 @@ pub fn stepper(p: &mut Kids, t: &Theme, label: &str, note: &str, value: &str, do
                 p.commands_mut().entity(e).insert(Part);
             };
             small(p, Icon::Left, down);
-            p.spawn(Node { min_width: px(150.0 * t.text.min(1.2)), justify_content: JustifyContent::Center, ..row(0.0) })
-                .with_children(|p| {
-                    text(p, t, value, BODY, Face::Bold, hue(INK));
-                });
+            let middle = Node { min_width: px(150.0 * t.text.min(1.2)), justify_content: JustifyContent::Center, ..row(0.0) };
+            p.spawn(Node { flex_grow: t.tall as u8 as f32, ..middle }).with_children(|p| {
+                text(p, t, value, BODY, Face::Bold, hue(INK));
+            });
             small(p, Icon::Right, up);
         });
     });
+}
+
+/// A soft lower edge for the list beside it, for as long as the list goes on below.
+#[derive(Component)]
+pub struct Soft;
+
+pub fn soft(p: &mut Kids, t: &Theme, corner: f32) {
+    let node = Node {
+        left: px(0),
+        right: px(0),
+        bottom: px(0),
+        height: px(64),
+        border_radius: BorderRadius::bottom(px(corner)),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::End,
+        ..row(0.0)
+    };
+    let image =
+        ImageNode { image: t.fades[1].clone(), color: hue(PAPER), flip_y: true, image_mode: NodeImageMode::Stretch, ..default() };
+    p.spawn((pinned(node), image, Soft, Visibility::Hidden)).with_children(|p| _ = icon(p, t, Icon::Down, 22.0, hue(MUTED)));
+}
+
+pub fn soften(
+    mut all: Query<(&ChildOf, &mut Visibility), With<Soft>>,
+    kids: Query<&Children>,
+    lists: Query<(&ComputedNode, &ScrollPosition), With<Scroll>>,
+) {
+    for (of, mut seen) in &mut all {
+        let list = kids.get(of.parent()).ok().and_then(|k| k.iter().find_map(|e| lists.get(e).ok()));
+        let more = list.is_some_and(|(n, at)| (n.content_size.y - n.size.y) * n.inverse_scale_factor - at.y > 6.0);
+        seen.set_if_neq(if more { Visibility::Inherited } else { Visibility::Hidden });
+    }
 }
 
 pub fn gap(p: &mut Kids, h: f32) {

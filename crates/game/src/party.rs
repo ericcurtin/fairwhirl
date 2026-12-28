@@ -254,8 +254,13 @@ fn banner(
 
 pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer) {
     let short = c.size() == Size::Short;
-    let k = if t.small { 0.72 / t.text.max(1.0) } else { 1.0 };
     let tall = t.size.x < t.size.y;
+    let k = if t.small || t.tall { 0.72 / t.text.max(1.0) } else { 1.0 };
+    // Upright a long line breaks.
+    let line = |gap: f32| {
+        let wrap = if t.tall { FlexWrap::Wrap } else { FlexWrap::NoWrap };
+        Node { flex_wrap: wrap, justify_content: JustifyContent::Center, ..row(gap) }
+    };
     let place = pinned(Node {
         left: px(t.rim.left),
         right: px(t.rim.right),
@@ -318,7 +323,7 @@ pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer) {
                 let first = &c.lines[0];
                 if short {
                     for l in &c.lines {
-                        p.spawn(row(14.0)).with_children(|p| {
+                        p.spawn(line(14.0)).with_children(|p| {
                             text(p, t, l.title.clone(), LEAD, Face::Bold, Color::WHITE);
                             text(p, t, l.new.clone(), HEAD + 4.0, Face::Slant, hue(SUN));
                             text(p, t, l.old.clone(), LEAD, Face::Semi, fade(WHITE, 0.85));
@@ -339,7 +344,7 @@ pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer) {
                 });
                 for l in c.lines.iter().skip(1).take(6) {
                     p.spawn((
-                        Node { padding: UiRect::axes(px(18), px(6)), border_radius: round(18.0), ..row(14.0) },
+                        Node { padding: UiRect::axes(px(18), px(6)), border_radius: round(18.0), ..line(14.0) },
                         BackgroundColor(fade(INK, 0.28)),
                     ))
                     .with_children(|p| {

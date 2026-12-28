@@ -47,6 +47,7 @@ mod still;
 mod store;
 mod studio;
 mod threads;
+mod turn;
 mod ui;
 mod update;
 mod world;
@@ -158,6 +159,7 @@ pub fn run(platform: impl Platform) -> AppExit {
                 cheap::CheapPlugin,
                 smaller::SmallerPlugin,
                 update::UpdatePlugin,
+                turn::TurnPlugin,
             ),
             opening::OpeningPlugin,
             room::RoomPlugin,

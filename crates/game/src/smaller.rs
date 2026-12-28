@@ -23,6 +23,10 @@ const LINES: f32 = 720.0;
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct Share(pub f32);
 
+/// Size of the screen as the window system told it last.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct Whole(UVec2);
+
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 struct AfterLast;
 
@@ -30,11 +34,12 @@ pub struct SmallerPlugin;
 
 impl Plugin for SmallerPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Share(1.0));
+        app.insert_resource(Share(1.0)).init_resource::<Whole>();
         if !cfg!(target_os = "android") {
             return;
         }
-        app.init_schedule(AfterLast).add_systems(First, touches).add_systems(AfterLast, shrink);
+        // At the start for a screen that has just turned, or one picture would be laid out for the wrong size.
+        app.init_schedule(AfterLast).add_systems(First, (shrink, touches).chain()).add_systems(AfterLast, shrink);
         // The engine puts the size of the screen back at the end of a frame, whenever the window has changed.
         app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, AfterLast);
     }
@@ -44,29 +49,29 @@ fn wanted(screen: UVec2, tier: Tier) -> f32 {
     if tier > Tier::Lowest { 1.0 } else { (LINES / screen.min_element().max(1) as f32).min(1.0) }
 }
 
-fn shrink(
+pub fn shrink(
     q: Res<Quality>,
     mut windows: Query<(Entity, &mut Window), With<PrimaryWindow>>,
     mut share: ResMut<Share>,
-    mut screen: Local<UVec2>,
+    mut screen: ResMut<Whole>,
     mut news: MessageWriter<WindowResized>,
 ) {
     let Ok((window, mut w)) = windows.single_mut() else { return };
     let now = w.physical_size();
-    if now != (screen.as_vec2() * share.0).round().as_uvec2() {
+    if now != (screen.0.as_vec2() * share.0).round().as_uvec2() {
         // The window system has spoken.
-        *screen = now;
+        screen.0 = now;
     }
     // The system would stretch what lies over the window as well.
-    let k = if splash::gone() { wanted(*screen, q.tier) } else { 1.0 };
-    let size = (screen.as_vec2() * k).round().as_uvec2();
+    let k = if splash::gone() { wanted(screen.0, q.tier) } else { 1.0 };
+    let size = (screen.0.as_vec2() * k).round().as_uvec2();
     share.set_if_neq(Share(k));
-    if now == size {
+    let scale = w.resolution.base_scale_factor() * k;
+    if now == size && (w.scale_factor() - scale).abs() < 1e-4 {
         return;
     }
     // Quietly, or the engine would ask the window system about it.
     let w = w.bypass_change_detection();
-    let scale = w.resolution.base_scale_factor() * k;
     w.resolution.set_scale_factor_override((k < 1.0).then_some(scale));
     w.resolution.set_physical_resolution(size.x, size.y);
     news.write(WindowResized { window, width: w.width(), height: w.height() });
@@ -88,8 +93,11 @@ mod tests {
     #[test]
     fn the_picture_shrinks_once_and_comes_back() {
         let mut app = App::new();
-        app.insert_resource(Share(1.0)).insert_resource(Quality::new(Tier::Lowest)).add_message::<WindowResized>();
-        app.add_systems(Update, shrink);
+        app.insert_resource(Share(1.0))
+            .init_resource::<Whole>()
+            .insert_resource(Quality::new(Tier::Lowest))
+            .add_message::<WindowResized>();
+        app.add_systems(First, shrink).add_systems(Last, shrink);
         let mut w = Window { resolution: (2460, 1080).into(), ..default() };
         w.resolution.set_scale_factor(2.75);
         let id = app.world_mut().spawn((w, PrimaryWindow)).id();
@@ -106,6 +114,13 @@ mod tests {
         app.world_mut().get_mut::<Window>(id).unwrap().resolution.set_physical_resolution(2460, 1080);
         app.update();
         assert_eq!(seen(&app), (UVec2::new(1640, 720), whole));
+        // The phone turns.
+        app.world_mut().get_mut::<Window>(id).unwrap().resolution.set_physical_resolution(1080, 2460);
+        for _ in 0..3 {
+            app.update();
+            assert_eq!(seen(&app), (UVec2::new(720, 1640), whole.yx()));
+        }
+        app.world_mut().get_mut::<Window>(id).unwrap().resolution.set_physical_resolution(2460, 1080);
         app.insert_resource(Quality::new(Tier::Low));
         app.update();
         assert_eq!(seen(&app), (UVec2::new(2460, 1080), whole));

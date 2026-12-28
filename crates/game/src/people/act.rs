@@ -860,7 +860,7 @@ fn listen(
 fn float(
     mut commands: Commands,
     time: Res<Time>,
-    theme: Option<Res<Theme>>,
+    (theme, me): (Option<Res<Theme>>, Res<Profile>),
     (hud, game): (Res<crate::app::Hud>, Option<Res<Game>>),
     mut q: ResMut<Queue>,
     mut sounds: MessageWriter<Play>,
@@ -873,10 +873,17 @@ fn float(
     if card {
         q.next.retain(|(_, n)| !matches!(n, Note::Heart(_)));
     }
+    // Upright the numbers of a measured shot stand where the chat is.
+    let numbers = t.tall
+        && matches!(hud.stage, Stage::Rest | Stage::Aim)
+        && hud.last.is_some_and(|l| l.measured.is_some() && l.club != Club::Putter);
+    if numbers {
+        q.next.retain(|(_, n)| !matches!(n, Note::Chat { .. }));
+    }
     for (e, mut f, mut u) in &mut shown {
         f.age += dt;
         let k = f.age / f.life;
-        if k >= 1.0 || hud.paused || (card && f.sway > 0.0) {
+        if k >= 1.0 || hud.paused || numbers && f.chat || (card && f.sway > 0.0) {
             commands.entity(e).try_despawn();
             continue;
         }
@@ -900,7 +907,8 @@ fn float(
         *wait > 0.0
     });
     // Each message pushes the older ones up.
-    let line = if t.small { 36.0 } else { 42.0 };
+    let few = t.small || t.tall;
+    let line = if few { 36.0 } else { 42.0 };
     let mut fresh = 0.0;
     for n in due {
         let floats = |life: f32, rise: f32, sway: f32, slip: bool| {
@@ -917,13 +925,20 @@ fn float(
                 for (_, mut f, _) in shown.iter_mut().filter(|x| x.1.chat) {
                     first = false;
                     f.up += line;
-                    // On a phone there is room for two, between the notices and the slope.
-                    if t.small && f.up > line * 1.5 {
+                    // On a phone there is room for two, between the notices and the slope, or upright under the score.
+                    if few && f.up > line * 1.5 {
                         f.age = f.age.max(f.life - 0.3);
                     }
                 }
                 let low = if t.small { 37 } else { 27 };
-                let place = pinned(Node { left: px(t.left() + 22.0), bottom: percent(low), ..row(0.0) });
+                let place = if t.tall {
+                    // Lower while somebody speaks.
+                    let top = t.rim.top + if hud.speech.is_some() { 196.0 } else { 138.0 };
+                    Node { left: px(t.left()), bottom: px(t.high() - top - 2.0 * line), ..row(0.0) }
+                } else {
+                    Node { left: px(t.left() + 22.0), bottom: percent(low), ..row(0.0) }
+                };
+                let place = pinned(place);
                 let (mut f, u, i, z) = floats(4.2, 0.0, 0.0, false);
                 f.chat = true;
                 // The older ones make room first.
@@ -943,9 +958,18 @@ fn float(
                 });
             }
             Note::Heart(r) => {
-                let place = pinned(Node { right: px(t.right() + 26.0 + r * 110.0), bottom: percent(26), ..row(0.0) });
+                // Upright along the edge, where the golfer is not.
+                let (off, low) = if t.tall { (r * 44.0, 34) } else { (26.0 + r * 110.0, 26) };
+                let place = if t.tall && me.settings.left_handed {
+                    Node { left: px(t.left() + off), bottom: percent(low), ..row(0.0) }
+                } else {
+                    Node { right: px(t.right() + off), bottom: percent(low), ..row(0.0) }
+                };
+                let place = pinned(place);
                 let c = [CORAL, 0xFF3F7D, SUN][(r * 29.0) as usize % 3];
-                commands.spawn((floats(2.4 + r, t.size.y * 0.32, 0.5 + r, false), place)).with_children(|p| {
+                // Upright they are gone below the tags.
+                let rise = t.size.y * if t.tall { 0.20 } else { 0.32 };
+                commands.spawn((floats(2.4 + r, rise, 0.5 + r, false), place)).with_children(|p| {
                     icon(p, &t, Icon::Heart, 24.0 + r * 16.0, hue(c));
                 });
             }
@@ -1075,7 +1099,14 @@ fn dream(
         pinned(Node { left: px(x), top: px(y), width: px(w), height: px(h), border_radius: round(r), ..default() })
     };
     // On a phone between the number of the shot and what is said about the slope. It shrinks to its middle.
-    let (left, top) = if t.small { (t.left() - 30.0, px(t.rim.top + 87.0)) } else { (t.left() + 26.0, percent(20)) };
+    let (left, top) = if t.tall {
+        // In the place of what he says.
+        (t.left(), px(t.rim.top + 92.0))
+    } else if t.small {
+        (t.left() - 30.0, px(t.rim.top + 87.0))
+    } else {
+        (t.left() + 26.0, percent(20))
+    };
     let place = pinned(Node { left: px(left), top, ..col(0.0) });
     commands
         .spawn((
@@ -1086,9 +1117,26 @@ fn dream(
             bevy::picking::Pickable::IGNORE,
         ))
         .with_children(|p| {
-            p.spawn((Node { padding: UiRect::all(px(9)), border_radius: round(34.0), ..col(6.0) }, paper())).with_children(|p| {
+            // Upright half as large, with the words beside it.
+            let (card, half) = if t.tall {
+                (Node { width: px(t.size.x - 2.0 * t.edge - 92.0), ..row(12.0) }, Vec2::new(-78.3, -52.2))
+            } else {
+                (col(6.0), Vec2::ZERO)
+            };
+            let corner = round(if t.tall { 24.0 } else { 34.0 });
+            p.spawn((Node { padding: UiRect::all(px(9)), border_radius: corner, ..card }, paper())).with_children(|p| {
+                let margin = UiRect::axes(px(half.x), px(half.y));
                 p.spawn((
-                    Node { width: px(270), height: px(180), border_radius: round(26.0), overflow: Overflow::clip(), ..default() },
+                    Node {
+                        width: px(270),
+                        height: px(180),
+                        margin,
+                        flex_shrink: 0.0,
+                        border_radius: round(26.0),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    UiTransform::from_scale(Vec2::splat(if t.tall { 0.42 } else { 1.0 })),
                     slope(0xFFE9B8, 0xF9C98A),
                 ))
                 .with_children(|p| {
@@ -1116,12 +1164,15 @@ fn dream(
                     p.spawn((s(221.0, 98.0, 22.0, 13.0, 2.0), BackgroundColor(hue(CORAL))));
                     p.spawn((Rolls, s(24.0, 131.0, 13.0, 13.0, 7.0), BackgroundColor(hue(WHITE))));
                 });
-                p.spawn(Node { justify_content: JustifyContent::Center, ..row(8.0) }).with_children(|p| {
+                p.spawn(Node { justify_content: JustifyContent::Center, flex_shrink: 1.0, ..row(8.0) }).with_children(|p| {
                     icon(p, &t, Icon::Heart, 16.0, hue(CORAL));
                     text(p, &t, "Calm: a steadier putt", SMALL + 1.0, Face::Bold, hue(INK));
                 });
             });
-            // Two bubbles lead down to his head.
+            // Two bubbles lead down to his head. Upright it is right under the card.
+            if t.tall {
+                return;
+            }
             p.spawn((
                 Node { width: px(26), height: px(18), border_radius: round(12.0), margin: UiRect::left(px(150)), ..default() },
                 paper(),
@@ -1141,7 +1192,7 @@ fn clear(mut commands: Commands, all: Query<Entity, Or<(With<Floats>, With<Dream
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::director::ADDRESS;
+    use crate::director::stands;
 
     const ROOM: f32 = 5.0;
 
@@ -1225,7 +1276,7 @@ mod tests {
                 assert!(!in_way(from, to, at, ROOM as f64, 0.1), "in the way: {what}");
                 assert!(!before_tee(map, ball, at), "before the tee: {what}");
                 if what.contains("Light") {
-                    let (back, side, _, fov) = ADDRESS[0];
+                    let (back, side, _, fov) = stands(false, 1.78);
                     let (deep, across) = (q.dot(f) + back, q.dot(r * hand) - side);
                     let wide = (fov * 0.5).tan() * 20.0 / 9.0;
                     assert!(across - 0.35 > wide * (deep + 0.35), "in the picture: {what}");

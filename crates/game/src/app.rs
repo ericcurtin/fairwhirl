@@ -174,6 +174,8 @@ pub struct Settings {
     /// Small picture, thirty frames a second and little memory, from the next start on.
     pub handheld: bool,
     pub vsync: bool,
+    /// Which way up a phone shows the game.
+    pub hold: crate::turn::Hold,
     /// 0 to 1.
     pub music: f32,
     pub effects: f32,
@@ -254,6 +256,7 @@ impl Default for Settings {
             windowed: false,
             handheld: false,
             vsync: true,
+            hold: default(),
             music: 0.5,
             effects: 0.8,
             ambience: 0.6,

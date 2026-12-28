@@ -28,15 +28,18 @@ use crate::{
         Short, Stage, Toast, ToastKind, Updates,
     },
     camera::Front,
+    director::{across, upright},
     insets::Insets,
     pad::{self, Pads},
     play::{Game, input::Busy},
     quality::Tier,
     roster::Roster,
     store::{Folder, Line},
+    turn::{Hold, Turn},
     update::News,
 };
 use bevy::{
+    camera::RenderTarget,
     image::CompressedImageFormatSupport,
     input::{
         keyboard::{Key, KeyboardInput},
@@ -135,6 +138,7 @@ pub enum Opt {
     Quality,
     Window,
     Vsync,
+    Hold,
     Handheld,
     Music,
     Effects,
@@ -315,7 +319,20 @@ impl Plugin for UiPlugin {
             )
             .add_systems(
                 Update,
-                (dropped, unplugged, serve, gallery::stock, pages, enter, feel, toasts, hints::show, players::blink, pad::arrow)
+                (
+                    dropped,
+                    unplugged,
+                    serve,
+                    gallery::stock,
+                    pages,
+                    enter,
+                    feel,
+                    toasts,
+                    hints::show,
+                    players::blink,
+                    pad::arrow,
+                    soften,
+                )
                     .chain(),
             );
         focus::follow(app);
@@ -351,6 +368,8 @@ fn theme(
         size: Vec2::new(1280.0, 800.0),
         unit: 1.0,
         small: false,
+        tall: false,
+        turns: false,
         rim: default(),
         edge: 24.0,
         text: 1.0,
@@ -365,23 +384,34 @@ fn theme(
 fn fit(
     mut t: ResMut<Theme>,
     mut scale: ResMut<UiScale>,
-    (eye, window): (Query<&Camera, With<Front>>, Query<Has<RawHandleWrapper>, With<PrimaryWindow>>),
+    eye: Query<(&Camera, Option<&RenderTarget>), With<Front>>,
+    window: Query<(&Window, Has<RawHandleWrapper>), With<PrimaryWindow>>,
     profile: Res<Profile>,
     insets: Res<Insets>,
-    (pads, finger, screen): (Res<Pads>, Res<Finger>, Res<State<Screen>>),
+    (pads, finger, screen, turn): (Res<Pads>, Res<Finger>, Res<State<Screen>>, Option<Res<Turn>>),
 ) {
-    let Some(c) = eye.single().ok() else { return };
+    let Some((c, target)) = eye.single().ok() else { return };
     // A window that the system has not opened yet does not know its size.
-    if window.iter().any(|open| !open) {
+    if window.iter().any(|(_, open)| !open) {
         return;
     }
-    let (Some(full), Some(dense)) = (c.logical_target_size(), c.target_scaling_factor()) else { return };
+    // The camera hears of a new size only at the end of this picture.
+    let own = window.single().ok().filter(|_| !matches!(target, Some(RenderTarget::Image(_))));
+    let own = own.map(|(w, _)| (w.size(), w.scale_factor())).filter(|(s, _)| s.min_element() >= 1.0);
+    let Some((full, dense)) = own.or_else(|| c.logical_target_size().zip(c.target_scaling_factor())) else { return };
     let rim = insets.scaled(1.0 / dense);
     let size = rim.inside(full);
     // On 720 lines everything has to be large, on a small screen in the hands as well as on a far one.
-    let small = size.y < 560.0 || full.y * dense < 721.0;
-    let unit =
-        if small { (size.x / 1000.0).min(size.y / 470.0).max(0.55) } else { (size.x / 1280.0).min(size.y / 780.0).max(0.62) };
+    let wide = full.x / full.y.max(1.0);
+    let tall = upright(wide);
+    let small = !tall && (size.y < 560.0 || full.y * dense < 721.0);
+    let unit = if tall {
+        size.x / across(wide)
+    } else if small {
+        (size.x / 1000.0).min(size.y / 470.0).max(0.55)
+    } else {
+        (size.x / 1280.0).min(size.y / 780.0).max(0.62)
+    };
     let s = &profile.settings;
     // Room for the buttons of a controller. Nothing moves away from under a finger.
     let foot = match pads.used && *screen.get() != Screen::Loading {
@@ -392,11 +422,15 @@ fn fit(
     let mut rim = rim.scaled(1.0 / unit);
     rim.bottom += foot;
     let size = size / unit - Vec2::Y * foot;
-    let new = (size, unit, rim, small, foot, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
-    if !t.known || (t.size, t.unit, t.rim, t.small, t.foot, t.text, t.calm, t.safe) != new {
+    let new = (size, unit, rim, (small, tall), foot, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
+    if !t.known || (t.size, t.unit, t.rim, (t.small, t.tall), t.foot, t.text, t.calm, t.safe) != new {
         t.known = true;
-        (t.size, t.unit, t.rim, t.small, t.foot, t.text, t.calm, t.safe) = new;
+        (t.size, t.unit, t.rim, (t.small, t.tall), t.foot, t.text, t.calm, t.safe) = new;
+        t.edge = if tall { 14.0 } else { 24.0 };
         scale.0 = unit;
+    }
+    if turn.is_some_and(|u| u.phone != t.turns) {
+        t.turns = !t.turns;
     }
 }
 
@@ -538,6 +572,7 @@ fn typing(
     mut desk: ResMut<Desk>,
     mut focus: ResMut<Focus>,
     pads: Res<Pads>,
+    #[cfg(target_os = "android")] mut open: Local<bool>,
 ) {
     let on = *screen.get() == Screen::Name;
     let mut own = on;
@@ -545,6 +580,19 @@ fn typing(
         own &= !pads.used;
         if own && desk.keys {
             desk.keys = false;
+        }
+        #[cfg(target_os = "android")]
+        {
+            // Asked for with the page and with every tap into the field, for the player may have put it away.
+            let ask = own && (!*open || desk.again);
+            if ask || *open && !own {
+                crate::insets::android::keyboard(own);
+            }
+            *open = own;
+            if desk.again {
+                desk.again = false;
+            }
+            own = false;
         }
         // Only a change opens it.
         if desk.again {
@@ -1167,6 +1215,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         }
         Opt::Window => s.windowed = !s.windowed,
         Opt::Vsync => s.vsync = !s.vsync,
+        Opt::Hold => s.hold = step(&Hold::ALL, s.hold, by),
         Opt::Handheld => s.handheld = !s.handheld,
         Opt::Music => s.music = share(s.music),
         Opt::Effects => s.effects = share(s.effects),
@@ -1246,6 +1295,10 @@ fn together(mut all: Vec<Toast>, most: usize) -> Vec<Toast> {
         ToastKind::Award => 2,
         _ => 3,
     });
+    if let (1, true, Some(first)) = (most, all.len() > 1, all.first().cloned()) {
+        let text = format!("And {} more on the results page.", all.len() - 1);
+        return vec![Toast { text, ..first }];
+    }
     if all.len() > most {
         let more = all.split_off(most - 1);
         let title = format!("And {} more", more.len());
@@ -1282,7 +1335,7 @@ fn toasts(
     if named || !matches!(*screen.get(), Screen::Play | Screen::Results | Screen::Home) {
         queue.retain(|n| matches!(n.kind, ToastKind::Note));
     }
-    if named && t.small && screen.is_changed() {
+    if named && (t.small || t.tall) && screen.is_changed() {
         notes.iter_mut().for_each(|(_, mut n, _)| n.0 = n.0.max(n.2));
     }
     let Ok((root, mut place, mut seen)) = stack.single_mut() else {
@@ -1295,7 +1348,9 @@ fn toasts(
     let spot = Rect::new(t.left(), t.rim.top + 150.0, t.left() + 480.0, t.rim.top + 250.0);
     let on = |r: Rect| !Rect { min: r.min / t.unit, max: r.max / t.unit }.intersect(spot).is_empty();
     let head = at_ball && hud.face.is_some_and(on);
-    let want = if dream.is_empty() && !head && !between { Visibility::Inherited } else { Visibility::Hidden };
+    // Upright the pause page takes all of the picture.
+    let page = t.tall && hud.paused;
+    let want = if dream.is_empty() && !head && !between && !page { Visibility::Inherited } else { Visibility::Hidden };
     seen.set_if_neq(want);
     if want == Visibility::Hidden {
         return;
@@ -1304,13 +1359,15 @@ fn toasts(
     // There is no room beside the level on a small screen.
     let low = over || t.small && !play && matches!(*screen.get(), Screen::Results | Screen::Home);
     let (left, right, top, bottom) = match (low, play) {
+        // Upright the card of the hole is at the bottom, and the hole itself is not named above it.
+        _ if t.tall => (px(t.left()), px(t.right()), px(t.rim.top + if play && !over { 146.0 } else { 14.0 }), auto()),
         (true, _) => (px(t.left()), auto(), auto(), px(t.rim.bottom + t.edge)),
         (_, true) => (px(t.left()), auto(), px(t.rim.top + 156.0), auto()),
         _ => (px(t.rim.left), px(t.rim.right), px(t.rim.top + 18.0), auto()),
     };
     if (place.top, place.left, place.right, place.bottom) != (top, left, right, bottom) {
         (place.left, place.right, place.top, place.bottom) = (left, right, top, bottom);
-        let side = if play || low { AlignItems::Start } else { AlignItems::Center };
+        let side = if (play || low) && !t.tall { AlignItems::Start } else { AlignItems::Center };
         if place.align_items != side {
             notes.iter().for_each(|(e, ..)| commands.entity(e).despawn());
             place.align_items = side;
@@ -1323,7 +1380,7 @@ fn toasts(
         let out = ((n.0 - n.2) / 0.30).clamp(0.0, 1.0);
         tr.translation = {
             let gone = (1.0 - k).powi(3) + out * out;
-            if play || low { Val2::px(-420.0 * gone, 0.0) } else { Val2::px(0.0, -130.0 * gone) }
+            if (play || low) && !t.tall { Val2::px(-420.0 * gone, 0.0) } else { Val2::px(0.0, -130.0 * gone) }
         };
         if out >= 1.0 {
             commands.entity(e).despawn();
@@ -1332,7 +1389,7 @@ fn toasts(
     // A record has the screen to itself.
     let party = game.as_ref().is_some_and(|g| g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short));
     // Lower left is also where people write to a golfer who films herself.
-    let most = if play && !t.small { 2 } else { 1 };
+    let most = if play && !t.small && !t.tall { 2 } else { 1 };
     if party || notes.iter().count() >= most {
         return;
     }
@@ -1340,7 +1397,15 @@ fn toasts(
     let ready = !play || over && game.as_ref().is_some_and(|g| g.clock > 0.7) && !notes.iter().any(|n| n.1.1);
     let list = if ready && queue.iter().any(waits) {
         let all: Vec<_> = queue.extract_if(.., |n| waits(n)).collect();
-        together(all, if t.small { 3 } else { 5 })
+        together(
+            all,
+            match (t.tall, t.small) {
+                // One line, over the golfer's head.
+                (true, _) => 1,
+                (_, true) => 3,
+                _ => 5,
+            },
+        )
     } else if let Some(i) = queue.iter().position(|n| !waits(n)) {
         vec![queue.remove(i)]
     } else {
@@ -1433,6 +1498,8 @@ mod tests {
         assert!(q.iter().all(waits) && !waits(&n(Note, "Save")));
         let card: Vec<_> = together(q.clone(), 3).into_iter().map(|t| t.title).collect();
         assert_eq!(card, ["Sam: Level 3", "Clang!", "And 3 more"]);
+        let one = together(q.clone(), 1);
+        assert_eq!((one.len(), one[0].title.as_str()), (1, "Sam: Level 3"));
         assert_eq!(together(q, 5).len(), 5);
     }
 
