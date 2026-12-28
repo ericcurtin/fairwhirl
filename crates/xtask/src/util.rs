@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+use zip::{CompressionMethod, write::SimpleFileOptions};
 
 /// The top of the repository.
 pub fn root() -> PathBuf {
@@ -86,4 +87,16 @@ pub fn target_dir() -> Result<PathBuf> {
 /// The value after an option such as `--out`.
 pub fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
+}
+
+/// How a file goes into a zip. Pictures and sounds are packed already, but not those for the graphics
+/// chips of phones, whatever they are called.
+pub fn zipped(name: &str, bytes: &[u8]) -> SimpleFileOptions {
+    let done = [".jpg", ".png", ".ogg", ".otf"].iter().any(|e| name.ends_with(e)) && !bytes.starts_with(b"FWTX");
+    let o = SimpleFileOptions::default();
+    if done {
+        o.compression_method(CompressionMethod::Stored)
+    } else {
+        o.compression_method(CompressionMethod::Deflated).compression_level(Some(9))
+    }
 }

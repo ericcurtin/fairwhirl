@@ -15,6 +15,7 @@ mod keys;
 mod list;
 #[cfg(feature = "make")]
 pub mod make;
+mod patch;
 mod sum;
 mod system;
 mod web;
@@ -23,7 +24,7 @@ pub use control::Control;
 pub use fetch::{News, Updater, Want, keep};
 pub use home::{Begin, Home};
 pub use keys::{KEYS, known};
-pub use list::{Block, FORM, File, Head, List, Named, PIECES, RELEASES, Version, signed};
+pub use list::{Block, FORM, File, Head, List, Named, PIECES, Patch, RELEASES, Version, signed};
 pub use sum::Sum;
 pub use system::humble;
 pub use web::Web;

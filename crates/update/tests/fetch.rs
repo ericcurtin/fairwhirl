@@ -252,7 +252,10 @@ fn nobody_fetches_for_others() {
         }
         let read = |name: &str| make::Package::read(name, &d.join(version).join(name)).unwrap();
         let last = make::last(&s.dir.join(last), &[&s.key.public()]).unwrap();
-        make::make(version.parse().unwrap(), &last, &[read("a"), read("b")], &s.key, &s.dir.join(version)).unwrap();
+        make::make(version.parse().unwrap(), &last, &[read("a"), read("b")], &s.key, &s.dir.join(version), &|_| {
+            Err(Fault::Stopped)
+        })
+        .unwrap();
     };
     make("0.1.1", 0, "none");
     make("0.1.2", 1, "0.1.1");
@@ -260,6 +263,65 @@ fn nobody_fetches_for_others() {
         let bytes: u64 = l.blocks.iter().map(|b| b.unpacked()).sum();
         assert_eq!(bytes, l.files.iter().map(|f| f.bytes).sum::<u64>(), "{}", l.package);
     }
+}
+
+/// A program changes a little everywhere. Who has an older one only fetches the differences.
+#[test]
+fn the_short_way_to_a_program() {
+    let (s, d, c) = (Server::new("short"), folder("short-home"), Control::default());
+    let program = |n: u32| {
+        let head = [&b"\x7fELF"[..], &[0; 14], &[183, 0]].concat();
+        let code =
+            (0..400_000_u32).flat_map(move |i| (i.wrapping_mul(0x9E37_79B9) / 7 + if i > 9000 { n } else { 0 }).to_le_bytes());
+        [head, code.collect(), noise(n as usize * 100, 3)].concat()
+    };
+    for n in 1..=4 {
+        put(&d, &format!("{n}/game"), &program(n));
+        s.publish(&format!("0.1.{n}"), &d.join(format!("{n}/game")));
+    }
+    let get = |own: u32, spoiled: bool| {
+        let h = Home { program: d.join(format!("{own}/game")), kind: Kind::System, work: d.join(format!("work-{own}")) };
+        let u = s.updater(&format!("0.1.{own}"));
+        let n = u.look(&[]).unwrap().unwrap();
+        let mut n = n;
+        if spoiled {
+            // As if a difference led to something else.
+            n.list.patches.iter_mut().for_each(|p| p.size -= 1);
+        }
+        let size = u.size(&n, &h, &c).unwrap();
+        s.set(Faults::default());
+        assert!(u.hand_over(&n, &h, &c, |_| Ok(Vec::new())).unwrap() == program(4));
+        let asked = s.faults.lock().unwrap().asked.iter().filter(|a| a.0.contains("/store/") && a.0.contains(".bin")).count();
+        h.sweep();
+        (size, asked, n.list.blocks[0].bytes)
+    };
+    let (one, asked, whole) = get(3, false);
+    assert!(one * 5 < whole && asked == 1, "{one} of {whole}, {asked}");
+    let (three, asked, _) = get(1, false);
+    assert!(three > one && three * 2 < whole && asked == 3, "{three} of {whole}, {asked}");
+    // The long way, when the short one leads nowhere.
+    assert_eq!(get(3, true).1, 2);
+}
+
+/// Two real packages of one file, such as the APKs of neighbouring releases.
+#[test]
+#[ignore = "needs FAIRWHIRL_OLD and FAIRWHIRL_NEW"]
+fn real_packages() {
+    let path = |k: &str| std::path::PathBuf::from(std::env::var_os(k).unwrap());
+    let (old, new) = (path("FAIRWHIRL_OLD"), path("FAIRWHIRL_NEW"));
+    let (s, d, c) = (Server::new("real-one"), folder("real-home"), Control::default());
+    s.publish("0.1.1", &old);
+    s.publish("0.1.2", &new);
+    let h = Home { program: old, kind: Kind::System, work: d.join("work") };
+    let u = s.updater("0.1.1");
+    let n = u.look(&[]).unwrap().unwrap();
+    println!("{} bytes to fetch", u.size(&n, &h, &c).unwrap());
+    let begin = std::time::Instant::now();
+    let to = d.join("new");
+    drop(u.hand_over(&n, &h, &c, |_| Ok(fs::File::create(&to)?)).unwrap());
+    println!("ready after {:.1} s", begin.elapsed().as_secs_f32());
+    let sum = |p: &Path| Sum::read(fs::File::open(p).unwrap(), || Ok(())).unwrap();
+    assert_eq!(sum(&to), sum(&new));
 }
 
 /// CI makes a very small disk for this, `FAIRWHIRL_SMALL_DISK` says where.

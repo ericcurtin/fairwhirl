@@ -86,7 +86,7 @@ cargo xtask package android
 adb install out/fairwhirl-android.apk
 ```
 
-There is no Gradle project. `packaging/android/Update.java` is the only Java in it: it hands a newer version to the installer of the system. The APK is signed with a test key. To use your own key set `FAIRWHIRL_KEYSTORE` and `FAIRWHIRL_KEYSTORE_PASS`.
+`FAIRWHIRL_SMALLEST=1` packs the APK a little smaller and takes a quarter of an hour longer. CI does that for releases. There is no Gradle project. `packaging/android/Update.java` is the only Java in it: it hands a newer version to the installer of the system. The APK is signed with a test key. To use your own key set `FAIRWHIRL_KEYSTORE` and `FAIRWHIRL_KEYSTORE_PASS`.
 
 In docker, with the image from `docker/Dockerfile` tagged `fairwhirl-dev`:
 

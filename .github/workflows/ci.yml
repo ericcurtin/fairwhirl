@@ -176,6 +176,7 @@ jobs:
           [ -z "$FULL" ] || how=""
           for p in ${{ matrix.packages || matrix.name }}; do cargo xtask package "$p" $how; done
         env:
+          FAIRWHIRL_SMALLEST: ${{ env.FULL }}
           FAIRWHIRL_KEYSTORE_PASS: ${{ matrix.name == 'android' && secrets.ANDROID_KEYSTORE_PASS || '' }}
       - name: The APK has the key of the others
         if: env.FULL && matrix.name == 'android'

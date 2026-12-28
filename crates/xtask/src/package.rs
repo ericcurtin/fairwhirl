@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+use zip::ZipWriter;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Os {
@@ -164,10 +164,9 @@ fn zip(dir: &Path, top: &str, out: &Path) -> Result {
     let mut z = ZipWriter::new(std::io::BufWriter::new(fs::File::create(out)?));
     for f in files(dir)? {
         let name = format!("{top}/{f}");
-        let done = [".jpg", ".png", ".ogg"].iter().any(|e| f.ends_with(e));
-        let how = if done { CompressionMethod::Stored } else { CompressionMethod::Deflated };
-        z.start_file(&*name, SimpleFileOptions::default().compression_method(how).unix_permissions(mode(&name)))?;
-        std::io::Write::write_all(&mut z, &read(&dir.join(&f))?)?;
+        let bytes = read(&dir.join(&f))?;
+        z.start_file(&*name, util::zipped(&f, &bytes).unix_permissions(mode(&name)))?;
+        std::io::Write::write_all(&mut z, &bytes)?;
     }
     z.finish()?;
     Ok(())
@@ -209,6 +208,10 @@ fn app_image(dir: &Path, target: &str, out: &Path) -> Result {
     if let Some(r) = std::env::var_os("APPIMAGE_RUNTIME") {
         c.arg("--runtime-file").arg(r);
     }
+    // As small as the format can be. The program inside only knows how to unpack zstd.
+    for o in ["-b", "1M", "-Xcompression-level", "22"] {
+        c.arg("--mksquashfs-opt").arg(o);
+    }
     run(c.arg("--no-appstream").arg(dir).arg(out))
 }
 
@@ -218,7 +221,7 @@ fn disk_image(dir: &Path, out: &Path) -> Result {
     std::os::unix::fs::symlink("/Applications", dir.join("Applications"))?;
     let make = || {
         let mut c = Command::new("hdiutil");
-        c.args(["create", "-volname", "Fairwhirl", "-format", "UDZO", "-ov", "-srcfolder"]);
+        c.args(["create", "-volname", "Fairwhirl", "-format", "ULMO", "-ov", "-srcfolder"]);
         run(c.arg(dir).arg(out))
     };
     // The disk is busy now and then.

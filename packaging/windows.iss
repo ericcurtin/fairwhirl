@@ -16,7 +16,10 @@ DisableProgramGroupPage=yes
 ArchitecturesAllowed={#Arch}
 ArchitecturesInstallIn64BitMode={#Arch}
 MinVersion=10.0
-Compression=lzma2
+; Models have pictures in common that lie far apart, so it looks far back. Unpacking takes 128 MB.
+Compression=lzma2/ultra64
+LZMADictionarySize=131072
+LZMAUseSeparateProcess=yes
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile={#Icon}

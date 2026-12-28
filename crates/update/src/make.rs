@@ -2,8 +2,9 @@
 //! Makes the update of a release from its packages.
 
 use crate::{
-    Block, FORM, Fault, File, Head, List, Named, PIECES, Result, Sum, Version, cut,
+    Block, Control, FORM, Fault, File, Head, List, Named, PIECES, Patch, Result, Sum, Version, cut,
     list::{MOST_HEAD, MOST_LIST, safe},
+    patch,
     sum::Summer,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -12,14 +13,16 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
-    io::{Read, Seek, SeekFrom, Write},
+    io::{Cursor, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     thread,
 };
 
-/// Bytes in a block before it is packed. Larger ones pack a little better, but more of them is
-/// fetched in vain by somebody who needs only a part. A program is always one block.
-const BLOCK: usize = 16 << 20;
+/// Bytes in a block before it is packed. On computers it is all that is new of one kind, because
+/// models have pictures in common that lie far apart: 55 MB in place of 82 for all models. Phones
+/// have less memory, there more than 16 MB win hardly anything. A program is always one block.
+const BLOCK: u64 = 16 << 20;
+const LARGE: u64 = 1 << 30;
 
 pub struct Key(Ed25519KeyPair);
 
@@ -107,6 +110,7 @@ struct Piece<'a> {
 /// A stretch of a file of a package.
 struct Stretch<'a> {
     kind: Kind,
+    sum: Sum,
     pieces: Vec<Piece<'a>>,
 }
 
@@ -129,16 +133,17 @@ struct Made<'a> {
 
 impl<'a> Made<'a> {
     fn new(path: &str, from: &'a Path, program: bool) -> Result<Self> {
-        let (mut sum, mut bytes, mut all) = (Summer::new(), 0, Vec::<Vec<Piece>>::new());
+        let (mut sum, mut bytes, mut all) = (Summer::new(), 0, Vec::<(Summer, Vec<Piece>)>::new());
         let kinds = cut::file(&mut fs::File::open(from)?, |i, at, b| {
             sum.add(b);
             bytes += b.len() as u64;
-            all.resize_with(all.len().max(i + 1), Vec::new);
-            all[i].push(Piece { sum: Sum::of(b), file: from, at, len: b.len() as u32 });
+            all.resize_with(all.len().max(i + 1), || (Summer::new(), Vec::new()));
+            all[i].0.add(b);
+            all[i].1.push(Piece { sum: Sum::of(b), file: from, at, len: b.len() as u32 });
             Ok(())
         })?;
-        all.resize_with(kinds.len(), Vec::new);
-        let parts = kinds.iter().zip(all).map(|(p, pieces)| Stretch { kind: p.kind, pieces }).collect();
+        all.resize_with(kinds.len(), || (Summer::new(), Vec::new()));
+        let parts = kinds.iter().zip(all).map(|(p, (s, pieces))| Stretch { kind: p.kind, sum: s.end(), pieces }).collect();
         Ok(Self { file: File { path: path.into(), bytes, sha256: sum.end(), program, pieces: vec![] }, parts })
     }
 }
@@ -165,12 +170,74 @@ impl Group<'_> {
     }
 }
 
+/// Has little memory.
+fn phone(p: &Package) -> bool {
+    p.name.starts_with("android")
+}
+
 fn megabytes(b: u64) -> String {
     format!("{:.2} MB", b as f64 / 1e6)
 }
 
+/// A new difference with its packed bytes, and those of older releases.
+type Ways = (Option<(Vec<u8>, Patch)>, Vec<Patch>);
+
+/// The way from the program that the last release of a package had to this one: the difference, if
+/// there is any, and what led to that one.
+fn difference(last: &List, f: &Stretch, get: &(dyn Fn(&Block) -> Result<Vec<u8>> + Sync)) -> Result<Ways> {
+    // The first lists did not say which block is a program.
+    let main = last.program();
+    let first = |b: &&Block| b.unpacked() == main.bytes && b.pieces.len() == main.pieces.len();
+    let old = last.blocks.iter().find(|b| b.whole.is_some()).map(|b| (b, b.whole));
+    let (b, from) = old.or_else(|| last.blocks.iter().find(first).map(|b| (b, Some(main.sha256)))).unzip();
+    let (Some(b), Some(from)) = (b, from.flatten()) else { return Err(Fault::Bad("the last one is not known".into())) };
+    if from == f.sum {
+        return Ok((None, last.patches.clone()));
+    }
+    let packed = get(b)?;
+    let (mut old, mut new, mut raw) = (Vec::new(), Vec::new(), Vec::new());
+    Reader::new(&packed[..], b.unpacked(), b.window).read_to_end(&mut old)?;
+    if Sum::of(&packed) != b.sha256 || Sum::of(&old) != from {
+        return Err(Fault::Bad("the last one is not what its list says".into()));
+    }
+    for p in &f.pieces {
+        let mut file = fs::File::open(p.file)?;
+        file.seek(SeekFrom::Start(p.at))?;
+        file.take(p.len.into()).read_to_end(&mut new)?;
+    }
+    bsdiff::diff(&old, &new, &mut raw)?;
+    let mut back = Vec::with_capacity(new.len());
+    let all = (0, old.len() as u64);
+    patch::apply(Cursor::new(&old), all, &raw[..], &mut back, new.len() as u64, &Control::default())?;
+    if back != new {
+        return Err(Fault::Bad("the difference does not lead to the new one".into()));
+    }
+    // Tried: the settings for models are the best ones here, too.
+    let packed = pack::pack(&raw, Kind::Models, WINDOW);
+    let p = Patch {
+        from,
+        to: f.sum,
+        size: new.len() as u64,
+        release: last.version,
+        at: 0,
+        bytes: packed.len() as u64,
+        sha256: Sum::of(&packed),
+        unpacked: raw.len() as u64,
+        window: WINDOW,
+    };
+    Ok((Some((packed, p)), last.patches.clone()))
+}
+
 /// Writes the new pieces, a list for each package and `update.txt`. Says how large all is.
-pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, out: &Path) -> Result<Vec<String>> {
+/// `get` fetches something that an older release has.
+pub fn make(
+    version: Version,
+    last: &[List],
+    packages: &[Package],
+    key: &Key,
+    out: &Path,
+    get: &(dyn Fn(&Block) -> Result<Vec<u8>> + Sync),
+) -> Result<Vec<String>> {
     fs::create_dir_all(out)?;
     let mut made = Vec::new();
     for p in packages {
@@ -181,8 +248,7 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
     let mut groups: Vec<Group> = Vec::new();
     let old: Vec<&Block> = last.iter().flat_map(|l| &l.blocks).collect();
     for (p, files) in &made {
-        // Phones have less memory.
-        let window = if p.name.starts_with("android") { WINDOW } else { WIDE };
+        let window = if phone(p) { WINDOW } else { WIDE };
         for f in files.iter().flat_map(|f| &f.parts).filter(|f| f.whole()) {
             match old.iter().find(|b| f.is(b)) {
                 Some(b) if !blocks.contains(b) => blocks.push((*b).clone()),
@@ -210,8 +276,9 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
             *whose.entry(p.sum).or_default() |= 1 << i;
         }
     }
+    let phones = packages.iter().enumerate().filter(|p| phone(p.1)).fold(0, |all, p| all | 1 << p.0);
     let mut seen = HashSet::new();
-    let mut open: Vec<(Kind, u64, usize, Vec<Piece>)> = Vec::new();
+    let mut open: Vec<(Kind, u64, u64, Vec<Piece>)> = Vec::new();
     for f in rest() {
         for p in f.pieces.iter().filter(|p| !place.contains_key(&p.sum)) {
             if !seen.insert(p.sum) {
@@ -221,16 +288,20 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
                 open.push((f.kind, whose[&p.sum], 0, Vec::new()));
                 open.len() - 1
             });
-            let (kind, _, full, pieces) = &mut open[i];
-            if *full + p.len as usize > BLOCK {
-                groups.push(Group { kind: *kind, window: WINDOW, pieces: std::mem::take(pieces) });
+            let (kind, whose, full, pieces) = &mut open[i];
+            let (most, window) = if *whose & phones != 0 { (BLOCK, WINDOW) } else { (LARGE, WIDE) };
+            if *full + p.len as u64 > most {
+                groups.push(Group { kind: *kind, window, pieces: std::mem::take(pieces) });
                 *full = 0;
             }
-            *full += p.len as usize;
+            *full += p.len as u64;
             pieces.push(*p);
         }
     }
-    groups.extend(open.into_iter().filter(|o| !o.3.is_empty()).map(|(kind, .., pieces)| Group { kind, window: WINDOW, pieces }));
+    groups.extend(open.into_iter().filter(|o| !o.3.is_empty()).map(|(kind, whose, _, pieces)| {
+        let window = if whose & phones != 0 { WINDOW } else { WIDE };
+        Group { kind, window, pieces }
+    }));
     let mut store = fs::File::create(out.join(PIECES))?;
     let mut at = 0;
     for some in groups.chunks(thread::available_parallelism().map_or(4, |n| n.get())) {
@@ -246,8 +317,55 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
             if !matches!(g.kind, Kind::Arm | Kind::Intel) {
                 pieces.iter().for_each(|p| _ = place.insert(p.0, blocks.len()));
             }
-            blocks.push(Block { release: version, at, bytes, sha256: Sum::of(&packed), window: g.window, pieces });
+            let sha256 = Sum::of(&packed);
+            blocks.push(Block { release: version, at, bytes, sha256, window: g.window, whole: None, pieces });
             at += bytes;
+        }
+    }
+    // Shorter ways from the programs of the last release. It needs a lot of memory, so not all at once.
+    let programs: Vec<(&str, &Stretch)> = made
+        .iter()
+        .flat_map(|(p, files)| files.iter().flat_map(|f| &f.parts).filter(|f| f.whole()).map(|f| (&*p.name, f)))
+        .collect();
+    for (_, f) in &programs {
+        blocks.iter_mut().filter(|b| f.is(b)).for_each(|b| b.whole = Some(f.sum));
+    }
+    let mut ways: HashMap<Sum, Vec<Patch>> = HashMap::new();
+    for some in programs.chunks(3) {
+        let found: Vec<_> = thread::scope(|s| {
+            let all: Vec<_> = some
+                .iter()
+                .map(|(name, f)| {
+                    let l = last.iter().find(|l| l.package == *name);
+                    s.spawn(move || l.map(|l| difference(l, f, get)))
+                })
+                .collect();
+            all.into_iter().map(|t| t.join().expect("comparing")).collect()
+        });
+        for ((name, f), found) in some.iter().zip(found) {
+            let (new, mut way) = match found {
+                None => continue,
+                Some(Ok(w)) => w,
+                Some(Err(e)) => {
+                    // Then this package takes the long way.
+                    eprintln!("{name}: no difference to the last release: {e}");
+                    continue;
+                }
+            };
+            if let Some((packed, mut p)) = new {
+                store.write_all(&packed)?;
+                (p.release, p.at) = (version, at);
+                at += p.bytes;
+                way.insert(0, p);
+            }
+            // Too long a way is longer than the whole.
+            let whole = blocks.iter().find(|b| f.is(b)).map_or(0, |b| b.bytes);
+            let mut sum = 0;
+            way.retain(|p| {
+                sum += p.bytes;
+                sum < whole / 2
+            });
+            ways.insert(f.sum, way);
         }
     }
     let mut said = vec![format!("{PIECES}: {}", megabytes(at))];
@@ -273,7 +391,8 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
                 n += 1;
             }
         }
-        let mut list = List { version, package: p.name.clone(), files: Vec::new(), blocks: Vec::new() };
+        let mut list = List { version, package: p.name.clone(), files: Vec::new(), blocks: Vec::new(), patches: Vec::new() };
+        list.patches = files.iter().flat_map(|f| &f.parts).filter_map(|p| ways.get(&p.sum)).flatten().cloned().collect();
         for f in files {
             let mut pieces = Vec::new();
             for p in &f.parts {
@@ -298,7 +417,15 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
             return Err(Fault::Bad(format!("the list of {}", p.name)));
         }
         fs::write(out.join(&n.file), &packed)?;
-        said.push(format!("{}: {} new, {} in all, the list {}", p.name, megabytes(new), megabytes(all), megabytes(n.bytes)));
+        let short = list.patches.first().map_or("none".into(), |p| megabytes(p.bytes));
+        said.push(format!(
+            "{}: {} new, {} in all, the list {}, from the last program {short}, {} ways",
+            p.name,
+            megabytes(new),
+            megabytes(all),
+            megabytes(n.bytes),
+            list.patches.len()
+        ));
         heads.insert(p.name.clone(), vec![n]);
     }
     let text = serde_json::to_vec(&Head { version, packages: heads }).map_err(|e| Fault::Bad(e.to_string()))?;

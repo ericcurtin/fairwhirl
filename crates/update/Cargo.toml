@@ -13,10 +13,11 @@ publish.workspace = true
 [features]
 default = ["make"]
 # Makes what the game reads: the pieces and the signed list of a release. The game goes without.
-make = ["fairwhirl-pack/make"]
+make = ["dep:bsdiff", "fairwhirl-pack/make"]
 
 [dependencies]
 base64 = "0.22"
+bsdiff = { version = "0.2", optional = true }
 fairwhirl-pack = { workspace = true, features = ["std"] }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

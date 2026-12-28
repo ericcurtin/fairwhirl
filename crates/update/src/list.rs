@@ -102,6 +102,24 @@ pub struct List {
     pub package: String,
     pub files: Vec<File>,
     pub blocks: Vec<Block>,
+    /// Shorter ways to a program for those who have an older one, the newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub patches: Vec<Patch>,
+}
+
+/// What makes one program out of another, see `patch.rs`. It is packed and lies among the pieces.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Patch {
+    /// The sums of the old and the new program, and the size of the new one.
+    pub from: Sum,
+    pub to: Sum,
+    pub size: u64,
+    pub release: Version,
+    pub at: u64,
+    pub bytes: u64,
+    pub sha256: Sum,
+    pub unpacked: u64,
+    pub window: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -126,6 +144,9 @@ pub struct Block {
     pub sha256: Sum,
     /// How much memory it takes to unpack.
     pub window: u32,
+    /// The sum of all in it, if it is a program and nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<Sum>,
     pub pieces: Vec<(Sum, u32)>,
 }
 
@@ -152,7 +173,9 @@ impl List {
         if l.files.iter().filter(|f| f.program).count() != 1 {
             return Err(bad("one program is needed".into()));
         }
-        if l.blocks.iter().any(|b| b.window > MOST_WINDOW || b.pieces.iter().any(|p| p.1 as usize > cut::MOST)) {
+        if l.patches.iter().any(|p| p.window > MOST_WINDOW)
+            || l.blocks.iter().any(|b| b.window > MOST_WINDOW || b.pieces.iter().any(|p| p.1 as usize > cut::MOST))
+        {
             return Err(bad("a block is too large".into()));
         }
         for f in &l.files {

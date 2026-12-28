@@ -46,7 +46,7 @@ fi
   "windows-x86_64=$trees/tree-windows-x86_64"
 unset FAIRWHIRL_UPDATE_KEY
 # Every piece must be where the lists say. Nobody may delete a release that is still in use.
-xz -dc "$new"/fairwhirl-*.xz | jq -r '.blocks[] | "\(.release) \(.at + .bytes)"' |
+xz -dc "$new"/fairwhirl-*.xz | jq -r '(.blocks[], .patches[]?) | "\(.release) \(.at + .bytes)"' |
   awk '$2 > m[$1] { m[$1] = $2 } END { for (r in m) print r, m[r] }' |
   while read -r r end; do
     if [ "$r" = "$FAIRWHIRL_VERSION" ]; then

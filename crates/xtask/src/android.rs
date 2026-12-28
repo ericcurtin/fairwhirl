@@ -15,6 +15,10 @@ use std::{
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+fn stored() -> SimpleFileOptions {
+    SimpleFileOptions::default().compression_method(CompressionMethod::Stored)
+}
+
 /// Android 9. Older phones rarely have a usable Vulkan driver.
 const MIN_SDK: u32 = 28;
 const TARGET_SDK: u32 = 35;
@@ -252,9 +256,10 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
         zip.raw_copy_file(from.by_index_raw(i)?)?;
     }
     let mut put = |name: &str, bytes: &[u8]| -> Result {
-        let packed = [".glb", ".json", ".txt", ".md", ".toml", ".bin"].iter().any(|e| name.ends_with(e));
-        let how = if packed { CompressionMethod::Deflated } else { CompressionMethod::Stored };
-        zip.start_file(name, SimpleFileOptions::default().compression_method(how))?;
+        // The program stays as it is: the system reads it where it lies, and an update can say what
+        // has changed in it.
+        let how = if name.ends_with(".so") { stored() } else { util::zipped(name, bytes) };
+        zip.start_file(name, how)?;
         Ok(std::io::Write::write_all(&mut zip, bytes)?)
     };
     put("classes.dex", &dex(&kit, &work)?)?;
@@ -274,7 +279,9 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
     let apk = out.join("fairwhirl-android.apk");
     let lined = work.join("lined.apk");
     // Pictures are blocks of 16 bytes. All in step, they make a smaller update.
-    run(kit.tool("zipalign").args(["-f", "-P", "16", "16"]).arg(&loose).arg(&lined))?;
+    // Another way to deflate wins a little more, but takes a quarter of an hour.
+    let zopfli = env::var_os("FAIRWHIRL_SMALLEST").filter(|v| !v.is_empty()).map(|_| "-z");
+    run(kit.tool("zipalign").args(zopfli).args(["-f", "-P", "16", "16"]).arg(&loose).arg(&lined))?;
     run(kit
         .tool("apksigner")
         .args(["sign", "--v4-signing-enabled", "false", "--alignment-preserved", "true"])

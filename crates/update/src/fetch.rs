@@ -2,17 +2,17 @@
 //! Fetches what is missing and puts files together.
 
 use crate::{
-    Block, Control, FORM, Fault, File, Head, Home, List, PIECES, Result, Sum, Version, Web, cut,
-    home::Kind,
+    Control, FORM, Fault, File, Head, Home, List, PIECES, Patch, Result, Sum, Version, Web, cut, home,
     list::{MOST_HEAD, MOST_LIST},
+    patch,
     sum::Summer,
     system,
 };
-use fairwhirl_pack::Reader;
+use fairwhirl_pack::{Kind, Reader};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     fs,
-    io::{self, BufReader, Read, Seek, SeekFrom, Write},
+    io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::atomic::Ordering::Relaxed,
     time::{Duration, Instant},
@@ -162,6 +162,8 @@ struct Have {
     files: Vec<PathBuf>,
     pieces: HashMap<Sum, (usize, u64)>,
     whole: HashMap<Sum, usize>,
+    /// Programs, also those inside of a package: the file, where and how long.
+    programs: HashMap<Sum, (PathBuf, u64, u64)>,
 }
 
 impl Have {
@@ -169,11 +171,17 @@ impl Have {
         let mut h = Self::default();
         for path in l.files.iter().filter_map(|f| home.have(own, f)) {
             let (mut s, n) = (Summer::new(), h.files.len());
-            cut::file(&mut fs::File::open(&path)?, |_, at, p| {
+            let mut each: Vec<Summer> = Vec::new();
+            let parts = cut::file(&mut fs::File::open(&path)?, |i, at, p| {
                 s.add(p);
+                each.resize_with(each.len().max(i + 1), Summer::new);
+                each[i].add(p);
                 h.pieces.entry(Sum::of(p)).or_insert((n, at));
                 c.step().map(|_| ())
             })?;
+            for (p, s) in parts.iter().zip(each).filter(|p| matches!(p.0.kind, Kind::Arm | Kind::Intel)) {
+                h.programs.insert(s.end(), (path.clone(), p.at, p.bytes));
+            }
             h.whole.insert(s.end(), n);
             h.files.push(path);
         }
@@ -210,18 +218,61 @@ impl<'a> Work<'a> {
         self.list.files.iter().filter(|f| f.program || !self.have.whole.contains_key(&f.sha256))
     }
 
-    /// Blocks with something that is not here.
-    fn missing(&self) -> Vec<&'a Block> {
-        let mut need = vec![false; self.list.blocks.len()];
+    /// Numbers of blocks with something that is not here.
+    fn missing(&self) -> Vec<usize> {
+        let mut need = BTreeSet::new();
         for p in self.fresh().flat_map(|f| &f.pieces) {
             let (block, _, sum, _) = self.pieces[*p as usize];
-            need[block] |= !self.have.pieces.contains_key(&sum);
+            if !self.have.pieces.contains_key(&sum) {
+                need.insert(block);
+            }
         }
-        self.list.blocks.iter().zip(need).filter(|b| b.1).map(|b| b.0).collect()
+        need.into_iter().collect()
     }
 
-    fn path(&self, b: &Block) -> PathBuf {
-        self.blocks.join(b.sha256.to_string())
+    /// The patches from a program that is here to the one in this block, if they are smaller.
+    fn way(&self, n: usize) -> Option<Vec<&'a Patch>> {
+        let b = &self.list.blocks[n];
+        let (mut way, mut to) = (Vec::new(), b.whole?);
+        while !self.have.programs.contains_key(&to) {
+            let p = self.list.patches.iter().find(|p| p.to == to && !way.contains(p))?;
+            (to, _) = (p.from, way.push(p));
+        }
+        way.reverse();
+        Some(way).filter(|w| w.iter().map(|p| p.bytes).sum::<u64>() < b.bytes)
+    }
+
+    /// Makes the program of a block out of the one that is here.
+    fn rebuild(&mut self, n: usize, way: &[&Patch], c: &Control) -> Result {
+        let b = &self.list.blocks[n];
+        let mut now: Option<PathBuf> = None;
+        for p in way {
+            let (old, at, len) = self.have.programs[&p.from].clone();
+            let path = self.path(p.to).with_extension("program");
+            let packed = BufReader::new(fs::File::open(self.path(p.sha256))?);
+            let mut out = BufWriter::new(fs::File::create(&path)?);
+            patch::apply(fs::File::open(old)?, (at, len), Reader::new(packed, p.unpacked, p.window), &mut out, p.size, c)?;
+            out.flush()?;
+            drop(out);
+            if Sum::read(fs::File::open(&path)?, || c.step().map(|_| ()))? != p.to {
+                return Err(Fault::Bad("a program did not come out as it should".into()));
+            }
+            self.have.programs.insert(p.to, (path.clone(), 0, p.size));
+            // The one in the middle was only needed for this.
+            now.replace(path).map_or(Ok(()), fs::remove_file)?;
+        }
+        let Some(path) = now else { return Ok(()) };
+        let mut at = 0;
+        for (sum, len) in &b.pieces {
+            self.have.pieces.entry(*sum).or_insert((self.have.files.len(), at));
+            at += *len as u64;
+        }
+        self.have.files.push(path);
+        Ok(())
+    }
+
+    fn path(&self, sum: Sum) -> PathBuf {
+        self.blocks.join(sum.to_string())
     }
 
     /// A piece out of a block. They are mostly wanted in the order they are packed in.
@@ -230,7 +281,7 @@ impl<'a> Work<'a> {
             Some(i) => i,
             None => {
                 let b = &self.list.blocks[n];
-                let f = BufReader::new(fs::File::open(self.path(b))?);
+                let f = BufReader::new(fs::File::open(self.path(b.sha256))?);
                 self.open.retain(|o| o.0 != n);
                 self.open.truncate(1);
                 self.open.insert(0, (n, 0, Reader::new(f, b.unpacked(), b.window)));
@@ -280,10 +331,10 @@ impl<'a> Work<'a> {
 }
 
 /// Takes away blocks of versions that were never finished.
-fn sweep(dir: &Path, keep: &[&Block]) {
+fn sweep(dir: &Path, keep: &[Sum]) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if !keep.iter().any(|b| name.starts_with(&b.sha256.to_string())) {
+        if !keep.iter().any(|s| name.starts_with(&s.to_string())) {
             fs::remove_file(e.path()).ok();
         }
     }
@@ -318,8 +369,9 @@ impl Updater {
 
     /// How many bytes [`load`](Self::load) would fetch.
     pub fn size(&self, n: &News, home: &Home, c: &Control) -> Result<u64> {
-        let have = Have::look(&n.list, home, self.own, c)?;
-        Ok(Work::new(&n.list, have, home.work.join("blocks")).missing().iter().map(|b| b.bytes).sum())
+        let w = Work::new(&n.list, Have::look(&n.list, home, self.own, c)?, home.work.join("blocks"));
+        let each = |n: usize| w.way(n).map_or(w.list.blocks[n].bytes, |p| p.iter().map(|p| p.bytes).sum());
+        Ok(w.missing().into_iter().map(each).sum())
     }
 
     /// Fetches the new version and puts it beside this one, ready for the next start.
@@ -353,25 +405,47 @@ impl Updater {
 
     /// Gets all blocks that are needed. Also says how much room it takes.
     fn fetch<'a>(&self, n: &'a News, home: &Home, c: &Control) -> Result<(Work<'a>, u64)> {
-        let w = Work::new(&n.list, Have::look(&n.list, home, self.own, c)?, home.work.join("blocks"));
-        let missing = w.missing();
-        let load: u64 = missing.iter().map(|b| b.bytes).sum();
-        let write: u64 = w.fresh().map(|f| f.bytes).sum();
+        let mut w = Work::new(&n.list, Have::look(&n.list, home, self.own, c)?, home.work.join("blocks"));
+        let (short, mut long): (Vec<_>, Vec<_>) = w.missing().into_iter().map(|n| (n, w.way(n))).partition(|b| b.1.is_some());
+        let patches = || short.iter().flat_map(|b| b.1.iter().flatten().copied());
+        let blocks = &n.list.blocks;
+        let load: u64 = long.iter().map(|b| blocks[b.0].bytes).chain(patches().map(|p| p.bytes)).sum();
+        // A program that is made out of an old one is there twice for a moment.
+        let write: u64 = w.fresh().map(|f| f.bytes).chain(short.iter().map(|b| blocks[b.0].unpacked() * 2)).sum();
         c.done.store(0, Relaxed);
         c.all.store(load, Relaxed);
         // Both may be on the same disk. A little more, so that nothing else gets into trouble.
         let need = load + write + (64 << 20);
         fs::create_dir_all(&home.work)?;
-        let beside = home.program.parent().filter(|_| home.kind != Kind::System).unwrap_or(&home.work);
+        let beside = home.program.parent().filter(|_| home.kind != home::Kind::System).unwrap_or(&home.work);
         for d in [&*home.work, beside] {
             if system::room(d).is_some_and(|r| r < need) {
                 return Err(Fault::Room(need));
             }
         }
-        sweep(&w.blocks, &missing);
-        for b in missing {
-            let url = format!("{}/download/v{}/{PIECES}", self.releases, b.release);
-            keep(&self.web, &Want { url: &url, at: b.at, bytes: b.bytes, sha256: b.sha256 }, &w.path(b), c)?;
+        let wanted: Vec<Sum> = long.iter().map(|b| blocks[b.0].sha256).chain(patches().map(|p| p.sha256)).collect();
+        sweep(&w.blocks, &wanted);
+        let get = |w: &Work, release: Version, at: u64, bytes: u64, sha256: Sum| {
+            let url = format!("{}/download/v{release}/{PIECES}", self.releases);
+            keep(&self.web, &Want { url: &url, at, bytes, sha256 }, &w.path(sha256), c)
+        };
+        for p in patches() {
+            get(&w, p.release, p.at, p.bytes, p.sha256)?;
+        }
+        for (n, way) in &short {
+            match w.rebuild(*n, way.as_deref().unwrap_or_default(), c) {
+                Ok(()) => {}
+                Err(Fault::Bad(_)) => {
+                    // Then the long way.
+                    c.all.fetch_add(blocks[*n].bytes, Relaxed);
+                    long.push((*n, None));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        for (n, _) in &long {
+            let b = &blocks[*n];
+            get(&w, b.release, b.at, b.bytes, b.sha256)?;
         }
         Ok((w, need))
     }

@@ -2,7 +2,7 @@
 //! A made-up place for releases, with TLS and with faults on request.
 #![allow(dead_code)]
 
-use fairwhirl_update::{Updater, Version, Web, make};
+use fairwhirl_update::{Block, PIECES, Updater, Version, Web, make};
 use rustls::{ServerConfig, ServerConnection, StreamOwned, pki_types::PrivateKeyDer};
 use std::{
     fs,
@@ -94,7 +94,11 @@ impl Server {
         let last = make::last(&self.dir.join(before), &[&public]).unwrap();
         let version: Version = version.parse().unwrap();
         let p = make::Package::read("test", package).unwrap();
-        make::make(version, &last, &[p], &self.key, &self.dir.join(format!("v{version}"))).unwrap();
+        let get = |b: &Block| {
+            let all = fs::read(self.dir.join(format!("v{}/{PIECES}", b.release)))?;
+            Ok(all[b.at as usize..][..b.bytes as usize].to_vec())
+        };
+        make::make(version, &last, &[p], &self.key, &self.dir.join(format!("v{version}")), &get).unwrap();
         fs::write(self.dir.join("latest"), format!("v{version}")).unwrap();
     }
 
