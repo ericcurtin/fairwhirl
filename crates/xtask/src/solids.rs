@@ -8,6 +8,8 @@ use serde_json::Value;
 use std::{collections::BTreeSet, fmt::Write, fs, path::Path};
 
 const FILE: &str = "crates/content/data/solids.ron";
+/// Houses that only packed courses put up.
+const PACKED: [&str; 8] = ["clubhouse_links", "garage_a", "garage_b", "villa_a", "villa_b", "villa_c", "villa_d", "villa_e"];
 
 type P3 = [f32; 3];
 
@@ -214,7 +216,8 @@ fn boxes(faces: &[[P3; 3]]) -> Vec<[P3; 2]> {
 
 pub fn run(folder: &Path) -> Result {
     let courses = courses();
-    let names: BTreeSet<&str> = courses.iter().flat_map(|c| &c.holes).flat_map(|h| &h.sites).map(|s| s.0.as_str()).collect();
+    let sites = courses.iter().flat_map(|c| &c.holes).flat_map(|h| &h.sites).map(|s| s.0.as_str());
+    let names: BTreeSet<&str> = sites.chain(PACKED).collect();
     let mut text = String::from(
         "// SPDX-License-Identifier: Apache-2.0\n// Made from the models by `cargo xtask solids`: boxes in centimetres, lowest corner and highest corner.\n{\n",
     );
