@@ -75,6 +75,8 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
         golfers: fairwhirl_content::golfers(),
         awards: fairwhirl_content::awards::achievements(),
     });
+    let shop = Shop::sample(app.world().resource());
+    app.insert_resource(shop);
     let mut me = Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), ..default() };
     me.settings.calm = true;
     app.insert_resource(me);
@@ -317,6 +319,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         (Name, 1),
         (Players, 1),
         (Courses, 1),
+        (Shelf, 1),
         (Results, 1),
         (Progress, 4),
         (Settings, 5),

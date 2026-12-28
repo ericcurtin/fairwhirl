@@ -200,6 +200,7 @@ pub fn course(f: &Folder) -> Result<Course, String> {
         look: f.game.look.clone(),
         scenery: f.game.scenery.clone(),
         holes,
+        version: a.version,
         pack: None,
     })
 }

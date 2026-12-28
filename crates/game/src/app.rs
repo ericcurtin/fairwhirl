@@ -32,6 +32,8 @@ pub enum Screen {
     Players,
     /// Course, holes, putting rule, then play.
     Courses,
+    /// All courses: those that are here, and those to fetch.
+    Shelf,
     Play,
     /// After the last hole.
     Results,

@@ -38,6 +38,7 @@ mod room;
 mod roster;
 mod save;
 mod sensor;
+mod shop;
 mod short;
 mod smaller;
 #[cfg(feature = "desktop")]
@@ -163,6 +164,7 @@ pub fn run(platform: impl Platform) -> AppExit {
                 smaller::SmallerPlugin,
                 update::UpdatePlugin,
                 turn::TurnPlugin,
+                shop::ShopPlugin,
             ),
             opening::OpeningPlugin,
             room::RoomPlugin,

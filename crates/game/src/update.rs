@@ -189,6 +189,11 @@ mod work {
         Some((home, own))
     }
 
+    /// Courses come from the same place, signed with the same key.
+    pub fn shop(dir: std::path::PathBuf) -> fairwhirl_update::Result<fairwhirl_update::courses::Shop> {
+        Ok(fairwhirl_update::courses::Shop { web: Web::usual()?, releases: RELEASES.into(), keys: known(), dir })
+    }
+
     fn updater(own: Version) -> fairwhirl_update::Result<Updater> {
         Ok(Updater {
             web: Web::usual()?,
@@ -583,6 +588,8 @@ mod work {
 mod android;
 #[cfg(target_os = "android")]
 pub use work::away;
+#[cfg(feature = "desktop")]
+pub use work::shop;
 pub use work::{THREAD, begin, leave, now, on_trial, press};
 #[cfg(target_os = "android")]
 use work::{fail, failed};

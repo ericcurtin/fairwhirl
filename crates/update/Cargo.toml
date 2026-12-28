@@ -50,3 +50,7 @@ required-features = ["make"]
 [[test]]
 name = "fetch"
 required-features = ["make"]
+
+[[test]]
+name = "courses"
+required-features = ["make"]

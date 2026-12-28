@@ -37,6 +37,9 @@ pub struct Course {
     #[serde(default)]
     pub scenery: Vec<(Kind, f64)>,
     pub holes: Vec<Hole>,
+    /// Goes up with every change of a packed course.
+    #[serde(default)]
+    pub version: u32,
     /// The land of a packed course. Without it every hole has a land of its own by the formula.
     #[serde(skip)]
     pub pack: Option<Packed>,

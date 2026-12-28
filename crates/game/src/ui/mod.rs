@@ -18,6 +18,7 @@ mod manual;
 mod menus;
 mod players;
 mod progress;
+mod shelf;
 pub mod stage;
 
 use crate::display::PHONE;
@@ -38,6 +39,7 @@ use crate::{
     },
     quality::Tier,
     roster::Roster,
+    shop::{Shop, Wish},
     store::{Folder, Line},
     turn::{Hold, Turn},
     update::News,
@@ -111,7 +113,13 @@ pub enum Tap {
     Tab(u8),
     Award(usize),
     Hole(usize),
-    Course(i32),
+    /// This course of the shelf is played next.
+    Pick(usize),
+    Fetch(usize),
+    Halt(usize),
+    /// Delete it, after a second press.
+    Drop(usize),
+    ReallyDrop(usize),
     Length(i32),
     Mode(i32),
     Rule(i32),
@@ -186,6 +194,8 @@ pub struct Tapped(pub Tap);
 pub struct Desk {
     /// The course of the next round, by its place in the book.
     pub course: usize,
+    /// The course that may be deleted.
+    pub doubt: Option<usize>,
     pub golfer: usize,
     pub tab: u8,
     pub award: usize,
@@ -252,6 +262,7 @@ impl Default for Desk {
     fn default() -> Self {
         Self {
             course: 0,
+            doubt: None,
             golfer: 0,
             tab: 0,
             award: 0,
@@ -292,6 +303,7 @@ pub struct Ctx<'a> {
     pub news: &'a News,
     /// The round to carry on with.
     pub open: Option<&'a Kept>,
+    pub shop: &'a Shop,
 }
 
 #[derive(Component)]
@@ -770,7 +782,7 @@ fn pages(
     screen: Res<State<Screen>>,
     (t, book, me, crew, desk): (Res<Theme>, Res<Book>, Res<Profile>, Res<Roster>, Res<Desk>),
     (hud, monitor, g): (Res<Hud>, Res<Monitor>, Res<Gallery>),
-    (round, versions, left): (Option<Res<Round>>, Res<News>, Res<Unfinished>),
+    (round, versions, left, shop): (Option<Res<Round>>, Res<News>, Res<Unfinished>, Res<Shop>),
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
     mut last: Local<(Option<Screen>, (bool, bool), u8)>,
@@ -789,6 +801,7 @@ fn pages(
         || live
         || (matches!(s, Screen::Title | Screen::Settings) && versions.is_changed())
         || (s == Screen::Home && left.is_changed())
+        || (s == Screen::Shelf && shop.is_changed())
         || round_new)
     {
         return;
@@ -814,6 +827,7 @@ fn pages(
         g: &g,
         news: &versions,
         open: left.open().map(|k| &**k),
+        shop: &shop,
     };
     let build: fn(&mut Kids, &Ctx) = match s {
         Screen::Loading => menus::loading,
@@ -824,6 +838,7 @@ fn pages(
         Screen::Name => players::name,
         Screen::Players => players::players,
         Screen::Courses => course::courses,
+        Screen::Shelf => shelf::shelf,
         Screen::Results => course::results,
         Screen::Progress => progress::progress,
         Screen::Settings => menus::settings,
@@ -871,7 +886,7 @@ fn serve(
     mut sounds: MessageWriter<Play>,
     mut exit: MessageWriter<AppExit>,
     mut fire: MessageWriter<crate::sensor::Fire>,
-    (mut focus, pads, news, mut left): (ResMut<Focus>, Res<Pads>, Res<News>, ResMut<Unfinished>),
+    (mut focus, pads, news, mut left, shop): (ResMut<Focus>, Res<Pads>, Res<News>, ResMut<Unfinished>, Res<Shop>),
     (time, mut came): (Res<Time<Real>>, Local<f32>),
 ) {
     if screen.is_changed() {
@@ -905,6 +920,9 @@ fn serve(
                     desk.tidy(&me, &crew, &line.0);
                     ease(&mut desk, &mut me);
                 }
+                if s == Screen::Shelf {
+                    desk.doubt = None;
+                }
                 if s == Screen::Players {
                     (desk.look, desk.versus, desk.sure, desk.tab) = (None, None, None, 0);
                     desk.files = crate::roster::exports(&crate::roster::folders(folder.0.as_deref()));
@@ -922,6 +940,8 @@ fn serve(
                     Screen::Home => go(Screen::Title),
                     Screen::Title | Screen::Loading | Screen::Play => {}
                     Screen::Courses => go(Screen::Who),
+                    Screen::Shelf if desk.doubt.is_some() => desk.doubt = None,
+                    Screen::Shelf => go(Screen::Courses),
                     Screen::Name if me.name.is_empty() => go(Screen::Title),
                     Screen::Name => go(desk.from),
                     Screen::Players if desk.sure.is_some() => desk.sure = None,
@@ -1132,10 +1152,25 @@ fn serve(
                 sound = "ui_move";
                 desk.hole = i;
             }
-            Tap::Course(by) => {
-                desk.course = (desk.course as i32 + by).rem_euclid(book.courses.len() as i32) as usize;
-                line.1 = book.courses[desk.course].id.clone();
+            Tap::Pick(i) => {
+                if let Some(at) = shop.items.get(i).and_then(|x| book.courses.iter().position(|c| c.id == x.id)) {
+                    (desk.course, desk.hole) = (at, 0);
+                    line.1 = book.courses[at].id.clone();
+                    go(Screen::Courses);
+                }
             }
+            Tap::Fetch(i) | Tap::Halt(i) | Tap::ReallyDrop(i) => {
+                if let Some(x) = shop.items.get(i) {
+                    let id = x.id.clone();
+                    crate::shop::wish(match tap {
+                        Tap::Fetch(_) => Wish::Get(id),
+                        Tap::Halt(_) => Wish::Stop(id),
+                        _ => Wish::Delete(id),
+                    });
+                }
+                desk.doubt = None;
+            }
+            Tap::Drop(i) => desk.doubt = if desk.doubt == Some(i) { None } else { Some(i) },
             Tap::Length(by) => {
                 desk.length = (desk.length as i32 + by).rem_euclid(LENGTHS.len() as i32) as usize;
                 desk.hole = if desk.length == 0 { 0 } else { desk.hole };

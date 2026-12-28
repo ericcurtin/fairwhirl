@@ -51,6 +51,8 @@ const HELP: &str = "cargo xtask <task>
            Say what is wrong with a course folder
   course pack FOLDER OUT.fwcourse
            Make the file that players get
+  course list NUMBER OUT FILE.fwcourse ...
+           Make the list of the courses that players can fetch
   course time FILE.fwcourse
            Tell how long it takes to open, and each hole
   course compare FILE.fwcourse [ROUNDS]
@@ -91,6 +93,10 @@ fn main() -> ExitCode {
             Some(f) if f == "pack" => match &args[2..] {
                 [dir, out] => folder::pack(dir, out),
                 _ => Err("usage: cargo xtask course pack FOLDER OUT".into()),
+            },
+            Some(f) if f == "list" => match &args[2..] {
+                [number, out, files @ ..] if !files.is_empty() => folder::list(number, out, files),
+                _ => Err("usage: cargo xtask course list NUMBER OUT FILE.fwcourse ...".into()),
             },
             Some(f) if f == "time" => match args.get(2) {
                 Some(f) => folder::time(f),

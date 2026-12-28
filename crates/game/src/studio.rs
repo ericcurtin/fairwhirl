@@ -811,6 +811,16 @@ fn run(
                 "name" => Screen::Name,
                 "players" => Screen::Players,
                 "courses" => Screen::Courses,
+                // With one of every kind where nothing can be fetched.
+                "shelf" => {
+                    commands.queue(|w: &mut World| {
+                        if !w.resource::<crate::shop::Shop>().open {
+                            let sample = crate::shop::Shop::sample(w.resource());
+                            w.insert_resource(sample);
+                        }
+                    });
+                    Screen::Shelf
+                }
                 "results" => Screen::Results,
                 "progress" => Screen::Progress,
                 "settings" => Screen::Settings,

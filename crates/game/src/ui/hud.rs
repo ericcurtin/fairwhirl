@@ -2563,6 +2563,7 @@ fn over(
         g: &g,
         news: &crate::update::News::None,
         open: None,
+        shop: &default(),
     };
     commands.spawn((OverRoot, Top, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
 }

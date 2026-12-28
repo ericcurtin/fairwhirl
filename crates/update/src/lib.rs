@@ -8,6 +8,7 @@
 //! release. Everything is checked against it before it is used.
 
 mod control;
+pub mod courses;
 mod cut;
 mod fetch;
 pub mod home;

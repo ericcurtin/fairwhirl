@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Course folders: guess what is left out, check, pack.
 
-use crate::{Result, drawn, ink::PLANS};
+use crate::{Result, drawn, ink::PLANS, util::sha256};
 use fairwhirl_content::{
     HoleMap, course,
     course::{Source, courses},
+    pack::FORMAT,
 };
 use fairwhirl_course::{Folder, check, guess, pack};
 use std::{fs, path::Path, time::Instant};
@@ -33,6 +34,26 @@ pub fn pack(dir: &str, out: &str) -> Result {
     let bytes = pack::with(bytes, PLANS, &plans)?;
     println!("{out}: {:.2} MB", bytes.len() as f64 / 1e6);
     Ok(fs::write(out, bytes)?)
+}
+
+/// Puts packed courses into a folder under the names they are fetched by, with the list of them. That
+/// still has to be signed, see `crates/update/src/bin/updates.rs`.
+pub fn list(number: &str, out: &str, files: &[String]) -> Result {
+    let out = Path::new(out);
+    fs::create_dir_all(out)?;
+    let mut all = vec![];
+    for f in files {
+        let bytes = fs::read(f)?;
+        let c = course::open(&bytes)?;
+        fs::write(out.join(format!("{}-{}.fwcourse", c.id, c.version)), &bytes)?;
+        println!("{}, version {}, {:.1} MB", c.name, c.version, bytes.len() as f64 / 1e6);
+        all.push(serde_json::json!({
+            "id": c.id, "name": c.name, "place": c.place, "version": c.version, "format": FORMAT,
+            "bytes": bytes.len(), "sha256": sha256(&bytes),
+        }));
+    }
+    let list = serde_json::json!({ "number": number.parse::<u64>()?, "courses": all });
+    Ok(fs::write(out.join("courses.json"), serde_json::to_vec_pretty(&list)?)?)
 }
 
 /// How long a packed course takes to open, and each hole of it, beside the courses in the program.

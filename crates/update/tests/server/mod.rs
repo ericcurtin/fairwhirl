@@ -147,7 +147,7 @@ fn answer(mut s: StreamOwned<ServerConnection, TcpStream>, dir: &Path, faults: &
     };
     s.write_all(format!("HTTP/1.1 {head}\r\nContent-Length: {}\r\n\r\n", body.len()).as_bytes()).ok()?;
     let (mut most, mut body) = (body.len(), body.to_vec());
-    if f.spoil > 0 && path.contains(".bin") {
+    if f.spoil > 0 && [".bin", ".fwcourse"].iter().any(|e| path.contains(e)) {
         f.spoil -= 1;
         body[most / 2] ^= 1;
     }

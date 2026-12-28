@@ -32,6 +32,7 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
             fill(p, e);
         });
         super::menus::sheet(p, t, "courses", 640.0, |p| {
+            another(p, c);
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(14.0) }).with_children(|p| {
                 let h = if t.size.y > super::menus::HIGH { 232.0 } else { 176.0 };
                 p.spawn((
@@ -78,10 +79,7 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                 }
             });
             let practice = c.desk.mode.free();
-            if c.book.courses.len() > 1 {
-                p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) })
-                    .with_children(|p| next_one(p, t, &course.name, &course.place, Tap::Course(1)));
-            }
+            another(p, c);
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
                 let (name, note) =
                     if practice { ("Practice", "As many balls as you like.") } else { ("Stroke play", "Every shot counts.") };
@@ -136,6 +134,28 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                 }
             });
         });
+    });
+}
+
+/// The way to the other courses.
+fn another(p: &mut Kids, c: &Ctx) {
+    if !c.shop.open && c.book.courses.len() < 2 {
+        return;
+    }
+    let t = c.t;
+    let n = Node {
+        padding: UiRect::axes(px(14), px(9)),
+        min_height: px(if t.tall { 60.0 } else { 0.0 }),
+        border_radius: round(16.0),
+        flex_shrink: 0.0,
+        ..row(10.0)
+    };
+    pad(p, Style::Off, n, Tap::Go(Screen::Shelf), |p| {
+        p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) }).with_children(|p| {
+            text(p, t, c.book.courses[c.desk.course].name.clone(), BODY, Face::Heavy, hue(INK));
+            text(p, t, "Another course", SMALL, Face::Semi, hue(MUTED));
+        });
+        icon(p, t, Icon::Right, 19.0, hue(INK));
     });
 }
 
@@ -334,9 +354,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                     ScrollPosition::default(),
                 ))
                 .with_children(|p| {
-                    if c.book.courses.len() > 1 {
-                        pick(p, t, &course.name, &course.place, Tap::Course(-1), Tap::Course(1));
-                    }
+                    another(p, c);
                     pick(
                         p,
                         t,

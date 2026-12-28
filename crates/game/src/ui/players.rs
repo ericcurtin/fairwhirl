@@ -46,7 +46,7 @@ pub fn ago(day: Day) -> String {
     }
 }
 
-fn frame(p: &mut Kids, t: &Theme, fill: impl FnOnce(&mut Kids)) {
+pub fn frame(p: &mut Kids, t: &Theme, fill: impl FnOnce(&mut Kids)) {
     p.spawn(Node { width: percent(100), height: percent(100), padding: margins(t), ..col(if t.tall { 10.0 } else { 14.0 }) })
         .with_children(fill);
 }
