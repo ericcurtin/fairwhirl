@@ -308,7 +308,7 @@ fn down_to_the_green(map: &HoleMap, ball: Vec3) -> f32 {
         return 0.0;
     }
     let drop = (ball.y - map.height(map.pin.x, map.pin.y) as f32) / far.max(1.0);
-    ((drop - 0.055) / 0.03).clamp(0.0, 1.0) * 2.2
+    ((drop - 0.055) / 0.03).clamp(0.0, 1.0) * 1.3
 }
 
 /// Behind whoever plays the ball along `f`, in a picture of this shape.
@@ -316,7 +316,7 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool, wide: 
     let r = Vec3::new(-f.z, 0.0, f.x) * if left { -1.0 } else { 1.0 };
     let (back, side, up, fov) = stands(putt, wide);
     let high = if putt { 0.0 } else { down_to_the_green(map, ball) };
-    let (back, up) = (back + high * 0.5, up + high);
+    let (back, up) = (back + high * 1.7, up + high);
     // A flag behind the golfer's head comes out beside it when the camera goes to the other side.
     let flag = Vec3::new(map.pin.x as f32, 0.0, map.pin.y as f32) - ball;
     let off = flag.dot(r).atan2(flag.dot(f));

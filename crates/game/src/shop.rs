@@ -337,6 +337,7 @@ mod work {
             Fault::Bad(_) => "What came is not what it should be, so it was thrown away.".into(),
             Fault::Room(b) => format!("The disk is too full. {} MB have to be free.", b.div_ceil(1_000_000)),
             Fault::Place(_) | Fault::Disk(_) => "It could not be written to the disk.".into(),
+            Fault::Busy => "Another copy of the game is loading something.".into(),
             Fault::Stopped => String::new(),
         }
     }
