@@ -20,21 +20,27 @@ const MARGIN: f64 = 40.0;
 
 /// All edges of one kind, sorted by place.
 #[derive(Clone, Debug, Default)]
-struct Edges {
+pub(crate) struct Edges {
     low: DVec2,
     cols: usize,
     rows: usize,
     edges: Vec<(DVec2, DVec2)>,
     cells: Vec<Vec<u32>>,
     strips: Vec<Vec<u32>>,
+    /// For every cell how many rings of cells away the nearest edge is, and `INSIDE` where all of it is inside.
+    rings: Vec<u8>,
 }
+
+/// Cells to look at round a place, and one more as an edge may lie at their far side.
+const RINGS: u8 = (NEAR / CELL) as u8 + 1;
+const INSIDE: u8 = 128;
 
 impl Edges {
     fn new<'a>(rings: impl Iterator<Item = &'a Vec<DVec2>>, low: DVec2, high: DVec2) -> Self {
         let size = ((high - low) / CELL).ceil();
         let (cols, rows) = (size.x.max(1.0) as usize, size.y.max(1.0) as usize);
         let strips = libm::ceil((high.y - low.y) / STRIP).max(1.0) as usize;
-        let mut e = Self { low, cols, rows, edges: vec![], cells: vec![vec![]; cols * rows], strips: vec![vec![]; strips] };
+        let mut e = Self { low, cols, rows, edges: vec![], cells: vec![vec![]; cols * rows], strips: vec![vec![]; strips], rings: vec![] };
         for r in rings {
             let (l, h) = r.iter().fold((DVec2::MAX, DVec2::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
             if l.x > high.x || l.y > high.y || h.x < low.x || h.y < low.y {
@@ -47,7 +53,49 @@ impl Edges {
         if e.edges.is_empty() {
             (e.cells, e.strips) = (vec![], vec![]);
         }
+        e.know_rings();
         e
+    }
+    fn know_rings(&mut self) {
+        let (c, r) = (self.cols as i64, self.rows as i64);
+        let mut rings: Vec<u8> = self.cells.iter().map(|c| if c.is_empty() { RINGS + 1 } else { 0 }).collect();
+        for back in [false, true] {
+            for s in 0..rings.len() as i64 {
+                let k = if back { rings.len() as i64 - 1 - s } else { s };
+                for (x, y) in [(-1, 0), (0, -1), (-1, -1), (1, -1)] {
+                    let (x, y) = if back { (-x, -y) } else { (x, y) };
+                    let (i, j) = (k % c + x, k / c + y);
+                    if i >= 0 && j >= 0 && i < c && j < r {
+                        rings[k as usize] = rings[k as usize].min(rings[(j * c + i) as usize] + 1);
+                    }
+                }
+            }
+        }
+        for k in 0..rings.len() {
+            if rings[k] == 0 {
+                continue;
+            }
+            // Beside a cell without an edge it is the same.
+            let left = if k as i64 % c > 0 { rings[k - 1] } else { 0 };
+            let mid = || DVec2::new((k as i64 % c) as f64 + 0.5, (k as i64 / c) as f64 + 0.5) * CELL + self.low;
+            if if left > 0 { left & INSIDE != 0 } else { self.inside(mid()) } {
+                rings[k] |= INSIDE;
+            }
+        }
+        self.rings = rings;
+    }
+    fn inside(&self, p: DVec2) -> bool {
+        let strip = libm::floor((p.y - self.low.y) / STRIP);
+        let mut inside = false;
+        if strip >= 0.0 && (strip as usize) < self.strips.len() {
+            for id in &self.strips[strip as usize] {
+                let (a, b) = self.edges[*id as usize];
+                if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+                    inside = !inside;
+                }
+            }
+        }
+        inside
     }
     fn add(&mut self, a: DVec2, b: DVec2) {
         let id = self.edges.len() as u32;
@@ -78,7 +126,9 @@ impl Edges {
         }
         let (ci, cj) = (libm::floor(q.x / CELL) as i64, libm::floor(q.y / CELL) as i64);
         let mut best = NEAR * NEAR;
-        for ring in 0..=(NEAR / CELL) as i64 + 1 {
+        let here = (ci >= 0 && cj >= 0 && ci < self.cols as i64 && cj < self.rows as i64)
+            .then(|| self.rings[cj as usize * self.cols + ci as usize]);
+        for ring in (here.unwrap_or(0) & !INSIDE) as i64..=RINGS as i64 {
             // Nothing in this ring of cells is nearer.
             if ring > 0 && sq((ring - 1) as f64 * CELL) > best {
                 break;
@@ -100,16 +150,8 @@ impl Edges {
                 }
             }
         }
-        let strip = libm::floor(q.y / STRIP);
-        let mut inside = false;
-        if strip >= 0.0 && (strip as usize) < self.strips.len() {
-            for id in &self.strips[strip as usize] {
-                let (a, b) = self.edges[*id as usize];
-                if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
-                    inside = !inside;
-                }
-            }
-        }
+        // A cell without an edge is inside or outside as a whole.
+        let inside = here.filter(|r| *r > 0).map_or_else(|| self.inside(p), |r| r & INSIDE != 0);
         libm::sqrt(best) * if inside { -1.0 } else { 1.0 }
     }
 }
@@ -142,6 +184,12 @@ pub struct Baked {
     edge: bool,
 }
 
+/// What is known on the whole property, by its field.
+pub(crate) fn wide(all: &[Outline], (l, h): (DVec2, DVec2)) -> Vec<Edges> {
+    let of = |f: Field| Edges::new(all.iter().filter(|o| o.field == f).flat_map(|o| &o.rings), l, h);
+    Field::ALL.iter().map(|f| if f.wide() { of(*f) } else { Edges::default() }).collect()
+}
+
 impl Baked {
     /// `low` and `high` are corners in the frame of the hole.
     pub fn new(pack: Arc<Pack>, place: &Place, low: DVec2, high: DVec2) -> Option<Self> {
@@ -167,9 +215,7 @@ impl Baked {
             }
         }
         let all = &out.pack.outlines;
-        let whole = out.pack.inner.bounds();
-        for (f, e) in Field::ALL.iter().zip(&mut out.fields) {
-            let (l, h) = if f.wide() { whole } else { (l, h) };
+        for (f, e) in Field::ALL.iter().zip(&mut out.fields).filter(|(f, _)| !f.wide()) {
             *e = Edges::new(all.iter().filter(|o| o.field == *f).flat_map(|o| &o.rings), l, h);
         }
         out.sea = all.iter().any(|o| o.field == Field::Water && o.level == 0.0);
@@ -228,10 +274,13 @@ impl Baked {
     }
 
     fn drawn(&self, f: Field) -> bool {
-        !self.fields[f as usize].edges.is_empty()
+        !self.edges(f).edges.is_empty()
     }
     fn far(&self, f: Field, p: DVec2) -> f64 {
-        self.fields[f as usize].distance(p)
+        self.edges(f).distance(p)
+    }
+    fn edges(&self, f: Field) -> &Edges {
+        if f.wide() { &self.pack.wide[f as usize] } else { &self.fields[f as usize] }
     }
 
     /// How much of the ground past the rough was drawn here, if the property has any.

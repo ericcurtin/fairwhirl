@@ -774,7 +774,7 @@ pub fn in_way(from: DVec2, to: DVec2, p: DVec2, room: f64, wild: f64) -> bool {
 }
 
 /// Fills a grid from the column and row of each cell.
-fn fill<T: Send>(grid: &mut [T], cols: usize, at: impl Fn(usize, usize) -> T + Sync) {
+pub(crate) fn fill<T: Send>(grid: &mut [T], cols: usize, at: impl Fn(usize, usize) -> T + Sync) {
     let part = |first: usize, rows: &mut [T]| {
         for (i, cell) in rows.iter_mut().enumerate() {
             *cell = at(i % cols, first + i / cols);

@@ -193,11 +193,21 @@ impl Tiles {
         let (cols, rows) = (i1 - i0 + 1, j1 - j0 + 1);
         let mut cells = vec![0u16; cols * rows];
         let across = h.cols.div_ceil(SIDE);
+        // Tiles are unpacked side by side.
+        let (wide, high) = (i1 / SIDE - i0 / SIDE + 1, j1 / SIDE - j0 / SIDE + 1);
+        let side = |ti: usize, tj: usize| ((h.cols - ti * SIDE).min(SIDE), (h.rows - tj * SIDE).min(SIDE));
+        let mut tiles = vec![None; wide * high];
+        let one = |k: usize| {
+            let (ti, tj) = (i0 / SIDE + k % wide, j0 / SIDE + k / wide);
+            let (from, to) = self.index[tj * across + ti];
+            let (w, n) = side(ti, tj);
+            unfold(&self.data[from..to], w, n)
+        };
+        crate::terrain::fill(&mut tiles, 1, |_, k| one(k));
         for tj in j0 / SIDE..=j1 / SIDE {
             for ti in i0 / SIDE..=i1 / SIDE {
-                let (w, n) = ((h.cols - ti * SIDE).min(SIDE), (h.rows - tj * SIDE).min(SIDE));
-                let (from, to) = self.index[tj * across + ti];
-                let tile = unfold(&self.data[from..to], w, n)?;
+                let (w, n) = side(ti, tj);
+                let tile = tiles[(tj - j0 / SIDE) * wide + ti - i0 / SIDE].take()?;
                 for j in (tj * SIDE).max(j0)..(tj * SIDE + n).min(j1 + 1) {
                     let (x0, x1) = ((ti * SIDE).max(i0), (ti * SIDE + w).min(i1 + 1));
                     let row = &tile[(j - tj * SIDE) * w..][x0 - ti * SIDE..x1 - ti * SIDE];
@@ -357,6 +367,8 @@ pub struct Pack {
     pub mown: Grid,
     pub far: Option<Wide>,
     pub outlines: Vec<Outline>,
+    /// Those of them that every hole asks for, sorted by place.
+    pub(crate) wide: Vec<crate::baked::Edges>,
     pub plants: (Vec<String>, Vec<Thing>),
     pub buildings: (Vec<String>, Vec<Thing>),
 }
@@ -463,14 +475,16 @@ impl Pack {
             Ok::<_, String>(Wide { height: whole(&format!("{n}-height.tiles"))?, shore: whole(&format!("{n}-shore.tiles"))? })
         };
         let list = |n: &str| things(&open(n)?).ok_or_else(|| format!("{BROKEN}: {n}"));
+        let (inner, outlines) = (tiles("inner.tiles")?, outlines(&open("outlines.bin")?).ok_or(BROKEN)?);
         Ok(Self {
             course: course(&all)?,
-            inner: tiles("inner.tiles")?,
+            wide: crate::baked::wide(&outlines, inner.bounds()),
+            inner,
             fine: all.keys().filter(|k| k.starts_with("fine/")).map(|k| tiles(k)).collect::<Result<_, _>>()?,
             near: wide("near")?,
             mown: whole("near-mown.tiles")?,
             far: if all.contains_key("far-height.tiles") { Some(wide("far")?) } else { None },
-            outlines: outlines(&open("outlines.bin")?).ok_or(BROKEN)?,
+            outlines,
             plants: list("plants.bin")?,
             buildings: list("buildings.bin")?,
         })
