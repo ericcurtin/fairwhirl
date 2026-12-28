@@ -38,9 +38,9 @@ fn draws(limits: &str, tier: &str, out: &Path) -> bool {
     let end = loop {
         match game.try_wait().unwrap() {
             Some(end) => break end,
-            None if begin.elapsed() > Duration::from_secs(600) => {
+            None if begin.elapsed() > Duration::from_secs(1800) => {
                 game.kill().ok();
-                panic!("{limits} {tier}: still loading after ten minutes");
+                panic!("{limits} {tier}: still loading after half an hour");
             }
             None => std::thread::sleep(Duration::from_millis(200)),
         }
@@ -69,6 +69,7 @@ fn small_graphics_cards_draw_the_scene() {
         [("least", "lowest"), ("least", "ultra"), ("storage=8", "low"), ("storage=10", "lowest"), ("storage=10", "high")]
     {
         if !draws(limits, tier, &out) {
+            assert!(std::env::var_os("FAIRWHIRL_DRAWS").is_none(), "no graphics, and here there have to be some");
             return eprintln!("skipped: no graphics here");
         }
     }

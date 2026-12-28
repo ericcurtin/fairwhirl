@@ -66,7 +66,7 @@ jobs:
       - run: cargo xtask assets
       # A disk that is full at once, for the tests of the updates.
       - run: sudo mount --mkdir -t tmpfs -o size=4m,mode=777 small /small
-      - run: cargo test --locked --workspace -- --skip people::drill
+      - run: cargo test --locked --workspace -- --skip people::drill --skip small_graphics_cards
         env:
           FAIRWHIRL_SMALL_DISK: /small
           FAIRWHIRL_ASSETS: ${{ github.workspace }}/assets
@@ -91,6 +91,30 @@ jobs:
       - run: cargo xtask assets
       - run: cargo test --locked -p fairwhirl -- people::drill
         env:
+          FAIRWHIRL_ASSETS: ${{ github.workspace }}/assets
+
+  # The scene on graphics cards that allow little. The only job that draws, in software.
+  small:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/setup.sh linux
+      - run: sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: assets
+          key: assets-${{ hashFiles('assets.toml') }}
+          restore-keys: assets-
+      - run: cargo xtask assets
+      - run: cargo test --locked -p fairwhirl --test small
+        env:
+          FAIRWHIRL_DRAWS: 1
           FAIRWHIRL_ASSETS: ${{ github.workspace }}/assets
 
   licences:
