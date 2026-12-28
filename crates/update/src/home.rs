@@ -33,6 +33,8 @@ pub enum Kind {
     Folder,
     /// One file that is everything.
     File,
+    /// One file that only the system can change, as on a phone. There is no way back to an older one.
+    System,
 }
 
 #[derive(Clone, Debug)]
@@ -51,6 +53,8 @@ struct State {
     trial: Option<Trial>,
     /// Did not reach the title.
     bad: Vec<Version>,
+    /// The number the system has for what is ready.
+    session: i32,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -181,6 +185,7 @@ impl Home {
                 n.push(format!(".{v}"));
                 self.dir().join(n)
             }
+            Kind::System => self.program.clone(),
         }
     }
 
@@ -222,8 +227,11 @@ impl Home {
     pub fn alone(&self) -> Result<fs::File> {
         fs::create_dir_all(&self.work)?;
         let f = fs::File::create(self.note("loading"))?;
-        f.try_lock().map_err(|_| Fault::Stopped)?;
-        Ok(f)
+        match f.try_lock() {
+            Err(fs::TryLockError::WouldBlock) => Err(Fault::Busy),
+            // Android knows no locks here, and no second copy either.
+            _ => Ok(f),
+        }
     }
 
     pub fn ready(&self) -> Option<Version> {
@@ -237,6 +245,20 @@ impl Home {
 
     pub fn set_ready(&self, v: Version) -> Result {
         Ok(self.save(&State { ready: Some(v), ..self.state() })?)
+    }
+
+    /// The system has it and waits for a word.
+    pub fn set_session(&self, v: Version, session: i32) -> Result {
+        Ok(self.save(&State { ready: Some(v), session, ..self.state() })?)
+    }
+
+    pub fn session(&self) -> i32 {
+        self.state().session
+    }
+
+    /// Takes away downloads that nobody needs any more.
+    pub fn sweep(&self) {
+        fs::remove_dir_all(self.work.join("blocks")).ok();
     }
 
     /// Takes away what there is of a version that is not complete.
@@ -257,6 +279,9 @@ impl Home {
     /// The first thing a program does. Changes over to a version that is ready, watches one that is
     /// on trial, or just lets the game be played.
     pub fn begin(&self, own: Version) -> Begin {
+        if self.kind == Kind::System {
+            return self.play();
+        }
         let mut s = self.state();
         if let Some(t) = s.trial {
             if t.new == own {
@@ -285,7 +310,7 @@ impl Home {
     /// Puts the version that is ready in place of this one. False: there is none.
     pub fn change(&self, own: Version) -> Result<bool> {
         let mut s = self.state();
-        let Some(new) = self.ready().filter(|v| *v > own) else { return Ok(false) };
+        let Some(new) = self.ready().filter(|v| *v > own && self.kind != Kind::System) else { return Ok(false) };
         (s.ready, s.trial) = (None, Some(Trial { new, old: own, starts: 0 }));
         self.save(&s)?;
         if let Err(e) = replace(&self.program, &self.spare(own), &self.spare(new)) {
@@ -358,6 +383,11 @@ impl Home {
     /// The title is there: this version works. The one before it can go.
     pub fn title(&self, own: Version) {
         let mut s = self.state();
+        if self.kind == Kind::System {
+            s.ready = s.ready.filter(|v| *v > own);
+            self.save(&s).ok();
+            return;
+        }
         if s.trial.is_some_and(|t| t.new == own) {
             s.trial = None;
             s.bad.clear();

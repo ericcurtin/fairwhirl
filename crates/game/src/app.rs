@@ -200,6 +200,8 @@ pub struct Settings {
     pub altitude: f64,
     pub conditions: Conditions,
     pub updates: Updates,
+    /// Phones fetch new versions only where it costs nothing.
+    pub wifi_only: bool,
     /// What each golfer wears, by golfer.
     pub outfits: BTreeMap<String, u8>,
 }
@@ -276,6 +278,7 @@ impl Default for Settings {
             altitude: 0.0,
             conditions: Conditions::default(),
             updates: default(),
+            wifi_only: true,
             outfits: default(),
         }
     }

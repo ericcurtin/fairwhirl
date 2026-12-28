@@ -163,6 +163,7 @@ pub enum Opt {
     StandardDay,
     Lan,
     Updates,
+    Wifi,
     Goal(u8),
 }
 
@@ -1248,6 +1249,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::StandardDay => s.conditions = default(),
         Opt::Altitude => s.altitude = (s.altitude + by as f64 * 100.0).clamp(0.0, 3000.0),
         Opt::Lan => s.lan = !s.lan,
+        Opt::Wifi => s.wifi_only = !s.wifi_only,
         Opt::Updates => s.updates = step(&Updates::ALL, s.updates, by),
         Opt::Goal(i) => {
             let g = &mut me.progress.goals;

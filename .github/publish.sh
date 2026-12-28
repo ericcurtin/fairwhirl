@@ -38,6 +38,7 @@ if [ -n "$last" ] && gh release view "$last" --json assets --jq '.assets[].name'
   echo "before=$last" >>"${GITHUB_OUTPUT:-/dev/null}"
 fi
 "$updates" "$FAIRWHIRL_VERSION" "$old" "$new" \
+  android-arm64=fairwhirl-android.apk \
   linux-arm64=fairwhirl-linux-arm64.AppImage \
   linux-x86_64=fairwhirl-linux-x86_64.AppImage \
   "windows-arm64=$trees/tree-windows-arm64" \

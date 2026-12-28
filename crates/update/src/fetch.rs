@@ -3,6 +3,7 @@
 
 use crate::{
     Block, Control, FORM, Fault, File, Head, Home, List, PIECES, Result, Sum, Version, Web, cut,
+    home::Kind,
     list::{MOST_HEAD, MOST_LIST},
     sum::Summer,
     system,
@@ -168,7 +169,7 @@ impl Have {
         let mut h = Self::default();
         for path in l.files.iter().filter_map(|f| home.have(own, f)) {
             let (mut s, n) = (Summer::new(), h.files.len());
-            cut::cut(fs::File::open(&path)?, |at, p| {
+            cut::file(&mut fs::File::open(&path)?, |_, at, p| {
                 s.add(p);
                 h.pieces.entry(Sum::of(p)).or_insert((n, at));
                 c.step().map(|_| ())
@@ -329,7 +330,30 @@ impl Updater {
         }
         home.writable()?;
         home.clear(n.version)?;
-        let mut w = Work::new(&n.list, Have::look(&n.list, home, self.own, c)?, home.work.join("blocks"));
+        let (mut w, need) = self.fetch(n, home, c)?;
+        let done = self.build(&mut w, home, c).and_then(|_| home.test(&n.list));
+        if let Err(e) = done {
+            home.clear(n.version).ok();
+            return Err(if matches!(e, Fault::Room(_)) { Fault::Room(need) } else { e });
+        }
+        home.set_ready(n.version)?;
+        home.sweep();
+        Ok(())
+    }
+
+    /// Fetches the new version, a package of one file, and gives it to `to`, which is asked for when
+    /// all is here. What was fetched stays until [`Home::sweep`].
+    pub fn hand_over<W: Write>(&self, n: &News, home: &Home, c: &Control, to: impl FnOnce(u64) -> Result<W>) -> Result<W> {
+        let _alone = home.alone()?;
+        let (mut w, _) = self.fetch(n, home, c)?;
+        let mut out = to(n.list.program().bytes)?;
+        w.write(n.list.program(), &mut out, c)?;
+        Ok(out)
+    }
+
+    /// Gets all blocks that are needed. Also says how much room it takes.
+    fn fetch<'a>(&self, n: &'a News, home: &Home, c: &Control) -> Result<(Work<'a>, u64)> {
+        let w = Work::new(&n.list, Have::look(&n.list, home, self.own, c)?, home.work.join("blocks"));
         let missing = w.missing();
         let load: u64 = missing.iter().map(|b| b.bytes).sum();
         let write: u64 = w.fresh().map(|f| f.bytes).sum();
@@ -337,7 +361,9 @@ impl Updater {
         c.all.store(load, Relaxed);
         // Both may be on the same disk. A little more, so that nothing else gets into trouble.
         let need = load + write + (64 << 20);
-        for d in [&home.work, home.program.parent().unwrap_or(&home.work)] {
+        fs::create_dir_all(&home.work)?;
+        let beside = home.program.parent().filter(|_| home.kind != Kind::System).unwrap_or(&home.work);
+        for d in [&*home.work, beside] {
             if system::room(d).is_some_and(|r| r < need) {
                 return Err(Fault::Room(need));
             }
@@ -347,14 +373,7 @@ impl Updater {
             let url = format!("{}/download/v{}/{PIECES}", self.releases, b.release);
             keep(&self.web, &Want { url: &url, at: b.at, bytes: b.bytes, sha256: b.sha256 }, &w.path(b), c)?;
         }
-        let done = self.build(&mut w, home, c).and_then(|_| home.test(&n.list));
-        if let Err(e) = done {
-            home.clear(n.version).ok();
-            return Err(if matches!(e, Fault::Room(_)) { Fault::Room(need) } else { e });
-        }
-        home.set_ready(n.version)?;
-        fs::remove_dir_all(&w.blocks).ok();
-        Ok(())
+        Ok((w, need))
     }
 
     fn build(&self, w: &mut Work, home: &Home, c: &Control) -> Result {

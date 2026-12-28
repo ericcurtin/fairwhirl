@@ -42,6 +42,8 @@ pub enum Fault {
     /// The game may not write there.
     Place(PathBuf),
     Disk(io::Error),
+    /// Another copy of the game is at it.
+    Busy,
     Stopped,
 }
 
@@ -53,6 +55,7 @@ impl fmt::Display for Fault {
             Self::Room(b) => write!(f, "not enough room, {} MB needed", b.div_ceil(1_000_000)),
             Self::Place(p) => write!(f, "cannot write to {}", p.display()),
             Self::Disk(e) => write!(f, "disk: {e}"),
+            Self::Busy => f.write_str("another copy of the game is loading"),
             Self::Stopped => f.write_str("stopped"),
         }
     }

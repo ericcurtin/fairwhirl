@@ -6,7 +6,7 @@ use crate::{
     assets::shipped,
     icon::{Picture, Style},
     ink, phone, splash,
-    util::{self, cargo, read, run, write},
+    util::{self, cargo, files, read, root, run, write},
 };
 use std::{
     env, fs,
@@ -56,8 +56,8 @@ impl Kit {
         })
     }
     fn tool(&self, name: &str) -> Command {
-        let script = name == "apksigner" && cfg!(windows);
-        Command::new(self.tools.join(if script { "apksigner.bat".into() } else { name.to_string() }))
+        let script = matches!(name, "apksigner" | "d8") && cfg!(windows);
+        Command::new(self.tools.join(if script { format!("{name}.bat") } else { name.to_string() }))
     }
 }
 
@@ -67,13 +67,17 @@ fn manifest(version: &str) -> String {
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{ID}"
     android:versionCode="{}" android:versionName="{version}">
   <uses-sdk android:minSdkVersion="{MIN_SDK}" android:targetSdkVersion="{TARGET_SDK}" />
-  <!-- For launch monitors on the local network. Nothing is sent anywhere else. -->
+  <!-- For launch monitors on the local network, and to fetch newer versions. Nothing else is sent. -->
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- The game installs newer versions of itself, from Android 12 on without a question. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <uses-feature android:name="android.hardware.gamepad" android:required="false" />
   <application android:label="Fairwhirl" android:icon="@mipmap/icon" android:theme="@style/Game"
-      android:hasCode="false" android:extractNativeLibs="false" android:appCategory="game" android:allowBackup="true">
+      android:extractNativeLibs="false" android:appCategory="game" android:allowBackup="true">
     <!-- Lets the tools of a developer see where the time goes. -->
     <profileable android:shell="true" />
     <activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask"
@@ -87,6 +91,7 @@ fn manifest(version: &str) -> String {
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <receiver android:name=".Update" android:exported="false" />
   </application>
 </manifest>
 "#,
@@ -175,6 +180,25 @@ fn library(kit: &Kit, profile: &str) -> Result<PathBuf> {
     Ok(dir.join("examples/libfairwhirl.so"))
 }
 
+/// The little that has to be Java, as code for Android.
+fn dex(kit: &Kit, work: &Path) -> Result<Vec<u8>> {
+    let classes = work.join("classes");
+    if classes.exists() {
+        fs::remove_dir_all(&classes)?;
+    }
+    fs::create_dir_all(&classes)?;
+    let mut c = Command::new("javac");
+    c.args(["-Xlint:-options", "-encoding", "UTF-8", "--release", "8", "-classpath"]).arg(&kit.jar).arg("-d").arg(&classes);
+    run(c.arg(root().join("packaging/android/Update.java")))?;
+    let mut d = kit.tool("d8");
+    d.args(["--release", "--min-api"]).arg(MIN_SDK.to_string()).arg("--lib").arg(&kit.jar).arg("--output").arg(work);
+    for f in files(&classes)? {
+        d.arg(classes.join(f));
+    }
+    run(&mut d)?;
+    read(&work.join("classes.dex"))
+}
+
 /// A key of your own, or one made for tests.
 fn key(work: &Path) -> Result<Vec<String>> {
     let var = |k: &str| env::var(k).ok().filter(|v| !v.is_empty());
@@ -233,6 +257,7 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
         zip.start_file(name, SimpleFileOptions::default().compression_method(how))?;
         Ok(std::io::Write::write_all(&mut zip, bytes)?)
     };
+    put("classes.dex", &dex(&kit, &work)?)?;
     put("lib/arm64-v8a/libfairwhirl.so", &read(&lib)?)?;
     if let Some(dir) = assets {
         let small = work.join("assets");
@@ -248,15 +273,16 @@ pub fn package(profile: &str, assets: Option<&Path>, extra: &[(String, Vec<u8>)]
 
     let apk = out.join("fairwhirl-android.apk");
     let lined = work.join("lined.apk");
-    run(kit.tool("zipalign").args(["-f", "-P", "16", "4"]).arg(&loose).arg(&lined))?;
+    // Pictures are blocks of 16 bytes. All in step, they make a smaller update.
+    run(kit.tool("zipalign").args(["-f", "-P", "16", "16"]).arg(&loose).arg(&lined))?;
     run(kit
         .tool("apksigner")
-        .args(["sign", "--v4-signing-enabled", "false"])
+        .args(["sign", "--v4-signing-enabled", "false", "--alignment-preserved", "true"])
         .args(key(&work)?)
         .arg("--out")
         .arg(&apk)
         .arg(&lined))?;
-    run(kit.tool("zipalign").args(["-c", "-P", "16", "4"]).arg(&apk))?;
+    run(kit.tool("zipalign").args(["-c", "-P", "16", "16"]).arg(&apk))?;
     for f in [&flat, &base, &loose, &lined] {
         fs::remove_file(f)?;
     }

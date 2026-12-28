@@ -86,6 +86,13 @@ fn lines(r: &mut impl BufRead) -> Result<(u16, Vec<(String, String)>)> {
 }
 
 impl Web {
+    /// For the game. Builds for tests know another certificate (base64) and nobody else.
+    pub fn usual() -> Result<Self> {
+        let Some(c) = option_env!("FAIRWHIRL_TEST_CERT") else { return Self::new() };
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        Ok(Self::trusting(STANDARD.decode(c).map_err(net)?))
+    }
+
     /// Trusts whom the system trusts.
     #[cfg(not(target_os = "android"))]
     pub fn new() -> Result<Self> {

@@ -3,6 +3,8 @@
 //! the world. Coming back the hole is built again under a cover, with the round as it was.
 //! In front it makes do with less when memory runs out, and gets a new surface when it lost its own.
 
+#[cfg(target_os = "android")]
+use crate::app::Screen;
 use crate::{
     audio::Hush,
     opening::veil,
@@ -133,7 +135,11 @@ pub fn turn(w: &mut World, mut seen: Local<MessageCursor<AppLifecycle>>) {
             AppLifecycle::Suspended => {
                 w.insert_resource(Hush(true));
                 #[cfg(target_os = "android")]
-                android::leave_when_closed();
+                {
+                    let playing = *w.resource::<State<Screen>>().get() == Screen::Play;
+                    crate::update::away(!playing);
+                    android::leave_when_closed();
+                }
                 let short = left().is_some_and(|b| b < SCARCE) || w.contains_resource::<Always>();
                 info!("in the background, {} MB left for all apps", left().unwrap_or(0) / 1_000_000);
                 if short && w.contains_resource::<Loaded>() && !w.contains_resource::<Gone>() {
@@ -144,7 +150,10 @@ pub fn turn(w: &mut World, mut seen: Local<MessageCursor<AppLifecycle>>) {
             AppLifecycle::Running => {
                 w.insert_resource(Hush(false));
                 #[cfg(target_os = "android")]
-                android::stay();
+                {
+                    crate::update::away(false);
+                    android::stay();
+                }
                 if w.remove_resource::<Gone>().is_some() {
                     let server = w.resource::<AssetServer>().clone();
                     w.resource_mut::<kit::Kit>().load_crowd(&server);

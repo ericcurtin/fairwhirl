@@ -104,33 +104,42 @@ struct Piece<'a> {
     len: u32,
 }
 
-/// One file of a package.
-struct Made<'a> {
-    file: File,
+/// A stretch of a file of a package.
+struct Stretch<'a> {
     kind: Kind,
     pieces: Vec<Piece<'a>>,
-    /// The block that is this file and nothing else.
-    own: Option<usize>,
+}
+
+impl Stretch<'_> {
+    /// Nearly everything in a program changes a little each time, and its filter needs it whole.
+    fn whole(&self) -> bool {
+        matches!(self.kind, Kind::Arm | Kind::Intel)
+    }
+
+    /// Whether this block is this program.
+    fn is(&self, b: &Block) -> bool {
+        b.pieces.iter().map(|p| p.0).eq(self.pieces.iter().map(|p| p.sum))
+    }
+}
+
+struct Made<'a> {
+    file: File,
+    parts: Vec<Stretch<'a>>,
 }
 
 impl<'a> Made<'a> {
     fn new(path: &str, from: &'a Path, program: bool) -> Result<Self> {
-        let mut head = Vec::new();
-        fs::File::open(from)?.take(4096).read_to_end(&mut head)?;
-        let (mut sum, mut bytes, mut pieces) = (Summer::new(), 0, Vec::new());
-        cut::cut(fs::File::open(from)?, |at, b| {
+        let (mut sum, mut bytes, mut all) = (Summer::new(), 0, Vec::<Vec<Piece>>::new());
+        let kinds = cut::file(&mut fs::File::open(from)?, |i, at, b| {
             sum.add(b);
             bytes += b.len() as u64;
-            pieces.push(Piece { sum: Sum::of(b), file: from, at, len: b.len() as u32 });
+            all.resize_with(all.len().max(i + 1), Vec::new);
+            all[i].push(Piece { sum: Sum::of(b), file: from, at, len: b.len() as u32 });
             Ok(())
         })?;
-        let file = File { path: path.into(), bytes, sha256: sum.end(), program, pieces: vec![] };
-        Ok(Self { file, kind: Kind::of(&head), pieces, own: None })
-    }
-
-    /// Nearly everything in a program changes a little each time, and its filter needs it whole.
-    fn whole(&self) -> bool {
-        matches!(self.kind, Kind::Arm | Kind::Intel)
+        all.resize_with(kinds.len(), Vec::new);
+        let parts = kinds.iter().zip(all).map(|(p, pieces)| Stretch { kind: p.kind, pieces }).collect();
+        Ok(Self { file: File { path: path.into(), bytes, sha256: sum.end(), program, pieces: vec![] }, parts })
     }
 }
 
@@ -171,21 +180,19 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
     let mut blocks: Vec<Block> = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     let old: Vec<&Block> = last.iter().flat_map(|l| &l.blocks).collect();
-    for (p, files) in &mut made {
+    for (p, files) in &made {
         // Phones have less memory.
         let window = if p.name.starts_with("android") { WINDOW } else { WIDE };
-        for f in files.iter_mut().filter(|f| f.whole()) {
-            let same = |b: &Block| b.pieces.iter().map(|p| p.0).eq(f.pieces.iter().map(|p| p.sum));
-            if let Some(b) = old.iter().find(|b| same(b)) {
-                f.own = Some(blocks.len());
-                blocks.push((*b).clone());
-            } else {
-                groups.push(Group { kind: f.kind, window, pieces: f.pieces.clone() });
+        for f in files.iter().flat_map(|f| &f.parts).filter(|f| f.whole()) {
+            match old.iter().find(|b| f.is(b)) {
+                Some(b) if !blocks.contains(b) => blocks.push((*b).clone()),
+                Some(_) => {}
+                None => groups.push(Group { kind: f.kind, window, pieces: f.pieces.clone() }),
             }
         }
     }
     // Other old blocks stay in use while at least half of what they hold is needed.
-    let rest = || made.iter().flat_map(|m| &m.1).filter(|f| !f.whole());
+    let rest = || made.iter().flat_map(|m| &m.1).flat_map(|f| &f.parts).filter(|f| !f.whole());
     let need: HashSet<Sum> = rest().flat_map(|f| &f.pieces).map(|p| p.sum).collect();
     let mut place: HashMap<Sum, usize> = HashMap::new();
     for b in old {
@@ -238,12 +245,9 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
     let mut said = vec![format!("{PIECES}: {}", megabytes(at))];
     let mut heads = BTreeMap::new();
     for (p, files) in made {
-        let own = |f: &Made| {
-            let same = |b: &Block| b.pieces.iter().map(|p| p.0).eq(f.pieces.iter().map(|p| p.sum));
-            f.own.or_else(|| blocks.iter().position(same)).ok_or(Fault::Bad("a program is in no block".into()))
-        };
+        let own = |f: &Stretch| blocks.iter().position(|b| f.is(b)).ok_or(Fault::Bad("a program is in no block".into()));
         let mut used = BTreeSet::new();
-        for f in &files {
+        for f in files.iter().flat_map(|f| &f.parts) {
             if f.whole() {
                 used.insert(own(f)?);
             } else {
@@ -263,12 +267,15 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
         }
         let mut list = List { version, package: p.name.clone(), files: Vec::new(), blocks: Vec::new() };
         for f in files {
-            let pieces = if f.whole() {
-                let from = first[&own(&f)?];
-                (from..from + f.pieces.len() as u32).collect()
-            } else {
-                f.pieces.iter().map(|q| number[&q.sum]).collect()
-            };
+            let mut pieces = Vec::new();
+            for p in &f.parts {
+                if p.whole() {
+                    let from = first[&own(p)?];
+                    pieces.extend(from..from + p.pieces.len() as u32);
+                } else {
+                    pieces.extend(p.pieces.iter().map(|q| number[&q.sum]));
+                }
+            }
             list.files.push(File { pieces, ..f.file });
         }
         list.blocks = used.iter().map(|b| blocks[*b].clone()).collect();

@@ -11,8 +11,11 @@ use std::{
     str::FromStr,
 };
 
-/// Where the releases are.
-pub const RELEASES: &str = "https://github.com/ericcurtin/fairwhirl/releases";
+/// Where the releases are. Builds for tests know another place.
+pub const RELEASES: &str = match option_env!("FAIRWHIRL_TEST_RELEASES") {
+    Some(r) => r,
+    None => "https://github.com/ericcurtin/fairwhirl/releases",
+};
 
 /// The new pieces of a release, in one file.
 pub const PIECES: &str = "fairwhirl-pieces.bin";

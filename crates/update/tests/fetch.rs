@@ -204,6 +204,41 @@ fn the_real_place() {
     keep(&web, &w, &folder("real").join("part"), &Control::default()).unwrap();
 }
 
+/// A phone: one file that is given to the system.
+#[test]
+fn hands_over_a_package() {
+    let (s, d, c) = (Server::new("hand"), folder("hand-home"), Control::default());
+    let make = |n| {
+        let mut b = noise(3_000_000, 1);
+        b[1_000_000..1_200_000].copy_from_slice(&noise(200_000, n));
+        b
+    };
+    put(&d, "game.apk", &make(1));
+    s.publish("0.1.1", &d.join("game.apk"));
+    put(&d, "new/game.apk", &make(2));
+    s.publish("0.1.2", &d.join("new/game.apk"));
+    let h = Home { program: d.join("game.apk"), kind: Kind::System, work: d.join("work") };
+    let u = s.updater("0.1.1");
+    let n = u.look(&[]).unwrap().unwrap();
+    s.set(Faults { cut: Some((100_000, 1)), ..Default::default() });
+    let got = u.hand_over(&n, &h, &c, |size| Ok(Vec::with_capacity(size as usize))).unwrap();
+    assert!(got == make(2));
+    // It was not installed after all: nothing is fetched again.
+    s.set(Faults::default());
+    assert!(u.hand_over(&n, &h, &c, |_| Ok(Vec::new())).unwrap() == make(2));
+    assert!(s.faults.lock().unwrap().asked.is_empty());
+    // The system could not take it.
+    assert!(matches!(u.hand_over(&n, &h, &c, |_| Err::<Vec<u8>, _>(Fault::Room(7))), Err(Fault::Room(7))));
+    h.set_session(n.version, 5).unwrap();
+    assert_eq!((h.ready(), h.session()), (Some(n.version), 5));
+    h.title(u.own);
+    assert_eq!(h.ready(), Some(n.version));
+    h.title(n.version);
+    assert_eq!(h.ready(), None);
+    h.sweep();
+    assert!(!h.work.join("blocks").exists());
+}
+
 /// CI makes a very small disk for this, `FAIRWHIRL_SMALL_DISK` says where.
 #[test]
 fn a_full_disk() {

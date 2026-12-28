@@ -176,7 +176,7 @@ pub fn title_letters(t: &Theme) -> Vec<(TextFont, String)> {
 }
 
 fn version(p: &mut Kids, c: &Ctx) {
-    let next = if let News::Ready(v) = c.news { format!(", {v} is ready") } else { default() };
+    let next = if let News::Ready(v) | News::Asks(v) = c.news { format!(", {v} is ready") } else { default() };
     over(p, c.t, format!("Version {}{next}", crate::VERSION), SMALL, Face::Semi, fade(WHITE, 0.85));
 }
 
@@ -1093,6 +1093,9 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         Updates::Off => "Off",
                     };
                     one("Updates", &c.news.line(s.updates), mode, Opt::Updates);
+                    if cfg!(target_os = "android") {
+                        one("Only on Wi-Fi", "For new versions.", yes(s.wifi_only), Opt::Wifi);
+                    }
                     if let Some(b) = c.news.button() {
                         button(p, t, Style::Light, None, b, Tap::Update);
                     }

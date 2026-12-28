@@ -28,6 +28,48 @@ impl core::fmt::Display for Bad {
 }
 impl core::error::Error for Bad {}
 
+/// What is packed. Each kind has its own settings, which only change the size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Plain,
+    /// Blocks of 16 bytes for graphics chips, see the crate `fairwhirl-texels`.
+    Pictures,
+    /// Numbers of four bytes.
+    Models,
+    /// Numbers of two bytes.
+    Heights,
+    Arm,
+    Intel,
+}
+
+impl Kind {
+    /// Looks at the first bytes, never at the name.
+    pub fn of(b: &[u8]) -> Self {
+        let two = |at: usize| b.get(at..at + 2).map(|v| u16::from_le_bytes([v[0], v[1]]));
+        let pe = b.get(60..64).map_or(0, |v| u32::from_le_bytes([v[0], v[1], v[2], v[3]]) as usize);
+        let machine = if b.get(8..11) == Some(b"AI\x02") {
+            // An AppImage begins like a program, but nearly all of it is packed.
+            None
+        } else if b.starts_with(b"\x7fELF") {
+            two(18)
+        } else if b.starts_with(b"MZ") && b.get(pe..pe + 4) == Some(b"PE\0\0") {
+            two(pe + 4)
+        } else if b.starts_with(&[0xCF, 0xFA, 0xED, 0xFE]) {
+            two(4)
+        } else {
+            None
+        };
+        match machine {
+            // As ELF, Windows and Apple number them.
+            Some(183 | 0xAA64 | 12) => Self::Arm,
+            Some(62 | 0x8664 | 7) => Self::Intel,
+            _ if b.starts_with(b"FWTX") => Self::Pictures,
+            _ if b.starts_with(b"glTF") => Self::Models,
+            _ => Self::Plain,
+        }
+    }
+}
+
 /// Unpacks in small steps.
 struct Unpacker {
     xz: XzStream,
@@ -126,48 +168,6 @@ mod make {
     use lzma_rust2::{CheckType, FilterType, LzmaOptions, XzOptions, XzWriter};
     use std::io::Write;
 
-    /// What is packed. Each kind has its own settings, which only change the size.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Kind {
-        Plain,
-        /// Blocks of 16 bytes for graphics chips, see the crate `fairwhirl-texels`.
-        Pictures,
-        /// Numbers of four bytes.
-        Models,
-        /// Numbers of two bytes.
-        Heights,
-        Arm,
-        Intel,
-    }
-
-    impl Kind {
-        /// Looks at the first bytes, never at the name.
-        pub fn of(b: &[u8]) -> Self {
-            let two = |at: usize| b.get(at..at + 2).map(|v| u16::from_le_bytes([v[0], v[1]]));
-            let pe = b.get(60..64).map_or(0, |v| u32::from_le_bytes([v[0], v[1], v[2], v[3]]) as usize);
-            let machine = if b.get(8..11) == Some(b"AI\x02") {
-                // An AppImage begins like a program, but nearly all of it is packed.
-                None
-            } else if b.starts_with(b"\x7fELF") {
-                two(18)
-            } else if b.starts_with(b"MZ") && b.get(pe..pe + 4) == Some(b"PE\0\0") {
-                two(pe + 4)
-            } else if b.starts_with(&[0xCF, 0xFA, 0xED, 0xFE]) {
-                two(4)
-            } else {
-                None
-            };
-            match machine {
-                // As ELF, Windows and Apple number them.
-                Some(183 | 0xAA64 | 12) => Self::Arm,
-                Some(62 | 0x8664 | 7) => Self::Intel,
-                _ if b.starts_with(b"FWTX") => Self::Pictures,
-                _ if b.starts_with(b"glTF") => Self::Models,
-                _ => Self::Plain,
-            }
-        }
-    }
-
     /// Packs as small as it can. The same bytes always give the same file.
     pub fn pack(raw: &[u8], kind: Kind, window: u32) -> Vec<u8> {
         let (lc, lp, pb) = match kind {
@@ -197,4 +197,4 @@ mod make {
     }
 }
 #[cfg(feature = "make")]
-pub use make::{Kind, pack};
+pub use make::pack;

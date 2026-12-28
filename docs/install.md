@@ -19,13 +19,14 @@ The game is not signed with a paid certificate, so most systems warn you the fir
 
 ## Updates
 
-On Windows and Linux the game updates itself. While you are in the menus it looks for a newer version, fetches only what is new (usually 20 to 30 MB) and says **New version ready**. The next start changes over. Nothing happens during a round. If the new version does not get as far as the title, the old one comes back by itself.
+On Windows, Linux and Android the game updates itself. While you are in the menus it looks for a newer version, fetches only what is new (usually 15 to 30 MB) and says **New version ready**. The next start changes over. Nothing happens during a round. If the new version does not get as far as the title, the old one comes back by itself.
 
 - **Settings > Comfort > Updates:** **Automatic**, **Ask me** or **Off**. The button below looks at once.
 - **What is sent:** nothing but the request for the file. There is no account, no number for you or your computer, and nobody counts. As with every download, GitHub sees your internet address.
 - **What is checked:** each version has a list signed with our own key, and every byte is compared with it before it is used. An older version is never taken.
 - **Your version has no such setting?** Then it is too old for this. Install the newest one once by hand.
-- On a Mac, on Android and on iPhone and iPad you install new versions by hand for now, as described below.
+- **On Android** the new version comes when you leave the game with no round open. The first time you have to allow it: choose **Settings > Comfort > Install it now** in the game, then **Settings** in the question of the phone, switch on **Allow from this source** and go back. The game closes, open it again. From Android 12 on it should not ask again; older phones and some makers ask every time. **Only on Wi-Fi** is on at first. An older version cannot come back by itself there, because Android does not allow it.
+- On a Mac and on iPhone and iPad you install new versions by hand for now, as described below.
 
 ## Windows
 
@@ -88,11 +89,11 @@ Android 9 or later, a 64-bit ARM phone (nearly all are) with Vulkan graphics (mo
 2. The phone asks whether the browser may install apps. Choose **Settings**, switch on **Allow from this source** and go back.
 3. Choose **Install**. Play Protect may say it does not know the developer: choose **More details**, then **Install anyway**.
 
-- **Update:** open the newest file and choose **Update**. Your players stay.
+- **Update:** by itself, see [above](#updates). Or open the newest file and choose **Update**. Your players stay.
 - **You have version 0.1.0:** it has another key, so the phone refuses the update. Remove 0.1.0 first. **That deletes its players and records.** It is needed only this once.
 - **Remove:** hold the icon and choose **Uninstall**. This deletes your players and records too.
 
-*Tried:* many versions were installed over each other on one phone, from a computer. The clicks above have not been checked by hand, and the words differ from phone to phone.
+*Tried:* the update by itself, in a simulated phone with Android 14 and one with Android 16, not on a real one. Many versions were installed over each other on one phone, from a computer. The clicks above have not been checked by hand, and the words differ from phone to phone.
 
 ## iPhone and iPad
 

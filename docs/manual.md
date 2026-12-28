@@ -614,7 +614,7 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 | Text size | From 80% to 160% |
 | Less motion | No flyovers, shaking, confetti or sliding panels |
 | Colours | Blue and orange in place of green and red |
-| Updates | **Automatic** fetches new versions while you are in the menus and changes over at the next start. **Ask me** only says that there is one, **Off** leaves you alone. The button below looks at once |
+| Updates | **Automatic** fetches new versions while you are in the menus and changes over at the next start. **Ask me** only says that there is one, **Off** leaves you alone. The button below looks at once. On an Android phone **Only on Wi-Fi** saves your mobile data |
 
 ### Goals
 

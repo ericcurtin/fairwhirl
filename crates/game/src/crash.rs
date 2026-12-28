@@ -262,6 +262,10 @@ mod android {
 fn listen(quiet: bool) {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |why| {
+        if std::thread::current().name() == Some(crate::update::THREAD) {
+            // The game needs no updater.
+            return before(why);
+        }
         note(why);
         before(why);
         if !quiet && leads() {
