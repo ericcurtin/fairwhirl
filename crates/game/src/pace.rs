@@ -90,6 +90,16 @@ fn draws(
         all.values().map(|p| p.multidrawable_meshes.len() + p.batchable_meshes.len() + p.unbatchable_meshes.len()).sum()
     }
     let clear = clear.values().map(|p| p.items.len()).sum();
+    // See `sky::shadow`: it should never be empty.
+    #[cfg(feature = "steps")]
+    {
+        static SHADE: AtomicUsize = AtomicUsize::new(usize::MAX);
+        let n = count(&shade);
+        let was = SHADE.swap(n, Ordering::Relaxed);
+        if (was == 0) != (n == 0) {
+            info!("shadow pass {}: {n} draws", if n == 0 { "goes" } else { "comes" });
+        }
+    }
     DRAWS.iter().zip([count(&solid), count(&holes), clear, count(&shade)]).for_each(|(d, n)| d.store(n, Ordering::Relaxed));
 }
 

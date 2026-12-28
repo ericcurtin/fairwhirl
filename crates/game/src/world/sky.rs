@@ -6,7 +6,7 @@ use bevy::{
     camera::visibility::{NoFrustumCulling, RenderLayers},
     image::ImageSampler,
     light::{CascadeShadowConfigBuilder, NotShadowCaster, NotShadowReceiver},
-    mesh::MeshVertexBufferLayoutRef,
+    mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::render_resource::*,
@@ -129,6 +129,16 @@ impl Weather {
 #[derive(Component)]
 pub struct SkyDome;
 
+/// The light that throws the shadows.
+#[derive(Component)]
+pub struct Shine;
+
+/// What only the light sees: a shape without a size that always throws a shadow. When nothing else does, the
+/// first pass of a picture is empty, and then it seems that the driver of a Mali takes the next one for it: that
+/// starts with far too little memory and gets the rest in hundreds of small pieces, for which the picture waits
+/// 50 ms (traces of 27 Dec 2026).
+const UNSEEN: usize = 5;
+
 pub fn spawn(
     commands: &mut Commands,
     parent: Entity,
@@ -181,9 +191,25 @@ pub fn spawn(
             overlap_proportion: 0.18,
         }
         .build(),
-        RenderLayers::from_layers(&[0, MAIN_ONLY]),
+        RenderLayers::from_layers(&[0, MAIN_ONLY, UNSEEN]),
         shines,
+        Shine,
         ChildOf(parent),
+    ));
+}
+
+/// The shape without a size stays when the holes change, so that it is always ready.
+pub fn shadow(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut plain: ResMut<Assets<StandardMaterial>>) {
+    let nothing = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0f32; 3]; 3])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; 3])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0f32; 2]; 3])
+        .with_inserted_indices(Indices::U16(vec![0, 1, 2]));
+    commands.spawn((
+        Mesh3d(meshes.add(nothing)),
+        MeshMaterial3d(plain.add(StandardMaterial::default())),
+        NoFrustumCulling,
+        RenderLayers::layer(UNSEEN),
     ));
 }
 

@@ -106,7 +106,7 @@ impl Plugin for WorldPlugin {
         .init_resource::<Ready>()
         .init_resource::<Later>()
         .init_resource::<trial::Row>()
-        .add_systems(Startup, fetch)
+        .add_systems(Startup, (fetch, sky::shadow))
         .add_systems(
             Update,
             (stock, prepare, start, finish, lay, hand_over, trial::begin, settle_light, trial::end, grass::tend)
@@ -395,7 +395,8 @@ impl Whole<'_, '_> {
 enum Step {
     /// Things of the hole before.
     Clear(Vec<Entity>),
-    Sky,
+    /// The sky and the light, in the same picture in which those of the hole before go with its root.
+    Sky(Option<Entity>),
     Land,
     Water,
     Wind(usize),
@@ -435,7 +436,7 @@ fn finish(
     q: Res<Quality>,
     images: Res<Assets<Image>>,
     eye: Query<(), Or<(With<Eye>, With<Mirror>)>>,
-    children: Query<&Children>,
+    (children, shine): (Query<&Children>, Query<(), With<sky::Shine>>),
 ) {
     let (Some(mut making), Some(lights), (Some(_), Some(_), Some(_))) = (making, lights, built) else { return };
     if !ready.0 || eye.is_empty() || laying.is_some() {
@@ -453,12 +454,12 @@ fn finish(
         }
     };
     let mut steps = VecDeque::new();
+    let before = old.as_ref().map(|o| o.root);
     if let Some(old) = old {
         commands.remove_resource::<Loaded>();
         commands.remove_resource::<grass::Lawn>();
-        let all: Vec<_> = children.get(old.root).into_iter().flatten().copied().collect();
+        let all: Vec<_> = children.get(old.root).into_iter().flatten().copied().filter(|e| !shine.contains(*e)).collect();
         steps.extend(all.chunks(3).map(|c| Step::Clear(c.to_vec())));
-        steps.push_back(Step::Clear(vec![old.root]));
     }
     let palette = look::Palette::new(&fairwhirl_content::courses()[made.order.course]);
     let mut weather = sky::Weather::new(made.map.hole.sky, sun_side(&made.map));
@@ -471,7 +472,7 @@ fn finish(
         let cube = env.and_then(|i| sky::light_cube(&i, turn));
         if dull { Some(sky::dull_light(cube.as_ref())) } else { cube }
     });
-    steps.extend([Step::Sky, Step::Land, Step::Water, Step::Wind(0), Step::Plants(true, 0), Step::Plants(false, 0)]);
+    steps.extend([Step::Sky(before), Step::Land, Step::Water, Step::Wind(0), Step::Plants(true, 0), Step::Plants(false, 0)]);
     steps.extend([Step::Sites(0), Step::Gulls, Step::Light]);
     let root = commands.spawn((Transform::default(), Visibility::default(), Name::new("hole"))).id();
     commands.insert_resource(Laying { steps, made, root, palette, weather, fields: None, far: default(), light });
@@ -519,7 +520,8 @@ fn step_on(
     let mut again = None;
     match step {
         Step::Clear(all) => all.into_iter().for_each(|e| commands.entity(e).try_despawn()),
-        Step::Sky => {
+        Step::Sky(before) => {
+            before.into_iter().for_each(|e| commands.entity(e).try_despawn());
             sky::spawn(&mut commands, root, &l.weather, &q, &server, &mut s.meshes, &mut s.skies);
             // Before anything is drawn: without haze every shader is another one, and a first start would make them all twice.
             let [r, g, b] = l.weather.mood.haze.map(|v| v * l.weather.mood.sky);
