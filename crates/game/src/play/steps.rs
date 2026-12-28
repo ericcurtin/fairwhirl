@@ -36,12 +36,17 @@ pub fn begin(
         let mut players = k.people(&mut profile, &mut roster);
         let Some(first) = players.first().map(|p| p.who) else { return };
         roster.turn_to(&mut profile, first);
-        let (with_sensor, mut rule) = (monitor.kind != SensorKind::Off, k.rule);
+        let mut rule = k.rule;
+        let with_sensor = monitor.kind != SensorKind::Off && players.iter().any(|p| p.real);
         if with_sensor != k.sensor {
-            players.iter_mut().for_each(|p| p.whole = false);
+            // Only for those who play another way from here on.
+            players.iter_mut().filter(|p| p.real).for_each(|p| p.whole = false);
             let title = if with_sensor { "Real balls from here on" } else { "On screen from here on" }.into();
-            let text = "The round began the other way, so its total is no record.".into();
-            toasts.write(Toast { kind: ToastKind::Note, title, text });
+            let text = match players.iter().all(|p| p.real) {
+                true => "The round began the other way, so its total is no record.",
+                _ => "Whoever began the other way sets no record with the total.",
+            };
+            toasts.write(Toast { kind: ToastKind::Note, title, text: text.into() });
             if !with_sensor && rule.putting == Putting::Real {
                 rule.putting = Putting::OnScreen;
             }
@@ -50,7 +55,16 @@ pub fn begin(
             w.0.extend(k.waiting.iter().cloned());
         }
         commands.insert_resource(k.order(plan.course));
-        commands.insert_resource(Round { id: *count, players, turn: 0, hole: k.hole, rule, with_sensor, plan: plan.clone() });
+        commands.insert_resource(Round {
+            id: *count,
+            players,
+            turn: 0,
+            hole: k.hole,
+            rule,
+            with_sensor,
+            shots: vec![],
+            plan: plan.clone(),
+        });
         commands.remove_resource::<Game>();
         commands.insert_resource(Hud::default());
         return;
@@ -77,17 +91,28 @@ pub fn begin(
             help: None,
             news: false,
             facts: vec![],
+            view: p.settings.camera,
+            real: !p.settings.thumb || plan.players.len() < 2,
         });
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
     roster.turn_to(&mut profile, first);
     let mut rule = profile.settings.rule;
-    let with_sensor = monitor.kind != SensorKind::Off;
+    let with_sensor = monitor.kind != SensorKind::Off && players.iter().any(|p| p.real);
     rule.short = profile.settings.short.on(with_sensor);
     if plan.mode == Mode::Lesson {
         (rule.putting, rule.short) = (Putting::OnScreen, false);
     }
-    commands.insert_resource(Round { id: *count, players, turn: 0, hole: plan.first, rule, with_sensor, plan: plan.clone() });
+    commands.insert_resource(Round {
+        id: *count,
+        players,
+        turn: 0,
+        hole: plan.first,
+        rule,
+        with_sensor,
+        shots: vec![],
+        plan: plan.clone(),
+    });
     commands.remove_resource::<Game>();
     commands.insert_resource(order(&plan, plan.first));
     commands.insert_resource(Hud::default());
@@ -218,7 +243,7 @@ fn make_game(
     let real =
         |who: Option<&Profile>| (who.and_then(|o| o.progress.pace).unwrap_or(USUAL_PACE), profile.settings.conditions.lies);
     let owners = round.players.iter().map(|p| (p, roster.find(profile, p.who)));
-    let measured: Vec<_> = owners.clone().map(|(_, who)| round.with_sensor.then(|| real(who))).collect();
+    let measured: Vec<_> = owners.clone().map(|(p, who)| (round.with_sensor && p.real).then(|| real(who))).collect();
     let skills: Vec<_> =
         owners.map(|(p, who)| book.golfer(&p.golfer).skill(who.map_or(1, |o| o.progress.golfer_level(&p.golfer)))).collect();
     let wind = DVec2::new(loaded.order.wind.x as f64, loaded.order.wind.y as f64);
@@ -226,6 +251,7 @@ fn make_game(
     let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5 + hit as u64 * 100_003);
     let tees: Vec<_> = round.players.iter().map(|p| p.tees).collect();
     let air = Air::at(course.altitude, course.celsius, wind);
+    // One day for everybody.
     let conditions = round.with_sensor.then_some(profile.settings.conditions);
     AsyncComputeTaskPool::get().spawn(async move {
         let bags = measured.into_iter().zip(skills).map(|(m, skill)| match m {
@@ -282,6 +308,9 @@ impl Game {
             over: None,
             rng,
             view: 0,
+            again: false,
+            kept: false,
+            after: None,
             grid: false,
             pointer: default(),
             bar: None,
@@ -358,6 +387,14 @@ impl Game {
         }
     }
 
+    /// The next ball lies on the tee, and club and line are those of the last one.
+    fn range_ball(&mut self, round: &mut Round, moments: &mut MessageWriter<Moment>) {
+        let (club, heading) = (self.club, self.heading);
+        self.plays[round.turn] = HolePlay::new(self.plays[round.turn].facts);
+        self.next_shot(round, |_| None, moments);
+        (self.club, self.heading, self.kept) = (club, heading, true);
+    }
+
     /// Whoever's turn it is walks up to the ball.
     fn set_up(&mut self, round: &Round, pace: impl Fn(u64) -> Option<f64>, moments: &mut MessageWriter<Moment>) {
         let turn = round.turn;
@@ -384,7 +421,7 @@ impl Game {
             (self.club, self.heading) = (p.club, p.heading);
             self.advice = Some(p);
         } else if self.club != Club::Putter {
-            let (map, bag, air, full) = (self.map.clone(), self.bag(turn).clone(), self.air, round.with_sensor);
+            let (map, bag, air, full) = (self.map.clone(), self.bag(turn).clone(), self.air, round.real());
             let pace = pace(round.players[turn].who).filter(|p| full && (p - bag.skill.strength).abs() > 0.015);
             let lies = self.lies;
             self.thinking = Some(AsyncComputeTaskPool::get().spawn(async move {
@@ -410,6 +447,17 @@ impl Game {
             intent: self.intent,
             assist: profile.settings.assist,
             kind: self.kind.with(self.club),
+        }
+    }
+
+    /// The rest of the way of the ball in one go: every step of it, so it ends where it would have ended.
+    fn finish_flight(&mut self) {
+        let map = self.map.clone();
+        let Some(l) = &mut self.live else { return };
+        while !l.sim.ball.phase.done() {
+            l.sim.step(&*map, &mut |_| {});
+            l.path.push(l.sim.ball.pos.as_vec3());
+            l.times.push(l.sim.time as f32);
         }
     }
 
@@ -461,6 +509,8 @@ pub fn acts(
     mut next: ResMut<NextState<Screen>>,
     (mut profile, mut roster): (ResMut<Profile>, ResMut<Roster>),
     mut moments: MessageWriter<Moment>,
+    mut toasts: MessageWriter<Toast>,
+    book: Res<Book>,
 ) {
     let (Some(mut round), acts) = (round, acts.read().copied().collect::<Vec<_>>()) else { return };
     let Some(mut g) = game else {
@@ -492,13 +542,13 @@ pub fn acts(
                 g.heading += deg.to_radians();
                 g.preview = None;
             }
-            Act::Far(by) if aiming && !round.with_sensor => {
+            Act::Far(by) if aiming && !round.real() => {
                 let most = if g.club == Club::Putter { 6.0 } else { 80.0 };
                 g.far = (g.far + by).clamp(-most, most);
                 g.preview = None;
             }
-            Act::Kind if aiming && !round.with_sensor && g.club != Club::Putter => g.kind = g.kind.next(g.club),
-            Act::Preview if aiming && g.club == Club::Putter && !round.with_sensor && g.preview.is_none() => {
+            Act::Kind if aiming && !round.real() && g.club != Club::Putter => g.kind = g.kind.next(g.club),
+            Act::Preview if aiming && g.club == Club::Putter && !round.real() && g.preview.is_none() => {
                 let turn = round.turn;
                 if round.players[turn].previews > 0 {
                     round.players[turn].previews -= 1;
@@ -507,6 +557,34 @@ pub fn acts(
             }
             Act::Shape(shape, spin) if aiming => g.intent = Intent { shape: shape.clamp(-1.0, 1.0), spin: spin.clamp(-1.0, 1.0) },
             Act::View if aiming => g.view = (g.view + 1) % 3,
+            Act::Green if aiming => g.view = if g.view == 2 { 0 } else { 2 },
+            Act::Fly if aiming => {
+                g.go(Stage::Flyover);
+                g.again = true;
+            }
+            Act::Putter if aiming => {
+                let back = g.advice.map(|p| p.club).filter(|c| *c != Club::Putter).unwrap_or(Club::Sand);
+                g.club = if g.club == Club::Putter { back } else { Club::Putter };
+                g.chosen = Some(g.club);
+            }
+            Act::Help => {
+                if hud.quick {
+                    (hud.paused, hud.help, hud.quick) = (false, false, false);
+                    continue;
+                }
+                hud.quick = !hud.paused;
+                hud.help = !(hud.paused && hud.help);
+                hud.paused = true;
+            }
+            Act::Hole(by) if round.plan.mode == Mode::Range => {
+                let all = book.courses[round.plan.course].holes.len() as i32;
+                round.hole = (round.hole as i32 + by).rem_euclid(all) as usize;
+                commands.remove_resource::<Game>();
+                commands.insert_resource(order(&round.plan, round.hole));
+                return;
+            }
+            Act::Hide => hud.hide = !hud.hide,
+            Act::Sign => hud.no_sign = !hud.no_sign,
             Act::Grid => g.grid = !g.grid,
             Act::HitWith(by) => {
                 let who = round.players[round.turn].who;
@@ -516,6 +594,9 @@ pub fn acts(
                 };
                 q.club = q.club.step(by);
                 q.told = true;
+                if let Some(s) = round.shots.last_mut() {
+                    s.club = q.club;
+                }
                 let me = &mut profile.progress;
                 if let Some(f) = &mut q.filed {
                     // The marks stay quiet here: the ball has long stopped.
@@ -536,15 +617,8 @@ pub fn acts(
             Act::Next => match g.stage {
                 Stage::Flyover => g.clock = 99.0,
                 Stage::Flight => {
-                    let map = g.map.clone();
-                    if let Some(l) = &mut g.live
-                        && l.sim.time > 0.4
-                    {
-                        while !l.sim.ball.phase.done() {
-                            l.sim.step(&*map, &mut |_| {});
-                            l.path.push(l.sim.ball.pos.as_vec3());
-                            l.times.push(l.sim.time as f32);
-                        }
+                    if g.live.as_ref().is_some_and(|l| l.sim.time > 0.4) {
+                        g.finish_flight();
                     }
                 }
                 Stage::Rest | Stage::HoleOver if g.clock > 0.5 => g.clock = 99.0,
@@ -556,8 +630,17 @@ pub fn acts(
             },
             Act::Replay if matches!(g.stage, Stage::Rest | Stage::HoleOver) && g.tape.is_some() => g.go(Stage::Replay),
             Act::Pause => hud.paused = true,
-            Act::Resume => hud.paused = false,
-            Act::Rule(rule) => {
+            Act::Resume => (hud.paused, hud.help, hud.quick) = (false, false, false),
+            Act::Rule(_) | Act::OtherRule => {
+                let rule = if let Act::Rule(r) = a {
+                    r
+                } else {
+                    fairwhirl_core::round::PuttRule { putting: round.rule.putting.next(), ..round.rule }
+                };
+                if a == Act::OtherRule {
+                    let (title, text) = (rule.putting.label().to_string(), rule.putting.rule(profile.settings.units));
+                    toasts.write(Toast { kind: ToastKind::Note, title, text });
+                }
                 round.rule = rule;
                 let turn = round.turn;
                 if turn == 0 {
@@ -580,7 +663,8 @@ pub fn acts(
                 let Some(old) = g.undo.take() else { continue };
                 let turn = old.turn;
                 roster.turn_to(&mut profile, round.players[turn].who);
-                let practice = round.plan.mode == Mode::Practice;
+                let practice = round.plan.mode.free();
+                round.shots.pop();
                 let me = &mut round.players[turn];
                 // Whatever the shot earned goes with it, records too.
                 if profile.id == me.who {
@@ -608,9 +692,15 @@ pub fn acts(
                 }
             }
             Act::Hurry => {
-                hud.paused = false;
+                (hud.paused, hud.help, hud.quick) = (false, false, false);
                 match g.stage {
                     Stage::Flyover | Stage::Rest | Stage::HoleOver => g.clock = 99.0,
+                    Stage::Flight => g.finish_flight(),
+                    Stage::Swing => {
+                        if let Motion::Down(left, _) = &mut g.motion {
+                            *left = 0.0;
+                        }
+                    }
                     Stage::Replay => {
                         let over = g.over.is_some();
                         g.go(if over { Stage::HoleOver } else { Stage::Rest });
@@ -642,7 +732,7 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
             g.reach_key = None;
         }
         // A real player sees advice when it comes. On screen it must not change the club in the hand.
-        if g.stage == Stage::Aim && g.chosen.is_none() && (g.clock < 4.0 || round.with_sensor) {
+        if g.stage == Stage::Aim && g.chosen.is_none() && !g.kept && (g.clock < 4.0 || round.real()) {
             (g.club, g.heading) = (p.club, p.heading);
         }
     }
@@ -674,8 +764,8 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
         g.reach = Some(Reach { carry: 0.0, total: d, land: play.ball, end: DVec3::new(g.map.pin.x, 0.0, g.map.pin.y) });
         return;
     }
-    let power = if round.with_sensor && g.club != Club::Lob { 1.0 } else { guide(&g, &play, round.turn) };
-    let l = if round.with_sensor {
+    let power = if round.real() && g.club != Club::Lob { 1.0 } else { guide(&g, &play, round.turn) };
+    let l = if round.real() {
         g.bag(round.turn).launch(g.club, power, play.lie, default())
     } else {
         let mut sit = g.situation(&round, &profile);
@@ -725,7 +815,7 @@ fn guide(g: &Game, play: &HolePlay, turn: usize) -> f64 {
 /// The pull for a pitch, a chip and so on: tried out on level ground, as the lie and the slope let it fly.
 fn ease(g: &mut Game, round: &Round, profile: &Profile) {
     let kind = g.kind.with(g.club);
-    if kind == ShotKind::Full || round.with_sensor {
+    if kind == ShotKind::Full || round.real() {
         return;
     }
     let play = g.play(round.turn);
@@ -802,7 +892,10 @@ pub fn advance(
         Stage::Flyover => {
             let long = if profile.settings.calm { 2.5 } else { 7.5 };
             let pace = |who| roster.find(&profile, who).and_then(|o| o.progress.pace);
-            if g.clock > long || round.plan.mode == Mode::Lesson {
+            if g.clock > long && std::mem::take(&mut g.again) {
+                // Seen again: club and line are as they were.
+                g.go(Stage::Aim);
+            } else if g.clock > long || round.plan.mode == Mode::Lesson {
                 g.next_shot(&mut round, pace, &mut moments);
             }
         }
@@ -834,13 +927,16 @@ pub fn advance(
                 g.motion = Motion::Feel(f, t + dt);
             }
             // Picked up, or ended by a change of rule.
-            if g.plays[turn].finished.is_some() && g.booked[turn].is_none() {
+            let range = round.plan.mode == Mode::Range;
+            if g.plays[turn].finished.is_some() && g.booked[turn].is_none() && !range {
                 let mut desk =
                     Desk { profile: &mut profile, roster: &roster, book: &book, toasts: &mut toasts, cheers: &mut cheers };
                 let feats = finish(&mut g, &mut round, &mut desk);
                 desk.cheer(&mut g, &round, &feats, &mut moments);
             }
-            let wait: f32 = if g.plays[turn].finished.is_some() {
+            let wait: f32 = if round.bare() {
+                crate::eyes::stay(&g, &round)
+            } else if g.plays[turn].finished.is_some() {
                 2.4
             } else {
                 stay(book.golfer(&round.players[turn].golfer), &g, &round, profile.settings.calm, profile.settings.left_handed)
@@ -849,7 +945,9 @@ pub fn advance(
             // Time to enjoy a record. Any press, or the next real shot, cuts it short.
             let wait = wait.max(g.cheer.map_or(0.0, crate::party::length));
             if g.clock > wait {
-                if g.plays.iter().all(|p| p.finished.is_some()) {
+                if range {
+                    g.range_ball(&mut round, &mut moments);
+                } else if g.plays.iter().all(|p| p.finished.is_some()) {
                     hole_over(&mut g, &round, &mut moments);
                 } else {
                     if round.plan.mode == Mode::Lesson {
@@ -919,7 +1017,7 @@ impl Desk<'_, '_> {
     }
     /// Celebrates in the same moment the marks are certain.
     fn cheer(&mut self, g: &mut Game, round: &Round, feats: &[Feat], moments: &mut MessageWriter<Moment>) {
-        let at = self.scene(g, round, round.with_sensor);
+        let at = self.scene(g, round, round.real());
         let group = round.players.len() > 1;
         let units = self.profile.settings.units;
         if let Some(c) = crate::party::judge(feats, self.profile, self.roster, &at, group, units) {
@@ -943,7 +1041,7 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         return;
     };
     let turn = round.turn;
-    let hole = desk.profile.progress.bests.book(round.with_sensor);
+    let hole = desk.profile.progress.bests.book(round.real());
     g.line = hole.hole(&desk.book.courses[round.plan.course].id, round.hole as u32).and_then(|h| h.drive);
     let me = &round.players[turn];
     g.undo = Some(Undo {
@@ -975,6 +1073,10 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     moments.write(Moment::Strike { club: g.club, contact: said, lie: sit.lie, speed: launch.speed as f32, at });
     g.motion = Motion::Through(0.0, strike.power as f32);
     g.launch(launch, contact, &strike, measured, turn);
+    g.after = None;
+    if round.with_sensor {
+        g.foresee(turn, round.rule);
+    }
     if let Some(l) = &mut g.live {
         l.said = said;
     }
@@ -1103,7 +1205,8 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         let seconds = (g.clock + 14.0).min(60.0) as u32;
         desk.add(round, &Fact::Active { seconds });
     }
-    if g.plays[turn].finished.is_some() {
+    round.shots.push(last_shot(&l, g.plays[turn].shots.last().map_or(0.0, |s| s.offline)));
+    if g.plays[turn].finished.is_some() && round.plan.mode != Mode::Range {
         feats.extend(finish(g, round, desk));
     }
     let play = &g.plays[turn];
@@ -1155,7 +1258,7 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
     round.players[turn].rules.push(key);
     let mut gain = Gain::default();
     if round.plan.mode == Mode::Stroke && desk.profile.id == round.players[turn].who {
-        let mut at = desk.scene(g, round, round.with_sensor);
+        let mut at = desk.scene(g, round, round.real());
         at.counts &= !picked;
         gain = desk.add(round, &Fact::Hole { result, at: at.clone() });
         at.counts = round.players[turn].whole && !desk.profile.guest;
@@ -1228,7 +1331,7 @@ fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, 
         return;
     }
     match round.plan.mode {
-        Mode::Practice => {
+        Mode::Practice | Mode::Range => {
             for p in &mut round.players {
                 p.card.holes.clear();
             }
@@ -1252,6 +1355,28 @@ impl Game {
         self.pending = Some((strike, reading));
         self.motion = Motion::Down(wait, strike.power as f32);
         self.go(Stage::Swing);
+    }
+}
+
+fn last_shot(l: &Live, offline: f64) -> LastShot {
+    // As measured, before the lie took its share.
+    let seen = l.measured.map_or(l.launch, |m| m.launch);
+    LastShot {
+        club: l.club,
+        carry: l.sim.carry(),
+        total: l.sim.total(),
+        offline,
+        ball_speed: seen.speed,
+        launch: l.launch.angle,
+        spin: seen.spin,
+        axis: l.launch.axis,
+        direction: l.launch.direction,
+        descent: (l.sim.descent > 0.0).then_some(l.sim.descent),
+        club_speed: l.measured.and_then(|m| m.club_speed),
+        path: l.measured.and_then(|m| m.path),
+        face: l.measured.and_then(|m| m.face),
+        apex: l.sim.apex,
+        measured: l.measured.map(|m| m.guessed),
     }
 }
 
@@ -1280,12 +1405,12 @@ pub fn report(
     h.rise = g.map.height(g.map.pin.x, g.map.pin.y) - play.ball.y;
     (h.strokes, h.finished) = (play.score(), play.finished.is_some());
     h.to_par = round.players[round.turn].card.to_par();
-    h.lie_keeps = if round.with_sensor { g.lies.keeps(play.lie).0 } else { play.lie.feel().speed };
+    h.lie_keeps = if round.real() { g.lies.keeps(play.lie).0 } else { play.lie.feel().speed };
     h.wind = g.air.wind.length();
     h.wind_turn = g.air.wind.x.atan2(-g.air.wind.y) - g.heading;
     h.lie = play.lie;
     h.club = Some(g.club);
-    h.advice = round.with_sensor && g.chosen.is_none();
+    h.advice = round.real() && g.chosen.is_none();
     h.guess = g.guess.filter(|q| q.turn == round.turn && q.club != Club::Putter).map(|q| (q.club, q.told));
     if let Some(r) = g.reach {
         (h.carry, h.total) = (r.carry, r.total);
@@ -1322,6 +1447,7 @@ pub fn report(
     let st = bot::stance(&*g.map, play.ball, g.heading);
     h.slope = (st.up, st.side);
     h.putting = g.club == Club::Putter;
+    h.by_club = round.real() && (!h.putting || round.rule.putting == Putting::Real);
     h.above = g.view == 1;
     (h.kind, h.previews) = (g.kind.with(g.club), round.players[round.turn].previews);
     h.grid = g.grid && play.lie == Surface::Green;
@@ -1338,26 +1464,7 @@ pub fn report(
             h.apex = l.sim.apex;
             h.ball_speed = l.launch.speed;
             if l.sim.ball.phase.done() && matches!(g.stage, Stage::Rest | Stage::HoleOver) {
-                let s = play.shots.last();
-                // As measured, before the lie took its share.
-                let seen = l.measured.map_or(l.launch, |m| m.launch);
-                h.last = Some(LastShot {
-                    club: l.club,
-                    carry: l.sim.carry(),
-                    total: l.sim.total(),
-                    offline: s.map_or(0.0, |s| s.offline),
-                    ball_speed: seen.speed,
-                    launch: l.launch.angle,
-                    spin: seen.spin,
-                    axis: l.launch.axis,
-                    direction: l.launch.direction,
-                    descent: (l.sim.descent > 0.0).then_some(l.sim.descent),
-                    club_speed: l.measured.and_then(|m| m.club_speed),
-                    path: l.measured.and_then(|m| m.path),
-                    face: l.measured.and_then(|m| m.face),
-                    apex: l.sim.apex,
-                    measured: l.measured.map(|m| m.guessed),
-                });
+                h.last = Some(last_shot(l, play.shots.last().map_or(0.0, |s| s.offline)));
             }
         }
         None => h.contact = None,
@@ -1381,7 +1488,7 @@ pub fn report(
         Some((spot(p)?, r.carry))
     });
     // What this player has done here before, and the line to beat.
-    let sensor = round.with_sensor;
+    let sensor = round.real();
     let course = &book.courses[round.plan.course];
     let marks = profile.progress.bests.book(sensor);
     let hole = marks.hole(&course.id, round.hole as u32).filter(|_| round.plan.mode == Mode::Stroke);
@@ -1410,6 +1517,11 @@ pub fn report(
     talk.1 -= time.delta_secs();
     if g.stage == Stage::Swing {
         talk.1 = 0.0;
+    }
+    if round.bare() {
+        moments.clear();
+        h.speech = None;
+        return;
     }
     for m in moments.read() {
         if let Some((who, line)) = says(m, &g, &round, golfer, talk.0 + 1) {
@@ -1455,7 +1567,7 @@ fn read_putt(g: &Game, play: &HolePlay) -> (f64, f64) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::{app::Seat, party};
     use bevy::time::TimeUpdateStrategy;
@@ -1464,7 +1576,7 @@ mod tests {
     const FRAME: f32 = 1.0 / 60.0;
 
     /// The first hole, ready on the tee, with the systems that run a round.
-    fn app(sensor: bool, old_drive: Option<f64>) -> App {
+    pub fn app(sensor: bool, old_drive: Option<f64>) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(FRAME)))
@@ -1504,13 +1616,24 @@ mod tests {
             rules: vec![],
             tees: Tees::Back,
             felt: default(),
+            view: default(),
+            real: true,
             previews: PREVIEWS,
             help: None,
             news: false,
             facts: vec![],
         };
         let rule = me.settings.rule;
-        app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, rule, with_sensor: sensor, plan });
+        app.insert_resource(Round {
+            id: 1,
+            players: vec![player],
+            turn: 0,
+            hole: 0,
+            rule,
+            with_sensor: sensor,
+            shots: vec![],
+            plan,
+        });
         let map = Arc::new(HoleMap::new(&book.courses[0].holes[0], 3, 0));
         let bag = Bag::new(book.golfers[0].skill(1));
         let mut g = Game::new(map, vec![bag], &[Tees::Back], Air::default(), Rng::new(3));
@@ -1538,7 +1661,7 @@ mod tests {
         let ball_speed = measured.ball_speed.unwrap();
         let putt = fairwhirl_core::likely::is_putt(ball_speed, measured.angle);
         let shot = fairwhirl_sensors::Shot { id: 9, source: "t", device: "t".into(), putt, ball_speed, measured };
-        app.world_mut().resource_mut::<Monitor>().waiting = Some((shot, 0.0));
+        app.world_mut().resource_mut::<Monitor>().waiting.push_back(shot);
     }
 
     fn numbers(mph: f64, angle: f64, spin: f64, club: f64) -> fairwhirl_sensors::Measurements {
@@ -1626,6 +1749,41 @@ mod tests {
         assert!(frames as f32 * FRAME < 0.3, "{frames} frames");
         let g = a.world().resource::<Game>();
         assert_eq!((g.live.as_ref().unwrap().launch.speed, g.plays[0].strokes), (41.0, 1));
+    }
+
+    /// Whoever hits the next ball early loses neither: the one in the air ends where it would have ended, and is written
+    /// down, and the new one is on its way. Three in a row are three strokes.
+    #[test]
+    fn no_real_ball_is_thrown_away() {
+        let drive = || numbers(150.0, 12.0, 2600.0, 105.0);
+        let mut watched = app(true, None);
+        real(&mut watched, drive());
+        (0..5).for_each(|_| watched.update());
+        to_rest(&mut watched);
+        let mut a = app(true, None);
+        real(&mut a, drive());
+        (0..60).for_each(|_| a.update());
+        assert_eq!(stage(&a), Stage::Flight);
+        assert!(matches!(a.world().resource::<Game>().after, Some(Some((0, ..)))), "somebody plays on");
+        real(&mut a, numbers(110.0, 18.0, 6000.0, 80.0));
+        let mut frames = 0;
+        while a.world().resource::<Game>().live.as_ref().is_none_or(|l| (l.launch.speed - 110.0 * MPH).abs() > 14.0) {
+            a.update();
+            frames += 1;
+            assert!(frames < 6, "{:?}", stage(&a));
+        }
+        let first = |a: &App| {
+            let (g, r) = (a.world().resource::<Game>(), a.world().resource::<Round>());
+            (g.plays[0].shots[0], r.shots[0].total, a.world().resource::<Profile>().progress.bests.sensor.drive)
+        };
+        assert_eq!(format!("{:?}", first(&a)), format!("{:?}", first(&watched)), "the same end, the same marks");
+        // Two at once while that one flies.
+        real(&mut a, numbers(60.0, 30.0, 6000.0, 50.0));
+        real(&mut a, numbers(50.0, 30.0, 6000.0, 45.0));
+        (0..30).for_each(|_| a.update());
+        let g = a.world().resource::<Game>();
+        assert_eq!(g.plays[0].shots.len() + g.live.is_some() as usize, 4);
+        assert!(a.world().resource::<Monitor>().waiting.is_empty());
     }
 
     /// Medals and XP go by the word that is said, and what was won before stays.

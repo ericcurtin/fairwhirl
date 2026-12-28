@@ -453,7 +453,10 @@ fn marks(
     {
         m.extension.look.grid = *grid;
     }
-    if !aiming {
+    let lies = round.bare()
+        && g.stage == Stage::Rest
+        && g.live.as_ref().is_some_and(|l| l.sim.ball.phase == fairwhirl_core::Phase::Resting);
+    if !aiming && !lies {
         *vis = Visibility::Hidden;
         return;
     }
@@ -463,7 +466,17 @@ fn marks(
     let ball = g.play(round.turn).ball.as_vec3();
     let f = g.aim_dir();
     let r = Vec3::new(-f.z, 0.0, f.x);
-    if g.club == Club::Putter {
+    if lies {
+        // Round a ball that has stopped, to be found from the other end of the room.
+        let c = g.live.as_ref().map_or(ball, |l| l.pos());
+        let grown = 1.0 - (1.0 - (g.clock / 0.35).min(1.0)).powi(3);
+        const N: usize = 48;
+        for i in 0..N {
+            let (a, b) = (i as f32 / N as f32 * std::f32::consts::TAU, (i + 1) as f32 / N as f32 * std::f32::consts::TAU);
+            let q = |a: f32, k: f32| on(c.x + a.cos() * k * grown, c.z + a.sin() * k * grown, 0.025);
+            s.quad([q(a, 0.30), q(a, 0.35), q(b, 0.30), q(b, 0.35)], [[0.5, 0.5]; 4], [1.0, 0.92, 0.55, 0.95 * grown]);
+        }
+    } else if g.club == Club::Putter {
         // Beads along the aim. Their reach follows the pull.
         let p = if hud.pull > 0.02 { hud.pull } else { hud.guide } as f32;
         let long = (p * p * LONG_PUTT as f32).min(40.0);
@@ -494,7 +507,22 @@ fn marks(
                 s.quad(q, [[0.5, 0.5]; 4], [0.35, 1.0, 1.25, fade]);
             }
         }
-    } else if let Some(reach) = g.reach {
+    } else if round.bare() {
+        // The ball lies below the picture. Its line begins at the lower edge, there it will come in: long dashes that end
+        // before they reach the horizon.
+        for i in 0..14 {
+            let d = 1.6 + i as f32 * 0.75;
+            let a = 0.9 * (1.0 - i as f32 / 14.0).powf(1.4);
+            // As wide on the screen as further away.
+            let w = 0.012 + d * 0.0045;
+            let q = |u: f32, v: f32| {
+                let p = ball + r * u * w + f * (d + v * 0.45);
+                on(p.x, p.z, 0.02)
+            };
+            s.quad([q(-1.0, 0.0), q(1.0, 0.0), q(-1.0, 1.0), q(1.0, 1.0)], [[0.5, 0.5]; 4], [1.0, 0.97, 0.75, a]);
+        }
+    }
+    if let Some(reach) = g.reach.filter(|_| g.club != Club::Putter && !lies) {
         let c = reach.land.as_vec3();
         let far = c.distance(ball);
         let size = (far * 0.017).clamp(0.6, 3.6) * (1.0 + 0.06 * (time.elapsed_secs() * 3.0).sin());
@@ -557,7 +585,8 @@ fn flag(
         // The flag stays readable from the tee.
         let far = root.translation.distance(eye.translation);
         // Somebody has pulled it out when it would stand before a golfer's face.
-        let there = !(taken || d.on_golfer() && far < 7.0);
+        // After a real ball the camera may stop right beside it, with the cloth before its eyes.
+        let there = !(taken || d.on_golfer() && far < 7.0 || d.after_ball() && far < 4.0 || d.after_putt() && far < 1.7);
         root.scale = Vec3::splat((far / 95.0).clamp(1.0, 2.6) * there as u32 as f32);
         for (mesh, at, mat) in kids.iter().filter_map(|k| parts.get(k).ok()) {
             if at.translation.y < 1.0 {

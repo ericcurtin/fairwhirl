@@ -139,7 +139,8 @@ impl Finger {
 
 /// The keys that scripts press by name.
 fn key_named(name: &str) -> Option<KeyCode> {
-    let all = crate::play::binds::TABLE.iter().flat_map(|r| r.keys);
+    use crate::play::binds::{REAL, TABLE};
+    let all = TABLE.iter().flat_map(|r| r.keys).chain(REAL.iter().flat_map(|r| r.keys));
     all.copied().chain([KeyCode::BrowserBack]).find(|k| format!("{k:?}") == name)
 }
 

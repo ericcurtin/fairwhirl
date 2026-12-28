@@ -413,13 +413,16 @@ pub enum Acting {
     Full,
     /// Less motion: a nod or a shake of the head.
     Little,
-    /// With a launch monitor nothing comes between two shots but a record.
+    /// With a launch monitor and the golfer in front nothing comes between two shots but a record.
     No,
 }
 
 pub fn acting(round: &Round, less: bool, f: Feeling) -> Acting {
     match f {
-        _ if round.with_sensor && f != Feeling::Record => Acting::No,
+        // Seen only after the ball has stopped.
+        Feeling::Thrilled | Feeling::Furious if round.bare() && !less => Acting::Full,
+        _ if round.bare() && f != Feeling::Record => Acting::Little,
+        _ if round.real() && f != Feeling::Record => Acting::No,
         _ if less => Acting::Little,
         _ => Acting::Full,
     }
@@ -514,14 +517,14 @@ pub fn matters(g: &Game, round: &Round) -> bool {
 
 /// A calm golfer putts a little better. Only on screen: a real ball knows nothing about it.
 pub fn calm(putting: f64, g: &Game, round: &Round) -> f64 {
-    let dreams = round.players[round.turn].golfer == "crappy" && !round.with_sensor;
+    let dreams = round.players[round.turn].golfer == "crappy" && !round.real();
     if dreams && matters(g, round) { (putting + 0.12).min(1.0) } else { putting }
 }
 
 /// Eyes shut, a long breath, and a smile, on top of how he stands at the ball. Hands and club stay where they are.
 pub fn calms(style: SwingStyle, g: &Game, round: &Round, p: &mut Pose) {
     let at_ball = g.stage == Stage::Aim && g.motion == Motion::Address && g.club == Club::Putter;
-    if style == SwingStyle::SlapShot && at_ball && !round.with_sensor && matters(g, round) {
+    if style == SwingStyle::SlapShot && at_ball && !round.real() && matters(g, round) {
         breathe(p, g.clock);
     }
 }
@@ -551,7 +554,7 @@ pub fn scene(
     ground: impl Fn(Vec3) -> f32,
 ) -> Option<(&'static score::Score, f32, Option<Vec3>)> {
     let rough = [v(0.4, 0.0, 0.1), v(-0.4, 0.0, 0.1), v(0.0, 0.0, 0.6), v(0.0, 0.0, -0.4)].map(|p| ground(p).abs());
-    if g.stage != Stage::Aim || g.motion != Motion::Address || round.with_sensor || rough.into_iter().any(|h| h > 0.09) {
+    if g.stage != Stage::Aim || g.motion != Motion::Address || round.real() || rough.into_iter().any(|h| h > 0.09) {
         return None;
     }
     let n = tries(g, round);
@@ -582,7 +585,7 @@ pub fn before(
     ball: Vec3,
     ground: impl Fn(Vec3) -> f32,
 ) -> Option<(Pose, Option<Spare>)> {
-    if g.stage != Stage::Aim || g.motion != Motion::Address || round.with_sensor {
+    if g.stage != Stage::Aim || g.motion != Motion::Address || round.real() {
         return None;
     }
     let u = g.clock;
@@ -781,6 +784,11 @@ fn listen(
         moments.clear();
         return;
     };
+    if round.bare() {
+        // Nobody is there who films, swears or is cheered at.
+        moments.clear();
+        return;
+    }
     let golfer = book.golfer(&round.players[round.turn].golfer);
     let calm = me.settings.calm;
     let chat = |q: &mut Queue, list: &[String], many: usize, from: f32| {
@@ -1074,7 +1082,7 @@ fn dream(
     let on = g.stage == Stage::Aim
         && (DREAM.0..DREAM.1).contains(&g.clock)
         && now.players[now.turn].golfer == "crappy"
-        && !now.with_sensor
+        && !now.real()
         && matters(&g, &now);
     if !on {
         shown.iter().for_each(|(e, _)| commands.entity(e).try_despawn());

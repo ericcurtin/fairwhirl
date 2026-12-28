@@ -97,6 +97,11 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     app
 }
 
+/// How everybody in the round sees real shots.
+fn sees(app: &mut App, view: SensorView) {
+    app.world_mut().resource_mut::<Round>().players.iter_mut().for_each(|p| p.view = view);
+}
+
 /// Four players after a full round, everything there is to show.
 pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mode) {
     let w = app.world_mut();
@@ -134,12 +139,14 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
             help: None,
             news: false,
             facts: vec![],
+            view: SensorView::Behind,
+            real: true,
         })
         .collect();
     let seats = players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
     let plan = Plan { course: 0, first: 0, holes, players: seats, mode, seed: 7 };
     let id = w.get_resource::<Round>().map_or(1, |r| r.id + 1);
-    w.insert_resource(Round { id, players, turn: 0, hole: 0, rule: me.settings.rule, with_sensor: sensor, plan });
+    w.insert_resource(Round { id, players, turn: 0, hole: 0, rule: me.settings.rule, with_sensor: sensor, shots: vec![], plan });
 }
 
 pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
@@ -163,6 +170,7 @@ pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
         shape: 0.5,
         spin: -0.5,
         putting,
+        by_club: sensor && !putting,
         putt_break: 4.0,
         putt_rise: 20.0,
         flown: 201.0,
@@ -357,16 +365,18 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
     outside(&mut app, size, "keyboard", &mut bad);
     go(&mut app, Play);
     let logical = size.as_vec2() / scale;
-    for sensor in [false, true] {
+    let ways = [(false, SensorView::Behind), (true, SensorView::Behind), (true, SensorView::Eyes)];
+    for (sensor, view) in ways {
         let mut m = app.world_mut().resource_mut::<Monitor>();
-        m.kind = if sensor { SensorKind::Simulated } else { SensorKind::Off };
+        (m.kind, m.armed) = (if sensor { SensorKind::Simulated } else { SensorKind::Off }, true);
         m.status.message = "Looking for the monitor. Switch it on and keep it close.".into();
         for players in [1, 4] {
             round(&mut app, 18, players, sensor, Mode::Stroke);
+            sees(&mut app, view);
             for stage in STAGES {
                 for putting in [false, true] {
                     app.insert_resource(hud(stage, logical, putting, sensor));
-                    let at = format!("{stage:?}, {players} players, putting {putting}, sensor {sensor}");
+                    let at = format!("{stage:?}, {players} players, putting {putting}, sensor {sensor}, {view:?}");
                     outside(&mut app, size, &at, &mut bad);
                 }
             }
@@ -383,7 +393,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         let line = |a: &str| party::Line { title: a.into(), new: "262 yd".into(), old: "was 255 yd".into(), size: feat };
         let c = Cheer { who: Some(("Sam".into(), 2)), lines: vec![line("Longest drive"), line("New best on hole 18")] };
         let t = app.world().resource::<Theme>().clone();
-        party::build(&mut app.world_mut().commands(), &t, &c);
+        party::build(&mut app.world_mut().commands(), &t, &c, feat == Size::Short);
         outside(&mut app, size, &format!("banner {feat:?}"), &mut bad);
     }
     bad
@@ -494,10 +504,11 @@ fn the_monitor_covers_nothing() {
         go(&mut app, Screen::Play);
         round(&mut app, 18, 1, true, Mode::Stroke);
         app.insert_resource(hud(Stage::Aim, size.as_vec2() / scale, false, true));
-        for state in states {
+        for (state, view) in states.into_iter().flat_map(|s| [(s, SensorView::Behind), (s, SensorView::Eyes)]) {
+            sees(&mut app, view);
             for (message, late) in [(long, 9.0), ("The R10 is checking its surroundings.", 9.0), (long, 0.0)] {
                 let mut m = app.world_mut().resource_mut::<Monitor>();
-                (m.kind, m.status.state, m.status.message) = (SensorKind::R10, state, message.into());
+                (m.kind, m.armed, m.status.state, m.status.message) = (SensorKind::R10, true, state, message.into());
                 m.status.battery = Some(100);
                 m.refused =
                     Some(("That shot had no ball data. Please check where the monitor stands and hit it again.".into(), late));
@@ -519,7 +530,7 @@ fn the_monitor_covers_nothing() {
                 assert!(seen.iter().filter(|s| mine(&s.1)).count() == 1, "{state:?} {seen:?}");
                 for a in seen.iter().filter(|s| mine(&s.1)) {
                     let hit = seen.iter().filter(|b| !mine(&b.1) && !a.0.intersect(b.0).is_empty());
-                    bad.extend(hit.map(|b| format!("{size} {state:?}: {:?} covers {:?}", a.1, b.1)));
+                    bad.extend(hit.map(|b| format!("{size} {state:?} {view:?}: {:?} covers {:?}", a.1, b.1)));
                 }
             }
         }
@@ -750,14 +761,19 @@ fn tags_and_numbers_do_not_share_a_place() {
         go(&mut app, Screen::Play);
         round(&mut app, 18, 1, true, Mode::Stroke);
         let mut m = app.world_mut().resource_mut::<Monitor>();
-        (m.kind, m.status.state) = (SensorKind::R10, fairwhirl_sensors::State::Ready);
-        for (fx, fy) in [(0.5, 0.05), (0.48, 0.28), (0.3, 0.33), (0.7, 0.36), (0.5, 0.5)] {
+        (m.kind, m.armed, m.status.state) = (SensorKind::R10, true, fairwhirl_sensors::State::Ready);
+        let flags = [(0.5, 0.05), (0.48, 0.28), (0.3, 0.33), (0.7, 0.36), (0.5, 0.5)];
+        for ((fx, fy), view) in flags.into_iter().flat_map(|f| [(f, SensorView::Behind), (f, SensorView::Eyes)]) {
+            sees(&mut app, view);
             for (mx, my) in [(0.0, 0.0), (0.02, 0.1), (0.05, 0.2)] {
                 let mut h = hud(Stage::Aim, logical, false, true);
                 h.strokes = 3;
                 let flag = Vec2::new(fx, fy);
                 h.flag = Some(flag * logical);
-                h.golfer = Some(Rect::new(0.32, 0.38, 0.47, 0.95)).map(|r| Rect { min: r.min * logical, max: r.max * logical });
+                let there = view == SensorView::Behind;
+                h.golfer = there
+                    .then_some(Rect::new(0.32, 0.38, 0.47, 0.95))
+                    .map(|r| Rect { min: r.min * logical, max: r.max * logical });
                 h.pole = Some(Rect::from_center_size((flag + Vec2::new(0.0, 0.01)) * logical, Vec2::splat(logical.y * 0.02)));
                 h.mark = Some(((flag + Vec2::new(mx, my)) * logical, 50.0));
                 h.best_line = None;
@@ -775,7 +791,7 @@ fn tags_and_numbers_do_not_share_a_place() {
                 }
                 for (i, a) in seen.iter().enumerate() {
                     for b in seen[..i].iter().filter(|b| !a.0.intersect(b.0).is_empty()) {
-                        bad.push(format!("{size} flag {flag}: {:?} on {:?}, {}", a.1, b.1, a.0.intersect(b.0).size()));
+                        bad.push(format!("{size} {view:?} flag {flag}: {:?} on {:?}, {}", a.1, b.1, a.0.intersect(b.0).size()));
                     }
                 }
                 // The wind shows an arrow, which has no words.
@@ -836,4 +852,52 @@ fn a_name_can_be_typed_and_kept_above_the_keyboard_of_a_phone() {
             assert!(!all.iter(w).any(|(p, _)| matches!(p.tap, Tap::Letter(_))), "{size}: two keyboards");
         }
     }
+}
+
+/// First person: the ball leaves through the middle of the picture, flies there and lies there. Nothing stands over it.
+#[test]
+fn the_middle_is_free_for_a_real_ball() {
+    let mut bad = vec![];
+    for (x, y, scale) in
+        [(1280, 720, 1.0), (1280, 800, 1.0), (1920, 1080, 1.0), (3440, 1440, 1.0), (2400, 1080, 2.6), (2460, 1080, 2.6)]
+    {
+        for text in [1.0, 1.3] {
+            let size = UVec2::new(x, y);
+            let logical = size.as_vec2() / scale;
+            let mut app = phone(size, scale, Insets::default());
+            app.world_mut().resource_mut::<Profile>().settings.text = text;
+            go(&mut app, Screen::Play);
+            round(&mut app, 18, 1, true, Mode::Stroke);
+            sees(&mut app, SensorView::Eyes);
+            let mut m = app.world_mut().resource_mut::<Monitor>();
+            (m.kind, m.armed, m.status.state) = (SensorKind::R10, true, fairwhirl_sensors::State::Ready);
+            for stage in [Stage::Aim, Stage::Flight, Stage::Rest] {
+                for club in [Club::Driver, Club::Pitching, Club::Putter] {
+                    let mut h = hud(stage, logical, club == Club::Putter, true);
+                    (h.club, h.golfer, h.flag, h.mark, h.best_line, h.pole) = (Some(club), None, None, None, None, None);
+                    app.insert_resource(h);
+                    (0..6).for_each(|_| app.update());
+                    let middle = Rect::new(0.45 * x as f32, 0.40 * y as f32, 0.55 * x as f32, y as f32);
+                    // At rest the ball is in the middle, and the ground below it says little.
+                    let middle =
+                        if stage == Stage::Rest { Rect { max: middle.max.with_y(0.60 * y as f32), ..middle } } else { middle };
+                    let w = app.world_mut();
+                    let mut all =
+                        w.query::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility, Option<&Text>, Has<hud::Firm>)>();
+                    for (n, g, _, text, _) in all.iter(w).filter(|a| a.2.get() && (a.4 || a.3.is_some_and(|t| !t.is_empty()))) {
+                        let r = Rect::from_center_size(g.translation, n.size);
+                        // Whole rows are as wide as the picture and empty.
+                        let over = r.intersect(middle);
+                        // The flag may stand up to the upper edge while the player aims.
+                        let pole = Rect::new(0.475 * x as f32, 0.0, 0.525 * x as f32, y as f32);
+                        let over = if over.is_empty() && stage == Stage::Aim { r.intersect(pole) } else { over };
+                        if !over.is_empty() && n.size.min_element() > 1.0 && n.size.x < 0.95 * x as f32 {
+                            bad.push(format!("{size} text {text:?} {stage:?} {club:?}: {:?} {:?}", over.size(), r));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }

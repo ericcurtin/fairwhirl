@@ -5,6 +5,7 @@
 use crate::{
     app::{Book, Hud, Profile, Round, Screen, Stage},
     camera::{Eye, FOV},
+    eyes,
     people::{act, cut},
     play::{Feeling, Game, Live, Moment, Motion},
     room::{Body, Room},
@@ -80,6 +81,8 @@ pub struct Director {
     pace: f32,
     /// It went along with a putt, past the golfer.
     went: bool,
+    /// The way after a real ball.
+    rail: Option<eyes::Rail>,
 }
 
 /// A soft lamp beside the camera for close views against the sun.
@@ -101,6 +104,8 @@ enum Kind {
     Card,
     /// Somebody else, in the middle of a move.
     Aside,
+    /// After a real ball.
+    Real,
 }
 
 impl Director {
@@ -108,13 +113,27 @@ impl Director {
     pub fn on_golfer(&self) -> bool {
         matches!(self.kind, Kind::Rest | Kind::Card)
     }
+    /// Whether the camera goes after a real ball that was not putted.
+    pub fn after_ball(&self) -> bool {
+        self.kind == Kind::Real && self.rail.as_ref().is_some_and(|r| !r.putt)
+    }
+    pub fn after_putt(&self) -> bool {
+        self.kind == Kind::Real && self.rail.as_ref().is_some_and(|r| r.putt)
+    }
+    /// What the picture shows now.
+    pub fn shown(&self) -> View {
+        self.now
+    }
 }
 
 pub struct DirectorPlugin;
 
 impl Plugin for DirectorPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Director>().add_systems(PostUpdate, (direct, lamp).chain().before(TransformSystems::Propagate));
+        app.init_resource::<Director>()
+            .init_resource::<eyes::Moves>()
+            .add_plugins(bevy::render::extract_resource::ExtractResourcePlugin::<eyes::Moves>::default())
+            .add_systems(PostUpdate, (direct, eyes::moves, lamp).chain().before(TransformSystems::Propagate));
     }
 }
 
@@ -428,7 +447,7 @@ fn clear_of(map: &HoleMap, p: Vec3) -> bool {
 }
 
 /// Whether nothing stands between the camera and the ball: no slope, no edge of a bunker, no leaves, no wall.
-fn sees(map: &HoleMap, eye: Vec3, ball: Vec3) -> bool {
+pub fn sees(map: &HoleMap, eye: Vec3, ball: Vec3) -> bool {
     let ball = ball + Vec3::Y * 0.03;
     let far = (eye - ball).length();
     let steps = (far / 0.4).ceil().max(2.0) as usize;
@@ -713,13 +732,23 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
     let turn = round.turn;
     let left = profile.is_some_and(|p| p.settings.left_handed);
     let calm = profile.is_some_and(|p| p.settings.calm);
-    let base = address(g, turn, left, d.aspect);
+    let bare = round.bare();
+    let base = if bare {
+        let (p, ball) = (g.map.pin, g.play(turn).ball.as_vec3());
+        let pin = Vec3::new(p.x as f32, g.map.height(p.x, p.y) as f32, p.y as f32);
+        eyes::address(&g.map, ball, pin, g.aim_dir(), g.club == Club::Putter)
+    } else {
+        address(g, turn, left, d.aspect)
+    };
     d.clock += dt;
     d.friend = None;
+    if !matches!(g.stage, Stage::Flight | Stage::Rest) {
+        d.rail = None;
+    }
     let style = golfer.style;
     let felt = |f| (g.way, act::felt(g, round, f));
     let mood = if let Motion::Feel(f, t) = g.motion { Some((f, felt(t))) } else { None };
-    let own = mood.filter(|_| !calm && !round.with_sensor && matches!(g.stage, Stage::Rest | Stage::HoleOver));
+    let own = mood.filter(|_| !calm && !round.real() && matches!(g.stage, Stage::Rest | Stage::HoleOver));
     // The great ones are seen slowly, for a moment.
     let play = g.play(turn);
     let great =
@@ -775,10 +804,33 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
                 (Kind::Address, v, 9.0)
             }
         },
+        // After a real ball in one move, until it has lain still for a moment.
+        Stage::Flight | Stage::Rest if bare && !eyes::comes(g, round) && g.live.is_some() => {
+            let Some(l) = &g.live else { return d.now };
+            let from = d.now;
+            let rail = d.rail.get_or_insert_with(|| {
+                let f = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
+                eyes::Rail::new(&g.map, &l.way, &l.when, l.land_time as f32, f, from, l.club == Club::Putter)
+            });
+            (Kind::Real, rail.view(l.time() + if g.stage == Stage::Rest { g.clock } else { 0.0 }, l.pos()), 0.0)
+        }
         Stage::Flight => match &g.live {
             None => (d.kind, d.now, 0.0),
             Some(l) => in_flight(d, &g.map, l, base, left, dt),
         },
+        // To the golfer only where they can be seen: behind leaves the picture stays with the ball.
+        Stage::Rest if bare => {
+            let most = eyes::SHUT * if d.kind == Kind::Rest { 1.0 } else { 0.5 };
+            // A little to the left: the numbers stand at the right.
+            let v = joy(d);
+            let v = moved(v, (v.look - v.eye).cross(Vec3::Y).normalize_or_zero() * if d.aspect > 1.2 { 0.36 } else { 0.0 });
+            match (&g.live, &d.rail) {
+                (Some(l), Some(rail)) if eyes::leafy(&g.map, v.eye, v.look - v.eye) > most => {
+                    (Kind::Real, rail.view(l.time() + g.clock, l.pos()), 0.0)
+                }
+                _ => (Kind::Rest, v, 0.0),
+            }
+        }
         Stage::Rest if d.kind == Kind::Landing || d.kind == Kind::Follow => {
             let v = d.now;
             // A record goes straight to whoever set it.

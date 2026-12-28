@@ -219,6 +219,7 @@ fn banner(
     t: Option<Res<Theme>>,
     mut old: Query<(Entity, &mut UiTransform), With<Banner>>,
     word: Option<Res<crate::ui::hud::Word>>,
+    round: Option<Res<crate::app::Round>>,
 ) {
     let Some(t) = t else { return };
     if t.is_changed() {
@@ -240,7 +241,7 @@ fn banner(
     if let Some(c) = party.show.clone() {
         if !party.made {
             party.made = true;
-            build(&mut commands, &t, &c);
+            build(&mut commands, &t, &c, round.is_some_and(|r| r.bare()));
             return;
         }
         for (_, mut tr) in &mut old {
@@ -252,7 +253,8 @@ fn banner(
     }
 }
 
-pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer) {
+/// A line about the ball stands in the middle, but `aside` where the ball itself flies there.
+pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer, aside: bool) {
     let short = c.size() == Size::Short;
     let tall = t.size.x < t.size.y;
     let k = if t.small || t.tall { 0.72 / t.text.max(1.0) } else { 1.0 };
@@ -276,7 +278,7 @@ pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer) {
                     0.06
                 }),
         padding: UiRect::horizontal(percent(3)),
-        justify_content: if short || tall { JustifyContent::Center } else { JustifyContent::Start },
+        justify_content: if (short || tall) && !aside { JustifyContent::Center } else { JustifyContent::Start },
         ..row(0.0)
     });
     commands

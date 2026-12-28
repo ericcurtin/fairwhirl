@@ -24,7 +24,7 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Pop>()
             .init_resource::<Word>()
-            .add_systems(Update, (build, letters, over, follow, pop, aside).chain().after(super::pages));
+            .add_systems(Update, (build, letters, over, follow, pop, aside, hide).chain().after(super::pages));
     }
 }
 
@@ -48,15 +48,15 @@ impl See<'_> {
         matches!(self.h.stage, Stage::Aim | Stage::Swing) && !self.h.paused
     }
     fn real(&self) -> bool {
-        self.m.kind != SensorKind::Off
+        self.m.kind != SensorKind::Off && self.r.real()
     }
 }
 
 #[derive(Component)]
 struct Words(fn(&See) -> String);
-/// Height above the lower edge, usually and above the numbers of a measured shot.
+/// Height above the lower edge, usually, above the numbers of a measured shot, and above those to be read from far away.
 #[derive(Component)]
-struct Lift(Val, Val);
+struct Lift(Val, Val, Val);
 #[derive(Component)]
 struct When(fn(&See) -> bool);
 /// Height as a share of the parent.
@@ -154,7 +154,7 @@ fn build(
             crate::opening::veil(&mut commands);
         }
         *tall = key.map(|_| t.tall);
-        *next = key.map(|_| (commands.spawn((HudRoot, GlobalZIndex(2), t.area())).id(), 0));
+        *next = key.map(|_| (commands.spawn((HudRoot, GlobalZIndex(2), t.area(), Visibility::default())).id(), 0));
     }
     let (Some((root, from)), Some(round)) = (*next, round) else { return };
     let to = match hud.stage {
@@ -213,7 +213,11 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
         }
         3 => wind(p, t, edge, low),
         4 => side(p, t, edge, low),
-        5 => club(p, t, edge, low),
+        5 => {
+            club(p, t, edge, low);
+            distant(p, t, edge, low);
+            result(p, t, edge, low);
+        }
         6 => gauge(p, t),
         7 => {
             spin(p, t, edge, low);
@@ -242,7 +246,7 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
 /// All that may stand in a line.
 const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?%+-/'()\u{b7}\u{b0}\u{2019}";
 /// The same for the largest ones, which only `pop` and the length of a shot use.
-const LARGE: &str = "Perfct!GasikodplInthewbuOFM 0123456789ydm.W";
+const LARGE: &str = "Perfct!GasikodplInthewbuOFM 0123456789ydm.WRL-";
 
 /// Those letters in portions for one picture each. The larger a letter, the longer it takes.
 fn portions(font: &TextFont) -> Vec<String> {
@@ -279,6 +283,13 @@ const KINDS: [(Face, f32); 21] = [
     (Face::Bold, SMALL),
     (Face::Slant, TITLE),
 ];
+
+/// The player wants to see nothing but the picture.
+fn hide(hud: Res<Hud>, mut root: Query<&mut Visibility, With<HudRoot>>) {
+    for mut vis in &mut root {
+        vis.set_if_neq(if hud.hide { Visibility::Hidden } else { Visibility::Inherited });
+    }
+}
 
 /// A letter is drawn when it is first needed, and all of a new line together take a phone more than a
 /// frame. So behind the loading pictures every kind of letter is used once, where nobody sees it: all
@@ -396,7 +407,8 @@ fn markers(p: &mut Kids, t: &Theme) {
     };
     tag(
         p,
-        |s| s.h.flag.filter(|_| s.aiming()),
+        // The way of a real putt stays free: how far it is stands large at the left.
+        |s| s.h.flag.filter(|_| s.aiming() && !s.h.no_sign && !(s.r.bare() && s.h.putting)),
         Icon::Flag,
         CORAL,
         |s| {
@@ -414,7 +426,7 @@ fn markers(p: &mut Kids, t: &Theme) {
     );
     tag(
         p,
-        |s| s.h.mark.filter(|_| s.h.stage == Stage::Aim).map(|m| m.0),
+        |s| s.h.mark.filter(|_| s.h.stage == Stage::Aim && !s.r.bare()).map(|m| m.0),
         Icon::Target,
         SUN,
         |s| s.far(s.h.mark.map_or(0.0, |m| m.1)),
@@ -494,6 +506,7 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         let e = live(p, t, BODY, Face::Heavy, Color::WHITE, |s| par_text(s.h.to_par));
         p.commands_mut().entity(e).insert(Tint(|s| if s.h.to_par < 0 { hue(0xFF8A7F) } else { Color::WHITE }));
     });
+    range(p, t);
     // The marks to beat, on the tee.
     p.spawn((
         Node { padding: UiRect::axes(px(12), px(6)), border_radius: super::kit::round(18.0), ..row(8.0) },
@@ -538,9 +551,11 @@ fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                         When(|s| s.h.wind > 0.25),
                     ));
                 });
-            live(p, t, if t.tall { BODY / t.text.max(1.0) } else { BODY }, Face::Heavy, Color::WHITE, |s| {
-                if s.h.wind < 0.25 { "Calm".into() } else { s.u().speed(s.h.wind) }
-            });
+            let word = |s: &See| if s.h.wind < 0.25 { "Calm".into() } else { s.u().speed(s.h.wind) };
+            let e = live(p, t, if t.tall { BODY / t.text.max(1.0) } else { BODY }, Face::Heavy, Color::WHITE, word);
+            p.commands_mut().entity(e).insert(When(|s| !s.r.bare()));
+            let e = live(p, t, if t.small { 27.0 } else { 40.0 }, Face::Heavy, Color::WHITE, word);
+            p.commands_mut().entity(e).insert((When(|s| s.r.bare()), TextLayout::no_wrap()));
         });
         knob(p, t, Icon::Menu, if t.tall { 60.0 } else { 54.0 }, Tap::Act(Act::Pause));
     });
@@ -575,7 +590,8 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         one(p, Icon::Putter, "Preview", Tap::Act(Act::Preview), |s| s.h.putting && s.h.previews > 0 && !s.real());
         one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green);
         if !t.tall {
-            drops(p, t, Stage::Aim);
+            // Seen from far away the numbers are there, and it goes to the other side.
+            p.spawn((row(0.0), When(|s| !s.r.bare()))).with_children(|p| drops(p, t, Stage::Aim));
         }
     });
 }
@@ -734,7 +750,7 @@ fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     p.spawn((
         pinned(Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..col(9.0) }),
         Firm,
-        When(|s| s.aiming()),
+        When(|s| s.aiming() && !s.r.bare()),
     ))
     .with_children(|p| {
         // Lie, and the slope over it: beside it they would lie over the golfer's feet.
@@ -1039,7 +1055,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
             align_items: AlignItems::Center,
             ..col(8.0)
         }),
-        When(|s| (s.aiming() && !(s.real() && !s.h.putting)) || s.h.way_up.is_some() && !s.h.paused),
+        When(|s| (s.aiming() && !s.h.by_club) || s.h.way_up.is_some() && !s.h.paused),
         Beside {
             middle: (t.rim.right - t.rim.left) * 0.5,
             off: if t.small { 90.0 } else { 126.0 },
@@ -1176,6 +1192,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
                     _ if boosted(s) => "Boost! Up",
                     _ if s.h.taps > 0 => return format!("Boost {} of 3", s.h.taps),
                     _ if s.h.heat > 0.0 => "Up, or hold",
+                    _ if s.me.settings.with == Scheme::Clicks => "At the top",
                     _ => "Flick up",
                 }
                 .into()
@@ -1340,7 +1357,10 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
     p.spawn((
         pinned(Node { width: percent(100), bottom: px(low), align_items: AlignItems::Center, ..up }),
         // Upright the meter is still there for a moment.
-        When(|s| s.h.stage == Stage::Flight && s.h.club != Some(Club::Putter) && !(s.t.tall && s.h.way_up.is_some())),
+        When(|s| {
+            let early = s.t.tall && s.h.way_up.is_some();
+            s.h.stage == Stage::Flight && s.h.club != Some(Club::Putter) && !early && !s.r.bare()
+        }),
     ))
     .with_children(|p| {
         let flown = live(p, t, if t.tall { 52.0 } else { 60.0 }, Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
@@ -1424,6 +1444,128 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
     numbers(p, t, low);
 }
 
+/// Narrow windows have less room beside each other.
+fn room(t: &Theme) -> f32 {
+    (t.size.x / if t.small { 900.0 } else { 1340.0 }).min(1.0)
+}
+
+/// The same for somebody who stands two or three metres away with a club: how far, which club, and the lie.
+fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    // As large as fits. The text setting would only push them over each other.
+    let k = room(t);
+    let size = |small: f32, large: f32| if t.small { small } else { large } * k / t.text;
+    p.spawn((
+        pinned(Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..col(if t.small { 4.0 } else { 8.0 }) }),
+        Firm,
+        When(|s| s.aiming() && s.r.bare()),
+    ))
+    .with_children(|p| {
+        p.spawn(row(0.0)).with_children(|p| drops(p, t, Stage::Aim));
+        p.spawn((Node { padding: UiRect::axes(px(12), px(3)), border_radius: round(18.0), ..row(0.0) }, glass())).with_children(
+            |p| {
+                let e = live(p, t, size(19.0, 30.0), Face::Bold, Color::WHITE, |s| {
+                    let lost = (1.0 - s.h.lie_keeps) * 100.0;
+                    let lie = if lost > 1.0 { format!("{} \u{2212}{lost:.0}%", s.h.lie.label()) } else { s.h.lie.label().into() };
+                    let rise = s.h.rise;
+                    if s.h.putting || rise.abs() < 0.6 {
+                        return lie;
+                    }
+                    format!("{lie}  \u{b7}  {} {}", s.u().putt(rise.abs()), if rise > 0.0 { "up" } else { "down" })
+                });
+                p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+            },
+        );
+        p.spawn((
+            Node {
+                padding: UiRect { left: px(14), right: px(22), top: px(2), bottom: px(8) },
+                border_radius: round(24.0),
+                align_items: AlignItems::Start,
+                ..col(0.0)
+            },
+            // Nothing of the course shines through the name of the club.
+            BackgroundColor(fade(INK, 0.90)),
+        ))
+        .with_children(|p| {
+            let e = live(p, t, size(66.0, 112.0), Face::Slant, Color::WHITE, |s| {
+                // The putter in the hand on a tee, or from far off the green.
+                if s.h.putting && s.h.to_pin < 40.0 { s.u().putt(s.h.to_pin) } else { s.far(s.h.to_pin) }
+            });
+            p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+            p.spawn(row(10.0)).with_children(|p| {
+                let knobs = if t.small { 44.0 } else { 52.0 };
+                knob(p, t, Icon::Left, knobs, Tap::Act(Act::Club(-1)));
+                let e = live(p, t, size(33.0, 48.0), Face::Slant, Color::WHITE, |s| {
+                    s.h.club.map_or(String::new(), |c| c.name().into())
+                });
+                p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                knob(p, t, Icon::Right, knobs, Tap::Act(Act::Club(1)));
+            });
+        });
+    });
+    // On its way.
+    p.spawn((
+        pinned(Node { left: px(edge), bottom: px(low), ..row(0.0) }),
+        When(|s| s.h.stage == Stage::Flight && s.h.club != Some(Club::Putter) && s.r.bare()),
+    ))
+    .with_children(|p| {
+        let e = live(p, t, size(84.0, 130.0), Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
+        p.commands_mut().entity(e).insert(Firm);
+    });
+}
+
+/// What became of a real shot, to be read from where it was hit: the four numbers that matter most, at the right. The
+/// middle stays free, there the ball leaves and there it comes to rest. The other numbers stand below while it is looked at.
+fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    let k = room(t);
+    let size = |small: f32, large: f32| if t.small { small } else { large } * k / t.text;
+    let cells = |p: &mut Kids, part: &[Number], wide: f32, value: f32, name: f32| {
+        p.spawn((
+            Node { padding: UiRect::axes(px(6), px(3)), border_radius: round(20.0), ..row(0.0) },
+            BackgroundColor(fade(INK, 0.80)),
+            Firm,
+        ))
+        .with_children(|p| {
+            for (label, words, on) in part {
+                p.spawn((Node { width: px(wide), align_items: AlignItems::Center, ..col(0.0) }, When(*on))).with_children(|p| {
+                    let e = live(p, t, value, Face::Slant, Color::WHITE, *words);
+                    p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                    let e = live(p, t, name, Face::Semi, fade(WHITE, 0.88), *label);
+                    p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                });
+            }
+        });
+    };
+    // On a small screen clear of the buttons at the right edge.
+    let right = edge + if t.small { 60.0 } else { 0.0 };
+    let places: [(f32, fn(&See) -> bool); 2] = [
+        (low, |s| s.h.stage == Stage::Aim && told(s) && s.r.bare()),
+        (low + if t.small { 56.0 } else { 72.0 }, |s| s.h.stage == Stage::Rest && told(s) && s.r.bare()),
+    ];
+    for (bottom, on) in places {
+        let node = Node { right: px(right), bottom: px(bottom), align_items: AlignItems::End, ..col(4.0) };
+        p.spawn((pinned(node), When(on))).with_children(|p| {
+            let wide = if t.small { 140.0 } else { 222.0 } * k;
+            for two in [&NUMBERS[..2], &NUMBERS[2..4]] {
+                cells(p, two, wide, size(50.0, 80.0), size(16.0, 24.0));
+            }
+            estimated(p, t);
+        });
+    }
+    let after: fn(&See) -> bool = |s| s.h.stage == Stage::Rest && told(s) && s.r.bare();
+    // Not over the shoes and the club of a golfer who comes into the picture.
+    let alone: fn(&See) -> bool = |s| s.h.stage == Stage::Rest && told(s) && s.r.bare() && s.h.golfer.is_none();
+    p.spawn((pinned(Node { width: percent(100), bottom: px(low), align_items: AlignItems::Center, ..col(0.0) }), When(alone)))
+        .with_children(|p| cells(p, &NUMBERS[4..], if t.small { 78.0 } else { 126.0 } * k, size(22.0, 33.0), 14.2 / t.text));
+    let left =
+        Node { left: px(edge), bottom: px(low + if t.small { 56.0 } else { 72.0 }), align_items: AlignItems::Start, ..col(6.0) };
+    p.spawn((pinned(left), When(after))).with_children(|p| {
+        drops(p, t, Stage::Rest);
+        p.spawn((row(0.0), When(|s| s.h.again)))
+            .with_children(|p| _ = button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan)));
+        hit_with(p, t);
+    });
+}
+
 /// Everything the launch monitor and the flight tell about the last shot, large enough
 /// to read from where the ball is hit. It stays until the next one.
 fn numbers(p: &mut Kids, t: &Theme, low: f32) {
@@ -1434,14 +1576,16 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
     if t.tall {
         return numbers_tall(p, t, low);
     }
-    let places: [(Val, Val, fn(&See) -> bool); 2] = [
-        (auto(), px(low), |s| s.h.stage == Stage::Rest && told(s)),
+    let places: [(Val, Val, f32, fn(&See) -> bool); 2] = [
+        (auto(), px(low), 0.0, |s| s.h.stage == Stage::Rest && told(s) && !s.r.bare()),
         // Not before the golfer has bent down: they would lie on the face.
-        (px(low + 46.0), auto(), |s| s.h.stage == Stage::Aim && s.h.settled && told(s)),
+        (px(low + 46.0), auto(), if t.small { 98.0 } else { 130.0 }, |s| {
+            s.h.stage == Stage::Aim && s.h.settled && told(s) && !s.r.bare()
+        }),
     ];
-    for (top, bottom, on) in places {
+    for (top, bottom, left, on) in places {
         let aim = top != auto();
-        let tight = aim && t.small;
+        let tight = left > 0.0 && t.small;
         let wide = match (tight, t.small) {
             (true, _) => 90.0,
             (_, true) => 100.0,
@@ -1451,11 +1595,7 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
         let node = Node {
             width: percent(100),
             align_items: AlignItems::Center,
-            padding: UiRect::left(px(match (tight, aim) {
-                (true, _) => 98.0,
-                (_, true) => 130.0,
-                _ => 0.0,
-            })),
+            padding: UiRect::left(px(left)),
             top,
             bottom,
             ..col(5.0 * k)
@@ -1487,15 +1627,7 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
             for (side, margin, on) in if aim { &free[..] } else { &middle[..] } {
                 p.spawn((Node { align_self: *side, margin: *margin, ..row(10.0) }, When(*on))).with_children(|p| {
                     hit_with(p, t);
-                    p.spawn((
-                        Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
-                        BackgroundColor(fade(INK, 0.80)),
-                        Firm,
-                        When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
-                    ))
-                    .with_children(|p| {
-                        super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
-                    });
+                    estimated(p, t);
                 });
             }
         });
@@ -1523,26 +1655,35 @@ fn numbers_tall(p: &mut Kids, t: &Theme, low: f32) {
     // At address the head of the golfer is there on a short screen.
     let on: fn(&See) -> bool = |s| {
         let again = s.h.stage == Stage::Aim && s.h.settled && s.t.high() > 960.0;
-        told(s) && !feast(s) && (s.h.stage == Stage::Rest || again)
+        told(s) && !s.r.bare() && !feast(s) && (s.h.stage == Stage::Rest || again)
     };
     p.spawn((Told, pinned(place), When(on))).with_children(|p| {
         line(p, &NUMBERS[..4], |_| true);
         line(p, &NUMBERS[4..8], |_| true);
         line(p, &NUMBERS[8..12], |s| s.h.stage == Stage::Rest);
-        p.spawn((
-            Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
-            BackgroundColor(fade(INK, 0.80)),
-            Firm,
-            When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
-        ))
-        .with_children(|p| _ = super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE));
+        estimated(p, t);
     });
     // The club is put right in the lower part, before the next shot where the meter is otherwise.
     for (bottom, stage) in [(low, Stage::Aim), (low + 70.0, Stage::Rest)] {
-        let on: fn(&See) -> bool =
-            if stage == Stage::Aim { |s| told(s) && s.h.stage == Stage::Aim } else { |s| told(s) && s.h.stage == Stage::Rest };
+        let on: fn(&See) -> bool = if stage == Stage::Aim {
+            |s| told(s) && !s.r.bare() && s.h.stage == Stage::Aim
+        } else {
+            |s| told(s) && !s.r.bare() && s.h.stage == Stage::Rest
+        };
         p.spawn((pinned(Node { right: px(t.edge), bottom: px(bottom), ..row(0.0) }), When(on))).with_children(|p| hit_with(p, t));
     }
+}
+
+fn estimated(p: &mut Kids, t: &Theme) {
+    p.spawn((
+        Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
+        BackgroundColor(fade(INK, 0.80)),
+        Firm,
+        When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
+    ))
+    .with_children(|p| {
+        super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+    });
 }
 
 /// The club of the last measured shot, as a guess. One press puts it right.
@@ -1820,6 +1961,48 @@ pub fn state_ink(t: &Theme, s: Link) -> u32 {
     }
 }
 
+/// The last balls on the range, the newest first, and how the club in the hand does on the whole.
+fn range(p: &mut Kids, t: &Theme) {
+    p.spawn((
+        Node { padding: UiRect::axes(px(14), px(9)), border_radius: super::kit::round(18.0), ..col(5.0) },
+        glass(),
+        When(|s| s.r.plan.mode == Mode::Range && !s.r.shots.is_empty() && matches!(s.h.stage, Stage::Aim | Stage::Rest)),
+    ))
+    .with_children(|p| {
+        p.spawn(row(14.0)).with_children(|p| {
+            let columns: [(&str, fn(&See) -> String); 4] = [
+                ("Club", |s| listed(s, |_, l| l.club.name().into())),
+                ("Carry", |s| listed(s, |s, l| format!("{:.0}", s.u().distance(l.carry)))),
+                ("Offline", |s| listed(s, |s, l| sided(s.u().distance(l.offline), 0))),
+                ("Ball", |s| listed(s, |s, l| pace(s, l.ball_speed))),
+            ];
+            for (name, words) in columns {
+                p.spawn(col(2.0)).with_children(|p| {
+                    text(p, t, name, SMALL, Face::Semi, fade(WHITE, DIM));
+                    let e = live(p, t, SMALL, Face::Bold, Color::WHITE, words);
+                    p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                });
+            }
+        });
+        live(p, t, SMALL, Face::Semi, hue(SUN), |s| {
+            let Some(club) = s.r.shots.last().map(|l| l.club) else { return String::new() };
+            let all: Vec<f64> = s.r.shots.iter().filter(|l| l.club == club).map(|l| s.u().distance(l.carry)).collect();
+            let mean = all.iter().sum::<f64>() / all.len() as f64;
+            let off = (all.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / all.len() as f64).sqrt();
+            match all.len() {
+                1 => format!("{}, 1 ball", club.name()),
+                n => format!("{}, {n} balls: {mean:.0} \u{b1} {off:.0} {}", club.name(), s.u().short()),
+            }
+        });
+    });
+}
+
+/// One line for each of the last balls.
+fn listed(s: &See, word: fn(&See, &crate::app::LastShot) -> String) -> String {
+    let n = if s.t.small { 4 } else { 8 };
+    s.r.shots.iter().rev().take(n).map(|l| word(s, l)).collect::<Vec<_>>().join("\n")
+}
+
 /// What the monitor does, short enough to read on the way to the ball.
 /// Its page has the whole sentence.
 pub fn brief(s: &Status) -> String {
@@ -1840,48 +2023,80 @@ pub fn brief(s: &Status) -> String {
 
 /// The launch monitor is always in view when it is used.
 fn sensor(p: &mut Kids, t: &Theme, low: f32) {
-    let place = if t.tall {
-        Node { left: px(t.edge), top: px(UNDER + 42.0), ..row(0.0) }
-    } else {
-        Node {
-            width: percent(100),
-            top: px(low),
-            justify_content: JustifyContent::Center,
-            padding: UiRect::left(px(if t.small { 110.0 } else { 0.0 })),
-            ..row(0.0)
-        }
-    };
+    // In first person the flag stands in the middle, up to the upper edge: there it is between the middle and the wind.
+    let wind = if t.small { 190.0 } else { 240.0 };
+    let usual = (t.size.x - if t.small { 530.0 } else { 560.0 }).max(300.0);
+    let beside = (t.size.x * 0.5 - wind - t.edge - 30.0).max(150.0);
+    if t.tall {
+        let place = Node { left: px(t.edge), top: px(UNDER + 42.0), ..row(0.0) };
+        // Upright the ball flies there.
+        p.spawn((pinned(place), When(|s| status_on(s) && s.h.stage != Stage::Flight)))
+            .with_children(|p| status(p, t, beside_wind(t)));
+        return;
+    }
+    let places: [(UiRect, JustifyContent, f32, fn(&See) -> bool); 2] = [
+        (UiRect::left(px(if t.small { 110.0 } else { 0.0 })), JustifyContent::Center, usual, |s| status_on(s) && !s.r.bare()),
+        (UiRect::right(px(t.edge + wind)), JustifyContent::End, beside, |s| status_on(s) && s.r.bare()),
+    ];
+    for (padding, justify_content, most, on) in places {
+        let row = Node { width: percent(100), top: px(low), justify_content, padding, ..row(0.0) };
+        p.spawn((pinned(row), When(on))).with_children(|p| status(p, t, most));
+    }
+}
+
+fn status_on(s: &See) -> bool {
+    // Nobody hits a ball because it says Ready while the last one still flies.
+    let idle = s.m.status.state == Link::Ready && !s.m.armed && s.m.refused.as_ref().is_none_or(|r| r.1 >= 6.0);
+    s.real()
+        && !idle
+        && !feast(s)
+        && s.h.lesson.is_none()
+        && !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)
+}
+
+fn status(p: &mut Kids, t: &Theme, most: f32) {
     p.spawn((
-        pinned(place),
-        When(|s| {
-            let early = matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver);
-            // Upright the ball flies there.
-            s.real() && s.h.lesson.is_none() && !early && !(s.t.tall && s.h.stage == Stage::Flight) && !feast(s)
-        }),
+        Node {
+            padding: UiRect::axes(px(18), px(9)),
+            border_radius: round(22.0),
+            align_items: AlignItems::Center,
+            // The hole on the left, wind and menu on the right.
+            max_width: px(most),
+            ..col(2.0)
+        },
+        glass(),
+        Firm,
     ))
     .with_children(|p| {
-        p.spawn((
-            Node {
-                padding: UiRect::axes(px(18), px(9)),
-                border_radius: round(22.0),
-                align_items: AlignItems::Center,
-                // The hole on the left, wind and menu on the right.
-                max_width: px(if t.tall { beside_wind(t) } else { (t.size.x - if t.small { 530.0 } else { 560.0 }).max(300.0) }),
-                ..col(2.0)
-            },
-            glass(),
-            Firm,
-        ))
-        .with_children(|p| {
-            // One of the two at a time, there is little room.
-            let refused = |s: &See| s.m.refused.as_ref().is_some_and(|r| r.1 < 6.0);
-            p.spawn((Node { ..row(9.0) }, When(|s| s.m.refused.as_ref().is_none_or(|r| r.1 >= 6.0)))).with_children(|p| {
+        let far = if t.small { 27.0 } else { 40.0 };
+        // One of the two at a time, there is little room.
+        p.spawn((Node { max_width: percent(100), ..row(9.0) }, When(|s| s.m.refused.as_ref().is_none_or(|r| r.1 >= 6.0))))
+            .with_children(|p| {
+                for (size, on) in [(14.0, (|s| !s.r.bare()) as fn(&See) -> bool), (far * 0.62, |s| s.r.bare())] {
+                    p.spawn((
+                        Node {
+                            width: px(size),
+                            height: px(size),
+                            flex_shrink: 0.0,
+                            border_radius: round(size * 0.5),
+                            ..default()
+                        },
+                        BackgroundColor(Color::WHITE),
+                        Tint(|s| hue(state_ink(s.t, s.m.status.state))),
+                        When(on),
+                    ));
+                }
+                // In first person all of it is for somebody two or three steps away: few words, large.
+                let e = live(p, t, far, Face::Heavy, Color::WHITE, |_| "Ready".into());
+                p.commands_mut().entity(e).insert(When(|s| s.r.bare() && s.m.status.state == Link::Ready));
                 p.spawn((
-                    Node { width: px(14), height: px(14), border_radius: round(7.0), ..default() },
-                    BackgroundColor(Color::WHITE),
-                    Tint(|s| hue(state_ink(s.t, s.m.status.state))),
-                ));
-                live(p, t, if t.tall { (SMALL + 1.0) / t.text.max(1.0) } else { BODY }, Face::Heavy, Color::WHITE, |s| {
+                    Node { flex_shrink: 1.0, min_width: px(0), ..col(0.0) },
+                    When(|s| s.r.bare() && s.m.status.state != Link::Ready),
+                ))
+                .with_children(|p| {
+                    live(p, t, far * 0.72, Face::Heavy, Color::WHITE, |s| brief(&s.m.status));
+                });
+                let e = live(p, t, if t.tall { (SMALL + 1.0) / t.text.max(1.0) } else { BODY }, Face::Heavy, Color::WHITE, |s| {
                     let word = match s.m.status.state {
                         Link::Ready if s.h.stage == Stage::Aim => "Ready, hit when you like",
                         Link::Ready => "Ready",
@@ -1893,10 +2108,15 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
                         });
                     format!("{word}{b}")
                 });
+                p.commands_mut().entity(e).insert(When(|s| !s.r.bare()));
             });
-            let e = live(p, t, SMALL, Face::Semi, hue(0xFFD98A), |s| s.m.refused.as_ref().map_or(String::new(), |r| r.0.clone()));
-            p.commands_mut().entity(e).insert(When(refused));
-        });
+        for (size, on) in [
+            (SMALL, (|s| s.m.refused.as_ref().is_some_and(|r| r.1 < 6.0) && !s.r.bare()) as fn(&See) -> bool),
+            (far * 0.72, |s| s.m.refused.as_ref().is_some_and(|r| r.1 < 6.0) && s.r.bare()),
+        ] {
+            let e = live(p, t, size, Face::Semi, hue(0xFFD98A), |s| s.m.refused.as_ref().map_or(String::new(), |r| r.0.clone()));
+            p.commands_mut().entity(e).insert(When(on));
+        }
     });
 }
 
@@ -1907,26 +2127,31 @@ const CORNER: f32 = 72.0;
 fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let above = low + if t.small { 172.0 } else { 194.0 };
     p.spawn((
-        Lift(px(low), px(if t.tall { low } else { above })),
+        Lift(px(low), px(if t.tall { low } else { above }), px(low + if t.small { 268.0 } else { 378.0 })),
         pinned(Node { right: px(edge), bottom: px(low), align_items: AlignItems::End, ..row(10.0) }),
         When(|s| matches!(s.h.stage, Stage::Flyover | Stage::Flight | Stage::Rest | Stage::Replay)),
     ))
     .with_children(|p| {
-        let replay = |p: &mut Kids| {
-            p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.last.is_some()))).with_children(|p| {
+        let replay = |p: &mut Kids, on: fn(&See) -> bool| {
+            p.spawn((Node { ..row(0.0) }, When(on))).with_children(|p| {
                 knob(p, t, Icon::Replay, if t.tall { 60.0 } else { 56.0 }, Tap::Act(Act::Replay));
             });
         };
+        // Over the other button there is no room above the numbers of first person.
         if t.tall {
-            replay(p);
+            replay(p, |s| s.h.stage == Stage::Rest && s.h.last.is_some());
+        } else {
+            replay(p, |s| s.h.stage == Stage::Rest && s.h.last.is_some() && s.r.bare());
         }
-        p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.again && s.real()))).with_children(|p| {
-            button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan));
-        });
-        drops(p, t, Stage::Rest);
+        p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.again && s.real() && !s.r.bare()))).with_children(
+            |p| {
+                button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan));
+            },
+        );
+        p.spawn((row(0.0), When(|s| !s.r.bare()))).with_children(|p| drops(p, t, Stage::Rest));
         p.spawn(Node { align_items: AlignItems::End, ..col(8.0) }).with_children(|p| {
             if !t.tall {
-                replay(p);
+                replay(p, |s| s.h.stage == Stage::Rest && s.h.last.is_some() && !s.r.bare());
             }
             button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
         });
@@ -1978,7 +2203,11 @@ fn follow(
         }
     }
     for (f, mut n) in &mut nodes.p3() {
-        let v = if s.real() && hud.stage == Stage::Rest && told(&s) { f.1 } else { f.0 };
+        let v = match s.real() && hud.stage == Stage::Rest && told(&s) {
+            true if s.r.bare() => f.2,
+            true => f.1,
+            _ => f.0,
+        };
         if n.bottom != v {
             n.bottom = v;
         }
@@ -2112,16 +2341,19 @@ fn pop(
     mut words: Query<(&mut Text, &mut TextColor)>,
     time: Res<Time>,
     t: Res<Theme>,
-    monitor: Res<Monitor>,
+    (monitor, round): (Res<Monitor>, Option<Res<Round>>),
     mut word: ResMut<Word>,
 ) {
+    let (bare, real) = round.map_or((false, false), |r| (r.bare(), r.real()));
     for m in moments.read() {
         let (s, ink) = match m {
+            // The numbers say it.
+            Moment::Strike { .. } | Moment::Rest { outcome: Outcome::InPlay, .. } if bare => continue,
             Moment::Strike { contact, club, .. } if *club != Club::Putter => match contact {
                 Contact::Perfect => ("Perfect!".into(), SUN),
                 Contact::Great => ("Great strike".into(), WHITE),
                 Contact::Good => ("Good strike".into(), WHITE),
-                _ if monitor.kind != SensorKind::Off => continue,
+                _ if monitor.kind != SensorKind::Off && real => continue,
                 c => (c.label().to_string(), 0xFFB4AD),
             },
             Moment::Rest { outcome: Outcome::Water, .. } => ("In the water".into(), 0x9ADBFF),

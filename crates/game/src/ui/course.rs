@@ -9,7 +9,7 @@ use super::{
     players::{badge, name_line},
 };
 use crate::app::{Act, Mode, Player, Scheme, Screen, Seat, SensorKind};
-use crate::play::binds::{Do, TABLE};
+use crate::play::binds::{Do, REAL, Real, TABLE};
 use bevy::prelude::*;
 use fairwhirl_core::{
     bests::{Feat, Kind, What},
@@ -77,7 +77,7 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                     });
                 }
             });
-            let practice = c.desk.mode == Mode::Practice;
+            let practice = c.desk.mode.free();
             if c.book.courses.len() > 1 {
                 p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) })
                     .with_children(|p| next_one(p, t, &course.name, &course.place, Tap::Course(1)));
@@ -300,7 +300,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                 );
             });
             // The round.
-            let practice = c.desk.mode == Mode::Practice;
+            let practice = c.desk.mode.free();
             let alone = [Seat { who: c.me.id, golfer: c.me.golfer.clone() }];
             let line = if c.desk.line.is_empty() { &alone[..] } else { &c.desk.line };
             let line = &line[..line.len().min(if practice { 1 } else { 4 })];
@@ -340,8 +340,16 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                     pick(
                         p,
                         t,
-                        if practice { "Practice" } else { "Stroke play" },
-                        if practice { "One hole, as many balls as you like." } else { "Every shot counts." },
+                        match c.desk.mode {
+                            Mode::Practice => "Practice",
+                            Mode::Range => "Practice range",
+                            _ => "Stroke play",
+                        },
+                        match c.desk.mode {
+                            Mode::Practice => "One hole, as many times as you like.",
+                            Mode::Range => "Every ball from the tee, with a list of your shots.",
+                            _ => "Every shot counts.",
+                        },
                         Tap::Mode(-1),
                         Tap::Mode(1),
                     );
@@ -379,6 +387,16 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                         None => format!("{long}Everyone picks their own."),
                     };
                     pick(p, t, tees.label(), &note, Tap::Tees(-1), Tap::Tees(1));
+                    // With a launch monitor not everybody has to use it.
+                    for s in line.iter().filter(|_| line.len() > 1 && c.monitor.kind != SensorKind::Off) {
+                        let Some(o) = c.crew.find(c.me, s.who) else { continue };
+                        let (how, note) = if o.settings.thumb {
+                            ("on the screen", "Swings with a finger, mouse, keys or a controller.")
+                        } else {
+                            ("real balls", "Hits into the launch monitor.")
+                        };
+                        pick(p, t, &format!("{}: {how}", o.called()), note, Tap::Thumb(s.who), Tap::Thumb(s.who));
+                    }
                     // Who plays.
                     let n =
                         Node { padding: UiRect::axes(px(10), px(9)), border_radius: round(16.0), flex_shrink: 0.0, ..col(8.0) };
@@ -507,14 +525,21 @@ fn controls(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let with = c.me.settings.with;
     let pad = t.foot > 0.0;
+    let real = c.round.is_some_and(|r| r.real()) && !pad;
     let line = |p: &mut Kids, cells: [String; 3], face: Face, ink: Color, back: Color| {
         p.spawn((
-            Node { padding: UiRect::axes(px(12), px(6)), border_radius: round(12.0), flex_shrink: 0.0, ..row(14.0) },
+            Node {
+                padding: UiRect::axes(px(12), px(if real { 4 } else { 6 })),
+                border_radius: round(12.0),
+                flex_shrink: 0.0,
+                ..row(14.0)
+            },
             BackgroundColor(back),
         ))
         .with_children(|p| {
             // Whoever holds the screen upright has a finger on it.
             let wide = match (pad, t.tall) {
+                _ if real && !t.tall => [226.0, 166.0, 0.0],
                 (_, true) => [138.0, 206.0, 0.0],
                 (true, _) => [270.0, 460.0, 0.0],
                 _ => [230.0, 250.0, 250.0],
@@ -527,6 +552,18 @@ fn controls(p: &mut Kids, c: &Ctx) {
             }
         });
     };
+    if real {
+        let cells = |r: &Real| [r.text.into(), r.key.into(), String::new()];
+        // Side by side, so that all of them are there without scrolling.
+        p.spawn(Node { align_items: AlignItems::Start, flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
+            let columns = if t.size.x < 900.0 { 1 } else { 2 };
+            for half in REAL.chunks(REAL.len().div_ceil(columns)) {
+                p.spawn(Node { flex_shrink: 0.0, ..col(4.0) })
+                    .with_children(|p| half.iter().for_each(|r| line(p, cells(r), Face::Semi, hue(INK), hue(WHITE))));
+            }
+        });
+        return;
+    }
     let head = if pad { ["", "Controller", ""] } else { ["", "Mouse or touch", "Keyboard"] };
     line(p, head.map(String::from), Face::Bold, hue(MUTED), Color::NONE);
     for r in &TABLE {
@@ -665,11 +702,11 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
         .with_children(|p| {
             p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(20.0) }).with_children(|p| {
                 let size = if t.tall { TITLE / t.text.max(1.0) } else { TITLE };
-                text(p, t, if c.desk.help { "Controls" } else { "Paused" }, size, Face::Slant, hue(INK));
+                text(p, t, if c.hud.help { "Controls" } else { "Paused" }, size, Face::Slant, hue(INK));
                 p.spawn(row(10.0)).with_children(|p| {
-                    let (icon, words) = if c.desk.help { (Icon::Left, "Back") } else { (Icon::Lesson, "Controls") };
+                    let (icon, words) = if c.hud.help { (Icon::Left, "Back") } else { (Icon::Lesson, "Controls") };
                     button(p, t, Style::Light, Some(icon), words, Tap::Help);
-                    if c.desk.help && !t.tall {
+                    if c.hud.help && !t.tall {
                         button(p, t, Style::Light, None, "Manual", Tap::Manual);
                     }
                     if !t.tall {
@@ -677,7 +714,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     }
                 });
             });
-            if c.desk.help {
+            if c.hud.help {
                 soft_scroller(p, t, "controls", 4.0, |p| controls(p, c));
                 if t.tall {
                     p.spawn(Node { flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
@@ -967,7 +1004,7 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 button(p, t, Style::Light, Some(Icon::Replay), "Replay", Tap::Act(Act::Replay));
                 let last = r.players[0].card.holes.len() >= r.plan.holes;
                 let words = match r.plan.mode {
-                    Mode::Practice => "Play it again",
+                    Mode::Practice | Mode::Range => "Play it again",
                     _ if last => "Finish",
                     _ => "Next hole",
                 };
@@ -979,7 +1016,7 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 });
                 p.commands_mut().entity(e).insert(Begin);
             });
-            let more = r.plan.mode != Mode::Practice && r.players[0].card.holes.len() < r.plan.holes;
+            let more = !r.plan.mode.free() && r.players[0].card.holes.len() < r.plan.holes;
             if more && c.monitor.kind != SensorKind::Off {
                 text(p, t, "The next hole starts by itself.", SMALL, Face::Semi, hue(MUTED));
             }

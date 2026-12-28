@@ -159,6 +159,9 @@ pub struct Ball {
 }
 
 /// One shot from strike to rest.
+/// A lip is clipped, not landed on, in so many seconds and metres after the strike, by a ball that goes up again as fast.
+const CLIP: (f64, f64, f64) = (0.4, 4.0, 2.5);
+
 #[derive(Clone, Debug)]
 pub struct Sim {
     pub ball: Ball,
@@ -183,6 +186,8 @@ pub struct Sim {
     knocks: u32,
     /// Share of the grass's grip that brakes a ball which slides along the ground: all of it until a measured one rolls.
     skid: f64,
+    /// It touched the lip of a bunker or a bank right after the strike and flew on.
+    clipped: bool,
 }
 
 impl Sim {
@@ -210,6 +215,7 @@ impl Sim {
             twist: 1.0,
             knocks: 0,
             skid: SKID,
+            clipped: false,
         }
     }
 
@@ -235,7 +241,8 @@ impl Sim {
     /// has no effect. Nothing once it has touched the ground or a tree. Says what it took.
     /// Only for shots on screen, never for a measured one.
     pub fn turn(&mut self, push: DVec2) -> DVec2 {
-        let free = self.ball.phase == Phase::Flying && self.landed.is_none() && !self.in_leaves && self.knocks == 0;
+        let free =
+            self.ball.phase == Phase::Flying && self.landed.is_none() && !self.clipped && !self.in_leaves && self.knocks == 0;
         if !free || !push.is_finite() || self.twist <= 0.0 {
             return DVec2::ZERO;
         }
@@ -409,10 +416,16 @@ impl Sim {
                 self.knocks += 1;
                 return;
             }
-            if self.landed.is_none() {
+            let first = self.landed.is_none();
+            if first {
                 self.touch_down(self.ball.pos, vel);
             }
             self.bounce(ground, event);
+            // Hardly on its way and up again: that was no landing, the carry goes on.
+            let near = self.time < CLIP.0 && flat(self.ball.pos - self.start).length() < CLIP.1;
+            if first && near && self.ball.phase == Phase::Flying && self.ball.vel.y > CLIP.2 {
+                (self.landed, self.descent, self.clipped) = (None, 0.0, true);
+            }
         }
     }
 
@@ -841,6 +854,43 @@ mod tests {
         // More than there is changes nothing more.
         assert_eq!(fly(20.0, 7000.0, [5.0, 0.0], 1), fly(20.0, 7000.0, [1.0, 0.0], 1));
         assert!(fly(20.0, 7000.0, [9.0, 0.0], 30).0.distance(right) < 0.5);
+    }
+
+    /// A bank of 25 degrees that ends two metres in front of the ball.
+    struct Lip;
+    impl Ground for Lip {
+        fn height(&self, _: f64, z: f64) -> f64 {
+            (-z).clamp(0.0, 2.0) * 0.47
+        }
+        fn surface(&self, _: f64, _: f64) -> Surface {
+            Surface::Fairway
+        }
+    }
+
+    #[test]
+    fn a_clipped_lip_is_no_landing() {
+        let play = |angle: f64, speed: f64| {
+            let l = Launch { speed, angle, spin: 6000.0, ..Default::default() };
+            let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+            let (mut bounces, mut last) = (0, 0.0);
+            while !s.ball.phase.done() {
+                s.step(&Lip, &mut |e| bounces += matches!(e, BallEvent::Bounce { .. }) as u32);
+                last = s.total();
+            }
+            (s.carry(), last, bounces, s.descent)
+        };
+        let (carry, total, bounces, descent) = play(19.0, 43.0);
+        assert!(bounces > 1 && carry > 15.0 && carry <= total && descent > 5.0, "{carry} of {total}, {bounces}, {descent}");
+        // A weak one that stays on the bank has landed there.
+        let (carry, ..) = play(12.0, 4.0);
+        assert!(carry < 3.0, "{carry}");
+        // And one that is topped into flat ground hops, it does not carry.
+        let l = Launch { speed: 30.0, angle: 1.2, spin: 1000.0, ..Default::default() };
+        let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::default(), None);
+        while !s.ball.phase.done() {
+            s.step(&Flat(Surface::Fairway), &mut |_| {});
+        }
+        assert!(s.carry() < 12.0, "{}", s.carry());
     }
 
     #[test]

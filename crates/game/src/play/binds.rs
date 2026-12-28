@@ -91,6 +91,15 @@ pub enum Do {
     Drop,
     Mulligan,
     Menu,
+    // Only with a launch monitor.
+    Green,
+    Fly,
+    Putter,
+    Card,
+    Hide,
+    Pin,
+    Help,
+    Hole,
 }
 
 /// One thing to do and what does it.
@@ -111,8 +120,8 @@ pub struct Row {
 }
 
 use KeyCode::{
-    ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Digit0, Enter, Escape, KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyM, KeyP, KeyQ,
-    KeyR, KeyS, KeyT, KeyV, KeyW, KeyX, Space,
+    ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Digit0, Digit9, Enter, Escape, F1, F3, KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG,
+    KeyH, KeyI, KeyJ, KeyK, KeyM, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, Space,
 };
 
 /// The way with a stick or a button is said for each setting by itself.
@@ -164,6 +173,38 @@ pub fn find(what: Do) -> &'static Row {
     TABLE.iter().find(|r| r.what == what).unwrap_or(&TABLE[0])
 }
 
+/// What the keys do with a launch monitor, one press each and as players of other simulators know them. What is not
+/// in here is as above.
+pub struct Real {
+    pub what: Do,
+    pub text: &'static str,
+    pub keys: &'static [KeyCode],
+    pub key: &'static str,
+}
+
+#[rustfmt::skip]
+pub const REAL: [Real; 19] = [
+    Real { what: Do::Aim, text: "Aim", keys: &[ArrowLeft, ArrowRight, KeyA, KeyD], key: "Left and right" },
+    Real { what: Do::Club, text: "Longer club, shorter club", keys: &[ArrowDown, ArrowUp, KeyK, KeyI, KeyS, KeyW], key: "I and K, or up and down" },
+    Real { what: Do::Putter, text: "Putter, and back", keys: &[KeyU], key: "U" },
+    Real { what: Do::Putter, text: "Next putting rule", keys: &[], key: "Shift with U" },
+    Real { what: Do::Caddie, text: "Caddie's club and line", keys: &[KeyC], key: "C" },
+    Real { what: Do::Fly, text: "Fly over the hole", keys: &[KeyO], key: "O" },
+    Real { what: Do::Green, text: "Look at the green, and back", keys: &[KeyJ, F3], key: "J or F3" },
+    Real { what: Do::Look, text: "Look from above, at the green, and back", keys: &[KeyV], key: "V" },
+    Real { what: Do::Slope, text: "Slope of the green", keys: &[KeyG, KeyY], key: "G or Y" },
+    Real { what: Do::Mulligan, text: "Mulligan: hit it again", keys: &[KeyM], key: "M" },
+    Real { what: Do::Next, text: "Go to the next ball", keys: &[Space, Enter], key: "Space or Enter" },
+    Real { what: Do::Replay, text: "Replay", keys: &[KeyR], key: "R, after the shot" },
+    Real { what: Do::Drop, text: "The other place to drop after water", keys: &[KeyX], key: "X" },
+    Real { what: Do::Card, text: "Scorecard, and back", keys: &[KeyT], key: "T" },
+    Real { what: Do::Pin, text: "Sign at the flag, on or off", keys: &[KeyP], key: "P" },
+    Real { what: Do::Hide, text: "Nothing but the picture, and back", keys: &[KeyH], key: "H" },
+    Real { what: Do::Hole, text: "The hole before or after, on the range", keys: &[Digit9, Digit0], key: "9 and 0" },
+    Real { what: Do::Help, text: "This page", keys: &[F1], key: "F1" },
+    Real { what: Do::Menu, text: "Pause", keys: &[Escape], key: "Esc" },
+];
+
 /// The signs for the hints.
 pub fn signs(what: Do, with: Scheme) -> &'static [Sign] {
     find(what).pad[with as usize]
@@ -174,6 +215,8 @@ pub struct Hands<'a> {
     pub keys: &'a ButtonInput<KeyCode>,
     pub pads: &'a Pads,
     pub with: Scheme,
+    /// With a launch monitor.
+    pub real: bool,
 }
 
 impl Hands<'_> {
@@ -181,24 +224,28 @@ impl Hands<'_> {
     pub fn just(&self, what: Do) -> bool {
         self.key(what) || self.button(what)
     }
+    fn of(&self, what: Do) -> &'static [KeyCode] {
+        let real = REAL.iter().filter(|_| self.real).find(|r| r.what == what).map(|r| r.keys);
+        real.or(TABLE.iter().find(|r| r.what == what).map(|r| r.keys)).unwrap_or_default()
+    }
     pub fn key(&self, what: Do) -> bool {
-        self.keys.any_just_pressed(find(what).keys.iter().copied())
+        self.keys.any_just_pressed(self.of(what).iter().copied())
     }
     pub fn button(&self, what: Do) -> bool {
         signs(what, self.with).iter().filter_map(|s| s.button()).any(|b| self.pads.just(b))
     }
-    /// The first two keys, or the next two, and two buttons: -1 or 1 in the frame they go down.
+    /// Two keys each, and two buttons: -1 or 1 in the frame they go down.
     pub fn step(&self, what: Do) -> i32 {
         let pair = |down: &dyn Fn(usize) -> bool, i: usize| down(i + 1) as i32 - down(i) as i32;
-        let keys = find(what).keys;
+        let keys = self.of(what);
         let key = |i: usize| keys.get(i).is_some_and(|k| self.keys.just_pressed(*k));
         let pad = signs(what, self.with);
         let button = |i: usize| pad.get(i).and_then(|s| s.button()).is_some_and(|b| self.pads.just(b));
-        pair(&key, 0) + pair(&key, 2) + if pad.len() == 2 { pair(&button, 0) } else { 0 }
+        (0..keys.len() / 2).map(|i| pair(&key, i * 2)).sum::<i32>() + if pad.len() == 2 { pair(&button, 0) } else { 0 }
     }
     /// The same for keys that are held down: sides, and down and up where there are four that mean this.
     pub fn held(&self, what: Do) -> Vec2 {
-        let keys = find(what).keys;
+        let keys = self.of(what);
         let way = |i: usize| {
             let on = |i: usize| keys.get(i).is_some_and(|k| self.keys.pressed(*k)) as i32 as f32;
             on(i + 1) - on(i)
@@ -219,19 +266,24 @@ impl Row {
     }
 }
 
-/// The tables of the manual: finger or mouse, keyboard, controller.
+/// The tables of the manual: finger or mouse, keyboard, controller, and with a launch monitor.
 #[cfg(test)]
-pub fn pages() -> [String; 3] {
+pub fn pages() -> [String; 4] {
     let page = |head: &str, cells: &dyn Fn(&Row) -> String| {
         let lines = "| --- ".repeat(head.matches(" | ").count() + 1);
         let rows: Vec<_> = TABLE.iter().map(|r| format!("| {} | {} |\n", r.text, cells(r))).collect();
         format!("{head}\n{lines}|\n{}", rows.concat())
     };
     let pads = |r: &Row| Scheme::ALL.map(|w| r.buttons(w)).map(|t| if t.is_empty() { "\u{2013}".into() } else { t }).join(" | ");
+    let mut real = String::from("| With a launch monitor | Key |\n| --- | --- |\n");
+    for r in &REAL {
+        real += &format!("| {} | {} |\n", if r.what == Do::Help { "All of this on the screen" } else { r.text }, r.key);
+    }
     [
         page("| On the course | Finger or mouse |", &|r| r.hand.into()),
         page("| On the course | Keyboard |", &|r| r.key.into()),
         page("| On the course | Left stick (usual) | Right stick | Three clicks |", &pads),
+        real,
     ]
 }
 
@@ -260,6 +312,8 @@ mod tests {
             }
         }
         let keys: Vec<KeyCode> = aiming.iter().flat_map(|d| find(*d).keys).copied().collect();
+        assert!(keys.iter().enumerate().all(|(i, k)| !keys[..i].contains(k)), "{keys:?}");
+        let keys: Vec<KeyCode> = REAL.iter().flat_map(|r| r.keys).copied().collect();
         assert!(keys.iter().enumerate().all(|(i, k)| !keys[..i].contains(k)), "{keys:?}");
     }
 }

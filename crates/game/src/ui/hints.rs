@@ -20,7 +20,7 @@ pub const FOOT: f32 = 40.0;
 type Line = Vec<(&'static [Sign], &'static str)>;
 
 /// On a page.
-fn page(s: Screen, paused: bool, focus: &Focus, desk: &Desk) -> Line {
+fn page(s: Screen, (paused, help): (bool, bool), focus: &Focus, desk: &Desk) -> Line {
     let mut v: Line = Vec::new();
     let can = focus.can;
     if focus.reads.is_some() {
@@ -32,7 +32,7 @@ fn page(s: Screen, paused: bool, focus: &Focus, desk: &Desk) -> Line {
     }
     match s {
         Screen::Title => {}
-        Screen::Play if paused => v.push((&[East], if desk.help { "Back" } else { "Carry on" })),
+        Screen::Play if paused => v.push((&[East], if help { "Back" } else { "Carry on" })),
         Screen::Play => v.push((&[Start], "Menu")),
         _ => v.push((&[East], "Back")),
     }
@@ -99,7 +99,7 @@ fn shot(h: &Hud, real: bool, keys: &Keys, with: Scheme) -> Line {
             }
         }
         Stage::Aim => {
-            if !real || h.putting {
+            if !h.by_club {
                 v.push(say(Do::Swing));
             }
             v.push(match (real, with) {
@@ -148,6 +148,7 @@ pub fn show(
     mut commands: Commands,
     (t, pads, focus, desk): (Res<Theme>, Res<Pads>, Res<Focus>, Res<Desk>),
     (screen, hud, monitor, keys, me): (Res<State<Screen>>, Res<Hud>, Res<Monitor>, Res<Keys>, Res<Profile>),
+    round: Option<Res<crate::app::Round>>,
     old: Query<Entity, With<Foot>>,
     mut last: Local<Line>,
 ) {
@@ -157,9 +158,9 @@ pub fn show(
     } else if pads.gone {
         vec![(&[] as &[Sign], "The controller is gone. Connect it again, or play on with something else.")]
     } else if s != Screen::Play || hud.paused || focus.on {
-        page(s, hud.paused, &focus, &desk)
+        page(s, (hud.paused, hud.help), &focus, &desk)
     } else {
-        shot(&hud, monitor.kind != SensorKind::Off, &keys, me.settings.with)
+        shot(&hud, monitor.kind != SensorKind::Off && round.is_some_and(|r| r.real()), &keys, me.settings.with)
     };
     if *last == line && !t.is_changed() {
         return;

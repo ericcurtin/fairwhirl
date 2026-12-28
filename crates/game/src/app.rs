@@ -192,6 +192,10 @@ pub struct Settings {
     pub rule: PuttRule,
     pub short: Short,
     pub sensor: SensorKind,
+    /// From where a shot with a launch monitor is seen.
+    pub camera: SensorView,
+    /// In a group they swing on the screen though a launch monitor is there.
+    pub thumb: bool,
     pub port: u16,
     pub lan: bool,
     /// Metres from monitor to ball.
@@ -241,6 +245,7 @@ impl Settings {
     pub fn own(&mut self, o: &Settings) {
         (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
         (self.meter, self.with, self.short) = (o.meter, o.with, o.short);
+        (self.camera, self.thumb) = (o.camera, o.thumb);
         self.outfits = o.outfits.clone();
     }
 }
@@ -272,6 +277,8 @@ impl Default for Settings {
             rule: PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() },
             short: Short::Off,
             sensor: SensorKind::Off,
+            camera: SensorView::Eyes,
+            thumb: false,
             port: fairwhirl_sensors::DEFAULT_PORT,
             lan: false,
             tee_distance: None,
@@ -337,6 +344,16 @@ pub enum MeterSide {
     Right,
 }
 
+/// What the camera shows of play with a launch monitor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SensorView {
+    /// What the player's own eyes would see, then the ball.
+    #[default]
+    Eyes,
+    /// As on screen, with the golfer in front.
+    Behind,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SensorKind {
     #[default]
@@ -355,8 +372,17 @@ pub enum Mode {
     Stroke,
     /// One hole, balls without end, nothing counts towards a score.
     Practice,
+    /// Every ball from the tee of one hole, with the numbers of the last ones beside it.
+    Range,
     /// The short lesson.
     Lesson,
+}
+
+impl Mode {
+    /// One hole for as long as the player likes, and no score.
+    pub fn free(self) -> bool {
+        matches!(self, Mode::Practice | Mode::Range)
+    }
 }
 
 /// A player in a round, and the golfer they play as.
@@ -400,6 +426,10 @@ pub struct Player {
     pub tees: Tees,
     /// How often they have felt each way in this round.
     pub felt: [u32; 6],
+    /// How they want to see their real shots.
+    pub view: SensorView,
+    /// They hit real balls, where there is a launch monitor.
+    pub real: bool,
     /// How often the way of a putt may still be shown.
     pub previews: u8,
     /// The most swing help they had for a swing on screen in this round.
@@ -425,10 +455,21 @@ pub struct Round {
     /// Hole on the course, from 0.
     pub hole: usize,
     pub rule: PuttRule,
+    /// Somebody hits real balls.
     pub with_sensor: bool,
+    /// The last one last.
+    pub shots: Vec<LastShot>,
 }
 
 impl Round {
+    /// Nobody stands at the ball: whose turn it is sees with their own eyes, and swings before the screen.
+    pub fn bare(&self) -> bool {
+        self.real() && self.players.get(self.turn).is_some_and(|p| p.view == SensorView::Eyes)
+    }
+    /// Whose turn it is hits a real ball.
+    pub fn real(&self) -> bool {
+        self.with_sensor && self.players.get(self.turn).is_some_and(|p| p.real)
+    }
     /// What a player's scores are kept under: the rule of the round and their own tee.
     pub fn rule_of(&self, player: usize) -> PuttRule {
         PuttRule { tees: self.players[player].tees, ..self.rule }
@@ -460,6 +501,13 @@ pub struct Hud {
     /// The keyboard was used last.
     pub typed: bool,
     pub paused: bool,
+    /// The pause page shows the controls.
+    pub help: bool,
+    /// They were asked for in the middle of play, and lead back there.
+    pub quick: bool,
+    /// The player wants to see nothing but the picture, or no sign at the flag.
+    pub hide: bool,
+    pub no_sign: bool,
     /// From 1.
     pub hole: usize,
     pub hole_name: String,
@@ -512,6 +560,8 @@ pub struct Hud {
     /// Slope at the ball, degrees: uphill, ball above feet.
     pub slope: (f64, f64),
     pub putting: bool,
+    /// A real club does it: every shot with a launch monitor, and putts where the rule says so.
+    pub by_club: bool,
     /// Seen from above, where a finger moves the target.
     pub above: bool,
     /// The kind of shot, and how often the way of a putt may still be shown.
@@ -609,11 +659,15 @@ pub struct Here {
 pub struct Monitor {
     pub status: fairwhirl_sensors::Status,
     pub kind: SensorKind,
+    /// A shot that is hit now would be played.
+    pub armed: bool,
     pub last: Option<fairwhirl_sensors::Shot>,
     /// Why the last reading was not used, and how long ago in seconds.
     pub refused: Option<(String, f32)>,
-    /// A real shot that came while the game was still busy, and for how long it has waited.
-    pub waiting: Option<(fairwhirl_sensors::Shot, f32)>,
+    /// Real shots that came while the game was still busy, in their order. None of them is ever dropped.
+    pub waiting: std::collections::VecDeque<fairwhirl_sensors::Shot>,
+    /// The next one was said to be kept until the turn of whoever hit it.
+    pub kept: bool,
 }
 
 /// What a player can ask for. Buttons, keys and controllers all send these.
@@ -654,6 +708,20 @@ pub enum Act {
     HitWith(i32),
     /// A real ball is waiting: get to the next shot at once.
     Hurry,
+    /// Fly over the hole again.
+    Fly,
+    /// Look at the green, and back.
+    Green,
+    Putter,
+    /// The next putting rule.
+    OtherRule,
+    /// The pause page with the controls, or the round again.
+    Help,
+    /// The hole before or after, on the range.
+    Hole(i32),
+    /// Everything on the screen but the picture, and the sign at the flag: away, and back.
+    Hide,
+    Sign,
 }
 
 /// A short notice at the side of the screen.

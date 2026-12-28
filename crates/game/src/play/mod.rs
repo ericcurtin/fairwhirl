@@ -6,7 +6,7 @@ pub mod input;
 pub mod kept;
 pub mod lesson;
 pub mod pointer;
-mod steps;
+pub mod steps;
 pub use input::NUDGED;
 pub use steps::PREVIEW;
 pub mod stick;
@@ -108,7 +108,7 @@ pub struct Push {
 }
 
 /// Where and when a ball will land and stop.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Ahead {
     pub end: DVec3,
     pub end_time: f64,
@@ -116,6 +116,9 @@ pub struct Ahead {
     pub land: DVec3,
     /// From when on nothing more is decided: it only rolls out.
     pub quiet: f64,
+    /// All of its way, and when it is where.
+    pub way: Vec<Vec3>,
+    pub when: Vec<f32>,
 }
 
 /// Seconds after the landing that are always seen as they are, and metres to the flag and to water.
@@ -140,8 +143,14 @@ fn eventful(map: &HoleMap, p: DVec3) -> bool {
 impl Ahead {
     fn of(mut sim: Sim, map: &HoleMap) -> Self {
         let (mut land_time, mut quiet, mut look) = (None, 0.0f64, 0.0);
+        let (mut way, mut when) = (vec![sim.ball.pos.as_vec3()], vec![sim.time as f32]);
         while !sim.ball.phase.done() {
             sim.step(map, &mut |_| {});
+            let p = sim.ball.pos.as_vec3();
+            if p.distance(way[way.len() - 1]) > 0.05 || sim.ball.phase.done() {
+                way.push(p);
+                when.push(sim.time as f32);
+            }
             if sim.landed.is_some() && land_time.is_none() {
                 land_time = Some(sim.time);
                 quiet = sim.time + FRESH;
@@ -154,6 +163,8 @@ impl Ahead {
             }
         }
         Self {
+            way,
+            when,
             end: sim.ball.pos,
             end_time: sim.time,
             land_time: land_time.unwrap_or(sim.time),
@@ -185,6 +196,9 @@ pub struct Live {
     pub land_time: f64,
     pub land: DVec3,
     pub quiet: f64,
+    /// The whole way as it was worked out when the ball left, and when it is where.
+    pub way: Vec<Vec3>,
+    pub when: Vec<f32>,
     pub measured: Option<Reading>,
     pub before: DVec3,
     /// How the player has turned it in the air so far.
@@ -208,8 +222,10 @@ impl Live {
 
     /// A ball that sets off, with the end of its way worked out.
     pub fn new(sim: Sim, map: &HoleMap) -> Self {
-        let Ahead { end, end_time, land_time, land, quiet } = Ahead::of(sim.clone(), map);
+        let Ahead { end, end_time, land_time, land, quiet, way, when } = Ahead::of(sim.clone(), map);
         Self {
+            way,
+            when,
             path: vec![sim.ball.pos.as_vec3()],
             times: vec![0.0],
             end,
@@ -231,6 +247,11 @@ impl Live {
             spare: 0.0,
             freeze: 0.0,
         }
+    }
+
+    /// Seconds on its way, between two fixed steps too.
+    pub fn time(&self) -> f32 {
+        (self.sim.time + if self.sim.ball.phase.done() { 0.0 } else { self.spare }) as f32
     }
 
     pub fn pos(&self) -> Vec3 {
@@ -292,6 +313,12 @@ pub struct Game {
     rng: Rng,
     /// Look from above or from the green.
     pub view: u8,
+    /// The flight over the hole was asked for, and leads back to the ball.
+    again: bool,
+    /// Who plays after the ball in the air, and from what lie with what club. None inside: the hole is over.
+    pub after: Option<Option<(usize, Surface, Club)>>,
+    /// On the range club and line stay as they were for the ball before.
+    kept: bool,
     pub grid: bool,
     pub pointer: input::Pointer,
     /// The bar of a swing with a button, and whether it empties. The boost loaded without a drag, 0 to 1.
@@ -413,20 +440,34 @@ impl Game {
     }
     /// Whose shot is next: whoever is furthest from the hole.
     pub fn up_next(&self) -> Option<usize> {
+        Self::next_of(&self.plays)
+    }
+    fn next_of(plays: &[HolePlay]) -> Option<usize> {
         let far = |i: &usize| {
-            let p = &self.plays[*i];
+            let p = &plays[*i];
             if p.strokes == 0 { 1e6 - *i as f64 } else { p.to_pin() }
         };
-        (0..self.plays.len()).filter(|i| self.plays[*i].finished.is_none()).max_by(|a, b| far(a).total_cmp(&far(b)))
+        (0..plays.len()).filter(|i| plays[*i].finished.is_none()).max_by(|a, b| far(a).total_cmp(&far(b)))
     }
     /// The club that shot will start with.
     pub fn first_club(&self, turn: usize) -> Club {
-        let p = &self.plays[turn];
+        self.club_at(turn, &self.plays[turn])
+    }
+    fn club_at(&self, turn: usize, p: &HolePlay) -> Club {
         if p.lie == Surface::Green { Club::Putter } else { self.bag(turn).club_for(p.to_pin(), p.lie) }
+    }
+    /// Who will play once the ball in the air lies still, from where and with what. A real ball that is hit before that
+    /// belongs to them.
+    fn foresee(&mut self, turn: usize, rule: fairwhirl_core::round::PuttRule) {
+        let Some(l) = &self.live else { return };
+        let (mut sim, mut plays) = (l.sim.clone(), self.plays.clone());
+        sim.finish(&*self.map);
+        plays[turn].apply(&sim, l.club, &l.launch, l.heading, &*self.map, rule);
+        self.after = Some(Self::next_of(&plays).map(|t| (t, plays[t].lie, self.club_at(t, &plays[t]))));
     }
     /// Whether the last shot may be taken again.
     pub fn can_undo(&self, round: &Round) -> bool {
-        let allowed = round.plan.mode == Mode::Practice || (round.plan.mode == Mode::Stroke && round.with_sensor);
+        let allowed = round.plan.mode.free() || (round.plan.mode == Mode::Stroke && round.real());
         allowed && self.undo.is_some() && matches!(self.stage, Stage::Aim | Stage::Rest | Stage::HoleOver)
     }
     /// Where the ball is drawn.
@@ -684,6 +725,8 @@ mod tests {
                 help: None,
                 news: false,
                 facts: vec![],
+                view: default(),
+                real: true,
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {

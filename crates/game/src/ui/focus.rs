@@ -387,6 +387,12 @@ pub fn nav(
     if name && pads.woke && !desk.keys {
         desk.keys = true;
     }
+    // The keys that opened the pause page close it, too.
+    let same = if hud.help { KeyCode::F1 } else { KeyCode::KeyT };
+    if s == Screen::Play && hud.paused && keys.just_pressed(same) {
+        out.write(Tapped(Tap::Act(Act::Resume)));
+        return;
+    }
     if keys.just_pressed(KeyCode::Escape) || pads.just(B::East) || (hud.paused && pads.just(B::Start)) {
         if s == Screen::Title {
             #[cfg(target_os = "android")]
@@ -395,7 +401,7 @@ pub fn nav(
         } else if s != Screen::Play {
             out.write(Tapped(Tap::Back));
         } else if hud.paused {
-            out.write(Tapped(if desk.help { Tap::Help } else { Tap::Act(Act::Resume) }));
+            out.write(Tapped(if hud.help { Tap::Help } else { Tap::Act(Act::Resume) }));
         }
         return;
     }

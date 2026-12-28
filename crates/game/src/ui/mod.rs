@@ -25,7 +25,7 @@ use crate::world::mips::blocks;
 use crate::{
     app::{
         Act, Book, CREW, Colours, Hud, MeterSide, Mode, Monitor, Plan, Play, Profile, Round, Scheme, Screen, Seat, SensorKind,
-        Short, Stage, Toast, ToastKind, Updates,
+        SensorView, Short, Stage, Toast, ToastKind, Updates,
     },
     camera::Front,
     director::{across, upright},
@@ -117,6 +117,8 @@ pub enum Tap {
     Rule(i32),
     Fringe,
     Tees(i32),
+    /// This player of a group hits real balls, or swings on the screen.
+    Thumb(u64),
     Start,
     /// The round that was not over, or no more of it.
     CarryOn,
@@ -142,6 +144,7 @@ pub enum Tap {
 pub enum Opt {
     Units,
     Hand,
+    Camera,
     Assist,
     Quality,
     Window,
@@ -214,8 +217,6 @@ pub struct Desk {
     /// Exported players found on this device.
     pub files: Vec<std::path::PathBuf>,
     pub from: Screen,
-    /// The pause page shows the controls.
-    pub help: bool,
 }
 
 impl Desk {
@@ -273,7 +274,6 @@ impl Default for Desk {
             rule: 0,
             files: vec![],
             from: Screen::Home,
-            help: false,
         }
     }
 }
@@ -773,11 +773,11 @@ fn pages(
     (round, versions, left): (Option<Res<Round>>, Res<News>, Res<Unfinished>),
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
-    mut last: Local<(Option<Screen>, bool, u8)>,
+    mut last: Local<(Option<Screen>, (bool, bool), u8)>,
 ) {
     let s = *screen.get();
     let paused = s == Screen::Play && hud.paused;
-    let news = last.0 != Some(s) || last.1 != paused;
+    let news = last.0 != Some(s) || last.1 != (paused, hud.help);
     let live = matches!(s, Screen::Sensor) && monitor.is_changed();
     let round_new = paused && round.as_ref().is_some_and(|r| r.is_changed());
     if !(news
@@ -798,7 +798,7 @@ fn pages(
     }
     let _t = crate::pace::took("page");
     let other = last.2 != desk.tab;
-    *last = (Some(s), paused, desk.tab);
+    *last = (Some(s), (paused, hud.help), desk.tab);
     for e in &old {
         commands.entity(e).despawn();
     }
@@ -933,10 +933,7 @@ fn serve(
                 }
             }
             Tap::Quit => _ = exit.write(AppExit::Success),
-            Tap::Act(a) => {
-                desk.help &= a != Act::Resume;
-                acts.write(a);
-            }
+            Tap::Act(a) => _ = acts.write(a),
             Tap::Golfer(i) => {
                 sound = "ui_move";
                 desk.golfer = i.min(book.golfers.len() - 1);
@@ -1143,7 +1140,7 @@ fn serve(
                 desk.length = (desk.length as i32 + by).rem_euclid(LENGTHS.len() as i32) as usize;
                 desk.hole = if desk.length == 0 { 0 } else { desk.hole };
             }
-            Tap::Mode(by) => desk.mode = step(&[Mode::Stroke, Mode::Practice], desk.mode, by),
+            Tap::Mode(by) => desk.mode = step(&[Mode::Stroke, Mode::Practice, Mode::Range], desk.mode, by),
             Tap::Rule(by) => {
                 let real = monitor.kind != SensorKind::Off || me.settings.sensor != SensorKind::Off;
                 let all: Vec<Putting> = Putting::CHOICES.into_iter().filter(|p| real || *p != Putting::Real).collect();
@@ -1153,6 +1150,11 @@ fn serve(
                 me.settings.rule = rule;
                 if *screen.get() == Screen::Play {
                     acts.write(Act::Rule(rule));
+                }
+            }
+            Tap::Thumb(who) => {
+                if let Some(p) = crew.edit(&mut me, who) {
+                    p.settings.thumb = !p.settings.thumb;
                 }
             }
             Tap::Tees(by) => me.settings.rule.tees = step(&Tees::ALL, me.settings.rule.tees, by),
@@ -1168,7 +1170,7 @@ fn serve(
             Tap::Start => {
                 sound = "ui_go";
                 let (n, _) = LENGTHS[desk.length];
-                let practice = desk.mode == Mode::Practice;
+                let practice = desk.mode.free();
                 desk.tidy(&me, &crew, &line.0);
                 let mut players = desk.line.clone();
                 line.0 = players.iter().map(|s| s.who).collect();
@@ -1248,7 +1250,7 @@ fn serve(
                 }
             }
             Tap::Spin => {}
-            Tap::Help => desk.help = !desk.help,
+            Tap::Help => _ = acts.write(Act::Help),
             Tap::Update => {
                 if crate::update::press(&news) {
                     exit.write(AppExit::Success);
@@ -1279,6 +1281,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
             let all = [Short::Off, Short::Screen, Short::Always];
             s.short = step(&all[..2 + real as usize], s.short, by);
         }
+        Opt::Camera => s.camera = step(&[SensorView::Eyes, SensorView::Behind], s.camera, by),
         Opt::Assist => s.assist = step(&[Assist::Relaxed, Assist::Standard, Assist::Expert], s.assist, by),
         Opt::Quality => {
             let all = [None, Some(Tier::Lowest), Some(Tier::Low), Some(Tier::Medium), Some(Tier::High), Some(Tier::Ultra)];
@@ -1415,14 +1418,14 @@ fn toasts(
         commands.spawn((Notes, GlobalZIndex(30), pinned(col(10.0))));
         return;
     };
-    // A golfer's thoughts stand in the same corner: notices wait for the end of them.
+    // A golfer's thoughts stand in the same corner: notices wait for the end of them, and for the end of a pause.
     // At a short putt the golfer stands there, too: nobody plays with a notice for a head.
     let at_ball = *screen.get() == Screen::Play && matches!(hud.stage, Stage::Aim | Stage::Swing);
     let spot = Rect::new(t.left(), t.rim.top + 150.0, t.left() + 480.0, t.rim.top + 250.0);
     let on = |r: Rect| !Rect { min: r.min / t.unit, max: r.max / t.unit }.intersect(spot).is_empty();
     let head = at_ball && hud.face.is_some_and(on);
-    // Upright the pause page takes all of the picture.
-    let page = t.tall && hud.paused;
+    // The pause page has the picture to itself.
+    let page = play && hud.paused;
     let want = if dream.is_empty() && !head && !between && !page { Visibility::Inherited } else { Visibility::Hidden };
     seen.set_if_neq(want);
     if want == Visibility::Hidden {

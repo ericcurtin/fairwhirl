@@ -395,6 +395,10 @@ impl Plugin for StudioPlugin {
 #[derive(Resource, Default)]
 struct Reel {
     wait: f32,
+    /// Who of a group swings on the screen, from 1.
+    thumb: usize,
+    /// Shots sent over the network.
+    wired: u32,
     until: Option<Stage>,
     settle: u32,
     film: bool,
@@ -777,16 +781,23 @@ fn run(
                 _ => Putting::OnScreen,
             };
             profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees, short: false };
+            let players = seats(&mut profile, &mut roster, key("golfer").unwrap_or("juno"));
+            for (i, s) in players.iter().enumerate() {
+                if let Some(p) = roster.edit(&mut profile, s.who) {
+                    p.settings.thumb = i + 1 == reel.thumb;
+                }
+            }
             commands.insert_resource(Plan {
                 course: key("course").map_or(0, course),
                 first: knum("hole").map_or(0, |h| (h as usize).clamp(1, 18) - 1),
                 holes: knum("holes").map_or(1, |h| (h as usize).clamp(1, 18)),
                 mode: match key("mode") {
                     Some("practice") => Mode::Practice,
+                    Some("range") => Mode::Range,
                     Some("lesson") => Mode::Lesson,
                     _ => Mode::Stroke,
                 },
-                players: seats(&mut profile, &mut roster, key("golfer").unwrap_or("juno")),
+                players,
                 seed: knum("seed").map_or(7, |s| s as u64),
             });
             next.set(Screen::Play);
@@ -832,6 +843,28 @@ fn run(
                 ..default()
             });
             commands.queue(move |w: &mut World| _ = w.write_message(crate::sensor::Fire(shot)));
+        }
+        // The same numbers as a connector program sends them, over the network.
+        "wire" => {
+            let n = |i, or: f64| num(i).unwrap_or(or);
+            let port = profile.settings.port;
+            // Without numbers it only connects.
+            if words.len() < 2 {
+                wire(port, String::new());
+                return;
+            }
+            let message = format!(
+                r#"{{"DeviceID":"Script","Units":"Yards","ShotNumber":{},"APIversion":"1","BallData":{{"Speed":{},"VLA":{},"HLA":{},"TotalSpin":{},"SpinAxis":{}}},"ClubData":{{"Speed":{}}},"ShotDataOptions":{{"ContainsBallData":true,"ContainsClubData":true,"LaunchMonitorIsReady":true,"LaunchMonitorBallDetected":true,"IsHeartBeat":false}}}}"#,
+                reel.wired + 1,
+                n(1, 150.0),
+                n(2, 12.0),
+                n(3, 0.0),
+                n(4, 2600.0),
+                n(5, 0.0),
+                n(6, 105.0),
+            );
+            reel.wired += 1;
+            wire(port, message);
         }
         "mulligan" => _ = acts.write(Act::Mulligan),
         "next" => _ = acts.write(Act::Next),
@@ -1144,6 +1177,16 @@ fn run(
             if let Some(q) = key("quality") {
                 s.quality = Tier::named(q);
             }
+            if let Some(g) = knum("shown") {
+                s.camera = if g > 0.0 { crate::app::SensorView::Behind } else { crate::app::SensorView::Eyes };
+            }
+            // Who of the group swings on the screen, by place: `set thumb=2`, before `play`.
+            if let Some(n) = knum("thumb") {
+                reel.thumb = n as usize;
+            }
+            if key("sensor") == Some("open") {
+                s.sensor = crate::app::SensorKind::OpenConnect;
+            }
             if key("sensor") == Some("sim") {
                 s.sensor = crate::app::SensorKind::Simulated;
                 s.rule.putting = Putting::None;
@@ -1312,6 +1355,27 @@ fn run(
             exit.write(AppExit::Success);
         }
         w => warn!("unknown command {w}"),
+    }
+}
+
+/// Sends a line to the game's own port, as a connector program does, and keeps the line open.
+fn wire(port: u16, message: String) {
+    use std::io::{Read, Write};
+    static LINE: Mutex<Option<std::net::TcpStream>> = Mutex::new(None);
+    let Ok(mut line) = LINE.lock() else { return };
+    if line.is_none() {
+        *line = std::net::TcpStream::connect(("127.0.0.1", port)).inspect_err(|e| warn!("port {port}: {e}")).ok();
+        if let Some(mut answers) = line.as_ref().and_then(|l| l.try_clone().ok()) {
+            std::thread::spawn(move || while answers.read(&mut [0; 4096]).is_ok_and(|n| n > 0) {});
+        }
+    }
+    if let (Some(l), false) = (&mut *line, message.is_empty()) {
+        if let Ok(mut sent) = crate::eyes::SENT.lock() {
+            *sent = Some(std::time::Instant::now());
+        }
+        if let Err(e) = l.write_all(message.as_bytes()) {
+            warn!("port {port}: {e}");
+        }
     }
 }
 

@@ -3,7 +3,7 @@
 
 use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::Icon, kit::*};
 use crate::{
-    app::{Colours, MeterSide, Scheme, Screen, SensorKind, Short, Updates, today},
+    app::{Colours, MeterSide, Scheme, Screen, SensorKind, SensorView, Short, Updates, today},
     play::kept::Kept,
     sensor, splash,
     turn::{Hold, OPEN},
@@ -1303,6 +1303,8 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                         let a = if s.units == Units::Yards { format!("{:.0} ft", s.altitude / 0.3048) } else { format!("{:.0} m", s.altitude) };
                         stepper(p, t, "Height above the sea", "Where you are, for the monitor.", &a, Tap::Set(Opt::Altitude, -1), Tap::Set(Opt::Altitude, 1));
                         stepper(p, t, "Hand", "", if s.left_handed { "Left" } else { "Right" }, Tap::Set(Opt::Hand, -1), Tap::Set(Opt::Hand, 1));
+                        let camera = if s.camera == SensorView::Eyes { "First person" } else { "Behind the golfer" };
+                        stepper(p, t, "Camera with sensor", "What you would see at the ball, then the ball. From the next round on.", camera, Tap::Set(Opt::Camera, -1), Tap::Set(Opt::Camera, 1));
                     }
                     if s.sensor == SensorKind::Simulated {
                         button(p, t, Style::Main, Some(Icon::Swing), "Send a shot", Tap::Fire);

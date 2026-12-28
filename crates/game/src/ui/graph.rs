@@ -13,7 +13,7 @@ use crate::{
     world::{Loaded, Order, sky::Weather},
 };
 use bevy::app::AppExit;
-use fairwhirl_core::{Club, Ground, Surface, progress::Metric, swing::ShotKind};
+use fairwhirl_core::{Club, Ground, Surface, progress::Metric, round::Putting, swing::ShotKind};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     path::Path,
@@ -494,6 +494,149 @@ fn a_drag_aims_with_three_clicks_too() {
     }
 }
 
+/// On the range every ball lies on the tee again, with the same club and line, and all of them are listed.
+#[test]
+fn the_range_goes_on_and_on() {
+    use finger::By::Keys;
+    let mut app = hole(Mode::Range, Scheme::Left);
+    wait(&mut app, Stage::Aim);
+    (0..100).for_each(|_| app.update());
+    hand(&mut app, Keys, "key ArrowDown");
+    hand(&mut app, Keys, "key ArrowRight 0.4");
+    let see = |app: &App| {
+        let g = app.world().resource::<Game>();
+        (g.club, g.heading, g.plays[0].ball, g.plays[0].strokes)
+    };
+    let first = see(&app);
+    for n in 1..=3 {
+        for _ in 0..3 {
+            hand(&mut app, Keys, "key Space");
+            (0..20).for_each(|_| app.update());
+        }
+        wait(&mut app, Stage::Rest);
+        wait(&mut app, Stage::Aim);
+        (0..60).for_each(|_| app.update());
+        assert_eq!(see(&app), first, "ball {n}");
+        assert_eq!(app.world().resource::<Round>().shots.len(), n);
+    }
+}
+
+/// One of two hits real balls and sees with their own eyes, the other one swings on the screen, golfer and all.
+#[test]
+fn everybody_plays_their_own_way() {
+    let mut app = hole(Mode::Stroke, Scheme::Left);
+    app.world_mut().resource_mut::<crate::app::Monitor>().kind = SensorKind::Simulated;
+    let golfer = "juno".to_string();
+    let who = app.world_mut().resource_scope(|w, mut crew: Mut<Roster>| {
+        let mut me = w.resource_mut::<Profile>();
+        let who = crew.guest(&me, &golfer);
+        crew.edit(&mut me, who).unwrap().settings.thumb = true;
+        who
+    });
+    let me = app.world().resource::<Profile>().id;
+    let players = vec![Seat { who: me, golfer: "saige".into() }, Seat { who, golfer }];
+    go(&mut app, Screen::Home);
+    (0..2).for_each(|_| app.update());
+    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode: Mode::Stroke, seed: 7 });
+    go(&mut app, Screen::Play);
+    (0..2).for_each(|_| app.update());
+    wait(&mut app, Stage::Aim);
+    let see = |app: &mut App, turn: usize| {
+        app.world_mut().resource_mut::<Round>().turn = turn;
+        (0..2).for_each(|_| app.update());
+        let r = app.world().resource::<Round>();
+        (r.real(), r.bare(), app.world().resource::<Hud>().by_club)
+    };
+    assert_eq!(see(&mut app, 0), (true, true, true));
+    assert_eq!(see(&mut app, 1), (false, false, false));
+    let r = app.world().resource::<Round>();
+    assert!(r.with_sensor && r.players[0].real && !r.players[1].real);
+    // A real ball that is hit now waits for the turn of a real player, and is played then.
+    let measured = fairwhirl_sensors::Measurements { ball_speed: Some(60.0), angle: Some(12.0), ..default() };
+    let shot = fairwhirl_sensors::Shot { id: 5, source: "t", device: "t".into(), putt: false, ball_speed: 60.0, measured };
+    app.world_mut().resource_mut::<crate::app::Monitor>().waiting.push_back(shot);
+    app.add_systems(PreUpdate, crate::sensor::deliver);
+    (0..30).for_each(|_| app.update());
+    assert_eq!(app.world().resource::<crate::app::Monitor>().waiting.len(), 1);
+    assert_eq!(app.world().resource::<Game>().stage, Stage::Aim);
+    app.world_mut().resource_mut::<Round>().turn = 0;
+    (0..3).for_each(|_| app.update());
+    assert_eq!(app.world().resource::<Game>().live.as_ref().map(|l| l.launch.speed), Some(60.0));
+    // What is chosen for one stays with them when the turn goes to and fro.
+    let thumbs = |app: &mut App, id: u64| {
+        app.world_mut().resource_scope(|w, mut crew: Mut<Roster>| {
+            let mut me = w.resource_mut::<Profile>();
+            crew.turn_to(&mut me, id);
+            (me.settings.thumb, me.settings.camera)
+        })
+    };
+    app.world_mut().resource_mut::<Profile>().settings.camera = SensorView::Behind;
+    let (a, b) = (app.world().resource::<Profile>().id, if app.world().resource::<Profile>().id == me { who } else { me });
+    let first = thumbs(&mut app, b);
+    assert_eq!((first.0, first.1), (b == who, SensorView::Eyes));
+    assert_eq!(thumbs(&mut app, a), (a == who, SensorView::Behind));
+}
+
+/// With a launch monitor one key does each thing between two balls.
+#[test]
+fn keys_of_the_simulator() {
+    use finger::By::Keys;
+    let mut app = hole(Mode::Stroke, Scheme::Left);
+    wait(&mut app, Stage::Aim);
+    app.world_mut().resource_mut::<Round>().with_sensor = true;
+    (0..60).for_each(|_| app.update());
+    let club = |app: &App| app.world().resource::<Game>().club;
+    let first = club(&app);
+    hand(&mut app, Keys, "key KeyK");
+    assert_eq!(club(&app), first.step(1));
+    hand(&mut app, Keys, "key KeyI");
+    assert_eq!(club(&app), first);
+    hand(&mut app, Keys, "key KeyU");
+    assert_eq!(club(&app), Club::Putter);
+    hand(&mut app, Keys, "key KeyU");
+    assert_ne!(club(&app), Club::Putter);
+    let rule = app.world().resource::<Round>().rule.putting;
+    hand(&mut app, Keys, "key KeyU 0.1 shift");
+    assert_eq!(app.world().resource::<Round>().rule.putting, rule.next());
+    hand(&mut app, Keys, "key KeyJ");
+    assert_eq!(app.world().resource::<Game>().view, 2);
+    hand(&mut app, Keys, "key F3");
+    assert_eq!(app.world().resource::<Game>().view, 0);
+    let (now, heading) = (club(&app), app.world().resource::<Game>().heading);
+    hand(&mut app, Keys, "key KeyO");
+    assert_eq!(app.world().resource::<Game>().stage, Stage::Flyover);
+    (0..40).for_each(|_| app.update());
+    hand(&mut app, Keys, "key Space");
+    wait(&mut app, Stage::Aim);
+    assert_eq!((club(&app), app.world().resource::<Game>().heading), (now, heading), "as it was before the look");
+    let hud = |app: &App| {
+        let h = app.world().resource::<Hud>();
+        (h.paused, h.help, h.hide, h.no_sign)
+    };
+    for (key, want) in [
+        ("KeyH", (false, false, true, false)),
+        ("KeyH", (false, false, false, false)),
+        ("KeyP", (false, false, false, true)),
+        ("KeyP", (false, false, false, false)),
+        ("F1", (true, true, false, false)),
+        ("F1", (false, false, false, false)),
+        ("F1", (true, true, false, false)),
+        ("Escape", (false, false, false, false)),
+        ("KeyT", (true, false, false, false)),
+        ("KeyT", (false, false, false, false)),
+    ] {
+        hand(&mut app, Keys, &format!("key {key}"));
+        assert_eq!(hud(&app), want, "{key}");
+    }
+    // The meter is only there for putts on the screen.
+    app.world_mut().resource_mut::<Game>().club = Club::Putter;
+    for (putting, want) in [(Putting::OnScreen, false), (Putting::Real, true)] {
+        app.world_mut().resource_mut::<Round>().rule.putting = putting;
+        (0..2).for_each(|_| app.update());
+        assert_eq!(app.world().resource::<Hud>().by_club, want, "{putting:?}");
+    }
+}
+
 #[test]
 fn keys_move_the_target_and_choose_the_shot() {
     use finger::By::Keys;
@@ -593,7 +736,7 @@ fn the_back_of_a_phone() {
     let mut app = hole(Mode::Stroke, Scheme::Left);
     let back = |app: &mut App| {
         hand(app, finger::By::Keys, "key BrowserBack");
-        let help = app.world().resource::<Desk>().help;
+        let help = app.world().resource::<Hud>().help;
         (*app.world().resource::<State<Screen>>().get(), app.world().resource::<Hud>().paused, help)
     };
     wait(&mut app, Stage::Aim);
@@ -601,7 +744,7 @@ fn the_back_of_a_phone() {
     assert!(!app.world().resource::<Pads>().typed, "it is no keyboard");
     app.world_mut().write_message(Tapped(Tap::Help));
     (0..3).for_each(|_| app.update());
-    assert!(app.world().resource::<Desk>().help);
+    assert!(app.world().resource::<Hud>().help);
     assert_eq!(back(&mut app), (Screen::Play, true, false), "from the controls to the pause");
     assert_eq!(back(&mut app), (Screen::Play, false, false));
     for (from, to) in [
@@ -813,6 +956,107 @@ fn written(app: &App, dir: &Path) {
         std::thread::sleep(Duration::from_millis(50));
     }
     panic!("the round was never written");
+}
+
+/// A round with real balls goes on after the end of the program, too: with the monitor as it was, and without it on the
+/// screen. One of two may play by thumb all the time, and for them nothing changes.
+#[test]
+fn a_round_with_real_balls_is_carried_on_with() {
+    use crate::app::Monitor;
+    let root = std::env::temp_dir().join(format!("fairwhirl-real-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let fire = |app: &mut App, id: u64, speed: f64| {
+        let measured = fairwhirl_sensors::Measurements { ball_speed: Some(speed), angle: Some(13.0), ..default() };
+        let shot = fairwhirl_sensors::Shot { id, source: "t", device: "t".into(), putt: false, ball_speed: speed, measured };
+        app.world_mut().resource_mut::<Monitor>().waiting.push_back(shot);
+    };
+    let begin = |dir: &Path, kind: SensorKind| {
+        let mut app = started(dir);
+        app.add_systems(PreUpdate, crate::sensor::deliver);
+        app.world_mut().resource_mut::<Monitor>().kind = kind;
+        app
+    };
+    let (on, off) = (SensorKind::Simulated, SensorKind::Off);
+    let cases = [(1, on, on), (1, on, off), (1, off, on), (2, on, on), (2, on, off), (2, off, on)];
+    for (n, (people, before, after)) in cases.into_iter().enumerate() {
+        let what = format!("{people} players, {before:?} then {after:?}");
+        let dir = root.join(n.to_string());
+        let mut app = begin(&dir, before);
+        let mut me = Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), taught: true, ..default() };
+        me.settings.rule.putting = Putting::Real;
+        app.insert_resource(me.clone());
+        let mut players = vec![Seat { who: 5, golfer: "juno".into() }];
+        if people == 2 {
+            let mut crew = app.world_mut().resource_mut::<Roster>();
+            let who = crew.guest(&me, "saige");
+            crew.edit(&mut me, who).expect("the guest").settings.thumb = true;
+            players.push(Seat { who, golfer: "saige".into() });
+        }
+        app.insert_resource(Plan { course: 0, first: 0, holes: 3, players, mode: Mode::Stroke, seed: 7 });
+        go(&mut app, Screen::Play);
+        (0..2).for_each(|_| app.update());
+        wait(&mut app, Stage::Aim);
+        if before == on {
+            fire(&mut app, 1, 60.0);
+            if people == 1 {
+                // The second one while the first is in the air: both are strokes, on the disk too.
+                wait(&mut app, Stage::Flight);
+                (0..20).for_each(|_| app.update());
+                fire(&mut app, 2, 45.0);
+                (0..8).for_each(|_| app.update());
+            }
+        } else {
+            (0..3).for_each(|_| {
+                hand(&mut app, finger::By::Keys, "key Space");
+                (0..20).for_each(|_| app.update());
+            });
+        }
+        wait(&mut app, Stage::Rest);
+        app.update();
+        written(&app, &dir);
+        let was = tally(&app);
+        assert_eq!(was[0].1, if before == on && people == 1 { 2 } else { 1 }, "{what}");
+        let later = root.join(format!("{n}-later"));
+        copy(&dir, &later);
+        drop(app);
+
+        let mut app = begin(&later, after);
+        order(&mut app, "go Carry on");
+        while app.world().get_resource::<Game>().is_none() {
+            app.update();
+        }
+        assert_eq!(tally(&app), was, "{what}");
+        let r = app.world().resource::<Round>();
+        assert_eq!(r.with_sensor, after == on, "{what}");
+        let real: Vec<_> = r.players.iter().map(|p| p.real).collect();
+        assert_eq!(real, [true, false][..people], "{what}");
+        // Only the total of whoever plays another way from here on is no record.
+        let whole: Vec<_> = r.players.iter().map(|p| p.whole).collect();
+        assert_eq!(whole, [before == after, true][..people], "{what}");
+        assert_eq!(r.rule.putting, if after == on { Putting::Real } else { Putting::OnScreen }, "{what}");
+        // Everybody goes on in their own way until both have hit once more.
+        let mut hits = 0;
+        for id in 10..10 + people as u64 * 2 {
+            wait(&mut app, Stage::Aim);
+            let before = tally(&app);
+            if app.world().resource::<Round>().real() {
+                fire(&mut app, id, 40.0);
+            } else {
+                (0..3).for_each(|_| {
+                    hand(&mut app, finger::By::Keys, "key Space");
+                    (0..20).for_each(|_| app.update());
+                });
+            }
+            wait(&mut app, Stage::Rest);
+            app.update();
+            hits += (tally(&app) != before) as usize;
+        }
+        assert_eq!(hits, people * 2, "{what}");
+        assert!(app.world().resource::<Unfinished>().open().is_some(), "{what}");
+        drop(app);
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    std::fs::remove_dir_all(&root).ok();
 }
 
 /// A phone ends the game whenever it likes. What it had on the disk is enough to go on.

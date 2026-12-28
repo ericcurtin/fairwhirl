@@ -551,6 +551,30 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 - The game goes on by itself. If you are quicker, just hit: the next shot never waits for a celebration.
 - After some shots the course page says which tees suit you.
 
+**One key for everything.** F1 shows this list during the round.
+
+| With a launch monitor | Key |
+| --- | --- |
+| Aim | Left and right |
+| Longer club, shorter club | I and K, or up and down |
+| Putter, and back | U |
+| Next putting rule | Shift with U |
+| Caddie's club and line | C |
+| Fly over the hole | O |
+| Look at the green, and back | J or F3 |
+| Look from above, at the green, and back | V |
+| Slope of the green | G or Y |
+| Mulligan: hit it again | M |
+| Go to the next ball | Space or Enter |
+| Replay | R, after the shot |
+| The other place to drop after water | X |
+| Scorecard, and back | T |
+| Sign at the flag, on or off | P |
+| Nothing but the picture, and back | H |
+| The hole before or after, on the range | 9 and 0 |
+| All of this on the screen | F1 |
+| Pause | Esc |
+
 **Putting** starts as **No putting**: reach the green, and fair putts are added. Every other rule is there too.
 
 **Warming up:** choose **Practice**. It is one hole, not a driving range, with the same numbers.
@@ -564,6 +588,7 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 | Monitor to ball | The distance you measured, for monitors that want to know |
 | Height above the sea | Where you really are, for the monitor |
 | Hand | Right or left |
+| Camera with sensor | **First person** shows what you would see at the ball, then the ball. **Behind the golfer** is the view of play on screen |
 | Wind | As on the course, none, or your own |
 | Temperature | Warm air lets the ball fly further |
 | Altitude | Of the course you want to feel like |

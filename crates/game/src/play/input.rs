@@ -163,11 +163,29 @@ pub fn read(
 
     // Keys that work at any time.
     let with = profile.settings.with;
-    let hands = Hands { keys: &keys, pads: &pads, with };
+    let hands = Hands { keys: &keys, pads: &pads, with, real: round.real() };
     let pad = |b: GamepadButton| pads.just(b);
     let menu = busy.as_ref().is_some_and(|b| b.1);
     if hands.just(Do::Menu) || pad(GamepadButton::Select) {
         acts.write(Act::Pause);
+    }
+    if round.real() {
+        let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+        let putter = if shift { Act::OtherRule } else { Act::Putter };
+        let all = [
+            (Do::Putter, putter),
+            (Do::Fly, Act::Fly),
+            (Do::Green, Act::Green),
+            (Do::Card, Act::Pause),
+            (Do::Help, Act::Help),
+            (Do::Hide, Act::Hide),
+            (Do::Pin, Act::Sign),
+        ];
+        let hole = hands.step(Do::Hole);
+        if hole != 0 {
+            acts.write(Act::Hole(hole));
+        }
+        acts.write_batch(all.into_iter().filter(|(what, _)| hands.key(*what)).map(|(_, a)| a));
     }
     let tapped = mouse.just_released(MouseButton::Left) || touches.iter().any(|t| t.phase == TouchPhase::Ended);
     let height = window.single().map_or(800.0, |w| measure(w.size()));
@@ -290,6 +308,7 @@ pub fn read(
 
     // With a launch monitor the real club swings, except for putts on screen.
     let real = monitor.kind != SensorKind::Off
+        && round.real()
         && !(g.club == Club::Putter && round.rule.putting != fairwhirl_core::round::Putting::Real);
 
     // The button alone does not swing with a stick: the meter shows what does.
@@ -332,7 +351,7 @@ pub fn read(
             let pace = if g.club == Club::Putter { 1.5 } else { 8.0 + 30.0 * k.moving.min(1.2) };
             acts.write(Act::Far((way * dt * pace) as f64));
         }
-        if hands.just(Do::Kind) {
+        if hands.just(Do::Kind) && !round.real() {
             acts.write(if g.club == Club::Putter { Act::Preview } else { Act::Kind });
         } else if hands.key(Do::Preview) {
             acts.write(Act::Preview);

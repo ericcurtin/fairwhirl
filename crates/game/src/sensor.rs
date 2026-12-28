@@ -2,8 +2,8 @@
 //! Connects the launch monitor to the round.
 
 use crate::{
-    app::{Act, Book, Mode, Monitor, Profile, Round, SensorKind, Stage},
-    play::{Game, Guess, Reading},
+    app::{Act, Book, Monitor, Profile, Round, SensorKind, Stage, Toast, ToastKind},
+    play::{Game, Guess, Motion, Reading},
 };
 use bevy::prelude::*;
 use fairwhirl_core::{
@@ -116,8 +116,13 @@ fn manage(
         // In the menus every shot is a test.
         _ => (true, Club::Iron7, false),
     };
+    if monitor.armed != armed {
+        monitor.armed = armed;
+    }
+    // The monitor hands over what is kept, too.
+    let keeps = round.as_ref().is_some_and(|r| r.with_sensor && keeps(game.as_deref(), r));
     let want = Setup {
-        armed,
+        armed: armed || keeps,
         club,
         putting,
         hand: if s.left_handed { Hand::Left } else { Hand::Right },
@@ -154,7 +159,7 @@ fn poll(mut run: ResMut<Running>, mut monitor: ResMut<Monitor>, round: Option<Re
                 run.seen = Some(shot.id);
                 monitor.refused = None;
                 if round.is_some() {
-                    monitor.waiting = Some((shot.clone(), 0.0));
+                    monitor.waiting.push_back(shot.clone());
                 }
                 monitor.last = Some(shot);
             }
@@ -162,21 +167,39 @@ fn poll(mut run: ResMut<Running>, mut monitor: ResMut<Monitor>, round: Option<Re
     }
 }
 
-/// Plays the shot that came in. A real ball never waits for a celebration, a scorecard
-/// or a flyover: they give way to it.
+/// Plays the shot that came in. A real ball never waits for a celebration, a scorecard, a flyover or the ball before it:
+/// they give way to it, and that ball is played to its end at once. None is ever thrown away: more than one are played in
+/// their order, and one that is hit when somebody else swings on the screen is kept until it is the turn of a real ball.
 pub fn deliver(
     mut monitor: ResMut<Monitor>,
     mut game: Option<ResMut<Game>>,
     round: Option<Res<Round>>,
     book: Res<Book>,
     mut profile: ResMut<Profile>,
-    time: Res<Time>,
-    mut acts: MessageWriter<Act>,
+    (mut acts, mut toasts): (MessageWriter<Act>, MessageWriter<Toast>),
 ) {
-    let Some((shot, waited)) = monitor.bypass_change_detection().waiting.take() else { return };
-    let Some(r) = &round else { return };
+    let monitor = monitor.bypass_change_detection();
+    let Some(r) = &round else {
+        monitor.waiting.clear();
+        return;
+    };
+    if monitor.waiting.is_empty() {
+        return;
+    }
+    if let Some(g) = &game
+        && !r.real()
+        && matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight)
+    {
+        if !std::mem::replace(&mut monitor.kept, true) {
+            let text = format!("It counts as the next real shot. Now it is {}'s turn.", r.players[r.turn].name);
+            toasts.write(Toast { kind: ToastKind::Note, title: "Ball kept".into(), text });
+        }
+        return;
+    }
+    monitor.kept = false;
     if let Some(g) = &mut game
         && g.stage == Stage::Aim
+        && let Some(shot) = monitor.waiting.pop_front()
     {
         let style = book.golfer(&r.players[r.turn].golfer).style;
         let guess = guess(&shot, g, r.turn, profile.progress.pace);
@@ -188,12 +211,13 @@ pub fn deliver(
         g.club = guess.club;
         g.guess = Some(guess);
         g.commit(strike, Some(reading), style);
+        if r.bare() {
+            // Nobody has to swing first: the ball is on its way in this very frame.
+            g.motion = Motion::Down(0.0, 1.0);
+        }
         acts.write(Act::Resume);
-    } else if waited < 30.0 {
-        acts.write(Act::Hurry);
-        monitor.waiting = Some((shot, waited + time.delta_secs()));
     } else {
-        monitor.refused = Some(("The game was not ready for that shot. Please hit it again.".into(), 0.0));
+        acts.write(Act::Hurry);
     }
 }
 
@@ -226,27 +250,43 @@ fn guess(shot: &Shot, g: &Game, turn: usize, pace: Option<f64>) -> Guess {
     }
 }
 
-/// Whether a real shot would be played now, the club to suggest, and whether it is a putt.
-/// Between shots it is, so nobody has to wait for the game.
+/// Whether a real shot would be played now, the club to suggest, and whether it is a putt. Between shots it is, and while
+/// the last ball is still on its way, so nobody has to wait for the game.
 fn ready(g: Option<&Game>, r: &Round) -> (bool, Club, bool) {
-    let more = r.plan.mode == Mode::Practice || r.players[0].card.holes.len() < r.plan.holes;
-    let Some(g) = g else { return (more, Club::Driver, false) };
+    let played = r.players[0].card.holes.len();
+    let more = |now: usize| r.plan.mode.free() || played + now < r.plan.holes;
+    let Some(g) = g else { return (more(0), Club::Driver, false) };
     let real = r.rule.putting == Putting::Real;
-    let at = |turn: usize, club: Club| {
-        let lie = g.play(turn).lie;
-        // On the green only the putts on the screen are not hit with a real club.
-        let waits = real || lie != Surface::Green || club != Club::Putter;
+    let at = |turn: usize, lie: Surface, club: Club| {
+        // On the green only the putts on the screen are not hit with a real club, and in a group some never use one.
+        let waits = r.players[turn].real && (real || lie != Surface::Green || club != Club::Putter);
         (waits, club, real && matches!(lie, Surface::Green | Surface::Fringe))
     };
+    let over = (more(g.booked[0].is_none() as usize), Club::Driver, false);
     match g.stage {
-        Stage::Aim => at(r.turn, g.club),
+        Stage::Aim => at(r.turn, g.play(r.turn).lie, g.club),
         Stage::Rest | Stage::Replay | Stage::Flyover if g.over.is_none() => match g.up_next() {
-            Some(t) => at(t, g.first_club(t)),
-            None => (more, Club::Driver, false),
+            Some(t) => at(t, g.play(t).lie, g.first_club(t)),
+            None => over,
         },
-        Stage::HoleOver | Stage::Replay | Stage::Loading => (more, Club::Driver, false),
+        Stage::HoleOver | Stage::Replay | Stage::Loading => over,
+        Stage::Flight => match g.after {
+            Some(Some((turn, lie, club))) => at(turn, lie, club),
+            Some(None) => over,
+            None => (false, g.club, false),
+        },
         _ => (false, g.club, false),
     }
+}
+
+/// Whether a ball that is hit now is kept, because somebody else swings on the screen first.
+fn keeps(g: Option<&Game>, r: &Round) -> bool {
+    let Some(g) = g else { return false };
+    let aside = !r.real()
+        || g.up_next().is_some_and(|t| !r.players[t].real)
+        || matches!(g.after, Some(Some((t, ..))) if !r.players[t].real);
+    let later = r.players.iter().zip(&g.plays).any(|(p, h)| p.real && h.finished.is_none());
+    aside && (later || r.players[0].card.holes.len() + 1 < r.plan.holes)
 }
 
 /// How far the next shot has to the flag, once the ball it is played from lies still.
@@ -319,5 +359,29 @@ mod tests {
             (60.0, 14.0, -2.0, 3100.0, 5.0)
         );
         assert_eq!(r.guessed, [false, false, false, true, false]);
+    }
+
+    /// "Ready" is only said when a shot would be played.
+    #[test]
+    fn ready_only_when_a_shot_counts() {
+        use crate::play::steps::tests::app;
+        let mut app = app(true, None);
+        app.init_resource::<Running>().add_message::<Fire>();
+        app.world_mut().resource_mut::<Profile>().settings.sensor = SensorKind::Simulated;
+        for (stage, want) in
+            [(Stage::Aim, true), (Stage::Swing, false), (Stage::Flight, false), (Stage::Rest, true), (Stage::Flyover, true)]
+        {
+            app.world_mut().resource_mut::<Game>().stage = stage;
+            app.world_mut().run_system_cached(manage).unwrap();
+            assert_eq!(app.world().resource::<Monitor>().armed, want, "{stage:?}");
+        }
+        // In the air once it is known who plays on: a ball that is hit now counts. After the last ball of the round none does.
+        app.world_mut().resource_mut::<Round>().plan.holes = 1;
+        for (after, want) in [(Some((0, Surface::Fairway, Club::Iron7)), true), (None, false)] {
+            let mut g = app.world_mut().resource_mut::<Game>();
+            (g.stage, g.after) = (Stage::Flight, Some(after));
+            app.world_mut().run_system_cached(manage).unwrap();
+            assert_eq!(app.world().resource::<Monitor>().armed, want, "{after:?}");
+        }
     }
 }

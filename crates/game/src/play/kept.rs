@@ -83,6 +83,9 @@ pub struct Person {
     news: bool,
     #[serde(default)]
     facts: Vec<(Stamp, Fact)>,
+    /// They hit real balls, where there is a launch monitor. Before groups could be mixed everybody did.
+    #[serde(default = "yes")]
+    real: bool,
     /// Guests have no file of their own.
     #[serde(default)]
     guest: Option<Box<Profile>>,
@@ -91,6 +94,10 @@ pub struct Person {
     play: Option<HolePlay>,
     #[serde(default)]
     clean: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// The round to carry on with, if there is one.
@@ -130,6 +137,7 @@ impl Kept {
             help: p.help,
             news: p.news,
             facts: p.facts.clone(),
+            real: p.real,
             guest: find(p.who).filter(|o| o.guest).map(Box::new),
             play: (!done).then(|| play.clone()),
             clean: done || *clean,
@@ -198,6 +206,9 @@ impl Kept {
                 help: p.help,
                 news: p.news,
                 facts: p.facts.clone(),
+                real: p.real,
+                // As they want to see it now.
+                view: o.settings.camera,
             });
         }
         all
@@ -392,7 +403,8 @@ pub mod tests {
         assert!(notes.is_empty(), "{notes:?}");
         assert_eq!(k.words(), "Hole 2  \u{b7}  +1");
         let (mut me, mut roster) = (Profile { id: 5, name: "Eric".into(), ..default() }, Roster::default());
-        assert_eq!(k.people(&mut me, &mut roster)[0].card.holes[0].score, 5);
+        let p = &k.people(&mut me, &mut roster)[0];
+        assert_eq!((p.card.holes[0].score, p.real), (5, true), "a monitor counted for everybody then");
         assert_eq!(k.plan(&book()).unwrap().holes, 18);
     }
 

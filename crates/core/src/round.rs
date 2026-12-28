@@ -32,6 +32,10 @@ pub const TWO_PUTTS: f64 = 18.0;
 impl Putting {
     pub const CHOICES: [Putting; 6] =
         [Putting::None, Putting::AlwaysOne, Putting::AlwaysTwo, Putting::Gimme(3.0), Putting::OnScreen, Putting::Real];
+    pub fn next(self) -> Self {
+        let at = Self::CHOICES.iter().position(|p| *p == self).unwrap_or(0);
+        Self::CHOICES[(at + 1) % Self::CHOICES.len()]
+    }
     pub fn label(self) -> &'static str {
         match self {
             Putting::None => "No putting",

@@ -104,7 +104,7 @@ impl Plugin for OpeningPlugin {
             let turn = whole_shapes.after(prepare_assets::<GpuImage>).before(prepare_assets::<RenderMesh>);
             r.add_systems(Render, turn.in_set(RenderSystems::PrepareAssets));
             r.init_resource::<Whole>().add_systems(ExtractSchedule, |mut w: ResMut<Whole>| w.0 = WHOLE.load(Ordering::Relaxed));
-            r.add_systems(Render, frames.in_set(RenderSystems::Cleanup));
+            r.add_systems(Render, (frames, crate::eyes::told).in_set(RenderSystems::Cleanup));
         }
     }
 }

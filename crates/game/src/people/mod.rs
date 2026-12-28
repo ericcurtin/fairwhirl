@@ -771,7 +771,7 @@ fn act(
                     a.skel = Some(skel);
                     continue;
                 };
-                let on = i == round.turn;
+                let on = i == round.turn && (!round.bare() || crate::eyes::comes(g, round));
                 if *vis != if on { Visibility::Inherited } else { Visibility::Hidden } {
                     *vis = if on { Visibility::Inherited } else { Visibility::Hidden };
                 }
@@ -930,7 +930,7 @@ fn act(
                 let f = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
                 let line = caddie::Line::new(ball, f, left);
                 let mine = book.golfer(&round.players[round.turn].golfer).caddie == a.id;
-                if !mine {
+                if !mine || round.bare() && !crate::eyes::comes(g, round) {
                     a.caddie = None;
                     *vis = Visibility::Hidden;
                     a.skel = Some(skel);
