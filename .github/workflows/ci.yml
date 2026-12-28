@@ -235,7 +235,7 @@ jobs:
 
   # Skipped unless every job above is green.
   publish:
-    needs: [version, checks, drill, licences, build, windows-arm64]
+    needs: [version, checks, drill, small, licences, build, windows-arm64]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60

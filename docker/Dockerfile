@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 ENV RUSTUP_HOME=/opt/rustup CARGO_INSTALL_ROOT=/usr/local
 RUN curl -fsSL https://sh.rustup.rs | CARGO_HOME=/opt/cargo sh -s -- -y --profile minimal --default-toolchain 1.97.1 \
-      -c clippy -c rustfmt -t x86_64-pc-windows-gnu -t aarch64-linux-android \
+      -c clippy -c rustfmt -t x86_64-pc-windows-gnu -t aarch64-linux-android -t aarch64-unknown-none \
     && ln -s /opt/cargo/bin/* /usr/local/bin/
 RUN CARGO_HOME=/tmp/ch cargo install --locked cargo-deny cargo-ndk && rm -rf /tmp/ch
 ENV CARGO_HOME=/cargo CARGO_TARGET_DIR=/target HOME=/tmp/home
