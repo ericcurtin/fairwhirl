@@ -89,6 +89,9 @@ impl fmt::Display for Reject {
 
 /// Slowest ball counted, m/s. A short chip is about 3.
 const MIN_SPEED: f64 = 1.5;
+/// What a putt has when nobody measured it, rpm. Measured ones have next to none: 47 back to 42 forward with ten
+/// putters, 26 forward for a professional. Sources in `core/tests/putts.rs`.
+const PUTT_SPIN: f64 = 0.0;
 /// The same on the green, where a real putt is waited for.
 const MIN_PUTT: f64 = 0.2;
 
@@ -167,7 +170,14 @@ impl Shot {
             (Some(f), None) => f,
             _ => 0.0,
         });
-        let spin = m.spin.unwrap_or(if self.putt { putter.spin } else { usual.spin });
+        // A spin that was worked out and not seen says nothing about a putt.
+        let spin = match m.spin.filter(|_| !(self.putt && m.spin_estimated)) {
+            // The total has no sign. A putt can also leave the face rolling forward.
+            Some(s) if self.putt && m.backspin.is_some_and(|b| b < 0.0) => -s,
+            Some(s) => s,
+            None if self.putt => PUTT_SPIN,
+            None => usual.spin,
+        };
         // The axis tips by the face-to-path angle over the spin loft.
         let axis = m.axis.unwrap_or(match (m.face, m.path) {
             (Some(f), Some(p)) if !self.putt => {
@@ -239,6 +249,21 @@ mod tests {
     }
     fn ball(speed: f64) -> Measurements {
         Measurements { ball_speed: Some(speed), ..Default::default() }
+    }
+
+    /// A putt without a measured spin has that of usual putts, and one that rolls forward keeps its sign.
+    #[test]
+    fn the_spin_of_a_putt() {
+        let spin = |spin, backspin, spin_estimated| {
+            let measured =
+                Measurements { ball_speed: Some(2.8), angle: Some(2.0), spin, backspin, spin_estimated, ..Default::default() };
+            Shot { id: 1, source: "t", device: "t".into(), putt: true, ball_speed: 2.8, measured }.reading().launch.spin
+        };
+        assert_eq!(spin(None, None, false), PUTT_SPIN);
+        assert_eq!(spin(Some(900.0), None, true), PUTT_SPIN);
+        assert_eq!(spin(Some(40.0), Some(40.0), false), 40.0);
+        assert_eq!(spin(Some(40.0), Some(-40.0), false), -40.0);
+        assert_eq!(spin(Some(0.0), None, false), 0.0);
     }
 
     #[test]

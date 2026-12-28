@@ -11,7 +11,7 @@ pub struct Launch {
     pub angle: f64,
     /// Degrees right of the aim line.
     pub direction: f64,
-    /// Total spin, rpm.
+    /// Total spin, rpm. Less than none is a ball that rolls forward from the start.
     pub spin: f64,
     /// Degrees the spin axis tips to the right. Positive curves right.
     pub axis: f64,
@@ -24,7 +24,7 @@ impl Launch {
         r(self.speed, 0.0, 105.0)
             && r(self.angle, -20.0, 80.0)
             && r(self.direction, -60.0, 60.0)
-            && r(self.spin, 0.0, 15_000.0)
+            && r(self.spin, -5000.0, 15_000.0)
             && r(self.axis, -90.0, 90.0)
     }
     /// Start velocity (m/s) and spin (rad/s) for an aim heading.

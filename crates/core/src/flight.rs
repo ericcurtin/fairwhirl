@@ -31,6 +31,8 @@ const TRICKLE: f64 = 0.7;
 const LOW: f64 = 1.2;
 /// After so many low hops in a row, some seven seconds, the grass has it and it rolls. Our own number.
 const HOPS: u32 = 60;
+/// Share of its grip with which grass brakes a ball that has landed and still spins back.
+const SKID: f64 = 0.55;
 /// No shot runs longer than this.
 const LIMIT: f64 = 60.0;
 
@@ -179,6 +181,8 @@ pub struct Sim {
     pub twist: f64,
     /// How long it has been knocking about on roofs and against walls.
     knocks: u32,
+    /// Share of the grass's grip that brakes a ball which slides along the ground: all of it until a measured one rolls.
+    skid: f64,
 }
 
 impl Sim {
@@ -205,7 +209,19 @@ impl Sim {
             hops: 0,
             twist: 1.0,
             knocks: 0,
+            skid: SKID,
         }
+    }
+
+    /// A ball that was measured. One that sets off along the ground slides with the spin it has, until the grass has
+    /// made it roll: from no spin that takes 2/7 of its speed. Real putts do so, see `tests/putts.rs`.
+    /// On the screen putts roll at once, and their strength is chosen for that.
+    pub fn measured(start: DVec3, launch: Launch, heading: f64, air: Air, cup: Option<DVec2>) -> Self {
+        let mut s = Self::new(start, launch, heading, air, cup);
+        if s.ball.phase == Phase::Rolling {
+            (s.ball.spin, s.skid) = (launch.vectors(heading).1, 1.0);
+        }
+        s
     }
 
     pub fn carry(&self) -> f64 {
@@ -480,10 +496,16 @@ impl Sim {
         // Leftover backspin skids and can draw the ball back.
         let slip = v - self.ball.spin.cross(n) * RADIUS;
         let slip = slip - n * slip.dot(n);
-        let sliding = slip.length() > 0.12;
+        // A measured ball slides to the very end, or how far it goes would climb in stairs.
+        let first = self.skid > SKID;
+        let sliding = slip.length() > if first { 1e-9 } else { 0.12 };
+        if first && (!sliding || feel.grip * self.skid * G * STEP >= slip.length() * 2.0 / 7.0) {
+            self.skid = SKID;
+        }
         if sliding {
             let dir = slip.normalize();
-            let push = (feel.grip * 0.55 * G * STEP).min(slip.length() * 2.0 / 7.0);
+            let grip = if first { feel.grip } else { feel.grip * SKID };
+            let push = (grip * G * STEP).min(slip.length() * 2.0 / 7.0);
             v += pull * STEP - dir * push;
             self.ball.spin += n.cross(dir) * push / (0.4 * RADIUS);
         } else {

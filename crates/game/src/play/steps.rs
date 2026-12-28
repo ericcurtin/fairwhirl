@@ -320,7 +320,8 @@ impl Game {
             (Surface::Tee, None) if self.club != Club::Putter => tee_height(self.club),
             _ => 0.0,
         };
-        let mut sim = Sim::new(start + DVec3::Y * lift, launch, self.heading, self.air, Some(self.map.pin));
+        let set_off = if measured.is_some() { Sim::measured } else { Sim::new };
+        let mut sim = set_off(start + DVec3::Y * lift, launch, self.heading, self.air, Some(self.map.pin));
         sim.turf = self.turf;
         sim.twist = if measured.is_some() { 0.0 } else { strike.spare() };
         (self.pushes, self.ahead, self.stale) = (Vec::new(), None, false);
@@ -1603,6 +1604,22 @@ mod tests {
                 assert!((l.speed / 58.3 - lie.feel().speed).abs() < 1e-12);
             }
         }
+    }
+
+    /// A real putt slides first, so it needs more speed than one on the screen.
+    #[test]
+    fn a_real_putt_slides_and_one_on_the_screen_rolls() {
+        let spin = |sensor: bool| {
+            let mut a = app(sensor, None);
+            let mut g = a.world_mut().resource_mut::<Game>();
+            g.club = Club::Putter;
+            let l = Launch { speed: 2.0, ..default() };
+            let r = sensor.then_some(Reading { launch: l, club_speed: None, path: None, face: None, guessed: [false; 5] });
+            g.launch(l, Contact::Good, &Strike::default(), r, 0);
+            let sim = &g.live.as_ref().unwrap().sim;
+            sim.ball.spin.length()
+        };
+        assert!(spin(true) == 0.0 && spin(false) > 90.0, "{} {}", spin(true), spin(false));
     }
 
     /// A push in the air belongs to its moment and not to the frame it came in.
