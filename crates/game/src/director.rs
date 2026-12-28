@@ -976,8 +976,11 @@ pub fn close(map: &HoleMap, body: Vec3, (f, r): (Vec3, Vec3), angle: f32, tall: 
     // The feet stay in, with room above the head for a raised arm.
     let look = body + Vec3::Y * (tall * 0.60);
     // Upright there is less width for arms.
-    let fov = if upright(wide) { 0.80 } else { 0.62 };
-    View { eye: clear(map, body + Vec3::Y * 1.2, eye), look, fov }
+    let fov: f32 = if upright(wide) { 0.80 } else { 0.62 };
+    let eye = clear(map, body + Vec3::Y * 1.2, eye);
+    // Leaves or a wall may have sent it nearer: the head stays in, with the hair on it.
+    let head = (look - eye).angle_between(body + Vec3::Y * (tall * 1.14) - eye);
+    View { eye, look, fov: fov.max(head * 2.12) }
 }
 
 fn replay(g: &Game, now: View) -> (Kind, View, f32) {
@@ -1049,6 +1052,37 @@ mod tests {
     use super::*;
     use fairwhirl_core::{Air, Rng, Sim, flight::STEP};
     use glam::Vec3Swizzles;
+
+    /// Whoever is looked at after a shot has a head, also where leaves or a wall send the camera nearer.
+    #[test]
+    fn nobody_is_cut_at_the_neck() {
+        let c = &fairwhirl_content::courses()[0];
+        let (mut all, mut near) = (0, 0);
+        for (h, hole) in c.holes.iter().enumerate() {
+            let map = HoleMap::new(hole, fairwhirl_content::hole_seed(c, h), 0);
+            let mut r = Rng::new(h as u64 + 3);
+            for i in 0..500 {
+                let far = if i % 2 == 0 { 35.0 } else { 160.0 };
+                let p = map.pin + glam::DVec2::new(r.range(-far, far), r.range(-far, far));
+                if map.water(p.x, p.y).is_some() || map.out_of_bounds(p.x, p.y) {
+                    continue;
+                }
+                let d = (map.pin - p).normalize();
+                let f = Vec3::new(d.x as f32, 0.0, d.y as f32);
+                let right = Vec3::new(-f.z, 0.0, f.x);
+                let body = Vec3::new(p.x as f32, map.height(p.x, p.y) as f32, p.y as f32) - right * 0.75;
+                for wide in [2.28, 0.44] {
+                    let v = close(&map, body, (f, right), turned(false, 1.0), 1.75, wide);
+                    let (way, head) = (v.look - v.eye, body + Vec3::Y * 1.95 - v.eye);
+                    assert!(way.angle_between(head) < v.fov * 0.49, "hole {} at {p}: no head, {:.1} m away", h + 1, way.length());
+                    all += 1;
+                    near += (v.eye.distance(body) < 3.3) as u32;
+                }
+            }
+        }
+        println!("{all} places, {near} of them near");
+        assert!(near > 20);
+    }
 
     /// Frames of any length show the ball at the same place on the screen.
     #[test]
