@@ -132,7 +132,7 @@ def villa_a(g):
     m = C("cream"); W = [dict(at=(-13, 1, 7, 9), h=3.3, own={"f": arcade(20, 5)[2:] + [dict(x=2.6, z=.12, w=1.5, h=2.25, kind="french", trim=TRIM), dict(x=6.0, z=.12, w=1.5, h=2.25, kind="french", trim=TRIM)]}), dict(at=(5, -9, 13, 9), h=3.3), dict(at=(3.4, 1.6, 9.6, 8.4), h=6.0, roof="hip")]
     villa(g, W, m, sh="brown"); stack(g, -8.5, 5.6, 6.3, mat=m); stack(g, 13.1, -3.5, 5.6, 1.0, 1.5, m)
     yard(g, (-12.97, -8.6), (5, -8.6), mat=m, gate=10.5); yard(g, (-13, 1), (-13, -8.57), mat=m); terrace(g, -12.7, -8.4, 5, 1)
-; [pot(g, x, -.1, .1, .3, "lemon", .5, .5) for x in (-10.9, -5.2) if not g.far]
+    [pot(g, x, -.1, .1, .3, "lemon", .5, .5) for x in (-10.9, -5.2) if not g.far]
 @piece
 def villa_b(g):
     """White walls, clay tiles: a long middle with gables of two wings to the front, a pergola between them. 29 x 17."""
