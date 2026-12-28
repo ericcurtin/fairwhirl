@@ -47,7 +47,6 @@ fn texts(target: &str) -> Result<Vec<(String, Vec<u8>)>> {
     for f in ["LICENSE", "NOTICE", "THIRD_PARTY.md", "assets.toml"] {
         v.push((f.to_string(), read(&root().join(f))?));
     }
-    v.push(("OFL.txt".into(), read(&root().join("packaging/OFL.txt"))?));
     v.push(("LICENCES.txt".into(), notices::texts(target)?.into_bytes()));
     Ok(v)
 }

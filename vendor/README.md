@@ -1,6 +1,6 @@
 # Changed copies of other people's crates
 
-Both are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2.0, licence texts inside). Every file has a licence line on top. They go when Bevy does these things itself.
+All are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2.0, licence texts inside). Every file has a licence line on top. They go when Bevy does these things itself.
 
 `bevy_shader`, changed in `src/shader_cache.rs`, new `src/finished.rs` and `src/cost.rs`:
 
@@ -18,5 +18,11 @@ Both are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2
 - `PrepareNextFrameAssets::waiting` in `src/render_asset.rs` tells how many wait;
 - `WgpuSettings::fit` lets the game take less than the graphics card offers, once it is known;
 - `SurfaceData::surface` in `src/view/window/mod.rs` gives the surface of the window to the game.
+
+`bevy_text`, changed in `src/font_atlas.rs`:
+
+- the empty picture for letters of a new size is made at once and not byte by byte, which took three quarters of the time of a new page's letters;
+- small letters get a picture of 256 by 256 dots and not 512.
+- its replacement font is left out, also with the feature `default_font`, and the tests that need it do not build. The game brings its own.
 
 Tests: `cargo test --manifest-path vendor/bevy_shader/Cargo.toml`.

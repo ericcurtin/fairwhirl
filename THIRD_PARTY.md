@@ -15,7 +15,6 @@ Launch monitor support:
 
 ## Inside the engine
 
-- Fira Mono (subset, the engine's built-in font): Copyright 2012-2015 The Mozilla Foundation and Telefonica S.A., SIL Open Font License 1.1, text in `packaging/OFL.txt`.
 - Some of Bevy's shaders come from others under MIT, BSD or Apache-2.0 licences. Their notices are in `LICENCES.txt`.
 
 ## Courses
