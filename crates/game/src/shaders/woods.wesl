@@ -89,7 +89,6 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
 @if(GLOW) {
     // As bright as the models, measured from all sides. Trunks stand in the shade of their crown.
     pbr.material.base_color = vec4(pbr.material.base_color.rgb * mix(0.85, 0.68, bark), 1.0);
-    pbr.material.reflectance = vec3(0.28);
     pbr.diffuse_occlusion *= 0.80;
 }
     var out: FragmentOutput;

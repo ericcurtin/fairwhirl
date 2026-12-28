@@ -132,7 +132,7 @@ fn a_packed_course_is_the_same_land() {
     // A finer piece on the first green, and one tree beside the first fairway.
     let hill = |p: DVec2| 20.0 + p.x * 0.012 + (p.y * 0.01).sin() * 2.0;
     f.land.fine.push(Grid::new(DVec2::new(-400.0, -460.0), 0.25, 161, 161, hill));
-    f.plants.push(Plant { kind: "oak".into(), at: DVec2::new(-250.0, -412.0), height: 12.0, turn: 90.0, low: false });
+    f.plants.push(Plant { kind: "oak_b".into(), at: DVec2::new(-250.0, -412.0), height: 12.0, turn: 90.0, low: false });
     f.buildings.push(Building { model: "bench".into(), at: DVec2::new(-30.0, -455.0), turn: 270.0, size: 1.0 });
     guess::fill(&mut f);
     let bytes = pack::pack(&f).unwrap();
@@ -171,6 +171,10 @@ fn a_packed_course_is_the_same_land() {
     assert_eq!((m.plants.len(), m.sites.len(), m.solids.len()), (1, 1, 1));
     let tree = m.plants[0].pos;
     assert!(m.post(tree + glam::DVec3::Y).is_some() && b.out(DVec2::new(tree.x, tree.z)).distance(f.plants[0].at) < 0.01);
+    // The second shape, and its lee side south on the property, whichever way the hole goes.
+    let t = &m.plants[0];
+    let lee = b.out(DVec2::new(tree.x + t.turn.cos(), tree.z - t.turn.sin())) - b.out(DVec2::new(tree.x, tree.z));
+    assert!((t.kind.file(), t.variant % 3) == ("oak", 1) && lee.distance(DVec2::NEG_Y) < 1e-6, "{lee}");
     assert!(m.out_of_bounds(0.0, 90.0) && !m.out_of_bounds(0.0, 70.0), "metres from the line of play");
     let mut edge = f.clone();
     let ring = [(-500.0, -500.0), (500.0, -500.0), (500.0, 500.0), (-500.0, 500.0)].map(DVec2::from).to_vec();

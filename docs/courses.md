@@ -114,7 +114,7 @@ crowd = [[-120.0, 590.0, 16]]   # east, north, how many
 
 ## plants.csv and buildings.csv
 
-`kind,east,north,height,turn,low`: `low` is 1 for what a ball does not notice. `model,east,north,turn,size`: `turn` is the heading of the front.
+`kind,east,north,height,turn,low`: `low` is 1 for what a ball does not notice. A letter behind the kind asks for one shape of it: `windcypress_b`. Trees that the wind has bent lean to the heading `turn` + 90. `model,east,north,turn,size`: `turn` is the heading of the front.
 
 ## Check, pack, play
 
