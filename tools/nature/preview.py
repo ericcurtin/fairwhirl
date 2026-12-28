@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Blender: sunlit previews of the bundle on the GPU (Eevee).
+CPU=1 in the environment renders without a GPU.
 blender -b -P preview.py -- line OUT.png [lod] name...   | grove OUT.png | ground OUT.png tex | rocks OUT.png name..."""
 import json, math, os, random, sys
 import bpy
@@ -21,6 +22,12 @@ def scene(w, h, sky="day", sun=(38, 60), samples=24):
     S.eevee.taa_render_samples = samples
     S.eevee.use_shadows = True
     S.render.resolution_x, S.render.resolution_y = w, h
+    if os.environ.get("CPU"):
+        S.render.engine = "CYCLES"
+        S.cycles.device = "CPU"
+        S.cycles.samples, S.cycles.max_bounces, S.cycles.transparent_max_bounces = 16, 3, 48
+        S.cycles.use_denoising = False
+        S.render.resolution_percentage = 70
     S.view_settings.view_transform = "Khronos PBR Neutral"
     p = f"{TMP}/{sky}_full.png"
     if not os.path.exists(p):
@@ -163,7 +170,11 @@ def render(p):
 
 
 def info():
-    return json.load(open(f"{OUT}/plants/plants.json"))["plants"]
+    from glob import glob
+    out = {}
+    for f in sorted(glob(f"{OUT}/plants/plants*.json")):
+        out.update(json.load(open(f))["plants"])
+    return out
 
 
 def line(out, names, lod=None):

@@ -60,17 +60,21 @@ def fit(a):
     return np.stack([np.asarray(Image.fromarray(a[..., k]).resize((C, C), Image.BOX)) for k in range(a.shape[2])], -1)
 
 
-def main():
-    J = json.load(open(f"{OUT}/plants/plants.json"))
+def main(names=None, book="plants", sheet="impostors"):
+    J = json.load(open(f"{OUT}/plants/{book}.json"))
     I = J["plants"]
     A, B = np.zeros((N, N, 4), np.float32), np.zeros((N, N, 4), np.float32)
-    names = [n for n in I if I[n]["kind"] in ("tree", "palm")] + ["bougainvillea_a", "bougainvillea_b", "bush_a", "bush_b"]
+    names = names or [n for n in I if I[n]["kind"] in ("tree", "palm")] + ["bougainvillea_a", "bougainvillea_b", "bush_a", "bush_b"]
     cell = 0
     for n in names:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         s = bpy.context.scene
         s.render.engine = "BLENDER_EEVEE_NEXT"
         s.eevee.taa_render_samples = 12
+        if os.environ.get("CPU"):
+            s.render.engine = "CYCLES"
+            s.cycles.device = "CPU"
+            s.cycles.samples, s.cycles.transparent_max_bounces, s.cycles.use_denoising = 12, 64, False
         s.render.film_transparent = True
         s.view_settings.view_transform = "Raw"
         s.render.image_settings.file_format = "OPEN_EXR"
@@ -110,16 +114,18 @@ def main():
     al = A[..., 3]
     dist, ix = distance_transform_edt(al < 0.5, return_indices=True)
     far = np.clip((dist - 6) / 4, 0, 1)[..., None]
-    for X, name in ((A, "impostors"), (B, "impostors_n")):
+    for X, name in ((A, sheet), (B, sheet + "_n")):
         c = (X[..., :3] / np.maximum(X[..., 3:], 1e-3))[ix[0], ix[1]]
         # a few pixels of spill are enough; flat beyond that packs small
-        c = c * (1 - far) + np.array([0.08, 0.14, 0.03] if name == "impostors" else [0.5, 0.5, 1.0]) * far
-        if name == "impostors":
+        c = c * (1 - far) + np.array([0.08, 0.14, 0.03] if X is A else [0.5, 0.5, 1.0]) * far
+        if X is A:
             save(f"{OUT}/plants/{name}.png", np.dstack([srgb(c), np.clip(al * 1.15, 0, 1)]))
         else:
             c = c * 2 - 1
             save(f"{OUT}/plants/{name}.png", c / np.maximum(np.linalg.norm(c, axis=2, keepdims=True), 1e-3) * 0.5 + 0.5)
-    json.dump(J, open(f"{OUT}/plants/plants.json", "w"), indent=1)
+    json.dump(J, open(f"{OUT}/plants/{book}.json", "w"), indent=1)
+    return names, I
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -337,7 +337,8 @@ def bed(c0, c1, eye, petals=5, r=0.10, n=6):
     return G(shoots=30, per=6, L=0.2, W=0.05, old=hx("3c7a26"), new=hx("86b83e"), bloom=bloom(n, 0.13, r, c0, c1, eye, petals, -0.1, 0.42 if petals < 8 else 0.2), bloom_p=0.72)
 
 
-S1 = (1, 1)
+# Cards four in a column instead of two by two.
+ROWS = {"palm"}
 SPECIES = {
     # name: list of (cell x, y, w, h in quarters of the atlas, function, spec)
     "pine": [(puff, PINE), (puff, PINE), (spray, PINE), (puff, PINE)],
@@ -449,7 +450,7 @@ def main():
         A = np.zeros((2048, 2048, 4), np.float32)
         for i, (fn, sp) in enumerate(cells):
             m = fn(sp, np.random.default_rng(100 + i * 7 + sum(map(ord, name))))
-            if name == "palm":
+            if name in ROWS:
                 A[i * 512:(i + 1) * 512] = shoot(s, cam, mat, m, 2048, 512)
             else:
                 x, y = i % 2 * 1024, i // 2 * 1024
