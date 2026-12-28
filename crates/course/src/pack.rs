@@ -252,9 +252,7 @@ pub fn with(file: Vec<u8>, name: &str, data: &[u8]) -> Result<Vec<u8>, String> {
 
 /// Always the same bytes for the same folder.
 fn plain() -> SimpleFileOptions {
-    SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Stored)
-        .last_modified_time(zip::DateTime::default())
+    SimpleFileOptions::default().compression_method(CompressionMethod::Stored).last_modified_time(zip::DateTime::default())
 }
 
 /// The packed file. It is opened once to see that it can be.

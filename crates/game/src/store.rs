@@ -134,9 +134,9 @@ fn shelve(saves: Option<&std::path::Path>) {
         // Inside an app there are no files.
         if there.exists() { Some(Source::File(there.into())) } else { Some(Source::Bytes(crate::bundle::read(&f)?.into())) }
     });
-    let mut fetched: Vec<PathBuf> = saves
-        .and_then(|d| std::fs::read_dir(d.join("courses")).ok())
-        .map_or(vec![], |all| all.flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e == "fwcourse")).collect());
+    let mut fetched: Vec<PathBuf> = saves.and_then(|d| std::fs::read_dir(d.join("courses")).ok()).map_or(vec![], |all| {
+        all.flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e == "fwcourse")).collect()
+    });
     fetched.sort();
     for file in own.chain(fetched.into_iter().map(|f| Source::File(f.into()))) {
         if let Err(e) = fairwhirl_content::course::add(file) {

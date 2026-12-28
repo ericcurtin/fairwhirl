@@ -40,7 +40,15 @@ impl Edges {
         let size = ((high - low) / CELL).ceil();
         let (cols, rows) = (size.x.max(1.0) as usize, size.y.max(1.0) as usize);
         let strips = libm::ceil((high.y - low.y) / STRIP).max(1.0) as usize;
-        let mut e = Self { low, cols, rows, edges: vec![], cells: vec![vec![]; cols * rows], strips: vec![vec![]; strips], rings: vec![] };
+        let mut e = Self {
+            low,
+            cols,
+            rows,
+            edges: vec![],
+            cells: vec![vec![]; cols * rows],
+            strips: vec![vec![]; strips],
+            rings: vec![],
+        };
         for r in rings {
             let (l, h) = r.iter().fold((DVec2::MAX, DVec2::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
             if l.x > high.x || l.y > high.y || h.x < low.x || h.y < low.y {

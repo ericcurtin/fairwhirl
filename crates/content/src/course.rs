@@ -3,8 +3,8 @@
 //! origin, `x` is metres to the right and `d` metres ahead. World z is `-d`.
 //! Heights are metres above the sea.
 
-pub use crate::pack::Source;
 use crate::pack::Packed;
+pub use crate::pack::Source;
 use alloc::{
     format,
     string::{String, ToString},
