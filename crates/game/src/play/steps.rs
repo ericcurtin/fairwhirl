@@ -652,6 +652,8 @@ fn ease(g: &mut Game, round: &Round, profile: &Profile) {
 
 /// Seconds that the way of a putt is shown.
 pub const PREVIEW: f32 = 6.0;
+/// How long somebody has only just come to the ball.
+const FRESH: f32 = 1.5;
 
 /// A putt to the mark, struck straight, as it would roll from here.
 fn roll_ahead(g: &Game, turn: usize) -> Vec<Vec3> {
@@ -1158,6 +1160,7 @@ pub fn report(
     let (Some(g), Some(round)) = (game, round) else { return };
     let play = g.play(round.turn);
     let h = &mut *hud;
+    let came = !matches!(h.stage, Stage::Aim | Stage::Swing);
     (h.stage, h.typed) = (g.stage, pads.typed);
     h.length = g.map.length_from(round.players[round.turn].tees as usize);
     h.to_pin = match &g.live {
@@ -1284,6 +1287,7 @@ pub fn report(
     });
     h.lesson = lesson.line();
     h.settled = g.stage == Stage::Aim && g.clock > 2.2;
+    h.fresh = g.stage == Stage::Aim && g.clock < FRESH && (h.fresh || came);
 
     // A line now and then, never the same twice in a row.
     let golfer = book.golfer(&round.players[round.turn].golfer);

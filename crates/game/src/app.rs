@@ -533,6 +533,8 @@ pub struct Hud {
     pub golfer: Option<Rect>,
     /// The golfer has had the time to bend down to the ball.
     pub settled: bool,
+    /// Somebody has just come to the ball: a late press for going on may still be under way.
+    pub fresh: bool,
     /// The golfer's hips, in the world, and where the caddie stands.
     pub hips: Option<Vec3>,
     pub helper: Option<Vec3>,

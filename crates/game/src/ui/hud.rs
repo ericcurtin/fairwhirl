@@ -1268,9 +1268,16 @@ fn dot(p: &mut Kids, d: f32, ink: u32, at: fn(&See) -> Vec2) {
 fn spin(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let d = if t.small { 88.0 } else { 104.0 };
     let mut all = p.spawn((
-        pinned(Node { right: px(edge), bottom: px(low), align_items: AlignItems::Center, ..col(7.0) }),
+        // Beside the corner where one goes on: who presses there once more than needed bends no shot.
+        pinned(Node {
+            right: px(edge + if t.tall { 0.0 } else { CORNER }),
+            bottom: px(low),
+            align_items: AlignItems::Center,
+            ..col(7.0)
+        }),
         Firm,
-        When(|s| s.aiming() && !s.h.putting && !s.real()),
+        // Upright there is no room beside it, so the ball comes a moment later.
+        When(|s| s.aiming() && !s.h.putting && !s.real() && !(s.t.tall && s.h.fresh)),
     ));
     if t.tall {
         let place = |s: &See| {
@@ -1869,23 +1876,36 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
     });
 }
 
+/// What the corner of the button for going on takes of the lower edge.
+const CORNER: f32 = 72.0;
+
 /// Says how to go on when there is nothing else to press.
 fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let above = low + if t.small { 172.0 } else { 194.0 };
     p.spawn((
         Lift(px(low), px(if t.tall { low } else { above })),
-        pinned(Node { right: px(edge), bottom: px(low), ..row(10.0) }),
+        pinned(Node { right: px(edge), bottom: px(low), align_items: AlignItems::End, ..row(10.0) }),
         When(|s| matches!(s.h.stage, Stage::Flyover | Stage::Flight | Stage::Rest | Stage::Replay)),
     ))
     .with_children(|p| {
-        p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.last.is_some()))).with_children(|p| {
-            knob(p, t, Icon::Replay, if t.tall { 60.0 } else { 56.0 }, Tap::Act(Act::Replay));
-        });
+        let replay = |p: &mut Kids| {
+            p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.last.is_some()))).with_children(|p| {
+                knob(p, t, Icon::Replay, if t.tall { 60.0 } else { 56.0 }, Tap::Act(Act::Replay));
+            });
+        };
+        if t.tall {
+            replay(p);
+        }
         p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.again && s.real()))).with_children(|p| {
             button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan));
         });
         drops(p, t, Stage::Rest);
-        button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
+        p.spawn(Node { align_items: AlignItems::End, ..col(8.0) }).with_children(|p| {
+            if !t.tall {
+                replay(p);
+            }
+            button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
+        });
     });
     p.spawn((pinned(Node { left: px(edge), top: px(low), ..row(0.0) }), When(|s| s.h.stage == Stage::Replay))).with_children(
         |p| {

@@ -641,6 +641,55 @@ fn words_leave_the_face_free() {
     assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad.join("\n"));
 }
 
+/// Who presses once more than needed to go on must not press something else: where the buttons for that are, there is
+/// none at the ball. Upright the ball for curve and height is there, but not in the first moment.
+#[test]
+fn a_late_press_for_going_on_does_nothing_else() {
+    let mut bad = vec![];
+    for (size, scale) in [
+        (UVec2::new(2460, 1080), 2.6),
+        (UVec2::new(1280, 720), 1.0),
+        (UVec2::new(1920, 1080), 1.0),
+        (UVec2::new(1280, 960), 1.0),
+        (UVec2::new(1080, 2460), 2.75),
+        (UVec2::new(1080, 1920), 2.6),
+    ] {
+        for left in [false, true] {
+            // A tall window has a layout of its own only in builds that can be held upright.
+            if size.x < size.y && !crate::turn::OPEN {
+                continue;
+            }
+            let mut app = phone(size, scale, default());
+            app.world_mut().resource_mut::<Profile>().settings.left_handed = left;
+            round(&mut app, 1, 1, false, Mode::Stroke);
+            go(&mut app, Screen::Play);
+            let mut at = |stage: Stage, putting: bool, fresh: bool| {
+                app.insert_resource(Hud { drop: None, again: false, fresh, ..hud(stage, size.as_vec2(), putting, false) });
+                (0..4).for_each(|_| app.update());
+                let w = app.world_mut();
+                let mut all = w.query::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility, &Press)>();
+                let all = all.iter(w).filter(|x| x.2.get() && x.0.size.min_element() > 1.0);
+                all.map(|x| (Rect::from_center_size(x.1.translation, x.0.size), x.3.tap)).collect::<Vec<_>>()
+            };
+            let ball: Vec<_> = [false, true].into_iter().flat_map(|putting| at(Stage::Aim, putting, true)).collect();
+            assert!(ball.iter().any(|b| b.1 == Tap::Spin) == (size.x > size.y), "{size}");
+            assert!(at(Stage::Aim, false, false).iter().any(|b| b.1 == Tap::Spin));
+            for stage in [Stage::Flyover, Stage::Flight, Stage::Rest, Stage::Replay] {
+                let on: Vec<_> =
+                    at(stage, false, false).into_iter().filter(|b| matches!(b.1, Tap::Act(Act::Next | Act::Replay))).collect();
+                assert!(!on.is_empty(), "{size} {stage:?}");
+                for (r, tap) in on {
+                    for b in ball.iter().filter(|b| r.intersect(b.0).size().min_element() > 1.0) {
+                        bad.push(format!("{size} left {left}, {stage:?}: {tap:?} lies where {:?} comes", b.1));
+                    }
+                }
+            }
+        }
+    }
+    bad.dedup();
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// "Your longest" passes the big number of the flight and the notices, and stays readable.
 #[test]
 fn the_longest_drive_keeps_clear_of_numbers_and_notices() {
