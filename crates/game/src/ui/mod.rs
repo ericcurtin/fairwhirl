@@ -348,10 +348,12 @@ pub fn cover(a: f32) -> impl Bundle {
 fn theme(
     mut commands: Commands,
     server: Res<AssetServer>,
-    mut images: ResMut<Assets<Image>>,
+    (mut images, mut shades): (ResMut<Assets<Image>>, ResMut<Assets<Shade>>),
     can: Option<Res<CompressedImageFormatSupport>>,
 ) {
     let font = |n: &str| server.load(format!("fonts/Aileron-{n}.otf"));
+    let fades =
+        [UVec2::new(256, 1), UVec2::new(1, 256)].map(|s| images.add(draw::fading(s, Color::WHITE, Color::WHITE.with_alpha(0.0))));
     // The window stays empty until they are done.
     let made = draw::pictures("drawn/first.bin", &draw::first(), &fairwhirl_content::courses()[0], blocks(can.as_deref()));
     let mut marks = made.into_iter().map(|i| images.add(i));
@@ -363,8 +365,8 @@ fn theme(
         dial,
         needle,
         ball,
-        fades: [UVec2::new(256, 1), UVec2::new(1, 256)]
-            .map(|s| images.add(draw::fading(s, Color::WHITE, Color::WHITE.with_alpha(0.0)))),
+        shades: kit::shades(&fades, &mut shades),
+        fades,
         deep: images.add(draw::fading(UVec2::new(1, 256), hue(0x1B3A6B), hue(INK))),
         size: Vec2::new(1280.0, 800.0),
         unit: 1.0,

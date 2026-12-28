@@ -9,7 +9,7 @@ struct Short {
     text: &'static str,
 }
 
-const ENGINE: [Short; 4] = [
+const ENGINE: [Short; 5] = [
     Short {
         file: "bevy_pbr/render/pbr_functions.wesl",
         names: &[["fn apply_pbr_lighting(", "fn full_pbr_lighting("], ["fn apply_fog(", "fn full_fog("]],
@@ -24,6 +24,11 @@ const ENGINE: [Short; 4] = [
         file: "bevy_pbr/render/pbr_fragment.wesl",
         names: &[["fn pbr_input_from_standard_material(", "fn full_input_from_standard_material("]],
         text: include_str!("shaders/low/input.wesl"),
+    },
+    Short {
+        file: "bevy_ui_render/ui.wesl",
+        names: &[["fn draw_uinode_background(", "fn full_uinode_background("]],
+        text: include_str!("shaders/low/ui.wesl"),
     },
     Short {
         file: "bevy_core_pipeline/tonemapping.wesl",

@@ -38,13 +38,8 @@ pub const BAR: f32 = 88.0;
 
 /// Darkens one side of the picture so light text can be read on it.
 pub fn shade(p: &mut Kids, t: &Theme, from: Side, a: f32, to: f32) {
-    let (i, back) = match from {
-        Side::Left => (0, false),
-        Side::Right => (0, true),
-        Side::Top => (1, false),
-        Side::Bottom => (1, true),
-    };
-    let across = i == 0;
+    let across = matches!(from, Side::Left | Side::Right);
+    let back = matches!(from, Side::Right | Side::Bottom);
     let node = pinned(Node {
         left: if back && across { Val::Auto } else { px(0) },
         right: if back { px(0) } else { Val::Auto },
@@ -54,15 +49,9 @@ pub fn shade(p: &mut Kids, t: &Theme, from: Side, a: f32, to: f32) {
         height: percent(if across { 100.0 } else { to }),
         ..default()
     });
-    let image = ImageNode {
-        image: t.fades[i].clone(),
-        color: fade(INK, a),
-        flip_x: back && across,
-        flip_y: back && !across,
-        image_mode: NodeImageMode::Stretch,
-        ..default()
-    };
-    p.spawn(t.whole()).with_child((node, image));
+    let dark = t.shades.get(&(from, (a * 100.0).round() as u32)).cloned();
+    debug_assert!(dark.is_some(), "{from:?} {a} is not among the shades");
+    p.spawn(t.whole()).with_child((node, MaterialNode(dark.unwrap_or_default())));
 }
 
 const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));

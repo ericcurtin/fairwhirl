@@ -38,7 +38,7 @@ pub struct DisplayPlugin;
 
 impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(UiMaterialPlugin::<camera::Picture>::default())
+        app.add_plugins((UiMaterialPlugin::<camera::Picture>::default(), UiMaterialPlugin::<crate::ui::kit::Shade>::default()))
             .add_plugins(still::plugin)
             .init_resource::<Gauge>()
             .insert_resource(Pace { most: if cfg!(target_os = "android") { EVEN } else { FAST }, tried: false, next: None })

@@ -64,6 +64,7 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     .add_message::<Moment>()
     .add_message::<Toast>()
     .add_plugins(hud::HudPlugin)
+    .init_asset::<Shade>()
     .add_systems(Startup, theme)
     .add_systems(PreUpdate, fit)
     .add_systems(Update, (pages, toasts, hints::show).chain());

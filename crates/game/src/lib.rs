@@ -136,6 +136,7 @@ pub fn run(platform: impl Platform) -> AppExit {
     embedded_asset!(app, "shaders/skin.wesl");
     embedded_asset!(app, "shaders/flow.wesl");
     embedded_asset!(app, "shaders/picture.wesl");
+    embedded_asset!(app, "shaders/shade.wesl");
     app.init_state::<app::Screen>()
         .insert_resource(quality::Quality::new(args.tier.unwrap_or(quality::Tier::High)))
         .add_plugins((

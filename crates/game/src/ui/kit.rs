@@ -9,6 +9,8 @@ use crate::insets::Insets;
 use bevy::{
     platform::collections::HashMap,
     prelude::*,
+    render::render_resource::AsBindGroup,
+    shader::ShaderRef,
     text::{FontSource, LineHeight},
 };
 
@@ -50,12 +52,54 @@ pub enum Face {
 }
 
 /// Where a shade is darkest.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Side {
     Left,
     Right,
     Top,
     Bottom,
+}
+
+/// The shades that the pages use, in hundredths of full darkness.
+const SHADES: [(Side, u32); 8] = [
+    (Side::Left, 62),
+    (Side::Left, 55),
+    (Side::Right, 35),
+    (Side::Right, 50),
+    (Side::Right, 55),
+    (Side::Top, 45),
+    (Side::Top, 50),
+    (Side::Bottom, 50),
+];
+
+/// Dark that fades away over a large part of the screen.
+#[derive(AsBindGroup, Asset, TypePath, Clone, Default)]
+pub struct Shade {
+    #[texture(0)]
+    #[sampler(1)]
+    picture: Handle<Image>,
+    #[uniform(2)]
+    tint: LinearRgba,
+    /// 1 across or down to look at the picture the other way round.
+    #[uniform(3)]
+    turned: Vec4,
+}
+
+impl UiMaterial for Shade {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://fairwhirl/shaders/shade.wesl".into()
+    }
+}
+
+/// All of them, made once from the pictures of `Theme::fades`.
+pub fn shades([across, down]: &[Handle<Image>; 2], all: &mut Assets<Shade>) -> HashMap<(Side, u32), Handle<Shade>> {
+    let one = |(side, a): (Side, u32)| {
+        let picture = if matches!(side, Side::Top | Side::Bottom) { down.clone() } else { across.clone() };
+        let turned = Vec4::new((side == Side::Right) as u32 as f32, (side == Side::Bottom) as u32 as f32, 0.0, 0.0);
+        let tint = fade(INK, a as f32 / 100.0).to_linear();
+        ((side, a), all.add(Shade { picture, tint, turned }))
+    };
+    SHADES.map(one).into_iter().collect()
 }
 
 /// Everything needed to draw the interface.
@@ -69,6 +113,8 @@ pub struct Theme {
     pub ball: Handle<Image>,
     /// White that fades away to the right, and downwards.
     pub fades: [Handle<Image>; 2],
+    /// Dark that fades away, by side and strength in hundredths.
+    pub shades: HashMap<(Side, u32), Handle<Shade>>,
     /// Behind the words while a hole is made.
     pub deep: Handle<Image>,
     /// Size of the free part of the screen in design units, and how large one unit is.
