@@ -1153,7 +1153,10 @@ impl Skeleton {
                 let line = Line { grip, turn: club, long: pose.long, toe: pose.toe, over: pose.over, held, near };
                 let caught = |c: &Line| body::touch(&self.body, &around(&at, &d, &shoulder, c.grip, c.turn), c);
                 let Some(t) = caught(&line).filter(|t| pose.long > 0.0 && t.deep > 0.003) else { break };
-                let line = body::escape(&line, &t, holds[lead].map_or(0.06, |h| h.down), caught);
+                let mut last = (0, 0);
+                let line = body::escape(&line, &t, holds[lead].map_or(0.06, |h| h.down), |c, most| {
+                    body::less_deep(&self.body, &around(&at, &d, &shoulder, c.grip, c.turn), c, most, &mut last)
+                });
                 push = (line.turn * club.inverse() * push.0, push.1 + line.grip - grip);
                 (grip, club) = (line.grip, line.turn);
             }

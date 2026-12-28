@@ -161,28 +161,64 @@ pub struct Touch {
 /// A body part where it is now: the bone, and its turn from rest.
 pub type Placed = (Vec3, Quat);
 
+impl Line {
+    /// Points along the club, head and all: how far down, where, and how thick it is there.
+    fn points(&self) -> impl Iterator<Item = (f32, Vec3, f32)> + Clone {
+        let c = *self;
+        let whole = c.long + c.over;
+        let n = (whole / 0.03).ceil().max(1.0) as usize;
+        (0..=n)
+            .map(move |i| (whole * i as f32 / n as f32 - c.over, 0.0, SHAFT))
+            .chain([(c.long, c.toe * 0.5, HEAD), (c.long, c.toe, HEAD)])
+            .map(move |(d, z, thick)| (d, c.grip + c.turn * Vec3::new(0.0, -d, z), thick))
+    }
+
+    /// How deep one of its points is in one part of the body, and the way out.
+    fn inside(&self, (down, p, thick): (f32, Vec3, f32), t: &Tube, at: &Option<Placed>) -> Option<(f32, Vec3)> {
+        // An arm may touch the club where its own hand holds it, but its middle stays out of the wrist.
+        let near = matches!(t.part, Part::Arm(s, _) if self.held[s].is_some_and(|h| (down - h).abs() < 0.10));
+        let thick = if near { self.near } else { thick };
+        let (pos, turn) = at.as_ref()?;
+        t.depth(turn.inverse() * (p - *pos), thick)
+    }
+}
+
 /// Where the club is deepest inside the body.
 pub fn touch(tubes: &[Tube], at: &[Option<Placed>], c: &Line) -> Option<Touch> {
-    let whole = c.long + c.over;
-    let n = (whole / 0.03).ceil().max(1.0) as usize;
-    let points = (0..=n)
-        .map(|i| (whole * i as f32 / n as f32 - c.over, 0.0, SHAFT))
-        .chain([(c.long, c.toe * 0.5, HEAD), (c.long, c.toe, HEAD)])
-        .map(|(d, z, thick)| (d, c.grip + c.turn * Vec3::new(0.0, -d, z), thick));
     let mut worst: Option<Touch> = None;
-    for (down, p, thick) in points {
+    for q in c.points() {
         for (i, (t, at)) in tubes.iter().zip(at).enumerate() {
-            // An arm may touch the club where its own hand holds it, but its middle stays out of the wrist.
-            let near = matches!(t.part, Part::Arm(s, _) if c.held[s].is_some_and(|h| (down - h).abs() < 0.10));
-            let thick = if near { c.near } else { thick };
-            let Some((pos, turn)) = at else { continue };
-            let Some((deep, out)) = t.depth(turn.inverse() * (p - *pos), thick) else { continue };
+            let Some((deep, out)) = c.inside(q, t, at) else { continue };
             if worst.is_none_or(|w| deep > w.deep) {
-                worst = Some(Touch { deep, out: *turn * out, down, tube: i });
+                worst = Some(Touch { deep, out: at.map_or(out, |a| a.1 * out), down: q.0, tube: i });
             }
         }
     }
     worst
+}
+
+/// How deep the club is inside the body, but only if that is less than `most`: hundreds of places are tried for one
+/// club, and most are worse than one before. `last` is where such a one was caught, by point and tube: the next one
+/// is mostly caught there too.
+pub fn less_deep(tubes: &[Tube], at: &[Option<Placed>], c: &Line, most: f32, last: &mut (usize, usize)) -> Option<f32> {
+    if let Some(q) = c.points().nth(last.0)
+        && let Some((deep, _)) = c.inside(q, &tubes[last.1], &at[last.1])
+        && deep >= most
+    {
+        return None;
+    }
+    let mut worst = 0.0;
+    for (i, q) in c.points().enumerate() {
+        for (j, (t, at)) in tubes.iter().zip(at).enumerate() {
+            let Some((deep, _)) = c.inside(q, t, at) else { continue };
+            if deep >= most {
+                *last = (i, j);
+                return None;
+            }
+            worst = f32::max(worst, deep);
+        }
+    }
+    Some(worst)
 }
 
 /// Turns the club about the hand at `hold`, or moves it, until it is outside.
@@ -205,13 +241,15 @@ pub fn clear(tubes: &[Tube], at: &[Option<Placed>], c: &mut Line, hold: f32) -> 
     }
     // Caught between two parts.
     if let Some(t) = touch(tubes, at, c).filter(|t| t.deep > 0.003) {
-        *c = escape(c, &t, hold, |c| touch(tubes, at, c));
+        let mut last = (0, 0);
+        *c = escape(c, &t, hold, |c, most| less_deep(tubes, at, c, most, &mut last));
     }
     moved
 }
 
-/// The nearest way for a caught club that is free, or the best there is.
-pub fn escape(c: &Line, caught: &Touch, hold: f32, touch: impl Fn(&Line) -> Option<Touch>) -> Line {
+/// The nearest way for a caught club that is free, or the best there is. `deep` tells how deep a club is, if it is less
+/// deep than the best so far.
+pub fn escape(c: &Line, caught: &Touch, hold: f32, mut deep: impl FnMut(&Line, f32) -> Option<f32>) -> Line {
     let shaft = c.turn * Vec3::NEG_Y;
     let hand = c.grip + shaft * hold;
     let (a, b) = shaft.any_orthonormal_pair();
@@ -223,10 +261,8 @@ pub fn escape(c: &Line, caught: &Touch, hold: f32, touch: impl Fn(&Line) -> Opti
                 let turn = (Quat::from_axis_angle(a * x + b * y, far as f32 * 0.08) * c.turn).normalize();
                 let grip = hand + caught.out * out - turn * Vec3::NEG_Y * hold;
                 let line = Line { grip, turn, ..*c };
-                let deep = touch(&line).map_or(0.0, |t| t.deep);
-                if deep < best.0 {
-                    best = (deep, line);
-                }
+                let Some(deep) = deep(&line, best.0) else { continue };
+                best = (deep, line);
                 if deep < 0.001 {
                     return line;
                 }
@@ -234,4 +270,73 @@ pub fn escape(c: &Line, caught: &Touch, hold: f32, touch: impl Fn(&Line) -> Opti
         }
     }
     best.1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A body of upright tubes side by side, some thinner than others.
+    fn body() -> (Vec<Tube>, Vec<Option<Placed>>) {
+        let tube = |i: usize| Tube {
+            part: if i < 6 { Part::Bone(i) } else { Part::Arm(i % 2, 1) },
+            name: String::new(),
+            from: Vec3::ZERO,
+            axes: [Vec3::Y, Vec3::X, Vec3::Z],
+            low: 0.0,
+            rings: (0..12).map(|r| std::array::from_fn(|k| 0.05 + 0.01 * ((i + r + k) % 5) as f32)).collect(),
+            most: 0.09,
+        };
+        let place = |i: usize| {
+            Some((Vec3::new(i as f32 * 0.09 - 0.3, 0.7, 0.05 * (i % 3) as f32), Quat::from_rotation_z(0.1 * i as f32)))
+        };
+        ((0..8).map(tube).collect(), (0..8).map(place).collect())
+    }
+
+    /// The way out before there was a short way to find it.
+    fn slowly(c: &Line, caught: &Touch, hold: f32, touch: impl Fn(&Line) -> Option<Touch>) -> Line {
+        let mut best = (caught.deep, *c);
+        let mut all = vec![];
+        escape(c, caught, hold, |l, _| {
+            all.push(*l);
+            None
+        });
+        for line in all {
+            let deep = touch(&line).map_or(0.0, |t| t.deep);
+            if deep < best.0 {
+                best = (deep, line);
+            }
+            if deep < 0.001 {
+                return line;
+            }
+        }
+        best.1
+    }
+
+    #[test]
+    fn a_caught_club_gets_out_the_same_way_as_ever() {
+        let (tubes, at) = body();
+        let (mut found, mut stuck) = (0, 0);
+        for i in 0..400 {
+            let r = |k: f32| ((i as f32 + 1.0) * k).sin();
+            let c = Line {
+                grip: Vec3::new(r(12.9) * 0.3, 1.0 + r(78.2) * 0.3, r(37.7) * 0.15),
+                turn: Quat::from_euler(EulerRot::YXZ, r(3.1) * 3.0, r(5.3) * 1.5, r(7.7) * 1.5),
+                long: 1.0,
+                toe: 0.08,
+                over: 0.02,
+                held: [Some(0.06), None],
+                near: 0.005,
+            };
+            let Some(t) = touch(&tubes, &at, &c) else { continue };
+            let mut last = (0, 0);
+            let quick = escape(&c, &t, 0.06, |c, most| less_deep(&tubes, &at, c, most, &mut last));
+            let slow = slowly(&c, &t, 0.06, |c| touch(&tubes, &at, c));
+            assert_eq!((quick.grip, quick.turn), (slow.grip, slow.turn), "club {i}");
+            found += 1;
+            stuck += usize::from(touch(&tubes, &at, &quick).is_some_and(|t| t.deep > 0.001));
+        }
+        // Clubs that get out and clubs that do not.
+        assert!(found > 100 && stuck > 10 && stuck < found, "{found} caught, {stuck} stay caught");
+    }
 }
