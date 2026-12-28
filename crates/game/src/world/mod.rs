@@ -3,8 +3,8 @@
 
 mod cards_n1;
 mod cards_n2;
-pub mod detail;
 mod cards_west;
+pub mod detail;
 pub mod grass;
 pub mod kit;
 pub mod land;
@@ -295,14 +295,14 @@ fn make(order: Order, light: bool) -> Result<Made, String> {
     let all = fairwhirl_content::courses();
     let course = all.get(order.course).ok_or("This course is no longer here.")?;
     course.pack.as_ref().map(|p| p.land()).transpose()?;
-        let seed = fairwhirl_content::hole_seed(course, order.hole);
-        let map = HoleMap::of(course, order.hole, order.pin);
-        let land = land::build(&map, light);
-        let mut far = map.scenery(1000.0, 8.0, seed);
-        if crate::bundle::lean() {
-            far.retain(|p| p.variant % if p.kind.is_tree() { 5 } else { 2 } > 0);
-        }
-        Ok(Made { order, map: Arc::new(map), land, far })
+    let seed = fairwhirl_content::hole_seed(course, order.hole);
+    let map = HoleMap::of(course, order.hole, order.pin);
+    let land = land::build(&map, light);
+    let mut far = map.scenery(1000.0, 8.0, seed);
+    if crate::bundle::lean() {
+        far.retain(|p| p.variant % if p.kind.is_tree() { 5 } else { 2 } > 0);
+    }
+    Ok(Made { order, map: Arc::new(map), land, far })
 }
 
 #[derive(SystemParam)]

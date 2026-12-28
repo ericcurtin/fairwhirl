@@ -4,8 +4,8 @@ use crate::app::{Conditions, Here, PREVIEWS, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
 use crate::people::act::{calm, draw, says, stay};
-use crate::roster::Roster;
 use crate::quality::SOFTWARE;
+use crate::roster::Roster;
 use crate::world::{Loaded, Missing, Whole};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use fairwhirl_core::{
