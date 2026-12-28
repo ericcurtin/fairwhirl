@@ -136,8 +136,11 @@ impl core::fmt::Debug for FontAtlas {
     }
 }
 
-/// Fairwhirl: letters up to so many dots high are small.
+/// Fairwhirl: letters up to so many dots high are small: all that a language needs fits in 256 by 256 dots.
 const SMALL: u32 = 26;
+
+/// Fairwhirl: of letters up to so many dots high often only a few are used, a dozen of them fit in 256 by 256.
+const MIDDLE: u32 = 60;
 
 /// Adds the given subpixel-offset glyph to the given font atlases
 pub fn add_glyph_to_atlas(
@@ -170,9 +173,10 @@ pub fn add_glyph_to_atlas(
             .max(glyph_texture.width());
         // Returns the smallest power-of-two atlas size that fits the glyph and its
         // required padding, with a minimum size of 512 pixels.
-        // Fairwhirl: 256 for small letters. All that a language needs fits in there, and each size of
-        // each font has a picture of its own, in the memory of the program and of the graphics card.
-        let least = if glyph_max_size <= SMALL { 256 } else { 512 };
+        // Fairwhirl: 256 for small letters and for the first of the middle ones. Each size of each font has
+        // a picture of its own, in the memory of the program and of the graphics card.
+        let small = glyph_max_size <= SMALL || (font_atlases.is_empty() && glyph_max_size <= MIDDLE);
+        let least = if small { 256 } else { 512 };
         let containing = glyph_max_size
             .saturating_add(GLYPH_ATLAS_PADDING * 2)
             .next_power_of_two()

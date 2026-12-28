@@ -1376,19 +1376,32 @@ type MainTextureKey = (
     TextureUsages,
     TextureFormat,
     Msaa,
+    Slim,
 );
+
+/// Fairwhirl: what a camera does without, to save memory.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+pub struct Slim {
+    /// All its passes draw to the output itself, so the two main textures are only one dot large.
+    pub direct: bool,
+    /// One pass clears, draws and resolves the samples and nobody loads them, so they never leave the
+    /// memory inside a graphics card that draws in tiles.
+    pub passing: bool,
+}
 
 fn main_texture_key(
     camera: &ExtractedCamera,
     view: &ExtractedView,
     texture_usage: &CameraMainTextureUsages,
     msaa: Msaa,
+    slim: Slim,
 ) -> MainTextureKey {
     (
         camera.target.clone(),
         texture_usage.0,
         view.target_format,
         msaa,
+        slim,
     )
 }
 
@@ -1404,6 +1417,7 @@ pub fn prepare_view_targets(
         &CameraMainTextureUsages,
         &Msaa,
         Option<&ResolvedCompositingSpace>,
+        Option<&Slim>,
     )>,
     view_target_attachments: Res<ViewTargetAttachments>,
     mut main_texture_atomics: Local<HashMap<MainTextureKey, Weak<AtomicUsize>>>,
@@ -1411,7 +1425,8 @@ pub fn prepare_view_targets(
     main_texture_atomics.retain(|_, weak| weak.strong_count() > 0);
 
     let mut textures = <HashMap<_, _>>::default();
-    for (entity, camera, view, texture_usage, msaa, resolved_space) in cameras.iter() {
+    for (entity, camera, view, texture_usage, msaa, resolved_space, slim) in cameras.iter() {
+        let slim = slim.copied().unwrap_or_default();
         let Some(target_size) = camera.physical_target_size else {
             // If we don't have a target size, we can't create the main texture and have to bail
             commands.entity(entity).try_remove::<ViewTarget>();
@@ -1448,11 +1463,11 @@ pub fn prepare_view_targets(
                 Some(CompositingSpace::Linear) | None => LinearRgba::from(color).into(),
             });
 
-        let key = main_texture_key(camera, view, texture_usage, *msaa);
+        let key = main_texture_key(camera, view, texture_usage, *msaa, slim);
         let (a, b, sampled, main_texture) = textures.entry(key.clone()).or_insert_with(|| {
             let descriptor = TextureDescriptor {
                 label: None,
-                size: target_size.to_extents(),
+                size: if slim.direct { bevy_math::UVec2::ONE } else { target_size }.to_extents(),
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: TextureDimension::D2,
@@ -1488,7 +1503,11 @@ pub fn prepare_view_targets(
                         sample_count: msaa.samples(),
                         dimension: TextureDimension::D2,
                         format: main_texture_format,
-                        usage: TextureUsages::RENDER_ATTACHMENT,
+                        usage: if slim.passing && descriptor.view_formats.is_empty() {
+                            TextureUsages::RENDER_ATTACHMENT | TextureUsages::TRANSIENT_ATTACHMENT
+                        } else {
+                            TextureUsages::RENDER_ATTACHMENT
+                        },
                         view_formats: descriptor.view_formats,
                     },
                 );

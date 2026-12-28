@@ -71,6 +71,7 @@ impl Plugin for CameraPlugin {
             .add_plugins((
                 ExtractResourcePlugin::<ClearColor>::default(),
                 ExtractComponentPlugin::<CameraMainTextureUsages>::default(),
+                ExtractComponentPlugin::<crate::view::Slim>::default(),
             ))
             .add_systems(PostStartup, camera_system.in_set(CameraUpdateSystems))
             .add_systems(
@@ -138,6 +139,20 @@ impl SyncComponent<RenderApp> for CameraMainTextureUsages {
 }
 
 impl ExtractComponent<RenderApp> for CameraMainTextureUsages {
+    type QueryData = &'static Self;
+    type QueryFilter = ();
+    type Out = Self;
+
+    fn extract_component(item: QueryItem<Self::QueryData>) -> Option<Self::Out> {
+        Some(*item)
+    }
+}
+
+impl SyncComponent<RenderApp> for crate::view::Slim {
+    type Target = Self;
+}
+
+impl ExtractComponent<RenderApp> for crate::view::Slim {
     type QueryData = &'static Self;
     type QueryFilter = ();
     type Out = Self;

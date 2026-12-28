@@ -19,7 +19,7 @@ use bevy_log::warn_once;
 use bevy_platform::collections::HashMap;
 use wgpu::TextureFormat;
 
-use super::{main_texture_key, ExtractedView, MainTextureKey, Msaa};
+use super::{main_texture_key, ExtractedView, MainTextureKey, Msaa, Slim};
 use crate::camera::ExtractedCamera;
 
 /// The compositing space a camera view actually uses this frame, written by
@@ -96,7 +96,7 @@ pub fn resolve_composition_spaces(
         .map(
             |(entity, camera, view, texture_usage, msaa, is_camera_2d, resolved)| {
                 (
-                    main_texture_key(camera, view, texture_usage, *msaa),
+                    main_texture_key(camera, view, texture_usage, *msaa, Slim::default()),
                     SpaceInput {
                         entity,
                         sorted_index: camera.sorted_camera_index_for_target,

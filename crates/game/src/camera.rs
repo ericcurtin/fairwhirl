@@ -15,8 +15,8 @@ use bevy::{
     post_process::bloom::Bloom,
     prelude::*,
     render::{
-        render_resource::{AsBindGroup, RenderPipelineDescriptor, TextureFormat},
-        view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
+        render_resource::{AsBindGroup, RenderPipelineDescriptor, TextureFormat, TextureUsages},
+        view::{ColorGrading, ColorGradingGlobal, ColorGradingSection, Slim},
     },
     shader::ShaderRef,
 };
@@ -135,6 +135,10 @@ pub fn spawn(
     if crate::bundle::lean() {
         // There is one lamp at most, and working out which part of the view it reaches costs more than it saves.
         eye.insert(ClusterConfig::Single);
+        // One pass draws the world, see `passes`, and nobody needs the depth or the samples of the edges
+        // afterwards: they stay in the small memory inside the graphics card of a phone.
+        let passing = TextureUsages::RENDER_ATTACHMENT | TextureUsages::TRANSIENT_ATTACHMENT;
+        eye.insert((Camera3d { depth_texture_usages: passing.into(), ..default() }, Slim { passing: true, ..default() }));
     }
     // Bright colours need a picture of their own, and steps that phones can do without.
     let plain = crate::bundle::lean() && !(q.bloom || q.ao || q.mirror > 0.0);
@@ -153,7 +157,7 @@ pub fn spawn(
         let img = images.add(canvas(picture, TextureFormat::Rgba8UnormSrgb));
         eye.insert((RenderTarget::Image(img.clone().into()), Small(img.clone())));
         if plain {
-            eye.insert(crate::passes::Straight);
+            eye.insert((crate::passes::Straight, Slim { direct: true, passing: true }));
         }
         let mut front = commands.spawn((
             Front,
@@ -166,6 +170,9 @@ pub fn spawn(
         ));
         if let Some(t) = target {
             front.insert(RenderTarget::Image(t));
+        }
+        if crate::bundle::lean() {
+            front.insert(Slim { direct: true, passing: false });
         }
         let front = front.id();
         commands.spawn((Front, UiTargetCamera(front), GlobalZIndex(i32::MIN), full(pictures.add(Picture::new(img)))));
