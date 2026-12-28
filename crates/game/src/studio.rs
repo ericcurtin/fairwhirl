@@ -516,19 +516,30 @@ fn sorts(w: &mut World) {
 }
 
 fn census(w: &mut World) {
-    let mut all = std::collections::BTreeMap::<String, (usize, usize)>::new();
-    let mut seen = w.query::<(&Mesh3d, &ViewVisibility)>();
+    use bevy::camera::visibility::VisibleEntities;
+    // Corners and parts in the picture, those that only throw a shadow into it, and how near the nearest is.
+    let mut all = std::collections::BTreeMap::<String, ([usize; 2], [usize; 2], f32)>::new();
+    let mut eye = w.query_filtered::<(&VisibleEntities, &GlobalTransform), With<camera::Eye>>();
+    let Ok((shown, eye)) = eye.single(w) else { return };
+    let shown: std::collections::HashSet<Entity> = shown.get(std::any::TypeId::of::<Mesh3d>()).iter().copied().collect();
+    let eye = eye.translation();
+    let mut seen = w.query::<(Entity, &Mesh3d, &ViewVisibility, &GlobalTransform)>();
     let (server, meshes) = (w.resource::<AssetServer>(), w.resource::<Assets<Mesh>>());
-    for (m, _) in seen.iter(w).filter(|s| s.1.get()) {
+    for (e, m, _, t) in seen.iter(w).filter(|s| s.2.get()) {
         let name = server.get_path(m.0.id()).map_or("made here".into(), |p| p.path().display().to_string());
         let size = meshes.get(&m.0).and_then(|m| m.try_attribute(Mesh::ATTRIBUTE_POSITION).ok()).map_or(0, |a| a.len());
-        let e = all.entry(name).or_default();
-        *e = (e.0 + size, e.1 + 1);
+        let k = !shown.contains(&e) as usize;
+        let one = all.entry(name).or_insert(([0; 2], [0; 2], f32::MAX));
+        (one.0[k], one.1[k], one.2) = (one.0[k] + size, one.1[k] + 1, one.2.min(t.translation().distance(eye)));
     }
     let mut all: Vec<_> = all.into_iter().collect();
-    all.sort_by_key(|a| std::cmp::Reverse(a.1));
-    info!("{} models on the screen", all.iter().map(|a| a.1.1).sum::<usize>());
-    all.iter().take(24).for_each(|(n, (v, k))| info!("{:6} thousand corners in {k} of {n}", v / 1000));
+    all.sort_by_key(|a| std::cmp::Reverse(a.1.0));
+    let sum = |k: usize| (all.iter().map(|a| a.1.0[k]).sum::<usize>(), all.iter().map(|a| a.1.1[k]).sum::<usize>());
+    let ((a, b), (c, d)) = (sum(0), sum(1));
+    info!("{a} corners in {b} parts in the picture, {c} in {d} for shadows only");
+    for (n, (v, k, near)) in all.iter().take(34) {
+        info!("{:6} corners in {} of {n}, nearest {near:.0} m; {} in {} for shadows", v[0], k[0], v[1], k[1]);
+    }
     sorts(w);
     type Paint = (Has<ImageNode>, Has<BackgroundGradient>, Has<BoxShadow>, Has<Text>);
     let mut flat = w.query::<(&ComputedNode, &InheritedVisibility, Option<&BackgroundColor>, Paint)>();
@@ -643,7 +654,8 @@ fn run(
         return;
     }
     if reel.wait > 0.0 {
-        reel.wait -= time.delta_secs();
+        // After `halt` the clock of the game stands, and only pictures count.
+        reel.wait -= if time.delta_secs() > 0.0 { time.delta_secs() } else { 1.0 / 30.0 };
         return;
     }
     if pilot.busy() || finger.busy() {
@@ -998,6 +1010,10 @@ fn run(
             let what = words.get(1).unwrap_or(&"").to_string();
             commands.queue(move |w: &mut World| hide(w, &what));
         }
+        // The world stands still, and `finest on` shows no plainer shapes: two pictures of the same moment.
+        "halt" => commands.queue(|w: &mut World| w.resource_mut::<Time<Virtual>>().pause()),
+        "thaw" => commands.queue(|w: &mut World| w.resource_mut::<Time<Virtual>>().unpause()),
+        "finest" => world::detail::FINEST.store(words.get(1) != Some(&"off"), Ordering::Relaxed),
         // As if another app came to the front, and back.
         "away" => commands.queue(|w: &mut World| {
             w.insert_resource(crate::away::Always);

@@ -2,7 +2,8 @@
 //! Buildings, boats and other set pieces.
 
 use super::{
-    kit::{Kit, Parts},
+    detail::Shape,
+    kit::{Kit, Parts, Piece},
     moving::{self, FlowMaterial, Flows, Motion},
     water::mirrored,
 };
@@ -34,6 +35,8 @@ pub struct Yard {
     plain: f32,
     /// Shapes without a shadow of their own.
     small: HashSet<AssetId<Mesh>>,
+    /// Plainer shapes for far away: how far each is off in metres, the plainest last, and how wide the thing is.
+    plainer: HashMap<String, (Vec<(f32, Made)>, f32)>,
 }
 
 /// At the end of the name of a club for a left-handed player: the same model mirrored.
@@ -90,10 +93,19 @@ fn small(made: &Made, meshes: &Assets<Mesh>) -> Vec<AssetId<Mesh>> {
     parts.iter().filter(|p| p.0 != main && inside(p.2, p.3)).map(|p| p.0).collect()
 }
 
+/// Metres from the middle of a model to its furthest corner.
+fn wide(made: &Made, meshes: &Assets<Mesh>) -> f32 {
+    let of = |(mesh, _, t): &(Handle<Mesh>, Handle<StandardMaterial>, Transform)| {
+        let at = meshes.get(mesh)?.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
+        Some(at.iter().map(|p| t.transform_point(Vec3::from(*p)).length()).fold(0.0, f32::max))
+    };
+    made.iter().filter_map(of).fold(0.0, f32::max)
+}
+
 impl Yard {
     pub fn new(flow: &mut Assets<FlowMaterial>, q: &Quality) -> Self {
-        let (models, moves, small) = default();
-        Self { models, moves, flows: Flows::new(flow), plain: self::plain(q), small }
+        let (models, moves, small, plainer) = default();
+        Self { models, moves, flows: Flows::new(flow), plain: self::plain(q), small, plainer }
     }
 
     /// Takes up a model, unless it is a plant or a person.
@@ -102,21 +114,40 @@ impl Yard {
             return;
         }
         let site = name.rsplit('/').next().unwrap_or(name);
-        for (i, p) in parts.of(kit, name).iter().enumerate() {
+        let mut off = std::collections::BTreeMap::<u32, Vec<Piece>>::new();
+        let mut pieces = vec![];
+        for p in parts.of(kit, name) {
+            let far = p.path.trim_start_matches('/').split('/').next().and_then(|n| n.strip_prefix("off_")?.parse().ok());
+            far.map_or(&mut pieces, |mm| off.entry(mm).or_default()).push(p);
+        }
+        for (i, p) in pieces.iter().enumerate() {
             if let Some(m) = p.path.rsplit('/').next().and_then(|part| Motion::of(site, part)) {
                 self.moves.insert((site.to_string(), i), m);
             }
         }
-        let made = parts.standard(kit, name, plain);
+        let made = parts.standard(pieces, plain);
         let thin = ["club_", "putter_", "flagstick"].iter().any(|n| site.starts_with(n));
         // The shadow of a club on the grass is always in view.
         if crate::bundle::lean() && !thin {
             self.small.extend(small(&made, &parts.meshes));
         }
+        if !off.is_empty() {
+            let far: Vec<_> = off.into_iter().map(|(mm, p)| (mm as f32 / 1000.0, parts.standard(p, plain))).collect();
+            self.plainer.insert(site.to_string(), (far, wide(&made, &parts.meshes)));
+        }
         if thin {
             self.models.insert(format!("{site}{LEFT}"), inside_out(&made, plain));
         }
         self.models.insert(site.to_string(), made);
+    }
+
+    /// All shapes of a model, the finest first, with when each is shown if there are others.
+    pub fn shapes(&self, name: &str) -> impl Iterator<Item = (Option<Shape>, &Made)> {
+        let far = self.plainer.get(name);
+        let off = move |k: usize| far.and_then(|f| f.0.get(k)).map_or(f32::MAX, |s| s.0);
+        let more = far.map_or(&[][..], |f| &f.0).iter().enumerate().map(move |(k, (o, m))| ([*o, off(k + 1)], m));
+        let first = self.models.get(name).map(|m| ([0.0, off(0)], m));
+        first.into_iter().chain(more).map(move |(off, m)| (far.map(|f| Shape { off, wide: f.1 }), m))
     }
 
     pub fn parts(&self, name: &str) -> Option<&Made> {
@@ -145,19 +176,27 @@ impl Yard {
         let near = far.map(|_| VisibilityRange::abrupt(0.0, self.plain));
         let sets = [(name, Some(made), near), (&plain, far, Some(VisibilityRange::abrupt(self.plain, f32::MAX)))];
         for (own, made, range) in sets {
-            for (i, (mesh, mat, t)) in made.into_iter().flatten().enumerate() {
-                let mut part = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
-                if shows {
-                    part.insert(mirrored());
-                }
-                if floats || self.small.contains(&mesh.id()) {
-                    part.insert(NotShadowCaster);
-                }
-                if let Some(r) = &range {
-                    part.insert(r.clone());
-                }
-                if let Some(m) = self.moves.get(&(own.to_string(), i)) {
-                    moving::stir(&mut part, *m, *t, &self.flows);
+            let Some(made) = made else { continue };
+            for (shape, shown) in self.shapes(own) {
+                for (i, (mesh, mat, t)) in shown.iter().enumerate() {
+                    let mut part = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
+                    if shows {
+                        part.insert(mirrored());
+                    }
+                    // A plainer shape in as many parts has the same ones in the same order.
+                    let small = made.get(i).is_some_and(|m| made.len() == shown.len() && self.small.contains(&m.0.id()));
+                    if floats || small {
+                        part.insert(NotShadowCaster);
+                    }
+                    if let Some(r) = &range {
+                        part.insert(r.clone());
+                    }
+                    if let Some(m) = self.moves.get(&(own.to_string(), i)) {
+                        moving::stir(&mut part, *m, *t, &self.flows);
+                    }
+                    if let Some(s) = shape {
+                        part.insert(s);
+                    }
                 }
             }
         }

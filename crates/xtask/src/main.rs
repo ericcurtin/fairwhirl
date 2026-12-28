@@ -8,6 +8,7 @@ mod check;
 mod compare;
 mod country;
 mod drawn;
+mod far;
 mod folder;
 mod icon;
 #[path = "../../game/src/ui/ink.rs"]

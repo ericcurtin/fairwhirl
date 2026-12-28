@@ -3,6 +3,7 @@
 
 mod cards_n1;
 mod cards_n2;
+pub mod detail;
 pub mod grass;
 pub mod kit;
 pub mod land;
@@ -103,6 +104,8 @@ impl Plugin for WorldPlugin {
                 .run_if(not(resource_exists::<crate::away::Gone>)),
         )
         .add_systems(Update, (life::live, moving::turn, land::refine))
+        // What was made for the hole is marked for its trial first.
+        .add_systems(Update, detail::choose.after(trial::begin))
         .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
     }
 }

@@ -3,7 +3,7 @@
 //! smaller and are packed in the way phone graphics chips read them, so that a hole fits in memory.
 
 use crate::{
-    Result, drawn, join, shaders,
+    Result, drawn, far, join, shaders,
     util::{self, read, sha256, write},
 };
 use fairwhirl_content::course::file_name;
@@ -104,6 +104,17 @@ fn relief(keep: &Path, n: &[u8], r: &[u8]) -> Result<Vec<u8>> {
     made.ok_or_else(|| "this ground picture has an odd size".into())
 }
 
+/// The corners and faces of a part of a model.
+pub struct Piece {
+    pub at: Vec<[f32; 3]>,
+    pub up: Vec<[f32; 3]>,
+    /// The upper bytes of the colours, when it has some.
+    pub colour: Vec<Vec<u8>>,
+    pub index: Vec<usize>,
+    /// Whether a picture lies on it.
+    pub painted: bool,
+}
+
 pub struct Model {
     pub json: Value,
     pub bin: Vec<u8>,
@@ -196,7 +207,7 @@ impl Model {
 
     /// Puts the corners in the order in which the faces ask for them and drops those that no face
     /// needs any more, so that a graphics card reads as little memory as possible.
-    fn gather(&mut self) {
+    pub fn gather(&mut self) {
         let mut parts = vec![];
         for p in self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array()).flatten() {
             let more = p["targets"].as_array().into_iter().flatten();
@@ -259,6 +270,21 @@ impl Model {
     /// Joins corners that lie in the same cell and face the same way, and drops what that flattens.
     /// Only for models without bones, once their pictures are out. With `colours` only those of one colour.
     fn thin(&mut self, cell: f32, colours: bool) -> Result<()> {
+        self.rebuild(|p| {
+            let mut cells = BTreeMap::new();
+            let one: Vec<usize> = (p.at.iter().zip(&p.up).enumerate())
+                .map(|(i, (at, n))| {
+                    let (at, n) = (at.map(|x| (x / cell).round() as i32), n.map(|x| (x * 1.4).round() as i32));
+                    let c = p.colour.get(i).filter(|_| colours).map(|c| c.iter().map(|c| c >> 5).collect::<Vec<_>>());
+                    *cells.entry((at, n, c)).or_insert(i)
+                })
+                .collect();
+            p.index.iter().map(|i| one[*i]).collect()
+        })
+    }
+
+    /// Makes every piece anew from the corners that `pick` wants for its faces, and drops the others.
+    pub fn rebuild(&mut self, pick: impl Fn(&Piece) -> Vec<usize>) -> Result<()> {
         let old = self.json["accessors"].as_array().cloned().unwrap_or_default();
         let views = self.json["bufferViews"].as_array().cloned().unwrap_or_default();
         // The bytes of a list and the size of one entry.
@@ -305,22 +331,24 @@ impl Model {
                 let (at, _) = list(&p["attributes"]["POSITION"]).ok_or(odd)?;
                 let (up, _) = list(&p["attributes"]["NORMAL"]).ok_or(odd)?;
                 let (index, wide) = list(&p["indices"]).ok_or(odd)?;
-                let colour = list(&p["attributes"]["COLOR_0"]).filter(|_| colours);
-                let mut cells = BTreeMap::new();
-                let one: Vec<usize> = (at.chunks_exact(12).zip(up.chunks_exact(12)).enumerate())
-                    .map(|(i, (p, n))| {
-                        let (p, n) = (floats(p).map(|x| (x / cell).round() as i32), floats(n).map(|x| (x * 1.4).round() as i32));
-                        // The upper half of each number is enough.
-                        let c: Option<Vec<u8>> =
-                            colour.map(|(c, size)| c[i * size..][..size].iter().skip(1).step_by(2).map(|c| c >> 5).collect());
-                        *cells.entry((p, n, c)).or_insert(i)
-                    })
-                    .collect();
-                let index: Vec<usize> =
-                    index.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as usize)).collect();
+                let colour = list(&p["attributes"]["COLOR_0"]);
+                let index = index.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as usize)).collect();
+                let piece = Piece {
+                    at: at.chunks_exact(12).map(floats).collect(),
+                    up: up.chunks_exact(12).map(floats).collect(),
+                    // The upper half of each number is enough.
+                    colour: colour.map_or(vec![], |(c, size)| {
+                        c.chunks_exact(size).map(|c| c.iter().skip(1).step_by(2).copied().collect()).collect()
+                    }),
+                    index,
+                    painted: self.json["materials"][p["material"].as_u64().unwrap_or(0) as usize]["pbrMetallicRoughness"]
+                        .get("baseColorTexture")
+                        .is_some()
+                        && colour.is_none(),
+                };
                 let (mut place, mut kept, mut faces, mut seen) = (BTreeMap::new(), vec![], vec![], BTreeSet::new());
-                for t in index.chunks_exact(3) {
-                    let [a, b, c] = [one[t[0]], one[t[1]], one[t[2]]];
+                for t in pick(&piece).chunks_exact(3) {
+                    let [a, b, c] = [t[0], t[1], t[2]];
                     if a == b || b == c || c == a || !seen.insert([a, b, c]) {
                         continue;
                     }
@@ -334,7 +362,7 @@ impl Model {
                 }
                 if faces.is_empty() {
                     // A model without any faces is not allowed.
-                    (kept, faces) = (vec![index[0]], vec![0; 3]);
+                    (kept, faces) = (vec![piece.index[0]], vec![0; 3]);
                 }
                 for (_, a) in p["attributes"].as_object_mut().into_iter().flatten() {
                     let (bytes, size) = list(a).ok_or(odd)?;
@@ -481,8 +509,6 @@ fn order(index: &[u32]) -> Vec<u32> {
 fn far_copy(from: &Path, name: &str, m: &Model) -> bool {
     let own = name.trim_end_matches(".glb");
     let site = own.rsplit('/').next().unwrap_or(own);
-    let moves =
-        |n: &Value| ["spin_", "ride", "fall", "steam"].iter().any(|w| n["name"].as_str().is_some_and(|n| n.starts_with(w)));
     let pieces =
         m.json["meshes"].as_array().into_iter().flatten().filter_map(|m| m["primitives"].as_array()).map(Vec::len).sum::<usize>();
     let used = fairwhirl_content::courses().iter().flat_map(|c| &c.holes).flat_map(|h| &h.sites).any(|s| file_name(&s.0) == site);
@@ -491,7 +517,14 @@ fn far_copy(from: &Path, name: &str, m: &Model) -> bool {
         && pieces > 1
         && !FAR.iter().any(|f| name.contains(f))
         && !from.join(format!("{own}_lod1.glb")).exists()
-        && !m.json["nodes"].as_array().into_iter().flatten().any(moves)
+        && !moving(m)
+}
+
+/// Whether parts of it move by themselves.
+fn moving(m: &Model) -> bool {
+    let moves =
+        |n: &Value| ["spin_", "ride", "fall", "steam"].iter().any(|w| n["name"].as_str().is_some_and(|n| n.starts_with(w)));
+    m.json["nodes"].as_array().into_iter().flatten().any(moves)
 }
 
 /// A model without its pictures, and the pictures.
@@ -501,8 +534,15 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
     let folder = name.rsplit_once('/').map_or("", |n| n.0);
     let (mut out, mut paints) = (vec![], BTreeMap::new());
     let far = far_copy(from, name, &m);
+    let own = name.rsplit('/').next().unwrap_or(name);
+    // What is in somebody's hand is never far away, and the wind moves the flag.
+    let piece = (name.starts_with("village/") || name.starts_with("props/"))
+        && !["club_", "putter_", "ball.", "tee.", "flagstick"].iter().any(|n| own.starts_with(n))
+        && !moving(&m);
+    // Its parts are moved by the game, so they stay apart.
+    let winged = own == "seagull.glb";
     for (i, b) in m.pictures() {
-        if far {
+        if far || piece {
             let (px, w, h) = shrink(plain(&b)?, 64);
             paints.insert(i as u64, join::Paint { px, w: w as usize, h: h as usize });
         }
@@ -512,7 +552,7 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
         out.push((format!("{folder}/{file}"), pack(keep, &b, most)?));
         m.json["images"][i] = json!({ "uri": file });
     }
-    if far {
+    if far || piece {
         // Many share a picture beside them.
         for (i, img) in m.json["images"].as_array().into_iter().flatten().enumerate() {
             if let Some(file) = img["uri"].as_str().filter(|_| !paints.contains_key(&(i as u64))) {
@@ -526,15 +566,33 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
     }
     const SHINE: &str = "tex/shine.jpg";
     let mut all = vec![];
+    let mut further = vec![];
     if far {
         let mut copy = join::whole(&m, &paints, SHINE)?;
         copy.thin(AWAY, true)?;
         all.push((name.replace(".glb", "_lod1.glb"), copy));
     }
+    let mut plainer = vec![];
+    if piece {
+        // Another file takes over from some metres on.
+        let next = far || from.join(name.replace(".glb", "_lod1.glb")).exists();
+        if !next && !winged {
+            plainer = far::copies(&m, &paints, SHINE, far::FAR, true)?;
+        }
+        if let Some((_, copy)) = all.first() {
+            further = far::copies(copy, &paints, SHINE, far::FAR, false)?;
+        }
+    }
     if (name.starts_with("village/") || name.starts_with("props/")) && join::colours(&mut m, SHINE)? {
         m.tidy();
     }
-    if !all.is_empty() || m.json["images"].as_array().into_iter().flatten().any(|i| i["uri"] == SHINE) {
+    if piece && !name.contains("_lod1") {
+        plainer.splice(0..0, far::copies(&m, &paints, SHINE, far::NEAR, false)?);
+        if winged {
+            plainer.extend(far::copies(&m, &paints, SHINE, far::FAR, false)?);
+        }
+    }
+    if !all.is_empty() || !plainer.is_empty() || m.json["images"].as_array().into_iter().flatten().any(|i| i["uri"] == SHINE) {
         let (px, w, h) = join::shine();
         out.push((format!("{folder}/{SHINE}"), Packed::new(&px, w, h, true).ok_or("an odd size")?.write()));
     }
@@ -542,6 +600,7 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
     for (name, mut m) in all {
         m.sort(|part| share(&name, part));
         m.gather();
+        far::put_all(&mut m, std::mem::take(if name.ends_with("_lod1.glb") && far { &mut further } else { &mut plainer }));
         out.push((name, m.write()?));
     }
     Ok(out)

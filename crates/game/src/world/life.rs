@@ -70,7 +70,9 @@ pub fn afloat(name: &str, mut home: Transform, map: &HoleMap) -> Option<Afloat> 
 }
 
 pub fn gulls(commands: &mut Commands, root: Entity, map: &HoleMap, yard: &Yard) {
-    let Some(parts) = yard.parts("seagull").filter(|_| map.land.has_sea()) else { return };
+    if !map.land.has_sea() || yard.parts("seagull").is_none() {
+        return;
+    }
     let mut rng = Rng::new(map.sites.len() as u64 * 31 + map.length() as u64);
     let mut r = |a: f64, b: f64| (a + (b - a) * rng.unit()) as f32;
     let axis = map.land.axis();
@@ -85,10 +87,15 @@ pub fn gulls(commands: &mut Commands, root: Entity, map: &HoleMap, yard: &Yard) 
             let turn = if r(0.0, 1.0) < 0.7 { 1.0 } else { -1.0 };
             let bird = Gull { centre, reach: r(13.0, 30.0), speed: turn * r(6.5, 8.5), phase: r(0.0, 60.0) };
             let e = commands.spawn((bird, Transform::default(), Visibility::default(), Name::new("gull"), ChildOf(root))).id();
-            for (mesh, mat, t) in parts {
-                let mut c = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
-                if t.translation.x.abs() > 0.005 {
-                    c.insert(Wing(t.translation.x.signum(), *t));
+            for (shape, parts) in yard.shapes("seagull") {
+                for (mesh, mat, t) in parts {
+                    let mut c = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), *t, ChildOf(e)));
+                    if let Some(s) = shape {
+                        c.insert(s);
+                    }
+                    if t.translation.x.abs() > 0.005 {
+                        c.insert(Wing(t.translation.x.signum(), *t));
+                    }
                 }
             }
         }

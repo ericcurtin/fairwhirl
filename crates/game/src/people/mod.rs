@@ -50,7 +50,10 @@ use crate::{
     },
 };
 use bevy::{
-    camera::visibility::NoFrustumCulling,
+    camera::{
+        primitives::Aabb,
+        visibility::{NoAutoAabb, NoFrustumCulling, VisibilitySystems},
+    },
     gltf::Gltf,
     light::NotShadowCaster,
     math::Affine3A,
@@ -74,6 +77,7 @@ impl Plugin for PeoplePlugin {
             .init_resource::<Crew>()
             .add_systems(Startup, fetch)
             .add_systems(Update, (cast, wake, skin::dress, gloves, react, outline).chain())
+            .add_systems(PostUpdate, bound.after(TransformSystems::Propagate).before(VisibilitySystems::CheckVisibility))
             .add_systems(
                 PostUpdate,
                 (gallery::stand, act, caddie::show_bag, relieve)
@@ -529,7 +533,8 @@ fn wake(
         }
         if !matches!(a.who, Who::Fan { .. }) {
             for e in kids.iter_descendants(root).filter(|e| skins.contains(*e)) {
-                commands.entity(e).try_insert(NoFrustumCulling);
+                // Until its first box is known it is drawn in any case.
+                commands.entity(e).try_insert((NoFrustumCulling, NoAutoAabb));
                 // Their shadow lies within that of the head.
                 let phone: &[&str] = if crate::bundle::lean() { &["band", "glasses", "moustache"] } else { &[] };
                 let small = |n: &Name| ["brows", "lashes", "eyes", "mouth"].iter().chain(phone).any(|s| n.starts_with(s));
@@ -601,6 +606,35 @@ fn relieve(mut commands: Commands, all: Query<(Entity, &Actor, &Transform, &Visi
 
 /// Portraits are taken above this height.
 const BOOTH: f32 = 4000.0;
+
+/// Metres around the hip that a golfer or caddie never leaves, whatever they do.
+const REACH: f32 = 1.6;
+
+/// The engine cannot tell where a body is that bones move, so it draws it always. But the caddie waits behind the
+/// camera most of the time, and he alone is a tenth of all corners of a picture.
+fn bound(
+    mut commands: Commands,
+    actors: Query<(Entity, &Actor)>,
+    kids: Query<&Children>,
+    places: Query<&GlobalTransform>,
+    mut skins: Query<(Entity, &GlobalTransform, Option<&mut Aabb>), With<SkinnedMesh>>,
+) {
+    for (root, a) in actors.iter().filter(|(_, a)| !a.is_fan() && a.skel.is_some()) {
+        let Some(hip) = a.bones.first().and_then(|b| places.get(*b).ok()) else { continue };
+        for e in kids.iter_descendants(root) {
+            let Ok((e, t, mine)) = skins.get_mut(e) else { continue };
+            let own = t.affine().inverse();
+            // For a comparison nobody is left out.
+            let all = crate::world::detail::FINEST.load(std::sync::atomic::Ordering::Relaxed);
+            let half = if all { 1e4 } else { REACH } / t.scale().min_element().max(1e-3);
+            let new = Aabb { center: own.transform_point3(hip.translation()).into(), half_extents: Vec3::splat(half).into() };
+            match mine {
+                Some(mut b) => *b = new,
+                None => _ = commands.entity(e).try_insert(new).try_remove::<NoFrustumCulling>(),
+            }
+        }
+    }
+}
 
 /// The crowd follows the play.
 fn react(mut moments: MessageReader<Moment>, mut mood: ResMut<Mood>, time: Res<Time>) {

@@ -156,12 +156,11 @@ impl Parts<'_> {
     /// Pieces with engine materials.
     pub fn standard(
         &self,
-        kit: &Kit,
-        name: &str,
+        pieces: Vec<Piece>,
         plain: &mut Assets<StandardMaterial>,
     ) -> Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)> {
         let mut done: HashMap<AssetId<GltfMaterial>, Handle<StandardMaterial>> = default();
-        self.of(kit, name)
+        pieces
             .into_iter()
             .map(|p| {
                 let mat = match p.material.as_ref().and_then(|h| Some((h.id(), self.gmats.get(h)?))) {
