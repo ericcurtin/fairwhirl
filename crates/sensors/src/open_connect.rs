@@ -44,15 +44,20 @@ fn free_port(ip: IpAddr, taken: u16, low: bool) -> Option<u16> {
 
 pub(crate) fn run(link: &Link, port: u16, lan: bool) {
     let ip = IpAddr::from(if lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST });
-    let listener = match open(ip, port) {
+    let mut kept = "";
+    let listener = open(ip, port).or_else(|e| {
+        // Phones never open a port below 1024, and Linux only for administrators: a free one does as well.
+        let low = e.kind() == ErrorKind::PermissionDenied && port < 1024 && cfg!(unix);
+        let l = open(ip, free_port(ip, port, false).filter(|_| low).ok_or(e)?)?;
+        kept = " Set that port in it, too.";
+        Ok::<_, io::Error>(l)
+    });
+    let listener = match listener {
         Ok(l) => l,
         Err(e) => {
             let denied = e.kind() == ErrorKind::PermissionDenied;
             let why = match e.kind() {
                 ErrorKind::AddrInUse => format!("Port {port} is already used by another program."),
-                ErrorKind::PermissionDenied if port < 1024 && cfg!(unix) => {
-                    format!("This system only lets administrators open ports below 1024, such as {port}.")
-                }
                 ErrorKind::PermissionDenied => format!("The system does not allow port {port}."),
                 _ => format!("Port {port} could not be opened ({e})."),
             };
@@ -90,6 +95,7 @@ pub(crate) fn run(link: &Link, port: u16, lan: bool) {
         });
         let talking: Vec<_> = clients.iter().filter(|c| c.heard).collect();
         link.update(|s| {
+            s.port = Some(port);
             s.device = (!talking.is_empty()).then(|| talking.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", "));
             (s.state, s.message) = if talking.iter().any(|c| c.ready) {
                 (State::Ready, "Ready. Hit away.".into())
@@ -98,7 +104,7 @@ pub(crate) fn run(link: &Link, port: u16, lan: bool) {
             } else if !clients.is_empty() {
                 (State::Connecting, "A connector program is joining.".into())
             } else {
-                (State::Searching, format!("Waiting for a connector program on {place}."))
+                (State::Searching, format!("Waiting for a connector program on {place}.{kept}"))
             };
         });
         if !busy {
@@ -342,7 +348,7 @@ fn code(club: Club) -> &'static str {
 mod tests {
     use super::*;
     use crate::link::testing::{rejected, shot, state, until};
-    use crate::{Event, Reject, Sensor, Source};
+    use crate::{DEFAULT_PORT, Event, Reject, Sensor, Source};
     use fairwhirl_core::Rng;
 
     fn server(setup: Setup) -> (Sensor, u16) {
@@ -553,12 +559,13 @@ mod tests {
     }
 
     #[test]
-    fn a_forbidden_port_is_explained() {
+    fn a_forbidden_port_is_no_error() {
         let mut s = Sensor::start(Source::OPEN_CONNECT, Setup::default());
-        let e = until(&mut s, |e| if let Event::Status(x) = e { Some(x.clone()) } else { None });
-        // Containers often allow low ports, so only check when refused.
-        if e.state == State::Error && e.message.contains("administrators") {
-            assert!(e.free_port.unwrap() > 1024 && e.message.contains("below 1024"));
-        }
+        let e = until(&mut s, |e| if let Event::Status(x) = e { x.port.map(|_| x.clone()) } else { None });
+        // Containers often allow low ports, then it is the usual one.
+        let port = e.port.unwrap();
+        assert!(e.state == State::Searching && e.message.contains(&format!("port {port}")), "{}", e.message);
+        assert!(port == DEFAULT_PORT || port > 1024 && e.message.contains("Set that port"), "{}", e.message);
+        Peer::new(port);
     }
 }

@@ -67,6 +67,8 @@ pub struct Status {
     pub hint: Option<Hint>,
     /// When the Open Connect port could not be opened: one that is free.
     pub free_port: Option<u16>,
+    /// The port that Open Connect really waits on. Another than the chosen one where the system keeps that for itself.
+    pub port: Option<u16>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

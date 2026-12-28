@@ -54,7 +54,7 @@ Many launch monitors have a connector program that sends its shots over Open Con
 3. Start the connector program and let it connect, with whatever name its button has.
 
 - **Port in use:** Fairwhirl says so and offers a free port. Set the same port in the connector.
-- **Linux and macOS:** ports below 1024 may need administrator rights. Use the port that Fairwhirl offers, for example 9210. Do not run the game as administrator.
+- **Linux and macOS:** ports below 1024 may need administrator rights. Fairwhirl then waits on a free one, usually 9210, and says so: set the same in the connector. Do not run the game as administrator. Phones always do this.
 - **Connector on another computer:** switch on network access. Anyone on your network can then send shots, because the protocol has no password. Leave it off otherwise.
 
 Fairwhirl tells the connector the club it suggests, the hand and the distance to the flag, and answers every shot. Some connectors only get their monitor ready once they know the distance.

@@ -1254,7 +1254,8 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                         button(p, t, Style::Gold, None, &format!("Use port {port}"), Tap::Port(port));
                     }
                     if s.sensor == SensorKind::OpenConnect {
-                        stepper(p, t, "Port", "The connector program must use the same.", &s.port.to_string(), Tap::Port(s.port.saturating_sub(1).max(1)), Tap::Port(s.port.saturating_add(1)));
+                        let port = m.status.port.unwrap_or(s.port);
+                        stepper(p, t, "Port", "The connector program must use the same.", &port.to_string(), Tap::Port(port.saturating_sub(1).max(1)), Tap::Port(port.saturating_add(1)));
                         stepper(p, t, "Other computers", "Lets anyone on your network send shots.", yes(s.lan), Tap::Set(Opt::Lan, -1), Tap::Set(Opt::Lan, 1));
                     }
                     if s.sensor != SensorKind::Off {
