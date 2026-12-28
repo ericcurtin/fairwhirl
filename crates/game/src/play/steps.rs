@@ -760,7 +760,13 @@ pub fn advance(
             if let Motion::Feel(f, t) = g.motion {
                 g.motion = Motion::Feel(f, t + dt);
             }
-            let wait = if round.with_sensor { 9.0 } else { 14.0 };
+            // The last card waits for whoever reads it: the results come where a finger may be on its way to it.
+            let last = round.players[0].card.holes.len() >= round.plan.holes;
+            let wait = match (round.with_sensor, last) {
+                (true, _) => 9.0,
+                (_, true) => 90.0,
+                _ => 14.0,
+            };
             if g.clock > wait {
                 next_hole(&mut commands, &mut round, &mut profile, &book, &mut next);
             }

@@ -92,7 +92,8 @@ pub fn read(
     if p.touched {
         p.typed = false;
     }
-    if keys.get_just_pressed().len() > 0 {
+    // The Back and the loudness of a phone are no keyboard.
+    if keys.get_just_pressed().any(|k| !matches!(k, KeyCode::Unidentified(_))) {
         (p.used, p.typed) = (false, true);
     }
     for e in plugs.read().filter(|e| e.disconnected()) {

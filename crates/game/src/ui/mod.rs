@@ -844,8 +844,16 @@ fn serve(
     mut exit: MessageWriter<AppExit>,
     mut fire: MessageWriter<crate::sensor::Fire>,
     (mut focus, pads, news): (ResMut<Focus>, Res<Pads>, Res<News>),
+    (time, mut came): (Res<Time<Real>>, Local<f32>),
 ) {
+    if screen.is_changed() {
+        *came = time.elapsed_secs();
+    }
     for Tapped(tap) in taps.read().copied() {
+        // It stands where the last card had its button: a second press there must not skip the results.
+        if tap == Tap::Again && *screen.get() == Screen::Results && time.elapsed_secs() - *came < 1.0 {
+            continue;
+        }
         let mut go = |s: Screen| next.set(s);
         let home = |id: &str| book.golfers.iter().position(|g| g.id == id).unwrap_or(0);
         let mut sound = "ui_select";

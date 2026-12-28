@@ -560,6 +560,24 @@ fn a_monitor_that_was_only_tried_leaves_the_putting() {
     assert_eq!(press(SensorKind::Off), Putting::OnScreen);
 }
 
+/// Who presses twice at the end of the last hole sees the results, and can play again from there.
+#[test]
+fn the_results_are_not_skipped() {
+    let mut app = table(UVec2::new(1280, 720));
+    round(&mut app, 1, 1, false, Mode::Stroke);
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(1.0 / 30.0)));
+    go(&mut app, Screen::Results);
+    app.update();
+    let again = |app: &mut App| {
+        app.world_mut().write_message(Tapped(Tap::Again));
+        (0..3).for_each(|_| app.update());
+        *app.world().resource::<State<Screen>>().get()
+    };
+    assert_eq!(again(&mut app), Screen::Results);
+    (0..45).for_each(|_| app.update());
+    assert_eq!(again(&mut app), Screen::Play);
+}
+
 /// The Back of a phone: from each page to where its own arrow goes, and in a round to the pause and on again.
 #[test]
 fn the_back_of_a_phone() {
@@ -571,6 +589,7 @@ fn the_back_of_a_phone() {
     };
     wait(&mut app, Stage::Aim);
     assert_eq!(back(&mut app), (Screen::Play, true, false));
+    assert!(!app.world().resource::<Pads>().typed, "it is no keyboard");
     app.world_mut().write_message(Tapped(Tap::Help));
     (0..3).for_each(|_| app.update());
     assert!(app.world().resource::<Desk>().help);
