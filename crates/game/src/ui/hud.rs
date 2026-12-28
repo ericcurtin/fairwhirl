@@ -1508,8 +1508,20 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         When(|s| s.h.stage == Stage::Flight && s.h.club != Some(Club::Putter) && s.r.bare()),
     ))
     .with_children(|p| {
-        let e = live(p, t, size(84.0, 130.0), Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
-        p.commands_mut().entity(e).insert(Firm);
+        // On a ground of its own: sand and sky are as pale as the number.
+        p.spawn((
+            Node {
+                padding: UiRect { left: px(16), right: px(24), top: px(0), bottom: px(6) },
+                border_radius: round(24.0),
+                ..row(0.0)
+            },
+            BackgroundColor(fade(INK, 0.80)),
+            Firm,
+        ))
+        .with_children(|p| {
+            let e = live(p, t, size(76.0, 122.0), Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
+            p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+        });
     });
 }
 
@@ -2359,8 +2371,9 @@ fn pop(
     let (bare, real) = round.map_or((false, false), |r| (r.bare(), r.real()));
     for m in moments.read() {
         let (s, ink) = match m {
-            // The numbers say it.
-            Moment::Strike { .. } | Moment::Rest { outcome: Outcome::InPlay, .. } if bare => continue,
+            // The numbers say it, and what was said about the ball before is over.
+            Moment::Strike { .. } if bare => (String::new(), WHITE),
+            Moment::Rest { outcome: Outcome::InPlay, .. } if bare => continue,
             Moment::Strike { contact, club, .. } if *club != Club::Putter => match contact {
                 Contact::Perfect => ("Perfect!".into(), SUN),
                 Contact::Great => ("Great strike".into(), WHITE),

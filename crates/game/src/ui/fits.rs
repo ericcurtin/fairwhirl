@@ -18,7 +18,7 @@ use bevy::{
 use fairwhirl_core::{
     Club, Surface,
     progress::Gain,
-    round::{Card, HoleResult},
+    round::{Card, HoleResult, Outcome},
 };
 use std::time::Duration;
 
@@ -526,7 +526,8 @@ fn the_monitor_covers_nothing() {
                     .collect();
                 let w = app.world().resource::<Monitor>();
                 let word = super::hud::brief(&w.status);
-                let mine = |n: &str| n.starts_with("Ready") || n == word || n.starts_with("That shot");
+                let far = super::hud::from_afar(w.status.state);
+                let mine = |n: &str| n.starts_with("Ready") || n == word || n == far || n.starts_with("That shot");
                 assert!(seen.iter().filter(|s| mine(&s.1)).count() == 1, "{state:?} {seen:?}");
                 for a in seen.iter().filter(|s| mine(&s.1)) {
                     let hit = seen.iter().filter(|b| !mine(&b.1) && !a.0.intersect(b.0).is_empty());
@@ -900,4 +901,27 @@ fn the_middle_is_free_for_a_real_ball() {
         }
     }
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}
+
+/// What became of one real ball is not written over the flight of the next.
+#[test]
+fn a_word_about_a_ball_ends_with_the_next_one() {
+    use crate::play::Moment;
+    let mut app = phone(UVec2::new(1920, 1080), 1.0, default());
+    go(&mut app, Screen::Play);
+    round(&mut app, 18, 1, true, Mode::Stroke);
+    sees(&mut app, SensorView::Eyes);
+    app.insert_resource(hud(Stage::Rest, Vec2::new(1920.0, 1080.0), false, true));
+    (0..4).for_each(|_| app.update());
+    let said = |app: &mut App| {
+        (0..3).for_each(|_| app.update());
+        let w = app.world_mut();
+        w.query::<&Text>().iter(w).any(|t| t.0 == "In the water")
+    };
+    let feeling = crate::play::Feeling::Cross;
+    app.world_mut().write_message(Moment::Rest { outcome: Outcome::Water, left: 50.0, feeling });
+    assert!(said(&mut app));
+    let (club, contact, lie) = (Club::Iron7, fairwhirl_core::swing::Contact::Good, Surface::Fairway);
+    app.world_mut().write_message(Moment::Strike { club, contact, lie, speed: 50.0, at: Vec3::ZERO });
+    assert!(!said(&mut app));
 }
