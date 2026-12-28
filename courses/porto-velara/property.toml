@@ -41,8 +41,8 @@ line = [[-420, -1090], [-500, -1260]]
 wide = 330.0
 [[country.stroke]]
 land = true
-line = [[330, 1050], [490, 1095]]
-wide = 250.0
+line = [[330, 1050], [420, 1190], [490, 1095]]
+wide = 310.0
 [[country.stroke]]
 land = true
 line = [[150, 440], [130, 400]]
@@ -88,9 +88,9 @@ size = [230, 170]
 high = 92.0
 # Behind the avenue of 8.
 [[country.hill]]
-at = [415, 1100]
-size = [215, 145]
-high = 128.0
+at = [425, 1180]
+size = [280, 205]
+high = 195.0
 turn = 14.0
 # Ahead of 13, away from the view of 14 to the sea.
 [[country.hill]]
