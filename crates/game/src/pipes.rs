@@ -82,7 +82,7 @@ fn count(
     (cache, pipes): (Res<PipelineCache>, Res<Pipes>),
     (nodes, images): (Option<Res<ExtractedUiNodes>>, Res<RenderAssets<GpuImage>>),
     later: Res<PrepareNextFrameAssets<GpuImage>>,
-    (mut told, mut quiet, mut seen): (Local<usize>, Local<u32>, Local<usize>),
+    (mut told, mut quiet, mut stuck, mut seen): (Local<usize>, Local<u32>, Local<u32>, Local<usize>),
 ) {
     let still: BTreeSet<_> = cache.waiting_pipelines().collect();
     let waiting = still.len();
@@ -93,6 +93,17 @@ fn count(
         pipes.1.store(whole, Ordering::Relaxed);
     }
     *quiet = if waiting == 0 { quiet.saturating_add(1) } else { 0 };
+    *stuck = if waiting == 0 { 0 } else { stuck.saturating_add(1) };
+    if *stuck == 900 {
+        for (i, p) in cache.pipelines().enumerate().filter(|(i, _)| still.contains(i)) {
+            let name = match &p.descriptor {
+                PipelineDescriptor::RenderPipelineDescriptor(d) => format!("{:?} {:?}", d.label, d.vertex.shader),
+                PipelineDescriptor::ComputePipelineDescriptor(d) => format!("{:?} {:?}", d.label, d.shader),
+                PipelineDescriptor::MeshPipelineDescriptor(d) => format!("{:?}", d.label),
+            };
+            warn!("still waits: {i} {name} {:?}", p.state);
+        }
+    }
     // The next start takes them from the disk.
     if *quiet == 60 {
         cache.keep();

@@ -246,6 +246,11 @@ fn prepare(
     }
 }
 
+/// The simplest light. Better light is worked out on the graphics card, which not every card can.
+fn dull(q: &Quality) -> bool {
+    q.tier == Tier::Lowest || crate::card::bare()
+}
+
 fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
     let Some(order) = order.filter(|o| o.is_changed()) else { return };
     let order = *order;
@@ -402,7 +407,7 @@ fn finish(
     weather.mood.haze = (Vec3::new(r, g, b) * palette.haze).to_array();
     weather.mood.haze_reach *= palette.far;
     let env = lights.0.iter().find(|l| l.0 == weather.mood.file).and_then(|l| images.get(&l.1)).cloned();
-    let (turn, dull) = (weather.turn, q.tier == Tier::Lowest);
+    let (turn, dull) = (weather.turn, dull(&q));
     let light = AsyncComputeTaskPool::get().spawn(async move {
         let cube = env.and_then(|i| sky::light_cube(&i, turn));
         if dull { Some(sky::dull_light(cube.as_ref())) } else { cube }
@@ -506,7 +511,7 @@ fn step_on(
                 glow.iter().for_each(|e| commands.entity(e).despawn());
                 let intensity = l.weather.mood.fill;
                 if let Some(light) = light.map(|i| s.images.add(i)) {
-                    if q.tier == Tier::Lowest {
+                    if dull(&q) {
                         let (diffuse_map, specular_map) = (light.clone(), light);
                         commands.spawn((sky::Glow, EnvironmentMapLight { diffuse_map, specular_map, intensity, ..default() }));
                     } else {

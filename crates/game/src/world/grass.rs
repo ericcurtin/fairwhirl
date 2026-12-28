@@ -39,11 +39,9 @@ pub struct GrassMaterial {
     pub rough: Vec4,
     #[uniform(0)]
     pub reach: Vec4,
-    #[texture(1, visibility(vertex, fragment))]
+    #[texture(1, dimension = "2d_array", visibility(vertex, fragment))]
     #[sampler(3, visibility(vertex, fragment))]
-    pub field_a: Handle<Image>,
-    #[texture(2, visibility(vertex, fragment))]
-    pub field_b: Handle<Image>,
+    pub field: Handle<Image>,
     #[texture(4, sample_type = "float", filterable = false, visibility(vertex, fragment))]
     pub height: Handle<Image>,
     #[texture(5, visibility(vertex, fragment))]
@@ -141,8 +139,7 @@ impl Lawn {
             fair: p.fairway.extend(p.stripes()),
             rough: p.rough.extend(p.tall),
             reach: p.reach,
-            field_a: f.a.clone(),
-            field_b: f.b.clone(),
+            field: f.field.clone(),
             height: f.height.clone(),
             noise,
         });

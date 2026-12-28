@@ -47,7 +47,7 @@ use bevy::{
         RenderPlugin,
         gpu_readback::{Readback, ReadbackComplete},
         render_resource::{Extent3d, TextureFormat, TextureUsages},
-        settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuFeatures, WgpuSettings},
+        settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuFeatures, WgpuLimits, WgpuSettings},
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
@@ -109,6 +109,8 @@ pub struct Args {
     pub sort: bool,
     /// Every material is handed over by itself, as on graphics cards that cannot choose one.
     pub split: bool,
+    /// Behave like a graphics card with these limits.
+    pub limits: Option<WgpuLimits>,
     /// See `handheld.rs`.
     pub handheld: bool,
     /// Get the newest version instead of playing.
@@ -132,6 +134,7 @@ const HELP: &str = "fairwhirl [--demo FILE] [--quality lowest|low|medium|high|ul
   --phone       the picture turns by the setting, as on a phone
   --gpu-sort    phones: the graphics card sorts what to draw
   --split       phones: materials one by one, as older graphics chips need them
+  --limits L    act like a small graphics card: least, or parts such as storage=10,textures=16
   --pace        log every late frame and why, and the usual times every ten seconds
   --present auto|fifo|mailbox|immediate, --latency 1..3, --threads one|many, --most FRAMES
                 how pictures get to the screen, to find out why it is slow
@@ -157,6 +160,11 @@ fn words() -> impl Iterator<Item = String> {
 }
 
 impl Args {
+    /// Nobody is there to read a message.
+    pub fn alone(&self) -> bool {
+        self.headless || self.demo.is_some()
+    }
+
     pub fn read() -> Self {
         let mut a = Self {
             demo: None,
@@ -179,6 +187,7 @@ impl Args {
             windowed: None,
             sort: false,
             split: false,
+            limits: None,
             handheld: false,
             update: false,
             phone: false,
@@ -203,6 +212,7 @@ impl Args {
                 "--gpu-sort" => a.sort = true,
                 "--split" => a.split = true,
                 "--phone" => a.phone = true,
+                "--limits" => a.limits = Some(crate::card::small(&v())),
                 "--handheld" => (a.handheld, a.size, a.fps) = (true, handheld::SIZE, handheld::MOST as u32),
                 "--samples" => quality::SAMPLES.store(v().parse().unwrap_or(0), Ordering::Relaxed),
                 "--pixels" => quality::PIXELS.store(v().parse::<f32>().map_or(0, |p| (p * 100.0) as u32), Ordering::Relaxed),
@@ -276,7 +286,7 @@ pub fn engine(app: &mut App, args: &mut Args) {
         ..default()
     };
     let mut plugins = DefaultPlugins.set(assets).set(log).set(threads());
-    let mut card = WgpuSettings::default();
+    let mut card = WgpuSettings { fit: Some(crate::card::fit), constrained_limits: args.limits.clone(), ..default() };
     // Only DirectX needs this, and it costs a pass and buffers for every view.
     if !cfg!(windows) {
         card.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
@@ -287,11 +297,7 @@ pub fn engine(app: &mut App, args: &mut Args) {
         // Phones rarely have the feature, and shadows are drawn in another way without it. A
         // computer that shows the bundle for phones should do the same.
         let mut without = WgpuFeatures::DEPTH_CLIP_CONTROL;
-        let arrays = WgpuFeatures::PARTIALLY_BOUND_BINDING_ARRAY
-            | WgpuFeatures::TEXTURE_BINDING_ARRAY
-            | WgpuFeatures::BUFFER_BINDING_ARRAY
-            | WgpuFeatures::STORAGE_RESOURCE_BINDING_ARRAY;
-        without.set(arrays, args.split);
+        without.set(crate::card::ARRAYS, args.split);
         card.disabled_features = Some(without);
         // Much of the time goes into carrying corners through slow memory.
         let small = [

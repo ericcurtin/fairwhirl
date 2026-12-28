@@ -9,6 +9,7 @@ mod away;
 mod beat;
 mod bundle;
 mod camera;
+mod card;
 mod cheap;
 mod crash;
 mod director;

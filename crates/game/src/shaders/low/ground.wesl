@@ -36,8 +36,7 @@ struct Ground {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> g: Ground;
-@group(constants::MATERIAL_BIND_GROUP) @binding(101) var field_a: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(102) var field_b: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var field: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var field_s: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var colours: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(106) var layer_s: sampler;
@@ -90,8 +89,8 @@ fn vertex(input: Vertex) -> Out {
     let p = mesh_functions::mesh_position_local_to_world(m, vec4(v.position, 1.0)).xyz;
     out.position = position_world_to_clip(p);
     let uv = (p.xz - g.origin) / g.size;
-    out.a = textureSampleLevel(field_a, field_s, uv, 0.0);
-    out.b = textureSampleLevel(field_b, field_s, uv, 0.0);
+    out.a = textureSampleLevel(field, field_s, uv, 0, 0.0);
+    out.b = textureSampleLevel(field, field_s, uv, 1, 0.0);
     if any(uv < vec2(0.0)) || any(uv > vec2(1.0)) {
         out.a = vec4(90.0);
         out.b.x = 90.0;
@@ -151,8 +150,8 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     // Far land has too few corners for a path or a bunker.
     let uv = (xz - g.origin) / g.size;
     if away > 56.0 && all(abs(uv - 0.5) < vec2(0.5)) {
-        a = textureSampleLevel(field_a, field_s, uv, 0.0);
-        b = textureSampleLevel(field_b, field_s, uv, 0.0);
+        a = textureSampleLevel(field, field_s, uv, 0, 0.0);
+        b = textureSampleLevel(field, field_s, uv, 1, 0.0);
     }
     let fairway = a.x;
     let green = a.y;

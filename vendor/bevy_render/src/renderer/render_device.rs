@@ -173,6 +173,20 @@ impl RenderDevice {
         label: impl Into<wgpu::Label<'a>>,
         entries: &'a [BindGroupLayoutEntry],
     ) -> BindGroupLayout {
+        // Without storage buffers the engine asks for less of one uniform buffer than its shader
+        // reads. The card then compares the sizes when it draws.
+        let mut looser = entries.to_vec();
+        if self.limits().max_storage_buffers_per_shader_stage == 0 {
+            for entry in &mut looser {
+                if let wgpu::BindingType::Buffer {
+                    min_binding_size, ..
+                } = &mut entry.ty
+                {
+                    *min_binding_size = None;
+                }
+            }
+        }
+        let entries = looser.as_slice();
         BindGroupLayout::from(
             self.device
                 .create_bind_group_layout(&BindGroupLayoutDescriptor {

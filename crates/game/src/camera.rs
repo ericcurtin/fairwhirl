@@ -178,7 +178,7 @@ pub fn spawn(
     if q.bloom {
         eye.insert(Bloom { intensity: 0.07, ..Bloom::NATURAL });
     }
-    if q.ao {
+    if q.ao && !crate::card::crowded() {
         eye.insert((ScreenSpaceAmbientOcclusion::default(), Fxaa::default()));
     }
     if q.mirror > 0.0 {

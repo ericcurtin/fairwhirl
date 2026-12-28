@@ -2,7 +2,10 @@
 //! When the game stops by itself it leaves a note with the reason and the last lines of the
 //! log. The next start says where that note is.
 
-use crate::app::{Screen, Toast, ToastKind};
+use crate::{
+    app::{Screen, Toast, ToastKind},
+    studio::Args,
+};
 use bevy::{
     log::{
         BoxedLayer,
@@ -10,6 +13,7 @@ use bevy::{
         tracing_subscriber::{Layer, layer::Context},
     },
     prelude::*,
+    render::error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy},
 };
 use std::{
     collections::VecDeque,
@@ -66,7 +70,7 @@ pub fn layer(_: &mut App) -> Option<BoxedLayer> {
     Some(Box::new(Keep))
 }
 
-fn note(why: &std::panic::PanicHookInfo) {
+fn note(why: &dyn std::fmt::Display) {
     let thread = std::thread::current().name().unwrap_or("a thread").to_string();
     let trace = std::backtrace::Backtrace::force_capture();
     // The thread that fell may hold the list.
@@ -87,13 +91,23 @@ static UP: AtomicBool = AtomicBool::new(false);
 /// Set for the program that starts instead of one that failed.
 const AGAIN: &str = "FAIRWHIRL_AGAIN";
 
+/// The thread the game stands and falls with. On a phone that is every one.
+fn leads() -> bool {
+    cfg!(target_os = "android") || std::thread::current().name() == Some("main")
+}
+
+/// Where the reason can be read, as the end of a message.
+fn place() -> String {
+    file().map_or(String::new(), |f| format!("\n\nWhat happened is in {}", f.display()))
+}
+
 /// A computer whose graphics cannot be used would show nothing at all: no window, no words.
 /// On Windows there are two ways to the graphics card, so the other one is tried first.
 pub fn guard() {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |why| {
         before(why);
-        if UP.load(Relaxed) || std::thread::current().name() != Some("main") {
+        if UP.load(Relaxed) || !leads() {
             return;
         }
         let next = match std::env::var(AGAIN).as_deref() {
@@ -114,15 +128,48 @@ pub fn guard() {
             }
         }
         note(why);
-        let place = file().map_or(String::new(), |f| format!("\n\nWhat happened is in {}", f.display()));
-        say(&format!(
-            "Fairwhirl cannot use the graphics of this computer. Install the newest driver of your graphics card, then try again.{place}"
-        ));
+        let help = if cfg!(target_os = "android") {
+            "Fairwhirl cannot use the graphics of this device. An update of the system may help."
+        } else {
+            "Fairwhirl cannot use the graphics of this computer. Install the newest driver of your graphics card, then try again."
+        };
+        say(&format!("{help}{}", place()));
+        #[cfg(target_os = "android")]
+        std::process::exit(101);
     }));
 }
 
-/// A message without the engine.
+/// The graphics card refused something for good. The picture stands still from here on, so a
+/// message says why, and the game ends when it was read. Asked again for every picture.
+fn stopped(error: &RenderError, main: &mut World, _: &mut World) -> RenderErrorPolicy {
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    static READ: AtomicBool = AtomicBool::new(false);
+    let quiet = main.get_resource::<Args>().is_none_or(Args::alone);
+    if !TOLD.swap(true, Relaxed) {
+        note(&format!("the graphics stopped, {:?}: {}", error.ty, error.description));
+        for mut w in main.query::<&mut Window>().iter_mut(main) {
+            // On a computer it fills the screen and would hide the message.
+            w.set_minimized(!quiet && cfg!(not(target_os = "android")));
+        }
+        std::thread::spawn(move || {
+            if !quiet {
+                say(&format!("The graphics of this device stopped, so Fairwhirl has to close.{}", place()));
+            }
+            READ.store(true, Relaxed);
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            std::process::exit(1);
+        });
+    }
+    if READ.load(Relaxed) {
+        main.write_message(AppExit::error());
+    }
+    RenderErrorPolicy::StopRendering
+}
+
+/// A message without the engine. Returns when it was read.
 fn say(text: &str) {
+    #[cfg(target_os = "android")]
+    android::say(text);
     #[cfg(all(windows, feature = "desktop"))]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
@@ -151,12 +198,75 @@ fn say(text: &str) {
     }
 }
 
+/// Android shows a message only from a thread that waits for touches.
+#[cfg(target_os = "android")]
+mod android {
+    use bevy::android::ANDROID_APP;
+    use jni::{Env, JavaVM, errors::Result, jni_sig, jni_str, objects::JObject, refs::Global};
+    use std::{sync::mpsc, thread, time::Duration};
+
+    fn show(env: &mut Env, text: &str) -> Result<Global<JObject<'static>>> {
+        let app = ANDROID_APP.get().expect("it runs");
+        let raw = app.activity_as_ptr() as jni::sys::jobject;
+        // SAFETY: a global reference that lives as long as `app`.
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        env.call_static_method(jni_str!("android/os/Looper"), jni_str!("prepare"), jni_sig!("()V"), &[])?;
+        let new = jni_sig!("(Landroid/content/Context;)V");
+        let b = env.new_object(jni_str!("android/app/AlertDialog$Builder"), new, &[activity.as_ref().into()])?;
+        let (title, text, close) = (env.new_string("Fairwhirl")?, env.new_string(text)?, env.new_string("Close")?);
+        for (name, words) in [(jni_str!("setTitle"), &title), (jni_str!("setMessage"), &text)] {
+            let sig = jni_sig!("(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;");
+            env.call_method(&b, name, sig, &[words.into()])?;
+        }
+        env.call_method(&b, jni_str!("setCancelable"), jni_sig!("(Z)Landroid/app/AlertDialog$Builder;"), &[false.into()])?;
+        env.call_method(
+            &b,
+            jni_str!("setPositiveButton"),
+            jni_sig!(
+                "(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;"
+            ),
+            &[(&close).into(), (&JObject::null()).into()],
+        )?;
+        let d = env.call_method(&b, jni_str!("show"), jni_sig!("()Landroid/app/AlertDialog;"), &[])?.l()?;
+        env.new_global_ref(d)
+    }
+
+    fn vm() -> Option<JavaVM> {
+        // SAFETY: the machine this app runs in.
+        ANDROID_APP.get().map(|a| unsafe { JavaVM::from_raw(a.vm_as_ptr().cast()) })
+    }
+
+    pub fn say(text: &str) {
+        let (Some(vm), text) = (vm(), text.to_string()) else { return };
+        let (send, shown) = mpsc::channel();
+        thread::spawn(move || {
+            let Some(vm) = self::vm() else { return };
+            let end = vm.attach_current_thread(|env| -> Result<()> {
+                send.send(show(env, &text)?).ok();
+                env.call_static_method(jni_str!("android/os/Looper"), jni_str!("loop"), jni_sig!("()V"), &[])?;
+                Ok(())
+            });
+            if let Err(e) = end {
+                eprintln!("no message: {e}");
+            }
+        });
+        let Ok(dialog) = shown.recv_timeout(Duration::from_secs(5)) else { return };
+        let open = || vm.attach_current_thread(|env| env.call_method(&dialog, jni_str!("isShowing"), jni_sig!("()Z"), &[])?.z());
+        while open().unwrap_or(false) {
+            thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
 /// Writes the note before anything else happens. Set after the engine's own hooks.
-pub fn listen() {
+fn listen(quiet: bool) {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |why| {
         note(why);
         before(why);
+        if !quiet && leads() {
+            say(&format!("Fairwhirl had to stop.{}", place()));
+        }
         // A game whose picture has stopped helps nobody.
         #[cfg(target_os = "android")]
         std::process::exit(101);
@@ -181,9 +291,11 @@ pub struct CrashPlugin;
 
 impl Plugin for CrashPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnExit(Screen::Loading), tell).add_systems(PreStartup, || UP.store(true, Relaxed));
+        app.insert_resource(RenderErrorHandler(stopped))
+            .add_systems(OnExit(Screen::Loading), tell)
+            .add_systems(PreStartup, || UP.store(true, Relaxed));
     }
-    fn finish(&self, _: &mut App) {
-        listen();
+    fn finish(&self, app: &mut App) {
+        listen(app.world().get_resource::<Args>().is_none_or(Args::alone));
     }
 }

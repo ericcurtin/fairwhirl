@@ -52,11 +52,9 @@ pub struct GroundLook {
 pub struct GroundExt {
     #[uniform(100)]
     pub look: GroundLook,
-    #[texture(101, visibility(vertex, fragment))]
+    #[texture(101, dimension = "2d_array", visibility(vertex, fragment))]
     #[sampler(103, visibility(vertex, fragment))]
-    pub field_a: Handle<Image>,
-    #[texture(102, visibility(vertex, fragment))]
-    pub field_b: Handle<Image>,
+    pub field: Handle<Image>,
     #[texture(104, dimension = "2d_array")]
     #[sampler(106, visibility(vertex, fragment))]
     pub colours: Handle<Image>,
@@ -276,10 +274,13 @@ fn levels(base: Vec<u8>, size: usize) -> Vec<u8> {
     all
 }
 
-fn field(map: &HoleMap, pick: impl Fn(&Spot) -> [f32; 4]) -> Image {
-    let data = map.grid.iter().flat_map(|s| pick(s).map(|v| half::f16::from_f32(v.clamp(-200.0, 200.0)).to_le_bytes())).flatten();
+/// Two layers of one picture: small graphics cards allow 16 pictures for a pixel, and the ground needs them all.
+fn field(map: &HoleMap) -> Image {
+    let one = map.grid.iter().flat_map(|s| [s.fairway, s.green, s.bunker, s.tee]);
+    let two = map.grid.iter().flat_map(|s| [s.path, s.shore, s.side, s.beach]);
+    let data = one.chain(two).flat_map(|v| half::f16::from_f32(v.clamp(-200.0, 200.0)).to_le_bytes());
     let mut img = Image::new(
-        Extent3d { width: map.cols as u32, height: map.rows as u32, depth_or_array_layers: 1 },
+        Extent3d { width: map.cols as u32, height: map.rows as u32, depth_or_array_layers: 2 },
         TextureDimension::D2,
         data.collect(),
         TextureFormat::Rgba16Float,
@@ -365,8 +366,7 @@ pub fn height_picture(map: &HoleMap) -> Image {
 /// Textures and sizes that other materials share.
 #[derive(Resource, Clone, Default)]
 pub struct Fields {
-    pub a: Handle<Image>,
-    pub b: Handle<Image>,
+    pub field: Handle<Image>,
     pub height: Handle<Image>,
     pub far: Handle<Image>,
     pub origin: Vec2,
@@ -613,8 +613,7 @@ pub struct LandParts {
     wild: Image,
     far_origin: Vec2,
     far_size: Vec2,
-    field_a: Image,
-    field_b: Image,
+    field: Image,
     height: Image,
 }
 
@@ -717,8 +716,7 @@ pub fn build(map: &HoleMap, light: bool) -> LandParts {
         far_picture,
         far_origin: (mid - DVec2::splat(REACH)).as_vec2(),
         far_size: Vec2::splat((n - 1) as f32 * 8.0 * wide as f32),
-        field_a: field(map, |s| [s.fairway, s.green, s.bunker, s.tee]),
-        field_b: field(map, |s| [s.path, s.shore, s.side, s.beach]),
+        field: field(map),
         height: height_picture(map),
     }
 }
@@ -736,7 +734,7 @@ pub fn fields(
     let origin = map.origin.as_vec2() - Vec2::splat(0.5);
     let size = Vec2::new(map.cols as f32, map.rows as f32);
     let mut add = |i: &mut Image| images.add(std::mem::take(i));
-    let (a, b) = (add(&mut parts.field_a), add(&mut parts.field_b));
+    let field = add(&mut parts.field);
     let look = GroundLook {
         origin,
         size,
@@ -759,8 +757,7 @@ pub fn fields(
         base: StandardMaterial::default(),
         extension: GroundExt {
             look,
-            field_a: a.clone(),
-            field_b: b.clone(),
+            field: field.clone(),
             colours: art.colours.clone(),
             reliefs: art.reliefs.clone(),
             noise: art.noise.clone(),
@@ -768,8 +765,7 @@ pub fn fields(
         },
     });
     Fields {
-        a,
-        b,
+        field,
         height: add(&mut parts.height),
         far: add(&mut parts.far_picture),
         origin,

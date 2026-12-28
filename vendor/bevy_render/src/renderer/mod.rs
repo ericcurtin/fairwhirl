@@ -349,6 +349,9 @@ pub async fn initialize_renderer(
         // but we can constrain to 'lower' limits.
         limits = limits.or_worse_values_from(constrained_limits);
     }
+    if let Some(fit) = options.fit {
+        fit(&mut features, &mut limits);
+    }
 
     let device_descriptor = wgpu::DeviceDescriptor {
         label: options.device_label.as_ref().map(AsRef::as_ref),

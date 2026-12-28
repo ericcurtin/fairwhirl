@@ -17,6 +17,7 @@ use bevy::{
     shader::{ShaderDefVal, ShaderRef},
 };
 use fairwhirl_content::{Kind, terrain::Plant};
+use std::ops::Range;
 
 /// Where the card can choose the material by itself, all plants are drawn in one go.
 #[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
@@ -75,6 +76,20 @@ pub fn unseen_early(d: &mut RenderPipelineDescriptor) {
     if let Some(f) = &mut d.fragment {
         f.shader_defs.retain(|def| !matches!(def, ShaderDefVal::Bool(name, _) if early.contains(&&**name)));
     }
+}
+
+/// From where to where a model is shown. Without fades on simple graphics cards: the engine has
+/// room for few of them there, and draws nothing past the last.
+fn seen(model: (bool, bool, usize), swap: f32, end: Range<f32>, bare: bool) -> VisibilityRange {
+    let (start_margin, end_margin) = match model {
+        (false, true, 0) => (0.0..0.0, swap..swap * 1.15),
+        (false, true, _) => (swap..swap * 1.15, end),
+        _ => (0.0..0.0, end),
+    };
+    if bare {
+        return VisibilityRange::abrupt(start_margin.start, end_margin.start);
+    }
+    VisibilityRange { start_margin, end_margin, use_aabb: false }
 }
 
 /// Drawable parts of one variant: near, middle and far.
@@ -203,12 +218,7 @@ impl Nursery {
                 if parts.is_empty() || (!near && i == 0 && !single) {
                     continue;
                 }
-                let range = match (single, near, i) {
-                    (true, ..) => VisibilityRange { start_margin: 0.0..0.0, end_margin: end..tail, use_aabb: false },
-                    (_, true, 0) => VisibilityRange { start_margin: 0.0..0.0, end_margin: swap..swap * 1.15, use_aabb: false },
-                    (_, true, _) => VisibilityRange { start_margin: swap..swap * 1.15, end_margin: end..tail, use_aabb: false },
-                    _ => VisibilityRange { start_margin: 0.0..0.0, end_margin: end..tail, use_aabb: false },
-                };
+                let range = seen((single, near, i), swap, end..tail, crate::card::bare());
                 for (mesh, mat, t) in parts {
                     let mut e = commands.spawn((
                         Mesh3d(mesh.clone()),
@@ -237,6 +247,15 @@ impl Nursery {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn simple_graphics_cards_get_no_fades() {
+        for model in [(true, true, 0), (false, true, 0), (false, true, 1), (false, false, 1)] {
+            let (rich, bare) = (seen(model, 40.0, 90.0..99.0, false), seen(model, 40.0, 90.0..99.0, true));
+            assert!(!rich.is_abrupt() && bare.is_abrupt());
+            assert_eq!((rich.start_margin.start, rich.end_margin.start), (bare.start_margin.start, bare.end_margin.end));
+        }
+    }
 
     #[test]
     fn every_plant_of_the_courses_has_a_model() {

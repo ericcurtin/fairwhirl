@@ -47,8 +47,7 @@ struct Ground {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> g: Ground;
-@group(constants::MATERIAL_BIND_GROUP) @binding(101) var field_a: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(102) var field_b: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var field: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var field_s: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var colours: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(105) var reliefs: texture_2d_array<f32>;
@@ -223,8 +222,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         discard;
     }
 
-    let a = textureSampleLevel(field_a, field_s, uv, 0.0);
-    let b = textureSampleLevel(field_b, field_s, uv, 0.0);
+    let a = textureSampleLevel(field, field_s, uv, 0, 0.0);
+    let b = textureSampleLevel(field, field_s, uv, 1, 0.0);
     var fairway = a.x;
     var green = a.y;
     var bunker = a.z;

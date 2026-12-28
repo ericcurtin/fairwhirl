@@ -51,6 +51,8 @@ pub struct WgpuSettings {
     pub limits: WgpuLimits,
     /// The constraints on limits allowed regardless of what the adapter/backend supports
     pub constrained_limits: Option<WgpuLimits>,
+    /// Looks at what the adapter offers and may take less of it.
+    pub fit: Option<fn(&mut WgpuFeatures, &mut WgpuLimits)>,
     /// The shader compiler to use for the DX12 backend.
     pub dx12_shader_compiler: Dx12Compiler,
     /// Allows you to choose which minor version of GLES3 to use (3.0, 3.1, 3.2, or automatic)
@@ -153,6 +155,7 @@ impl Default for WgpuSettings {
             disabled_features: None,
             limits,
             constrained_limits: None,
+            fit: None,
             dx12_shader_compiler,
             gles3_minor_version,
             instance_flags,

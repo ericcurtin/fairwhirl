@@ -24,8 +24,7 @@ struct Grass {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> g: Grass;
-@group(constants::MATERIAL_BIND_GROUP) @binding(1) var field_a: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(2) var field_b: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var field: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var field_s: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var height_t: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(5) var noise_t: texture_2d<f32>;
@@ -69,8 +68,8 @@ fn vertex(in: In) -> Out {
     let root = mesh_functions::get_world_from_local(in.instance)[3].xyz;
     let xz = root.xz + in.position.xz;
     let uv = (xz - g.origin) / g.size;
-    let a = textureSampleLevel(field_a, field_s, uv, 0.0);
-    let b = textureSampleLevel(field_b, field_s, uv, 0.0);
+    let a = textureSampleLevel(field, field_s, uv, 0, 0.0);
+    let b = textureSampleLevel(field, field_s, uv, 1, 0.0);
     let own = xz + g.origin * 7.3;
     let n1 = textureSampleLevel(noise_t, noise_s, own / 61.0, 0.0);
     let n2 = textureSampleLevel(noise_t, noise_s, own.yx / 13.0 + n1.xz * 0.4, 0.0);
