@@ -215,6 +215,9 @@ pub fn first() -> Vec<Piece> {
     [Piece::Emblem, Piece::Ball, Piece::Dial, Piece::Needle].into_iter().chain(ICONS.map(Piece::Icon)).collect()
 }
 
+/// The file with the plans of its holes in a packed course.
+pub const PLANS: &str = "art/plans.bin";
+
 /// What only later pages show.
 pub fn later(course: &Course) -> Vec<Piece> {
     let mut icons: Vec<Icon> = fairwhirl_content::awards::achievements().iter().map(|a| metric_icon(a.metric)).collect();
@@ -591,7 +594,7 @@ fn spin_ball() -> Canvas {
 
 /// Metres from each tee to the green.
 pub fn lengths(course: &Course, hole: usize) -> [f64; 3] {
-    let land = Land::of(course, hole);
+    let land = Land::new(&course.holes[hole], fairwhirl_content::hole_seed(course, hole));
     let axis = land.axis();
     std::array::from_fn(|i| axis.length() - axis.near(land.tees()[i].at).along)
 }

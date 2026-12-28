@@ -73,10 +73,13 @@ pub fn stock(
     let _t = crate::pace::took("gallery");
     if *begun != Some(desk.course) && work.is_none() {
         *begun = Some(desk.course);
+        // Those of the last course are wrong here.
+        g.plans.clear();
+        g.lengths.clear();
         let (course, blocks) = (book.courses[desk.course].clone(), blocks(can.as_deref()));
         *work = Some(AsyncComputeTaskPool::get().spawn(async move {
             let all = draw::later(&course);
-            let made = draw::pictures(&draw::later_file(&course), &all, &course, blocks);
+            let made = draw::pictures("drawn/later.bin", &all, &course, blocks);
             let lengths = (0..course.holes.len()).map(|i| draw::lengths(&course, i)).collect();
             (all.into_iter().zip(made).collect(), lengths)
         }));
@@ -86,7 +89,6 @@ pub fn stock(
     {
         *work = None;
         g.lengths = lengths;
-        g.plans.clear();
         for (piece, img) in made {
             match piece {
                 Piece::Medal(i, tier) => _ = g.medals.insert((i, tier), images.add(img)),

@@ -426,6 +426,11 @@ impl Packed {
         Ok((course, Self { file, plants, buildings }))
     }
 
+    /// Something of the folder `art/` in the file.
+    pub fn art(&self, name: &str) -> Option<Vec<u8>> {
+        unpack(unzip(&self.file.read().ok()?, |n| n == name)?.get(name)?, MOST)
+    }
+
     /// The land. Of all courses only that of the last one stays in memory.
     #[cfg(feature = "std")]
     pub fn land(&self) -> Result<Arc<Pack>, String> {

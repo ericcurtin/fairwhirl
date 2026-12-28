@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Course folders: guess what is left out, check, pack.
 
-use crate::Result;
+use crate::{Result, drawn, ink::PLANS};
 use fairwhirl_content::{
     HoleMap, course,
     course::{Source, courses},
@@ -29,6 +29,8 @@ pub fn pack(dir: &str, out: &str) -> Result {
     let f = Folder::read(Path::new(dir))?;
     tell(&f)?;
     let bytes = pack::pack(&f)?;
+    let plans = drawn::plans(&course::open(&bytes)?)?;
+    let bytes = pack::with(bytes, PLANS, &plans)?;
     println!("{out}: {:.2} MB", bytes.len() as f64 / 1e6);
     Ok(fs::write(out, bytes)?)
 }

@@ -24,21 +24,20 @@ pub fn image(c: &Canvas) -> Image {
     img
 }
 
-/// Takes the pieces from a file of the bundle and draws those that are not there. `blocks` tells
-/// whether the graphics card reads the pictures of phones.
+/// Takes the pieces from a file of the bundle, the plans of a packed course from that, and draws those that
+/// are not there. `blocks` tells whether the graphics card reads the pictures of phones.
 pub fn pictures(file: &str, all: &[Piece], course: &Course, blocks: bool) -> Vec<Image> {
-    let made = crate::bundle::phone().then(|| crate::bundle::read(file)).flatten().and_then(|f| split(&f));
-    let mut made: HashMap<String, Packed> = made.into_iter().flatten().collect();
-    if all.iter().all(|p| made.contains_key(&format!("{p:?}"))) {
-        let own = |p: &Piece| made.remove(&format!("{p:?}")).map(|p| ready_made(p, blocks, true));
-        return all.iter().filter_map(own).collect();
+    let bundle = crate::bundle::phone().then(|| crate::bundle::read(file)).flatten();
+    let mut made: HashMap<String, Packed> = bundle.and_then(|f| split(&f)).into_iter().flatten().collect();
+    if let Some(p) = &course.pack {
+        // The bundle has those of the course in the program.
+        made.retain(|name, _| !name.starts_with("Plan"));
+        made.extend(p.art(PLANS).and_then(|f| split(&f)).into_iter().flatten());
     }
-    super::gallery::spread(all.len(), |i| image(&all[i].draw(course)))
-}
-
-/// Where the ready-made ones of a course would be.
-pub fn later_file(course: &Course) -> String {
-    if course.pack.is_some() { format!("drawn/later-{}.bin", course.id) } else { "drawn/later.bin".into() }
+    let ready: Vec<Option<Packed>> = all.iter().map(|p| made.remove(&format!("{p:?}"))).collect();
+    let missing: Vec<usize> = (0..all.len()).filter(|i| ready[*i].is_none()).collect();
+    let mut drawn = super::gallery::spread(missing.len(), |i| image(&all[missing[i]].draw(course))).into_iter();
+    ready.into_iter().filter_map(|p| p.map(|p| ready_made(p, blocks, true)).or_else(|| drawn.next())).collect()
 }
 
 /// One colour that turns into another along the longer side, a stretched picture in place of a gradient

@@ -243,6 +243,20 @@ fn things<'a>(all: impl Iterator<Item = Row<'a>>) -> Vec<u8> {
     out
 }
 
+/// The same file with something more in its folder `art/`.
+pub fn with(file: Vec<u8>, name: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    let mut zip = ZipWriter::new_append(std::io::Cursor::new(file)).map_err(|e| e.to_string())?;
+    zip.start_file(name, plain()).and_then(|()| Ok(zip.write_all(&squeeze(data))?)).map_err(|e| e.to_string())?;
+    Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
+}
+
+/// Always the same bytes for the same folder.
+fn plain() -> SimpleFileOptions {
+    SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .last_modified_time(zip::DateTime::default())
+}
+
 /// The packed file. It is opened once to see that it can be.
 pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
     let of = |all: &'static [What]| Near::new(f.drawing.shapes.iter().filter(move |s| all.contains(&s.what)));
@@ -287,12 +301,8 @@ pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
     ));
     let mut zip = ZipWriter::new(std::io::Cursor::new(vec![]));
     for (name, data, fold) in entries {
-        // Always the same bytes for the same folder.
         let data = if fold { squeeze(&data) } else { data };
-        let options = SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Stored)
-            .last_modified_time(zip::DateTime::default());
-        zip.start_file(name, options).and_then(|()| Ok(zip.write_all(&data)?)).map_err(|e| e.to_string())?;
+        zip.start_file(name, plain()).and_then(|()| Ok(zip.write_all(&data)?)).map_err(|e| e.to_string())?;
     }
     let bytes = zip.finish().map_err(|e| e.to_string())?.into_inner();
     Pack::open(&bytes)?;
