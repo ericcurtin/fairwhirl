@@ -1364,7 +1364,9 @@ fn buttons(w: &mut World) -> Vec<(ui::Tap, String)> {
 
 fn tap(w: &mut World, said: &str) {
     let all = buttons(w);
-    let found = all.iter().find(|b| b.1 == said).or_else(|| all.iter().find(|b| b.1.contains(said)));
+    // Arrows have no words: `tap Course(1)`.
+    let named = || all.iter().find(|b| format!("{:?}", b.0) == said);
+    let found = all.iter().find(|b| b.1 == said).or_else(named).or_else(|| all.iter().find(|b| b.1.contains(said)));
     match (found, said) {
         (Some(b), _) => _ = w.write_message(ui::Tapped(b.0)),
         (None, "Back") => _ = w.write_message(ui::Tapped(ui::Tap::Back)),

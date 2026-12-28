@@ -48,6 +48,8 @@ const HELP: &str = "cargo xtask <task>
            Say what is wrong with a course folder
   course pack FOLDER OUT.fwcourse
            Make the file that players get
+  course time FILE.fwcourse
+           Tell how long it takes to open, and each hole
   course compare FILE.fwcourse [ROUNDS]
            Hold a packed course against the same course of the older kind
   course lay PLAN.toml FOLDER
@@ -86,6 +88,10 @@ fn main() -> ExitCode {
             Some(f) if f == "pack" => match &args[2..] {
                 [dir, out] => folder::pack(dir, out),
                 _ => Err("usage: cargo xtask course pack FOLDER OUT".into()),
+            },
+            Some(f) if f == "time" => match args.get(2) {
+                Some(f) => folder::time(f),
+                None => Err("usage: cargo xtask course time FILE.fwcourse".into()),
             },
             Some(f) if f == "compare" => match args.get(2) {
                 Some(f) => compare::run(f, args.get(3).and_then(|n| n.parse().ok()).unwrap_or(4)),

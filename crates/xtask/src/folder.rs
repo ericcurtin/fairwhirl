@@ -2,8 +2,12 @@
 //! Course folders: guess what is left out, check, pack.
 
 use crate::Result;
+use fairwhirl_content::{
+    HoleMap, course,
+    course::{Source, courses},
+};
 use fairwhirl_course::{Folder, check, guess, pack};
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Instant};
 
 /// Adds to `holes.toml` what is not there yet.
 pub fn make(dir: &str) -> Result {
@@ -27,6 +31,29 @@ pub fn pack(dir: &str, out: &str) -> Result {
     let bytes = pack::pack(&f)?;
     println!("{out}: {:.2} MB", bytes.len() as f64 / 1e6);
     Ok(fs::write(out, bytes)?)
+}
+
+/// How long a packed course takes to open, and each hole of it, beside the courses in the program.
+pub fn time(file: &str) -> Result {
+    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let t = Instant::now();
+    let packed = course::on_shelf(Source::File(Path::new(file).into()))?;
+    println!("{}: on the shelf after {:.0} ms", packed.name, ms(t));
+    let t = Instant::now();
+    packed.pack.as_ref().map(|p| p.land()).transpose()?;
+    println!("its land is open after {:.0} ms", ms(t));
+    for c in [&packed, &courses()[0]] {
+        let all: Vec<f64> = (0..c.holes.len())
+            .map(|i| {
+                let t = Instant::now();
+                HoleMap::of(c, i, 0);
+                ms(t)
+            })
+            .collect();
+        let each: Vec<String> = all.iter().map(|v| format!("{v:.0}")).collect();
+        println!("{}: a hole {:.0} ms, each {}", c.name, all.iter().sum::<f64>() / all.len() as f64, each.join(" "));
+    }
+    Ok(())
 }
 
 fn tell(f: &Folder) -> Result {
