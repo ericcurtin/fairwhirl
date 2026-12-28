@@ -544,6 +544,22 @@ fn the_first_press_is_answered() {
     assert_eq!(see(&app).0, Stage::Swing);
 }
 
+/// Who looks at a launch monitor and goes without one still putts as before.
+#[test]
+fn a_monitor_that_was_only_tried_leaves_the_putting() {
+    use fairwhirl_core::round::Putting;
+    let mut app = table(UVec2::new(1280, 720));
+    app.world_mut().resource_mut::<Desk>().putting = None;
+    let mut press = |k: SensorKind| {
+        app.world_mut().write_message(Tapped(Tap::Sensor(k)));
+        (0..2).for_each(|_| app.update());
+        app.world().resource::<Profile>().settings.rule.putting
+    };
+    assert_eq!(press(SensorKind::OpenConnect), Putting::None);
+    assert_eq!(press(SensorKind::Simulated), Putting::None);
+    assert_eq!(press(SensorKind::Off), Putting::OnScreen);
+}
+
 /// The Back of a phone: from each page to where its own arrow goes, and in a round to the pause and on again.
 #[test]
 fn the_back_of_a_phone() {

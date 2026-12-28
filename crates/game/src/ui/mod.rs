@@ -179,6 +179,8 @@ pub struct Desk {
     pub hole: usize,
     /// Index into [`LENGTHS`].
     pub length: usize,
+    /// The putting rule from before a launch monitor was chosen.
+    pub putting: Option<Putting>,
     /// The new player a short and easy first round was chosen for.
     pub eased: Option<u64>,
     pub mode: Mode,
@@ -243,6 +245,7 @@ impl Default for Desk {
             award: 0,
             hole: 0,
             length: 0,
+            putting: None,
             eased: None,
             mode: Mode::Stroke,
             line: vec![],
@@ -1165,11 +1168,12 @@ fn serve(
             Tap::Sensor(k) => {
                 let was = me.settings.sensor;
                 me.settings.sensor = k;
-                // With a real club the default is no putting; back on screen it is putting.
+                // With a real club the default is no putting; back on the screen it is what it was there.
                 if k != SensorKind::Off && was == SensorKind::Off {
+                    desk.putting = Some(me.settings.rule.putting);
                     me.settings.rule.putting = Putting::None;
-                } else if k == SensorKind::Off && me.settings.rule.putting == Putting::Real {
-                    me.settings.rule.putting = Putting::OnScreen;
+                } else if k == SensorKind::Off && matches!(me.settings.rule.putting, Putting::Real | Putting::None) {
+                    me.settings.rule.putting = desk.putting.take().unwrap_or(Putting::OnScreen);
                 }
             }
             Tap::Fire => _ = fire.write(default()),
