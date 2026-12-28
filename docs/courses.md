@@ -98,6 +98,7 @@ cover = [1.35, 1.05, 0.72]      # what is drawn as waste
 path = [0.62, 0.68, 0.84]       # grey asphalt instead of gravel
 rock = [0.8, 0.74, 0.66]
 bands = 0.25                    # how strongly the rock is layered, 1 is usual
+turf = 1.0                      # steep faces of bunkers and banks of streams are walls of stacked turf, as on a links
 sea = [[0.03, 0.3, 0.31], [0.006, 0.055, 0.105]]   # shallow and deep
 haze = [[0.95, 1.0, 1.03], 0.85]                   # colour, and how far one sees
 ground = [["rock", "rock_grey"], ["scrub", "links"]]   # other pictures: rock, waste
@@ -123,3 +124,5 @@ cargo xtask course check FOLDER
 cargo xtask course pack FOLDER my-course.fwcourse
 FAIRWHIRL_COURSES=FOLDER-WITH-THE-FILE cargo run --release
 ```
+
+`check` also lets the game draw the view from every tee as a phone does, and fails if one takes more than 275 thousand corners or 172 draws: phones have to keep 30 pictures a second. It needs the bundle for phones, `cargo xtask phone assets assets-small`, or `FAIRWHIRL_PHONE=FOLDER`. Mostly it is the houses: leave out those that nobody sees, and take models that have a light copy for far away (`NAME_lod1.glb`).

@@ -31,6 +31,7 @@ mod solids;
 mod splash;
 mod strong;
 mod util;
+mod weigh;
 
 use std::{path::Path, process::ExitCode};
 
@@ -48,10 +49,10 @@ const HELP: &str = "cargo xtask <task>
   course make FOLDER
            Fill in the tees, pins and card of a course folder from its drawing and heights
   course check FOLDER
-           Say what is wrong with a course folder
+           Say what is wrong with a course folder, and what each tee costs a phone
   course pack FOLDER OUT.fwcourse
            Make the file that players get
-  course list NUMBER OUT FILE.fwcourse ...
+  course list OUT FILE.fwcourse ...
            Make the list of the courses that players can fetch
   course time FILE.fwcourse
            Tell how long it takes to open, and each hole
@@ -95,8 +96,8 @@ fn main() -> ExitCode {
                 _ => Err("usage: cargo xtask course pack FOLDER OUT".into()),
             },
             Some(f) if f == "list" => match &args[2..] {
-                [number, out, files @ ..] if !files.is_empty() => folder::list(number, out, files),
-                _ => Err("usage: cargo xtask course list NUMBER OUT FILE.fwcourse ...".into()),
+                [out, files @ ..] if !files.is_empty() => folder::list(out, files),
+                _ => Err("usage: cargo xtask course list OUT FILE.fwcourse ...".into()),
             },
             Some(f) if f == "time" => match args.get(2) {
                 Some(f) => folder::time(f),

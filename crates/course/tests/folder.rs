@@ -115,6 +115,11 @@ fn a_broken_folder_is_told_in_plain_words() {
     assert!(faults(&|g| g.holes.holes[6].tees[0] = [0.0, 0.0]).contains("hole 7: the back tee (0, 0) is not on a tee"));
     assert!(faults(&|g| _ = g.holes.holes.pop()).contains("this one has [1, 2"));
     assert!(faults(&|g| g.about.sources.clear()).contains("licence"));
+    let bush = |g: &mut Folder| {
+        let at = g.holes.holes[6].green.unwrap().into();
+        g.plants.push(Plant { kind: "bush".into(), at, height: 1.0, turn: 0.0, low: true });
+    };
+    assert!(faults(&bush).contains("1 plants stand on greens"));
     let toml = std::fs::read_to_string(dir.join("course.toml")).unwrap();
     std::fs::write(dir.join("course.toml"), toml.replace("format = 1", "format = 9")).unwrap();
     assert_eq!(Folder::read(&dir).unwrap_err(), "this course needs a newer version of the game");

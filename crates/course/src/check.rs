@@ -170,6 +170,12 @@ pub fn check(f: &Folder) -> Report {
     if !(68..=74).contains(&par) {
         r.notes.push(format!("par {par} is unusual"));
     }
+    for (what, name) in [(What::Green, "greens"), (What::Tee, "tees"), (What::Bunker, "bunkers")] {
+        let on: Vec<DVec2> = f.plants.iter().map(|p| p.at).filter(|p| f.drawing.at(what, *p).is_some()).collect();
+        if let Some(p) = on.first() {
+            r.faults.push(format!("plants.csv: {} plants stand on {name}, the first at ({:.1}, {:.1})", on.len(), p.x, p.y));
+        }
+    }
     let mut strange: Vec<&str> = f.plants.iter().map(|p| p.kind.as_str()).filter(|k| Kind::named(k).is_none()).collect();
     strange.sort();
     strange.dedup();

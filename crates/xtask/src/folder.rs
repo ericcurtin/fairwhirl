@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Course folders: guess what is left out, check, pack.
 
-use crate::{Result, drawn, ink::PLANS, util::sha256};
+use crate::{
+    Result, drawn,
+    ink::PLANS,
+    util::{self, sha256},
+    weigh,
+};
 use fairwhirl_content::{
     HoleMap, course,
     course::{Source, courses},
@@ -22,8 +27,27 @@ pub fn make(dir: &str) -> Result {
     tell(&f)
 }
 
+/// The list of the courses that players can fetch, in the top folder. A release signs it.
+const LIST: &str = "courses.json";
+
 pub fn check(dir: &str) -> Result {
-    tell(&Folder::read(Path::new(dir))?)
+    let f = Folder::read(Path::new(dir))?;
+    tell(&f)?;
+    let Some(phone) = weigh::bundle() else {
+        println!("not weighed: that needs the bundle for phones, see FAIRWHIRL_PHONE");
+        return Ok(());
+    };
+    let file = std::env::temp_dir().join(format!("fairwhirl-check-{}.fwcourse", std::process::id()));
+    fs::write(&file, pack::pack(&f)?)?;
+    let bad = weigh::weigh(&file, &phone);
+    fs::remove_file(&file).ok();
+    light(&bad?)
+}
+
+/// Fails if a tee is too heavy for a phone.
+fn light(bad: &[String]) -> Result {
+    bad.iter().for_each(|b| println!("wrong: {b}"));
+    if bad.is_empty() { Ok(()) } else { Err(format!("{} tees are too heavy for a phone", bad.len()).into()) }
 }
 
 pub fn pack(dir: &str, out: &str) -> Result {
@@ -38,8 +62,14 @@ pub fn pack(dir: &str, out: &str) -> Result {
 
 /// Puts packed courses into a folder under the names they are fetched by, with the list of them. That
 /// still has to be signed, see `crates/update/src/bin/updates.rs`.
-pub fn list(number: &str, out: &str, files: &[String]) -> Result {
+pub fn list(out: &str, files: &[String]) -> Result {
     let out = Path::new(out);
+    let to = &util::root().join(LIST);
+    let phone = weigh::bundle().ok_or("no course is offered unweighed: that needs the bundle for phones, see FAIRWHIRL_PHONE")?;
+    files.iter().try_for_each(|f| light(&weigh::weigh(Path::new(f), &phone)?))?;
+    // Players never go back to a lower number.
+    let last = fs::read(to).ok().map(|b| serde_json::from_slice::<serde_json::Value>(&b)).transpose()?;
+    let number = last.and_then(|l| l["number"].as_u64()).unwrap_or(0) + 1;
     fs::create_dir_all(out)?;
     let mut all = vec![];
     for f in files {
@@ -52,8 +82,10 @@ pub fn list(number: &str, out: &str, files: &[String]) -> Result {
             "bytes": bytes.len(), "sha256": sha256(&bytes),
         }));
     }
-    let list = serde_json::json!({ "number": number.parse::<u64>()?, "courses": all });
-    Ok(fs::write(out.join("courses.json"), serde_json::to_vec_pretty(&list)?)?)
+    let list = serde_json::json!({ "number": number, "courses": all });
+    fs::write(to, serde_json::to_vec_pretty(&list)?)?;
+    println!("{LIST} is number {number}. First upload the files in {} to the release `courses`, then commit it.", out.display());
+    Ok(())
 }
 
 /// How long a packed course takes to open, and each hole of it, beside the courses in the program.
