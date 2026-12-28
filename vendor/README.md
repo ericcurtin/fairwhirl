@@ -7,12 +7,14 @@ All are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2.
 - shader variants are composed on several threads instead of one after another, which was most of the time it took to start;
 - composed variants are kept in a folder for the next start (`keep_composed_in`);
 - stages that were turned into SPIR-V while packing are taken from there (`finished`, see `crates/game/shaders.txt` and `cargo xtask shaders`). Their key covers every source and setting that goes into a stage, so a wrong one is never used, only a missing one made as before;
-- counts what preparing shaders costs (`cost`).
+- counts what preparing shaders costs (`cost`);
+- `take_modules` hands out the parsed shaders once nothing waits for them, 120 MB of the phone after a change of the quality.
 
 `bevy_render`, changed in `src/render_resource/pipeline_cache.rs` and `src/slab_allocator.rs`, new `src/render_resource/kept.rs`:
 
 - what the driver makes of the shaders is kept in a file for the next start, one for each graphics card and driver, with a checksum, and thrown away when a start with it did not get through;
 - finished stages go to Vulkan as they are;
+- `PipelineCache::drop_modules` lets the parsed shaders go. Our wgpu does not hold them in its pipelines either;
 - `src/slab_allocator.rs`: the list of what is in a buffer for shapes takes 0.12 MB and not 4;
 - new `src/texture/slices.rs`, used in `src/texture/gpu_image.rs`: with a limit of bytes per frame a picture over 1 MB goes to the graphics card in slices;
 - `PrepareNextFrameAssets::waiting` in `src/render_asset.rs` tells how many wait;

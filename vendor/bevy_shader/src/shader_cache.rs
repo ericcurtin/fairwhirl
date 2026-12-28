@@ -594,6 +594,13 @@ impl<ShaderModule, RenderDevice> ShaderCache<ShaderModule, RenderDevice> {
         Ok(module)
     }
 
+    /// Hands out all modules that were made from source, for the caller to drop. They hold the whole
+    /// parsed shader, and pipelines that are there do not need them. Another variant is made anew.
+    pub fn take_modules(&mut self) -> Vec<Arc<ShaderModule>> {
+        let made = |d: &mut ShaderData<_>| core::mem::take(&mut d.processed_shaders);
+        self.data.values_mut().flat_map(made).map(|m| m.1).collect()
+    }
+
     /// The shader and everything it imports, directly or not.
     fn closure(&self, id: AssetId<Shader>) -> Vec<AssetId<Shader>> {
         let mut visited = HashSet::new();
@@ -988,6 +995,38 @@ fn fragment() -> @location(0) vec4<f32> {
         cache.set_shader(lighting_id, lighting);
         cache.set_shader(maths_id, maths);
         cache.get(0, root_id, &[]).unwrap();
+    }
+
+    #[test]
+    fn modules_are_made_again_after_they_were_taken() {
+        let mut cache = test_cache();
+        let (maths_id, lighting_id, root_id) = test_ids();
+        let (maths, lighting, root) = test_shaders();
+        cache.set_shader(maths_id, maths);
+        cache.set_shader(lighting_id, lighting.clone());
+        cache.set_shader(root_id, root);
+        let first = cache.get(0, root_id, &["BRIGHT".into()]).unwrap();
+        cache.get(1, root_id, &[]).unwrap();
+
+        let taken = cache.take_modules();
+        assert_eq!(taken.len(), 2);
+        drop(taken);
+        // Nobody else holds it, so its memory goes with the pipeline that asked for it.
+        assert_eq!(Arc::strong_count(&first), 1);
+        assert_eq!(cache.take_modules().len(), 0);
+
+        // The same parts once more, in any order, and a changed file still reaches the pipelines
+        // made before.
+        let second = cache.get(2, root_id, &["BRIGHT".into()]).unwrap();
+        let [first, second] = [&first, &second].map(|text| {
+            let mut lines: Vec<_> = text.lines().collect();
+            lines.sort_unstable();
+            lines
+        });
+        assert_eq!(first, second);
+        let mut again = cache.set_shader(lighting_id, lighting);
+        again.sort_unstable();
+        assert_eq!(again, [0, 1, 2]);
     }
 
     fn test_shaders() -> (Shader, Shader, Shader) {

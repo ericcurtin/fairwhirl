@@ -107,6 +107,7 @@ fn count(
     // The next start takes them from the disk.
     if *quiet == 60 {
         cache.keep();
+        cache.drop_modules();
     }
     // What still waits may lack a file that comes later.
     let bad = |p: &(usize, _)| !still.contains(&p.0);

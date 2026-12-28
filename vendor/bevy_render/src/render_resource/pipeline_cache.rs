@@ -310,6 +310,20 @@ impl PipelineCache {
         own.peek().is_some() && own.all(done)
     }
 
+    /// Drops the parsed shaders on a thread of its own, as there are very many small pieces. A good
+    /// moment is when nothing is waiting.
+    pub fn drop_modules(&self) {
+        let Ok(mut cache) = self.shader_cache.try_lock() else {
+            return;
+        };
+        let modules = cache.take_modules();
+        if !modules.is_empty() {
+            let _ = std::thread::Builder::new()
+                .name("old shaders".into())
+                .spawn(move || drop(modules));
+        }
+    }
+
     /// Writes down what the driver made since the last time, if there is a folder for it, see
     /// [`bevy_shader::keep_composed_in`]. A good moment is when nothing is waiting.
     pub fn keep(&self) {
