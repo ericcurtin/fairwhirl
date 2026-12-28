@@ -1179,6 +1179,11 @@ pub fn report(
     h.guess = g.guess.filter(|q| q.turn == round.turn && q.club != Club::Putter).map(|q| (q.club, q.told));
     if let Some(r) = g.reach {
         (h.carry, h.total) = (r.carry, r.total);
+    } else if g.stage == Stage::Aim && g.club != Club::Putter {
+        // Until the flight is worked out, what the club usually does from here: never the number of another club.
+        let bag = g.bag(round.turn);
+        h.carry = bag.carry(g.club, g.guide(round.turn)) * bag.keeps(play.lie);
+        h.total = h.carry;
     }
     h.guide = guide(&g, play, round.turn);
     (h.pull, h.power) = match g.motion {
