@@ -161,6 +161,7 @@ jobs:
       # On every system copies of a small program update each other, fail and come back.
       - if: matrix.name == 'windows-x86_64' || matrix.name == 'macos-ios' || matrix.name == 'linux-arm64'
         run: cargo test --locked -p fairwhirl-update
+        timeout-minutes: 25
       - name: Installs and starts
         if: matrix.name != 'android' && matrix.name != 'windows-arm64'
         run: .github/starts.sh ${{ matrix.name }}

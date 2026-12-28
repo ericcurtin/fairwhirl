@@ -16,6 +16,8 @@ use std::{
 };
 
 const MARK: &str = "\nI am version ";
+/// Takes a while to fetch.
+const LONG: &str = "0.1.7";
 
 fn main() {
     let own = env::current_exe().unwrap();
@@ -29,6 +31,12 @@ fn main() {
         // There a program with something at its end has a broken signature, and no update of its own yet.
         return;
     }
+    // Whatever goes wrong here must not hold up anybody for hours.
+    thread::spawn(|| {
+        thread::sleep(Duration::from_secs(900));
+        eprintln!("nothing has moved for too long");
+        exit(1);
+    });
     for kind in [Kind::Folder, Kind::File] {
         // An AppImage changes over in a way that only works where programs that run can be replaced.
         if kind == Kind::Folder || cfg!(unix) {
@@ -108,6 +116,9 @@ impl Player {
     fn package(&self, version: &str, temper: &str) -> PathBuf {
         let d = folder(&format!("{:?}-{version}", self.kind));
         let mut all = fs::read(env::current_exe().unwrap()).unwrap();
+        if version == LONG {
+            all.extend(noise(3_000_000, 7));
+        }
         // Always as long, so that it can be found.
         all.extend(format!("{:>40}", format!("{MARK}{version} {temper}")).bytes());
         fs::write(d.join("fairwhirl.exe"), &all).unwrap();
@@ -164,6 +175,7 @@ impl Player {
 }
 
 fn updates(kind: Kind) {
+    let step = |s: &str| println!("{kind:?}: {s}");
     let server = Server::new(&format!("swap-{kind:?}"));
     let dir = folder(&format!("player-{kind:?}"));
     fs::write(dir.join("cert"), &server.cert).unwrap();
@@ -199,26 +211,29 @@ fn updates(kind: Kind) {
     };
     assert_eq!(p.start(), ["0.1.1 shows the title"]);
 
-    // An ordinary one.
+    step("an ordinary one");
     p.publish("0.1.2", "good");
     assert_eq!(p.start(), ["0.1.1 shows the title", "0.1.1 has loaded 0.1.2"]);
     assert_eq!(p.start(), ["0.1.2 shows the title"]);
     tidy("0.1.2");
     assert_eq!(p.start(), ["0.1.2 shows the title"]);
 
-    // One that falls over goes back at once and is not tried again.
+    // It goes back at once and is not tried again.
+    step("one that falls over");
     p.publish("0.1.3", "crash");
     assert_eq!(p.start(), ["0.1.2 shows the title", "0.1.2 has loaded 0.1.3"]);
     assert_eq!(p.start(), ["0.1.3 crashes", "0.1.2 shows the title"]);
     assert_eq!(p.start(), ["0.1.2 shows the title"]);
     tidy("0.1.2");
 
-    // One that does not even start is never put in place.
+    // It is never put in place.
+    step("one that does not even start");
     p.publish("0.1.4", "mute");
     assert_eq!(p.start(), ["0.1.2 shows the title", "0.1.2 refuses 0.1.4: refused"]);
     assert_eq!(p.start()[0], "0.1.2 shows the title");
 
-    // The player leaves before the title: that says nothing about the version.
+    // That says nothing about the version.
+    step("the player leaves before the title");
     p.publish("0.1.5", "early");
     p.start();
     for _ in 0..4 {
@@ -228,14 +243,18 @@ fn updates(kind: Kind) {
     assert_eq!(p.start(), ["0.1.5 shows the title"]);
     tidy("0.1.5");
 
-    // The power goes while a new one starts, again and again: nobody is there to watch.
+    // Nobody is there to watch.
+    step("the power goes while a new one starts, twice");
     p.publish("0.1.6", "hang");
     p.start();
     let cut_off = || {
         fs::remove_file(p.dir.join("log")).ok();
         // The first start changes over, on Windows as another program.
         let mut c = p.command().spawn().unwrap();
+        let mut left = 3000;
         while !p.log().iter().any(|l| l == "0.1.6 hangs") {
+            left -= 1;
+            assert!(left > 0, "0.1.6 never came: {:?}", p.log());
             thread::sleep(Duration::from_millis(20));
         }
         if cfg!(windows) {
@@ -251,8 +270,9 @@ fn updates(kind: Kind) {
     assert_eq!(p.start(), ["0.1.5 shows the title"]);
     tidy("0.1.5");
 
-    // The game is ended in the middle of a download, many times. What is here stays.
-    p.publish("0.1.7", "good");
+    // What is here stays.
+    step("the game is ended in the middle of a download, four times");
+    p.publish(LONG, "good");
     p.server.set(server::Faults { slow: 10, ..Default::default() });
     let mut sizes = Vec::new();
     while sizes.len() < 4 {
@@ -263,6 +283,7 @@ fn updates(kind: Kind) {
             one.metadata().ok().map(|m| m.len())
         };
         while part().unwrap_or(0) <= sizes.last().map_or(0, |n| n + 100_000) {
+            assert!(c.try_wait().unwrap().is_none(), "it ended before it was killed, {sizes:?}: {:?}", p.log());
             thread::sleep(Duration::from_millis(5));
         }
         c.kill().unwrap();
@@ -284,7 +305,7 @@ fn updates(kind: Kind) {
     assert!(from[0] >= sizes[3], "{from:?} {sizes:?}");
     assert_eq!(p.start(), ["0.1.7 shows the title"]);
 
-    // Several versions later.
+    step("several versions later");
     p.publish("0.1.8", "good");
     p.publish("0.1.9", "good");
     assert_eq!(p.start().last().unwrap(), "0.1.7 has loaded 0.1.9");
