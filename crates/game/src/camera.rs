@@ -213,4 +213,13 @@ pub fn reflect(
     c.is_active = world.is_none_or(|w| w.map.land.has_sea()) && e.translation.y > 0.0;
     *m = Transform::from_matrix(Mat4::from_scale(Vec3::new(1.0, -1.0, 1.0)) * e.to_matrix());
     *l = lens.clone();
+    at_once(&mut c, &l);
+}
+
+/// The engine works out what a lens sees before the camera moves. A cut would show one picture from the new place through
+/// the lens of the old one.
+pub fn at_once(c: &mut Camera, lens: &Projection) {
+    if c.sub_camera_view.is_none() {
+        c.computed.clip_from_view = lens.get_clip_from_view();
+    }
 }

@@ -4,7 +4,7 @@
 
 use crate::{
     app::{Book, Hud, Profile, Round, Screen, Stage},
-    camera::{Eye, FOV},
+    camera::{Eye, FOV, at_once},
     eyes,
     people::{act, cut},
     play::{Feeling, Game, Live, Moment, Motion},
@@ -663,9 +663,9 @@ pub fn direct(
     mut moments: MessageReader<Moment>,
     (loaded, book, mut room): (Option<Res<Loaded>>, Res<Book>, Option<ResMut<Room>>),
     mut clock: ResMut<Time<Virtual>>,
-    mut eye: Query<(&mut Transform, &mut Projection), With<Eye>>,
+    mut eye: Query<(&mut Transform, &mut Projection, &mut Camera), With<Eye>>,
 ) {
-    let Ok((mut t, mut lens)) = eye.single_mut() else { return };
+    let Ok((mut t, mut lens, mut camera)) = eye.single_mut() else { return };
     let dt = time.delta_secs().min(0.1);
     let calm = profile.as_ref().is_some_and(|p| p.settings.calm);
     for m in moments.read() {
@@ -726,6 +726,7 @@ pub fn direct(
         d.aspect = wide;
         p.fov = self::lens(v.fov, wide);
     }
+    at_once(&mut camera, &lens);
 }
 
 fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, golfer: &Golfer, dt: f32) -> View {
@@ -1226,6 +1227,27 @@ mod tests {
             );
         }
         assert!(worst.values().all(|w| w.0 < 0.7 && !w.1));
+    }
+
+    #[test]
+    fn a_cut_changes_place_and_lens_in_the_same_picture() {
+        let mut app = crate::ui::fits::phone(UVec2::new(1280, 720), 1.0, default());
+        // The engine has looked at the lens by then, as in the game: the pages lie between the two.
+        app.init_resource::<Director>().add_systems(PostUpdate, direct.after(bevy::camera::CameraUpdateSystems));
+        let image = Image::new_target_texture(1280, 720, bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None);
+        let image = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+        app.world_mut().spawn((Camera3d::default(), Eye, bevy::camera::RenderTarget::from(image)));
+        app.update();
+        for (x, fov) in [(0.0, 0.5), (90.0, 1.1), (-40.0, 0.4), (7.0, 0.9)] {
+            let eye = Vec3::new(x, 2.0, 5.0);
+            app.world_mut().resource_mut::<Director>().hold = Some(View { eye, look: eye - Vec3::Z, fov });
+            app.update();
+            let mut all = app.world_mut().query_filtered::<(&Camera, &GlobalTransform), With<Eye>>();
+            let (c, at) = all.single(app.world()).expect("one camera");
+            let seen = 2.0 * (1.0 / c.clip_from_view().y_axis.y).atan();
+            assert!(at.translation().distance(eye) < 0.01, "at {} and not at {eye}", at.translation());
+            assert!((seen - fov).abs() < 0.001, "sees {seen:.2} and not {fov}");
+        }
     }
 
     /// Frames of any length show the ball at the same place on the screen.
