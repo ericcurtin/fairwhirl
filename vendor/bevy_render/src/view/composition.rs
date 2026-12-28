@@ -338,6 +338,7 @@ mod tests {
                 TextureUsages::RENDER_ATTACHMENT,
                 TextureFormat::Rgba16Float,
                 msaa,
+                Slim::default(),
             ),
             SpaceInput {
                 entity: entity(raw),

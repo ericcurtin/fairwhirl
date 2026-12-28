@@ -93,6 +93,14 @@ pub trait RenderAsset: Send + Sync + 'static + Sized {
     ) {
     }
 
+    /// Fairwhirl: called for every new version of an asset, before any of it is prepared, also when it has to
+    /// wait. Whatever is left of an unfinished older version has no use any more.
+    fn replaced(
+        _source_asset: AssetId<Self::SourceAsset>,
+        _param: &mut SystemParamItem<Self::Param>,
+    ) {
+    }
+
     /// Make a copy of the asset to be moved to the `RenderWorld` / gpu. Heavy internal data (pixels, vertex attributes)
     /// should be moved into the copy, leaving this asset with only metadata.
     /// An error may be returned to indicate that the asset has already been extracted, and should not
@@ -468,6 +476,7 @@ pub fn prepare_assets<A: RenderAsset>(
         // any users will not see the old asset after a new asset is extracted,
         // even if the new asset is not yet ready or we are out of bytes to write.
         let previous_asset = render_assets.remove(id);
+        A::replaced(id, &mut param);
 
         let write_bytes = if let Some(size) = A::byte_len(&extracted_asset) {
             if waits(&bpf, size, previous_asset.is_some()) {
@@ -606,5 +615,77 @@ impl RenderAssetBytesPerFrameLimiter {
         } else {
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy_asset::Asset;
+    use bevy_ecs::{system::{lifetimeless::SResMut, RunSystemOnce}, world::World};
+    use bevy_reflect::TypePath;
+
+    #[derive(Asset, TypePath, Clone)]
+    struct Fake(usize);
+
+    /// What was called, in this order.
+    #[derive(Resource, Default)]
+    struct Calls(Vec<String>);
+
+    struct Ready;
+
+    impl RenderAsset for Ready {
+        type SourceAsset = Fake;
+        type Param = SResMut<Calls>;
+
+        fn byte_len(fake: &Fake) -> Option<usize> {
+            Some(fake.0)
+        }
+
+        fn replaced(_: AssetId<Fake>, calls: &mut SystemParamItem<Self::Param>) {
+            calls.0.push("replaced".into());
+        }
+
+        fn prepare_asset(
+            fake: Fake,
+            _: AssetId<Fake>,
+            calls: &mut SystemParamItem<Self::Param>,
+            _: Option<&Self>,
+        ) -> Result<Self, PrepareAssetError<Fake>> {
+            calls.0.push(alloc::format!("prepare {}", fake.0));
+            Ok(Ready)
+        }
+    }
+
+    /// A picture of which half was sent may be replaced twice before the next one gets its turn, and the bytes
+    /// of the last may lie where those of the first did. Nothing may be left of the first.
+    #[test]
+    fn a_new_version_is_told_of_also_when_it_waits() {
+        let mut w = World::new();
+        w.init_resource::<ExtractedAssets<Ready>>();
+        w.init_resource::<RenderAssets<Ready>>();
+        w.init_resource::<PrepareNextFrameAssets<Ready>>();
+        w.init_resource::<Calls>();
+        w.insert_resource(RenderAssetBytesPerFrameLimiter { max_bytes: Some(1), ..Default::default() });
+        let id = AssetId::<Fake>::default();
+        let large = SMALL + 1;
+        let come = |w: &mut World, size: usize| {
+            let mut e = w.resource_mut::<ExtractedAssets<Ready>>();
+            e.added.clear();
+            e.added.insert(id);
+            e.extracted.push((id, Fake(size)));
+        };
+        // Something else has used up this frame.
+        w.resource::<RenderAssetBytesPerFrameLimiter>().write_bytes(1);
+        for size in [large, large + 1] {
+            come(&mut w, size);
+            w.run_system_once(prepare_assets::<Ready>).unwrap();
+        }
+        assert_eq!(w.resource::<Calls>().0, ["replaced", "replaced"]);
+        // Only the last one is left, and going on with it is not a new version.
+        w.resource_mut::<ExtractedAssets<Ready>>().added.clear();
+        w.resource_mut::<RenderAssetBytesPerFrameLimiter>().reset();
+        w.run_system_once(prepare_assets::<Ready>).unwrap();
+        assert_eq!(w.resource::<Calls>().0[2..], [alloc::format!("prepare {}", large + 1)]);
     }
 }

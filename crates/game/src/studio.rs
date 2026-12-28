@@ -469,7 +469,8 @@ fn setup(
 ) {
     let (w, h) = args.size;
     if args.headless {
-        let mut img = Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None);
+        // Without bytes here, as a real screen has none.
+        let mut img = camera::canvas(UVec2::new(w, h), TextureFormat::Rgba8UnormSrgb);
         img.texture_descriptor.usage |= TextureUsages::COPY_SRC;
         let target = ImageRenderTarget { handle: images.add(img), scale_factor: args.scale };
         camera::spawn(&mut commands, &mut images, &mut pictures, &q, Some(target.clone()), UVec2::new(w, h));

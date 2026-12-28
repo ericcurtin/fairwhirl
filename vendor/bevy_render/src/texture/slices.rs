@@ -21,8 +21,6 @@ const LARGE: usize = 1 << 20;
 
 struct Started {
     texture: Texture,
-    /// Where its bytes lie. Another place means that it is another picture by now.
-    at: usize,
     next: usize,
 }
 
@@ -78,6 +76,7 @@ fn slices(image: &Image) -> Option<Vec<Slice>> {
 }
 
 impl Slices {
+    /// For a picture that is gone or has other bytes now: what was sent of it is no use any more.
     pub(super) fn forget(&mut self, id: AssetId<Image>) {
         self.0.remove(&id);
     }
@@ -94,13 +93,11 @@ impl Slices {
     ) -> Option<Result<Texture, ()>> {
         let data = image.data.as_ref().filter(|d| d.len() > LARGE && limit.limited())?;
         let all = slices(image).filter(|s| s.last().is_some_and(|s| s.to == data.len()))?;
-        let at = data.as_ptr() as usize;
-        if self.0.get(&id).is_none_or(|s| s.at != at) {
+        let s = self.0.entry(id).or_insert_with(|| {
             let mut d = image.texture_descriptor.clone();
             d.usage |= TextureUsages::COPY_DST;
-            self.0.insert(id, Started { texture: device.create_texture(&d), at, next: 0 });
-        }
-        let s = self.0.get_mut(&id)?;
+            Started { texture: device.create_texture(&d), next: 0 }
+        });
         // At least one, so that it ends in any case.
         while let Some(p) = all.get(s.next) {
             queue.write_texture(

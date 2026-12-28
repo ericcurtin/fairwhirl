@@ -75,6 +75,13 @@ impl RenderAsset for GpuImage {
         slices.forget(id);
     }
 
+    fn replaced(
+        id: AssetId<Self::SourceAsset>,
+        (_, _, _, slices, _): &mut SystemParamItem<Self::Param>,
+    ) {
+        slices.forget(id);
+    }
+
     /// Converts the extracted image into a [`GpuImage`].
     fn prepare_asset(
         image: Self::SourceAsset,
