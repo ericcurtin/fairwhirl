@@ -28,7 +28,7 @@ pub fn waits((at, long): (f32, f32), t: f32) -> f32 {
 /// Seconds after the strike at which somebody has found their feet again and says what they think of the shot, and the
 /// part of that the camera sees.
 const SAYS: f32 = 2.1;
-const SEEN: (f32, f32) = (0.30, 1.90);
+const SEEN: (f32, f32) = (0.18, 2.10);
 /// The ball is seen again for at least so long before it lands.
 const BACK: f32 = 1.2;
 

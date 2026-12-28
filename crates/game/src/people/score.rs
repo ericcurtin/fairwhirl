@@ -619,18 +619,19 @@ static SIN_BIN: LazyLock<Score> = LazyLock::new(|| {
 /// What somebody says with their hands about a ball in the air, by whether it comes down well.
 pub fn says(style: SwingStyle, good: bool) -> Option<&'static Score> {
     match style {
-        SwingStyle::SlapShot => Some(if good { &GOAL } else { &PENALTY }),
+        SwingStyle::SlapShot => Some(if good { &GOAL } else { &NO_GOAL }),
         _ => None,
     }
 }
 
-/// He is the referee of his own shot. Two fingers, a whistle, and the arm says it: there, a goal!
+/// Over on one leg he bends the ball round with all of his body. Then he is the referee: two fingers, a whistle, and the
+/// arm says it: there, a goal!
 static GOAL: LazyLock<Score> = LazyLock::new(|| referee(true));
-/// Or straight up, and held: a penalty is coming, as soon as the ball is down.
-static PENALTY: LazyLock<Score> = LazyLock::new(|| referee(false));
+/// Or both arms cut it out: that one does not count.
+static NO_GOAL: LazyLock<Score> = LazyLock::new(|| referee(false));
 
 /// Seconds until he blows it.
-pub const WHISTLE: f32 = 0.46;
+pub const WHISTLE: f32 = 1.04;
 
 fn referee(good: bool) -> Score {
     use Pace::*;
@@ -639,13 +640,35 @@ fn referee(good: bool) -> Score {
         p.look = v(0.0, 0.03, 1.0);
         p.face = face(&[(BROWS, 0.5)]);
     });
-    // Up on the toes with the air he takes for it.
-    let breath = base.with(|p| {
-        p.hips.y = 0.015;
-        p.chest = v(0.0, -8.0, 0.0);
-        p.hands[1] = Hand { curl: 0.7, ..hand_at(v(-0.20, 1.36, 0.36), v(0.5, 0.0, -0.8), v(0.4, 0.8, 0.0)) };
-        p.face = face(&[(BROWS, 1.0), (JAW, 0.35)]);
-    });
+    // Come on, that way!
+    let steers = |push: f32| {
+        base.with(|p| {
+            p.hips = v(0.15, -0.03, 0.0);
+            p.hip.z = -9.0;
+            p.chest = v(6.0, 2.0, -24.0);
+            p.tilt = -10.0;
+            p.grip = v(0.52, 1.06, 0.20);
+            p.shaft = v(0.85, -0.55, 0.30);
+            p.baton = 1.0;
+            p.look = v(0.35, 0.15, 0.9);
+            p.hands[1] =
+                Hand { curl: 0.05, ..hand_at(v(-0.50 + 0.12 * push, 1.42, 0.28), v(0.55, -0.8, 0.1), v(-0.75, 0.5, 0.45)) };
+            p.face = face(&[(JAW, 0.7 + 0.2 * push), (ANGRY, 0.4), (BROWS, 0.5)]);
+        })
+    };
+    let cuts = |out: f32| {
+        base.with(|p| {
+            p.hips = v(0.0, -0.12, -0.03);
+            p.chest = v(0.0, 22.0 - 6.0 * out, 0.0);
+            p.grip = v(0.30 + 0.26 * out, 1.02 + 0.06 * out, 0.42 - 0.20 * out);
+            p.shaft = v(0.85, -0.25, 0.45);
+            p.baton = 1.0;
+            let at = v(-0.06 - 0.54 * out, 1.04 + 0.08 * out, 0.52 - 0.30 * out);
+            p.hands[1] = hand_at(at, v(0.0, -1.0, 0.1), v(0.35 - 1.2 * out, 0.0, 0.8 - 0.3 * out));
+            p.look = v(0.0, 0.02, 1.0);
+            p.face = face(&[(JAW, 0.7), (ANGRY, 0.6), (FROWN, 0.6)]);
+        })
+    };
     let whistles = base.with(|p| {
         p.chest = v(0.0, 7.0, 0.0);
         p.look = v(0.0, -0.02, 1.0);
@@ -659,60 +682,63 @@ fn referee(good: bool) -> Score {
         p.face = face(&[(ANGRY, 0.5), (FROWN, 0.3), (0, 0.6), (1, 0.6)]);
     });
     let says = base.with(|p| {
-        if good {
-            // All of him turns to where the ball flies, and the arm goes there straight from the shoulder. The eyes stay with us.
-            p.root_yaw = 34.0;
-            p.chest = v(12.0, 3.0, 0.0);
-            p.look = v(-0.45, 0.02, 0.9);
-            p.hands[1] = Hand { curl: 1.0, point: 1.0, ..hand_at(v(-0.10, 1.42, 0.60), v(0.1, -1.0, 0.0), v(0.28, 0.06, 0.95)) };
-            p.face = face(&[(ANGRY, 0.5), (JAW, 0.7)]);
-        } else {
-            p.chest = v(-4.0, -4.0, 4.0);
-            p.hands[1] = Hand { curl: 0.1, ..hand_at(v(-0.36, 1.88, 0.16), v(0.75, 0.0, 0.6), v(-0.08, 1.0, 0.05)) };
-            p.face = face(&[(FROWN, 0.6), (BROWS, 0.4)]);
-        }
+        // All of him turns to where the ball flies, and the arm goes there straight from the shoulder. The eyes stay with us.
+        p.root_yaw = 34.0;
+        p.chest = v(12.0, 3.0, 0.0);
+        p.look = v(-0.45, 0.02, 0.9);
+        p.hands[1] = Hand { curl: 1.0, point: 1.0, ..hand_at(v(-0.10, 1.42, 0.60), v(0.1, -1.0, 0.0), v(0.28, 0.06, 0.95)) };
+        p.face = face(&[(ANGRY, 0.5), (JAW, 0.7)]);
     });
     let holds = says.with(|p| {
         p.hips.y = -0.01;
-        p.face = if good {
-            face(&[(SMIRK, 1.0), (SMILE, 0.6), (BROWS, 0.5)])
-        } else {
-            face(&[(SAD, 0.6), (FROWN, 0.5), (BROWS, 0.5)])
-        };
-        if !good {
-            // He looks up at his own arm. It stays there.
-            (p.look, p.tilt) = (v(-0.25, 0.42, 0.9), -5.0);
-        }
+        p.face = face(&[(SMIRK, 1.0), (SMILE, 0.6), (BROWS, 0.5)]);
     });
-    let keys = vec![
+    let mut keys = vec![
         key(0.0, Flow, base),
-        key(0.22, Out, breath),
+        key(0.28, Out, steers(0.0)),
+        key(0.42, Flow, steers(1.0)),
+        key(0.56, Flow, steers(0.0)),
+        key(0.68, Flow, steers(1.0)),
+        key(
+            0.86,
+            Flow,
+            between(&steers(0.0), &whistles, 0.6).with(|p| {
+                p.hands[1] = Hand { curl: 0.4, ..hand_at(v(-0.42, 1.34, 0.42), v(0.6, -0.5, -0.3), v(0.1, 0.6, 0.7)) };
+            }),
+        ),
         key(WHISTLE, Flow, whistles),
-        key(0.86, Flow, whistles),
-        // The hand leaves the mouth to the front first, so that the elbow stays below it.
-        key(
-            1.00,
-            Flow,
-            between(&whistles, &says, 0.45).with(|p| {
-                p.hands[1] =
-                    Hand { curl: 0.8, point: 0.6, ..hand_at(v(-0.28, 1.46, 0.46), v(0.5, -0.3, -0.5), v(0.1, 0.85, 0.45)) };
-            }),
-        ),
-        key(1.22, Out, says),
-        key(1.44, Flow, says),
-        key(1.62, Flow, holds),
-        key(2.02, Flow, holds),
-        // Down past his front, not behind the shoulder.
-        key(
-            2.26,
-            Flow,
-            between(&holds, &base, 0.5).with(|p| {
-                p.hands[1] = Hand { curl: 0.3, ..hand_at(v(-0.34, 1.32, 0.40), v(0.6, -0.5, 0.1), v(0.1, 0.55, 0.8)) };
-            }),
-        ),
-        key(2.50, Flow, base),
+        key(1.28, Flow, whistles),
     ];
-    Score { long: 2.5, faces: CAMERA, turns: (0.0, 0.35), keys, steps: vec![] }
+    // The hand leaves the mouth to the front first, so that the elbow stays below it.
+    let leaves = |to: &Pose| {
+        between(&whistles, to, 0.45).with(|p| {
+            p.hands[1] = Hand { curl: 0.8, point: 0.6, ..hand_at(v(-0.28, 1.46, 0.46), v(0.5, -0.3, -0.5), v(0.1, 0.85, 0.45)) };
+        })
+    };
+    // Down past his front, not behind the shoulder.
+    let sinks = |from: &Pose| {
+        between(from, &base, 0.5).with(|p| {
+            p.hands[1] = Hand { curl: 0.3, ..hand_at(v(-0.40, 1.24, 0.40), v(0.5, -0.6, 0.1), v(0.1, 0.35, 0.9)) };
+        })
+    };
+    if good {
+        keys.extend([
+            key(1.42, Flow, leaves(&says)),
+            key(1.62, Out, says),
+            key(1.80, Flow, says),
+            key(1.96, Flow, holds),
+            key(2.30, Flow, holds),
+            key(2.54, Flow, sinks(&holds)),
+        ]);
+    } else {
+        keys.push(key(1.40, Flow, leaves(&cuts(0.0))));
+        keys.extend([(1.56, 0.0), (1.72, 1.0), (1.90, 0.0), (2.06, 1.0), (2.30, 1.0)].map(|(at, out)| key(at, Flow, cuts(out))));
+        keys.push(key(2.54, Flow, sinks(&cuts(1.0))));
+    }
+    keys.push(key(2.78, Flow, base));
+    let step = |at, long, to, yaw| Step { foot: 1, at, long, to, yaw, high: 0.0 };
+    let steps = vec![step(0.04, 0.26, v(-0.44, 0.32, -0.04), -14.0), step(0.74, 0.20, v(-0.17, 0.0, 0.02), -8.0)];
+    Score { long: 2.78, faces: CAMERA, turns: (0.0, 0.35), keys, steps }
 }
 
 fn hand_at(at: Vec3, palm: Vec3, fingers: Vec3) -> Hand {

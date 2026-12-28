@@ -206,7 +206,7 @@ pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
                 ("label", score::idle(st.style, 0), st.address()),
                 ("clapping", score::rival(st.style), off),
                 ("goal", score::says(st.style, true), moves::hold_club()),
-                ("penalty", score::says(st.style, false), moves::hold_club()),
+                ("no-goal", score::says(st.style, false), moves::hold_club()),
             ] {
                 let s = s.expect("a move");
                 one(name, s.long, &|t| s.at(st.style, t, &from));
