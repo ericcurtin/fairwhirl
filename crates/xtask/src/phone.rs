@@ -32,6 +32,9 @@ const LIST: &str = "files.txt";
 const VERSION: u8 = 1;
 /// Side of the pictures that the ground is made of.
 const GROUND: u32 = 512;
+/// What one stands on has one more level in a file of its own, for phones with enough memory.
+const TOP: u32 = 1024;
+const NEAR: [&str; 5] = ["fairway", "rough", "green", "sand", "sand_smooth"];
 
 /// Buildings that are only seen from far away.
 const FAR: [&str; 5] = ["_lod1", "village_a", "village_b", "village_white", "town_"];
@@ -184,10 +187,10 @@ fn pack(keep: &Kept, bytes: &[u8], how: How) -> Result<Vec<u8>> {
 }
 
 /// Slope, roughness and hollows of a kind of ground in one picture, as `land.rs` would pack them.
-fn relief(keep: &Kept, n: &[u8], r: &[u8]) -> Result<Vec<u8>> {
-    let how = How { most: GROUND, strong: true, plain: true };
+fn relief(keep: &Kept, n: &[u8], r: &[u8], most: u32) -> Result<Vec<u8>> {
+    let how = How { most, strong: true, plain: true };
     let made = keep.get(&[n, r, &how.bytes()], || {
-        let ((n, w, h), (r, rw, rh)) = (shrink(plain(n)?, GROUND), shrink(plain(r)?, GROUND));
+        let ((n, w, h), (r, rw, rh)) = (shrink(plain(n)?, most), shrink(plain(r)?, most));
         if (w, h) != (rw, rh) {
             return Err("relief and roughness differ in size".into());
         }
@@ -1002,8 +1005,21 @@ fn convert(from: &Path, keep: &Kept, name: &str) -> Result<Vec<(String, Vec<u8>)
         _ if name == "ground/noise.png" || name == "ground/waves_n.png" => one(bytes),
         _ if sky.is_some_and(|s| !s.ends_with("_low.jpg")) => Ok(vec![]),
         _ if let Some(g) = ground => match g.rsplit_once('_') {
-            Some((_, "c")) => one(pack(keep, &bytes, How::of(name, GROUND))?),
-            Some((kind, "n")) => one(relief(keep, &bytes, &read(&from.join(format!("ground/{kind}_r.jpg")))?)?),
+            Some((kind, k @ ("c" | "n"))) => {
+                let rough = if k == "n" { Some(read(&from.join(format!("ground/{kind}_r.jpg")))?) } else { None };
+                let make = |most: u32| match &rough {
+                    Some(r) => relief(keep, &bytes, r, most),
+                    None => pack(keep, &bytes, How::of(name, most)),
+                };
+                let mut out = vec![(name.to_string(), make(GROUND)?)];
+                if NEAR.contains(&kind) {
+                    let mut top = Packed::read(&make(TOP)?).ok_or("this ground picture has an odd size")?;
+                    top.blocks.truncate((top.width * top.height) as usize);
+                    top.levels = 1;
+                    out.push((name.replace("ground/", "ground/top/"), top.write()));
+                }
+                Ok(out)
+            }
             Some((_, "r")) => Ok(vec![]),
             _ => one(bytes),
         },

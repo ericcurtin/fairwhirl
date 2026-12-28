@@ -34,6 +34,14 @@ const SCARCE: u64 = 1_200_000_000;
 /// Less than this in front, and the game makes do with less.
 const DIRE: u64 = 450_000_000;
 
+/// With this much left before a course is loaded, a phone gets the finer ground. The course itself takes
+/// about half a gigabyte, and then there is still more than [`SCARCE`].
+const ROOMY: u64 = SCARCE + 500_000_000;
+
+pub fn roomy() -> bool {
+    left().is_some_and(|b| b > ROOMY)
+}
+
 /// Frames without a picture to draw on before the surface counts as lost.
 const LOST: u32 = 30;
 

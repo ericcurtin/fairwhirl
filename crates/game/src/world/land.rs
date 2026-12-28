@@ -24,6 +24,10 @@ use glam::DVec2;
 pub const LAYERS: [&str; 11] =
     ["fairway", "rough", "green", "sand", "sand_smooth", "beach", "rock", "scrub", "path", "seabed", "beach_wet"];
 
+/// The first layers are what one stands on. A phone may have a finer picture of each, one level that goes
+/// in front of the others.
+pub const NEAR: usize = 5;
+
 pub type GroundMaterial = ExtendedMaterial<StandardMaterial, GroundExt>;
 
 #[derive(ShaderType, Clone, Copy, Debug, Default)]
@@ -86,6 +90,8 @@ pub struct GroundArt {
     names: Vec<String>,
     /// Colour, slope and roughness of each. In the bundle for phones the last two are one picture.
     parts: Vec<Vec<Handle<Image>>>,
+    /// Whether the near layers have their finer level. All others then lie in theirs twice each way.
+    pub fine: bool,
     pub colours: Handle<Image>,
     pub reliefs: Handle<Image>,
     pub noise: Handle<Image>,
@@ -111,12 +117,14 @@ impl GroundArt {
         !self.strict
     }
     /// Asks for the pictures of a course, unless they are here already.
-    pub fn want(&mut self, server: &AssetServer, names: &[String], strict: bool) {
+    pub fn want(&mut self, server: &AssetServer, names: &[String], strict: bool, fine: bool) {
         self.strict = strict;
-        if self.names == names && self.lost.is_none() {
+        let fine = fine && names.iter().take(NEAR).all(|n| crate::bundle::list("ground/top", ".jpg").contains(&top(n, "c")));
+        if self.names == names && self.fine == fine && self.lost.is_none() {
             return;
         }
         self.lost = None;
+        self.fine = fine;
         (self.names, self.parts, self.ready) = (names.to_vec(), vec![], false);
         (self.work, self.stacks, self.pile) = (vec![], default(), None);
         (self.colours, self.reliefs) = default();
@@ -130,12 +138,15 @@ impl GroundArt {
         let busy = |a: &Self| a.parts.iter().filter(|p| !p.is_empty()).count() + a.work.len();
         while self.parts.len() < self.names.len() && (phone || busy(self) < 3) {
             let n = &self.names[self.parts.len()];
-            let load = |k: &&str| {
+            let load = |k: &str, file: String| {
                 let plain = |s: &mut ImageLoaderSettings| s.is_srgb = false;
-                let file = format!("ground/{n}_{k}.jpg");
-                if *k == "c" { server.load(file) } else { server.load_builder().with_settings(plain).load(file) }
+                if k == "c" { server.load(file) } else { server.load_builder().with_settings(plain).load(file) }
             };
-            self.parts.push(kinds.iter().map(load).collect());
+            let mut all: Vec<_> = kinds.iter().map(|k| load(k, format!("ground/{n}_{k}.jpg"))).collect();
+            if self.fine && self.parts.len() < NEAR {
+                all.extend(kinds.iter().map(|k| load(k, top(n, k))));
+            }
+            self.parts.push(all);
         }
     }
     /// Whether all of these are there or never will be. Notes the file of one that is lost.
@@ -179,10 +190,16 @@ impl GroundArt {
             let ids: Vec<Vec<_>> = self.parts.iter().map(|p| p.iter().map(Handle::id).collect()).collect();
             let art: HashMap<_, _> = ids.iter().flatten().filter_map(|id| Some((*id, images.remove(*id)?))).collect();
             self.parts.clear();
-            self.pile = Some(
-                AsyncComputeTaskPool::get()
-                    .spawn(async move { [0, 1].map(|k| stack(ids.iter().map(|p| art.get(&p[k])), aniso)) }),
-            );
+            let fine = self.fine;
+            let own = move |k: usize| {
+                let layer = |p: &Vec<_>| {
+                    let all = art.get(&p[k])?;
+                    Some(if fine { larger(p.get(k + 2).and_then(|t| art.get(t)), all) } else { all.clone() })
+                };
+                let layers: Vec<Option<Image>> = ids.iter().map(layer).collect();
+                stack(layers.iter().map(Option::as_ref), aniso)
+            };
+            self.pile = Some(AsyncComputeTaskPool::get().spawn(async move { [0, 1].map(own) }));
             return;
         }
         for k in 0..self.parts.len() {
@@ -261,6 +278,41 @@ fn array(data: Vec<u8>, size: usize, format: TextureFormat, aniso: u16) -> Image
     img.sampler = smooth_sampler(false, aniso);
     img.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..default() });
     img
+}
+
+/// The file with the finer level of a near layer.
+fn top(name: &str, kind: &str) -> String {
+    format!("ground/top/{name}_{kind}.jpg")
+}
+
+/// A layer of twice the size: with a finer level in front, or without one the same picture twice each way.
+fn larger(top: Option<&Image>, all: &Image) -> Image {
+    let mut out = all.clone();
+    let d = &mut out.texture_descriptor;
+    let (side, each) = (d.format.block_dimensions().0 as usize, d.format.block_copy_size(None).unwrap_or(4) as usize);
+    let (width, levels) = (d.size.width as usize, d.mip_level_count);
+    (d.size.width, d.size.height, d.mip_level_count) = (d.size.width * 2, d.size.height * 2, levels + 1);
+    let Some(data) = &all.data else { return out };
+    if let Some(top) = top.filter(|t| t.texture_descriptor.size == out.texture_descriptor.size)
+        && let Some(first) = &top.data
+    {
+        out.data = Some([first.as_slice(), data].concat());
+        return out;
+    }
+    let (mut px, mut from) = (Vec::with_capacity(data.len() * 4), 0);
+    for l in 0..levels {
+        let row = (width >> l).max(1).div_ceil(side);
+        let twice = ((width * 2) >> l).div_ceil(side) / row;
+        let level = &data[from..from + row * row * each];
+        from += level.len();
+        for _ in 0..twice {
+            level.chunks_exact(row * each).for_each(|r| (0..twice).for_each(|_| px.extend_from_slice(r)));
+        }
+    }
+    // The last level is one dot either way.
+    px.extend_from_slice(&data[data.len() - each..]);
+    out.data = Some(px);
+    out
 }
 
 /// Pictures of the bundle for phones as they are, one behind the other.
@@ -828,7 +880,7 @@ pub fn fields(
         cover: palette.cover.extend(1.0),
         reach: palette.reach,
         wild: parts.far_origin.extend(1.0 / parts.far_size.x).extend(0.0),
-        path: palette.path.extend(1.0),
+        path: palette.path.extend(if art.fine { 2.0 } else { 1.0 }),
     };
     let ground = grounds.add(ExtendedMaterial {
         base: StandardMaterial::default(),
@@ -940,7 +992,7 @@ mod tests {
         let names: Vec<String> = LAYERS.iter().map(|l| l.to_string()).collect();
         app.add_systems(Update, move |mut a: ResMut<GroundArt>, server: Res<AssetServer>, mut images: ResMut<Assets<Image>>| {
             if !a.asked() {
-                a.want(&server, &names, strict);
+                a.want(&server, &names, strict, false);
             }
             a.pack(&server, &mut images, 8, 1);
         });
@@ -953,6 +1005,31 @@ mod tests {
         std::fs::remove_dir_all(&empty).ok();
         let a = app.world().resource::<GroundArt>();
         (a.ready, a.lost.clone())
+    }
+
+    /// Every level of a layer of twice the size has its place, and the picture lies in it twice each way.
+    #[test]
+    fn layers_of_two_sizes_fit_together() {
+        let px: Vec<u8> = (0..32 * 32).flat_map(|i| [(i % 32 * 8) as u8, (i / 32 * 8) as u8, 90, 255]).collect();
+        let packed = |s: usize| fairwhirl_texels::Packed::new(&fit(&px, 32, 32, s), s as u32, s as u32, false).unwrap();
+        for blocks in [false, true] {
+            let own = super::super::mips::ready_made(packed(32), blocks, false);
+            let whole = super::super::mips::ready_made(packed(64), blocks, false);
+            let twice = larger(None, &own);
+            assert_eq!(twice.texture_descriptor.size, whole.texture_descriptor.size);
+            assert_eq!(twice.texture_descriptor.mip_level_count, whole.texture_descriptor.mip_level_count);
+            let (a, b) = (twice.data.unwrap(), own.data.clone().unwrap());
+            assert_eq!(a.len(), whole.data.as_ref().unwrap().len());
+            // 8 blocks of 16 bytes or 32 dots of 4.
+            let row = 128;
+            assert!(a[..row] == b[..row] && a[row..row * 2] == b[..row] && a[row * 2..row * 3] == b[row..row * 2]);
+            // With the finer level it is the same as if it had been packed in one.
+            let mut first = whole.clone();
+            first.texture_descriptor.mip_level_count = 1;
+            first.data.as_mut().unwrap().truncate(row * row / if blocks { 4 } else { 1 });
+            let joined = larger(Some(&first), &own);
+            assert_eq!(joined.data.unwrap().len(), whole.data.unwrap().len());
+        }
     }
 
     /// A picture that is missing is told, and nobody waits for it for ever.

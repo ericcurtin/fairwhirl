@@ -44,6 +44,7 @@ struct Ground {
     reach: vec4<f32>,
     // Corner of the picture of the wild land, 1 / its size
     wild: vec4<f32>,
+    // Then: how often the pictures from BEACH on lie side by side in their layer
     path: vec4<f32>,
 }
 
@@ -85,7 +86,8 @@ struct Slopes {
 // Bumps are only looked up where they can be seen.
 var<private> bumpy: bool = true;
 
-fn layer(i: i32, uv: vec2<f32>, scale: f32, d: Slopes) -> Layer {
+fn layer(i: i32, uv: vec2<f32>, tile: f32, d: Slopes) -> Layer {
+    let scale = tile * select(1.0, g.path.w, i >= BEACH);
     let q = uv / scale;
     let c = textureSampleGrad(colours, layer_s, q, i, d.dx / scale, d.dy / scale);
     var r = vec4(0.5, 0.5, 0.92, 0.92);

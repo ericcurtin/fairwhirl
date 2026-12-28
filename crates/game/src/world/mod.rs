@@ -204,7 +204,9 @@ fn stock(
     }
     let all = fairwhirl_content::courses();
     let Some(c) = all.get(course) else { return };
-    art.want(&server, &look::Palette::new(c).ground, course > 0);
+    // Once there, it stays: its own memory must not count against it.
+    let fine = kit.is_full() && (art.fine || crate::away::roomy());
+    art.want(&server, &look::Palette::new(c).ground, course > 0, fine);
     let names = needs(c, &all, kit.is_full());
     if kit.stock(&server, &names) || !art.ready {
         ready.0 = false;
