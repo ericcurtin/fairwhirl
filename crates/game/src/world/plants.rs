@@ -189,10 +189,15 @@ impl Nursery {
         near: bool,
         woods: &mut Woods,
     ) {
+        let lean = crate::bundle::lean();
         for p in list {
             let Some(models) = self.models.get(&p.kind) else { continue };
             let m = &models[p.variant as usize % models.len()];
             let b = p.kind.build();
+            // On a phone they would be two dots high, and a desert has thousands of them.
+            if lean && b.height * p.scale < 2.0 && p.off > 150.0 {
+                continue;
+            }
             let size = (b.height * p.scale) as f32 / m.height;
             let turn = Quat::from_rotation_y(p.turn as f32);
             let place = Transform {

@@ -128,7 +128,22 @@ struct Tree {
 /// Sides of the largest and the smallest square in metres.
 const SQUARES: (f32, f32) = (512.0, 256.0);
 /// Trees that are worth a draw of their own. Squares with more are cut in four.
-const MANY: usize = 500;
+const MANY: usize = 1000;
+/// Trees that are not: what a draw costs is more than what is saved when they are out of view.
+const FEW: usize = 120;
+
+/// Squares of land with enough trees each, and wider ones for the lonely trees between them.
+fn groups(trees: Vec<Tree>) -> Vec<Vec<Tree>> {
+    let mut out = Vec::new();
+    squares(trees, SQUARES.0, &mut out);
+    let (few, mut out): (Vec<_>, Vec<_>) = out.into_iter().partition(|s| s.len() < FEW);
+    let mut wide = BTreeMap::<[i32; 2], Vec<Tree>>::new();
+    for t in few.into_iter().flatten() {
+        wide.entry((t.at.xz() / (SQUARES.0 * 4.0)).floor().as_ivec2().to_array()).or_default().push(t);
+    }
+    out.extend(wide.into_values());
+    out
+}
 
 fn squares(trees: Vec<Tree>, side: f32, out: &mut Vec<Vec<Tree>>) {
     let mut parts = BTreeMap::<[i32; 2], Vec<Tree>>::new();
@@ -163,12 +178,7 @@ impl Woods {
     /// What becomes one mesh each.
     pub fn sheets(self) -> impl Iterator<Item = Wood> {
         self.0.into_iter().flat_map(|(file, trees)| {
-            let mut parts = Vec::new();
-            if crate::bundle::lean() {
-                squares(trees, SQUARES.0, &mut parts);
-            } else {
-                parts.push(trees);
-            }
+            let parts = if crate::bundle::lean() { groups(trees) } else { vec![trees] };
             parts.into_iter().map(move |trees| Wood { file, trees })
         })
     }
@@ -286,9 +296,9 @@ mod tests {
         let tree = |x: f32| Tree { card, at: Vec3::new(x, 0.0, 9.0), size: 1.0, turn: 0.0, begins: 0.0, light: 1.0 };
         let thick = (0..MANY + 80).map(|i| tree(i as f32 * 0.25));
         let thin = (0..30).map(|i| tree(600.0 + i as f32 * 10.0));
-        let mut out = Vec::new();
-        squares(thick.chain(thin).collect(), SQUARES.0, &mut out);
-        assert_eq!(out.iter().map(Vec::len).sum::<usize>(), MANY + 110);
+        let far = [900.0, 1000.0].map(tree);
+        let out = groups(thick.chain(thin).chain(far).collect());
+        assert_eq!(out.iter().map(Vec::len).sum::<usize>(), MANY + 112);
         assert_eq!(out.len(), 2);
     }
 
