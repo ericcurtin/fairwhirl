@@ -462,6 +462,8 @@ fn marks(
     }
     *vis = Visibility::Visible;
     let on = |x: f32, z: f32, up: f32| Vec3::new(x, g.map.height(x as f64, z as f64).max(0.0) as f32 + up, z);
+    // Sand is drawn a little higher than it is, and nothing pale shows on it: there marks lie higher, on a dark rim.
+    let sand = |p: Vec3| g.map.surface(p.x as f64, p.z as f64) == Surface::Sand;
     let mut s = Strip::default();
     let ball = g.play(round.turn).ball.as_vec3();
     let f = g.aim_dir();
@@ -471,10 +473,17 @@ fn marks(
         let c = g.live.as_ref().map_or(ball, |l| l.pos());
         let grown = 1.0 - (1.0 - (g.clock / 0.35).min(1.0)).powi(3);
         const N: usize = 48;
-        for i in 0..N {
-            let (a, b) = (i as f32 / N as f32 * std::f32::consts::TAU, (i + 1) as f32 / N as f32 * std::f32::consts::TAU);
-            let q = |a: f32, k: f32| on(c.x + a.cos() * k * grown, c.z + a.sin() * k * grown, 0.025);
-            s.quad([q(a, 0.30), q(a, 0.35), q(b, 0.30), q(b, 0.35)], [[0.5, 0.5]; 4], [1.0, 0.92, 0.55, 0.95 * grown]);
+        let deep = sand(c);
+        let up = if deep { 0.07 } else { 0.025 };
+        let gold = if deep { [1.0, 0.52, 0.08, 0.95 * grown] } else { [1.0, 0.92, 0.55, 0.95 * grown] };
+        // All of the rim first, then the ring on it.
+        for (r0, r1, up, ink) in [(0.285, 0.365, up, [0.02, 0.07, 0.12, 0.6 * grown]), (0.30, 0.35, up + 0.004, gold)] {
+            for i in 0..N {
+                let at = |i: usize| (i % N) as f32 / N as f32 * std::f32::consts::TAU;
+                let q = |a: f32, k: f32| on(c.x + a.cos() * k * grown, c.z + a.sin() * k * grown, up);
+                let (a, b) = (at(i), at(i + 1));
+                s.quad([q(a, r0), q(a, r1), q(b, r0), q(b, r1)], [[0.5, 0.5]; 4], ink);
+            }
         }
     } else if g.club == Club::Putter {
         // Beads along the aim. Their reach follows the pull.
@@ -510,16 +519,28 @@ fn marks(
     } else if round.bare() {
         // The ball lies below the picture. Its line begins at the lower edge, there it will come in: long dashes that end
         // before they reach the horizon.
-        for i in 0..14 {
+        // On level ground the first two are below the picture, too, but not where a steep face begins at the ball.
+        for i in -2..14 {
             let d = 1.6 + i as f32 * 0.75;
-            let a = 0.9 * (1.0 - i as f32 / 14.0).powf(1.4);
+            let a = 0.9 * (1.0 - i.max(0) as f32 / 14.0).powf(1.4);
             // As wide on the screen as further away.
             let w = 0.012 + d * 0.0045;
-            let q = |u: f32, v: f32| {
-                let p = ball + r * u * w + f * (d + v * 0.45);
-                on(p.x, p.z, 0.02)
-            };
-            s.quad([q(-1.0, 0.0), q(1.0, 0.0), q(-1.0, 1.0), q(1.0, 1.0)], [[0.5, 0.5]; 4], [1.0, 0.97, 0.75, a]);
+            let deep = sand(ball + f * d) || sand(ball + f * (d + 0.45));
+            // In pieces, so that it follows the face of a bunker.
+            for k in 0..3 {
+                let mut dash = |wide: f32, more: f32, up: f32, ink: [f32; 4]| {
+                    let q = |u: f32, v: f32| {
+                        let p = ball + r * u * wide + f * (d + v * 0.15 + if v == 0.0 { -more } else { more });
+                        on(p.x, p.z, up)
+                    };
+                    let (v0, v1) = (k as f32, k as f32 + 1.0);
+                    s.quad([q(-1.0, v0), q(1.0, v0), q(-1.0, v1), q(1.0, v1)], [[0.5, 0.5]; 4], ink);
+                };
+                if deep {
+                    dash(w * 1.7, w * 0.35, 0.07, [0.02, 0.07, 0.12, a * 0.6]);
+                }
+                dash(w, 0.0, if deep { 0.076 } else { 0.02 }, [1.0, 0.97, 0.75, a]);
+            }
         }
     }
     if let Some(reach) = g.reach.filter(|_| g.club != Club::Putter && !lies) {
