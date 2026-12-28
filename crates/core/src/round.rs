@@ -286,7 +286,8 @@ impl HolePlay {
             }
         }
         let left = if outcome == Outcome::Holed { 0.0 } else { self.to_pin() };
-        if self.finished.is_none() && self.on_green(rule) {
+        let here = DVec2::new(self.ball.x, self.ball.z);
+        if self.finished.is_none() && self.on_green(rule) && !wrong_green(here, self.facts.pin, ground) {
             self.on_in.get_or_insert(self.strokes + self.penalties);
             if let Some(n) = rule.given(left) {
                 self.strokes += n;
@@ -374,11 +375,31 @@ pub fn has_room(p: DVec2, ground: &impl Ground) -> bool {
         && can_stand(p, ground)
 }
 
-/// The nearest place with room to play a ball that lies against a wall or in a bush, no nearer the hole.
+/// Metres of other ground between a ball on a green and the hole that make it the green of another hole. One that bends
+/// round a bunker has less, and a green that two holes share has none.
+const APART: f64 = 20.0;
+
+/// Whether this is the green of another hole. Nobody may play from there.
+fn wrong_green(p: DVec2, pin: DVec2, ground: &impl Ground) -> bool {
+    let long = p.distance(pin);
+    if !matches!(ground.surface(p.x, p.y), Surface::Green | Surface::Fringe) || long < APART {
+        return false;
+    }
+    let mut off = 0.0;
+    (1..=(long / 0.5) as usize).any(|i| {
+        let q = p + (pin - p) * (i as f64 * 0.5 / long);
+        off = if matches!(ground.surface(q.x, q.y), Surface::Green | Surface::Fringe) { 0.0 } else { off + 0.5 };
+        off > APART
+    })
+}
+
+/// The nearest place with room to play a ball that lies against a wall, in a bush or on the green of another hole, no
+/// nearer the hole.
 /// `None` where the ball can be played as it lies.
 pub fn relief(ball: DVec3, pin: DVec2, ground: &impl Ground) -> Option<DVec3> {
     let at = DVec2::new(ball.x, ball.z);
-    if has_room(at, ground) {
+    let other = wrong_green(at, pin, ground);
+    if has_room(at, ground) && !other {
         return None;
     }
     let lie = ground.surface(at.x, at.y);
@@ -386,11 +407,15 @@ pub fn relief(ball: DVec3, pin: DVec2, ground: &impl Ground) -> Option<DVec3> {
         let s = ground.surface(p.x, p.y);
         p.distance(pin) >= at.distance(pin)
             && (can_drop(p, ground) || s == lie && ground.water(p.x, p.y).is_none() && has_room(p, ground))
-            && (s != Surface::Green || lie == Surface::Green)
+            && (s != Surface::Green || lie == Surface::Green && !other)
+            && (s != Surface::Fringe || !other)
     };
     let away = (at - pin).normalize_or(DVec2::X);
     let turn = |i: usize| DVec2::from_angle((i.div_ceil(2) as f64) * if i.is_multiple_of(2) { 0.2 } else { -0.2 }).rotate(away);
-    let places = (1..60).flat_map(|ring| (0..32).map(move |i| (ring as f64 * 0.4, i))).map(|(far, i)| at + turn(i) * far);
+    // From the middle of a large green it is far to its edge.
+    let places = (1..if other { 120 } else { 60 })
+        .flat_map(|ring| (0..32).map(move |i| (ring as f64 * 0.4, i)))
+        .map(|(far, i)| at + turn(i) * far);
     let on = |p: DVec2, up: f64| DVec3::new(p.x, ground.height(p.x, p.y) + up, p.y);
     // On the same side of the wall if there is a place.
     let near = places.filter(|p| good(*p));
@@ -654,6 +679,46 @@ mod tests {
             assert!(DVec2::new(to.x, to.z).distance(pin) >= DVec2::new(x, z).distance(pin), "nearer the hole");
         }
         assert_eq!(relief(DVec3::new(2.0, 0.0, -40.0), pin, &Bush), None, "there is room beside it");
+    }
+
+    /// The hole is 150 m away on a green of its own, and 40 m on there is another one. With `one` they are the same.
+    struct Greens {
+        one: bool,
+    }
+    impl Ground for Greens {
+        fn height(&self, _: f64, _: f64) -> f64 {
+            0.0
+        }
+        fn surface(&self, x: f64, z: f64) -> Surface {
+            let far = |at: f64| DVec2::new(x, z + at).length();
+            match far(40.0).min(far(150.0)) {
+                d if d < 14.0 => Surface::Green,
+                d if d < 15.0 => Surface::Fringe,
+                _ if self.one && x.abs() < 5.0 && (-150.0..-40.0).contains(&z) => Surface::Green,
+                _ => Surface::Fairway,
+            }
+        }
+    }
+
+    #[test]
+    fn nobody_putts_from_the_green_of_another_hole() {
+        let l = Launch { speed: 19.0, angle: 45.0, spin: 6000.0, ..Default::default() };
+        let twice = PuttRule { putting: Putting::AlwaysTwo, ..Default::default() };
+        for rule in [PuttRule::default(), twice] {
+            let mut h = HolePlay::new(facts(150.0));
+            let ground = Greens { one: false };
+            assert_eq!(play(&mut h, &ground, l, Club::Sand, rule), Outcome::InPlay);
+            assert_eq!((h.shots[0].end, h.lie, h.freed), (Surface::Green, Surface::Fairway, true), "{}", h.ball);
+            assert_eq!((h.score(), h.finished, h.recheck(rule)), (1, None, None), "it costs nothing and ends nothing");
+            assert!(h.to_pin() >= h.shots[0].left - 1e-9, "nearer the hole");
+            assert!(DVec2::new(h.ball.x, h.ball.z + 40.0).length() < 17.0, "far from that green");
+        }
+        // A green for two holes, and the right one.
+        let mut h = HolePlay::new(facts(150.0));
+        play(&mut h, &Greens { one: true }, l, Club::Sand, PuttRule::default());
+        assert_eq!((h.lie, h.freed), (Surface::Green, false));
+        let at = DVec3::new(3.0, 0.0, -145.0);
+        assert_eq!(relief(at, DVec2::new(0.0, -150.0), &Greens { one: false }), None);
     }
 
     #[test]
