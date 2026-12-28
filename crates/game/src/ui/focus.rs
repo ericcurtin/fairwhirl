@@ -11,6 +11,7 @@ use crate::{
 use bevy::{
     camera::visibility::VisibilitySystems,
     ecs::system::SystemParam,
+    input::keyboard::Key,
     platform::collections::HashMap,
     prelude::*,
     ui::{ComputedNode, UiSystems},
@@ -345,6 +346,18 @@ pub fn resolve(mut focus: ResMut<Focus>, board: Board, screen: Res<State<Screen>
     };
 }
 
+/// The Back of a phone does what Escape does, on every page and in play. Android tells only what the key means and not
+/// where it is.
+pub fn back(means: Res<ButtonInput<Key>>, mut keys: ResMut<ButtonInput<KeyCode>>) {
+    // Both can come in one picture.
+    if means.just_pressed(Key::BrowserBack) {
+        keys.press(KeyCode::Escape);
+    }
+    if means.just_released(Key::BrowserBack) {
+        keys.release(KeyCode::Escape);
+    }
+}
+
 /// Controllers and the keyboard on a page. During play they belong to the shot.
 pub fn nav(
     (screen, hud): (Res<State<Screen>>, Res<Hud>),
@@ -376,6 +389,8 @@ pub fn nav(
     }
     if keys.just_pressed(KeyCode::Escape) || pads.just(B::East) || (hud.paused && pads.just(B::Start)) {
         if s == Screen::Title {
+            #[cfg(target_os = "android")]
+            crate::away::android::aside();
             f.tap = Some(Tap::Quit);
         } else if s != Screen::Play {
             out.write(Tapped(Tap::Back));

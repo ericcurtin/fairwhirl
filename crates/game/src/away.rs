@@ -290,6 +290,25 @@ pub mod android {
         unsafe { libc::_exit(0) }
     }
 
+    /// Back to what was there before the game, which waits as after the home button.
+    pub fn aside() {
+        let Some(app) = ANDROID_APP.get() else { return };
+        let own = app.clone();
+        app.run_on_java_main_thread(Box::new(move || {
+            // SAFETY: the machine this app runs in.
+            let vm = unsafe { JavaVM::from_raw(own.vm_as_ptr().cast()) };
+            let raw = own.activity_as_ptr() as jni::sys::jobject;
+            let done = vm.attach_current_thread(|env| {
+                // SAFETY: a global reference that lives as long as `own`.
+                let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+                env.call_method(activity.as_ref(), jni_str!("moveTaskToBack"), jni_sig!("(Z)Z"), &[true.into()])?.z()
+            });
+            if let Err(e) = done {
+                bevy::log::warn!("cannot step aside: {e}");
+            }
+        }));
+    }
+
     fn closed() -> bool {
         let Some(app) = ANDROID_APP.get() else { return false };
         // SAFETY: the machine this app runs in.

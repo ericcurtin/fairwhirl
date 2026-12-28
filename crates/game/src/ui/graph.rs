@@ -25,7 +25,7 @@ fn table(size: UVec2) -> App {
         .add_message::<crate::sensor::Fire>()
         .init_resource::<Finger>()
         .add_systems(PreUpdate, (pilot::fly, finger::act).before(bevy::input::InputSystems))
-        .add_systems(PreUpdate, (pad::read, typing, focus::nav).chain().after(bevy::input::InputSystems).after(fit))
+        .add_systems(PreUpdate, (pad::read, typing, focus::back, focus::nav).chain().after(bevy::input::InputSystems).after(fit))
         .add_systems(Update, (unplugged, serve, hints::show).chain().before(pages));
     focus::follow(&mut app);
     round(&mut app, 18, 4, false, Mode::Stroke);
@@ -542,6 +542,37 @@ fn the_first_press_is_answered() {
     assert_eq!(see(&app), (Stage::Aim, false), "it stops by itself");
     hand(&mut app, finger::By::Keys, "key Enter");
     assert_eq!(see(&app).0, Stage::Swing);
+}
+
+/// The Back of a phone: from each page to where its own arrow goes, and in a round to the pause and on again.
+#[test]
+fn the_back_of_a_phone() {
+    let mut app = hole(Mode::Stroke, Scheme::Left);
+    let back = |app: &mut App| {
+        hand(app, finger::By::Keys, "key BrowserBack");
+        let help = app.world().resource::<Desk>().help;
+        (*app.world().resource::<State<Screen>>().get(), app.world().resource::<Hud>().paused, help)
+    };
+    wait(&mut app, Stage::Aim);
+    assert_eq!(back(&mut app), (Screen::Play, true, false));
+    app.world_mut().write_message(Tapped(Tap::Help));
+    (0..3).for_each(|_| app.update());
+    assert!(app.world().resource::<Desk>().help);
+    assert_eq!(back(&mut app), (Screen::Play, true, false), "from the controls to the pause");
+    assert_eq!(back(&mut app), (Screen::Play, false, false));
+    for (from, to) in [
+        (Screen::Settings, Screen::Home),
+        (Screen::Golfers, Screen::Home),
+        (Screen::Progress, Screen::Home),
+        (Screen::Sensor, Screen::Home),
+        (Screen::Who, Screen::Home),
+        (Screen::Courses, Screen::Who),
+        (Screen::Home, Screen::Title),
+    ] {
+        go(&mut app, from);
+        (0..3).for_each(|_| app.update());
+        assert_eq!(back(&mut app).0, to, "{from:?}");
+    }
 }
 
 /// A finger and a controller get through the lesson, also in the hands of somebody who only ever swings straight.

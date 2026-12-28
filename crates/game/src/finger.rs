@@ -14,7 +14,7 @@ use crate::{
 use bevy::{
     input::{
         ButtonState,
-        keyboard::{Key, KeyboardInput},
+        keyboard::{Key, KeyboardInput, NativeKey, NativeKeyCode},
         mouse::MouseButtonInput,
         touch::{TouchInput, TouchPhase},
     },
@@ -140,7 +140,7 @@ impl Finger {
 /// The keys that scripts press by name.
 fn key_named(name: &str) -> Option<KeyCode> {
     let all = crate::play::binds::TABLE.iter().flat_map(|r| r.keys);
-    all.copied().find(|k| format!("{k:?}") == name)
+    all.copied().chain([KeyCode::BrowserBack]).find(|k| format!("{k:?}") == name)
 }
 
 /// Plays one hole after the other. Now and then with a boost, and with spin in the air.
@@ -207,7 +207,12 @@ pub fn act(
         f.clock += dt;
         while let Some(&(wait, key_code, down)) = f.keys.front().filter(|k| k.0 <= f.clock) {
             let state = if down { ButtonState::Pressed } else { ButtonState::Released };
-            let logical_key = Key::Unidentified(bevy::input::keyboard::NativeKey::Unidentified);
+            // As phones send it: what the key means, and nothing about where it is.
+            let (key_code, logical_key) = if key_code == KeyCode::BrowserBack {
+                (KeyCode::Unidentified(NativeKeyCode::Unidentified), Key::BrowserBack)
+            } else {
+                (key_code, Key::Unidentified(NativeKey::Unidentified))
+            };
             let window = windows.single().map_or(Entity::PLACEHOLDER, |w| w.0);
             keyboard.write(KeyboardInput { key_code, logical_key, state, text: None, repeat: false, window });
             f.clock -= wait;

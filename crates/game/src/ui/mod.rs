@@ -316,7 +316,9 @@ impl Plugin for UiPlugin {
             .init_resource::<Pads>()
             .add_systems(
                 PreUpdate,
-                (pad::read, fit, point, crate::display::switch, typing, focus::nav).chain().after(bevy::input::InputSystems),
+                (pad::read, fit, point, crate::display::switch, typing, focus::back, focus::nav)
+                    .chain()
+                    .after(bevy::input::InputSystems),
             )
             .add_systems(
                 Update,
