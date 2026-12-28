@@ -2,6 +2,7 @@
 //! Everything you see of a hole: land, water, sky, plants and props.
 
 mod cards_n1;
+mod cards_n1b;
 mod cards_n2;
 mod cards_west;
 pub mod detail;

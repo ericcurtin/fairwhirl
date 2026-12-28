@@ -29,6 +29,8 @@ pub fn most(file: &str, use_: &str) -> u32 {
         ("people", "skin") => 1024,
         ("plants", "loose") => 1024,
         ("rocks", _) => 1024,
+        // All that one sees of a house far away.
+        ("village", _) if file.contains("/painted_") => 1024,
         _ => 512,
     }
 }

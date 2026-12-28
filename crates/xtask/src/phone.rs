@@ -42,9 +42,16 @@ const FAR: [&str; 5] = ["_lod1", "village_a", "village_b", "village_white", "tow
 const LIGHT: [&str; 2] = ["village/villa_", "village/garage_"];
 /// They bring their plainest shape in a file of its own, and it is off by so many millimetres: the tiles and the caps of a roof.
 const PLAINEST: u32 = 200;
+/// Far versions that `tools/village/far.py` made: few faces, and all the rest on a picture. Where a house has a finer
+/// far version too, the file says from when on it is as good (`off`).
+const PAINTED: &str = "painted_";
 
 fn light(name: &str) -> bool {
     name.contains("_lod1") && LIGHT.iter().any(|f| name.starts_with(f))
+}
+
+fn painted(m: &Model) -> bool {
+    m.json["materials"].as_array().into_iter().flatten().any(|m| m["name"].as_str().is_some_and(|n| n.starts_with(PAINTED)))
 }
 
 /// The share of triangles that a part of a model keeps where it is not worth more, see `simpler`.
@@ -970,7 +977,7 @@ fn models(from: &Path, keep: &Kept, name: &str, mut m: Model) -> Result<Vec<(Str
     if piece {
         // Another file takes over from some metres on.
         let next = far || from.join(name.replace(".glb", "_lod1.glb")).exists();
-        if !next && !winged {
+        if !next && !winged && !painted(&m) {
             plainer = far::copies(&m, &paints, SHINE, far::FAR, true)?;
         }
         if let Some((_, copy, _)) = all.first() {
@@ -991,16 +998,21 @@ fn models(from: &Path, keep: &Kept, name: &str, mut m: Model) -> Result<Vec<(Str
         out.push((format!("{folder}/{SHINE}"), Packed::new(&px, w, h, true).ok_or("an odd size")?.write()));
     }
     let plainest = from.join(name.replace("_lod1", "_lod2"));
-    if light(name) && plainest.exists() {
-        // Both have the one picture of all far houses.
+    if name.contains("_lod1") && plainest.exists() {
         let mut copy = Model::read(&read(&plainest)?)?;
-        copy.json["images"] = m.json["images"].clone();
+        let off = copy.json["nodes"][0]["extras"]["off"].as_u64().map_or(PLAINEST, |o| o as u32);
+        if light(name) {
+            // Both have the one picture of all far houses.
+            copy.json["images"] = m.json["images"].clone();
+        }
         copy.gather();
-        plainer = vec![(PLAINEST, copy)];
+        plainer.retain(|p| p.0 < off);
+        plainer.push((off, copy));
     }
     all.push((name.to_string(), m, false));
     for (name, mut m, copy) in all {
-        m.sort(|part| share(&name, part), care(&name, copy));
+        let whole = painted(&m);
+        m.sort(|part| if whole { 1.0 } else { share(&name, part) }, care(&name, copy));
         m.gather();
         far::put_all(&mut m, std::mem::take(if name.ends_with("_lod1.glb") && far { &mut further } else { &mut plainer }));
         out.push((name, m.write()?));
