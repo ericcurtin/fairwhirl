@@ -209,8 +209,9 @@ def mat_for(key):
 
 def mesh(name, polys, ao=2.5, rays=48, ground=True, ao_floor=.38, shadow=None, col=None):
     """Builds a mesh object with split normals, one uv map and grey ambient occlusion in the vertex colour."""
-    vs, fs, mi, uvs, nn, keys = [], [], [], [], [], {}; idx = {}
+    vs, fs, mi, uvs, nn, keys = [], [], [], [], [], {}; idx = {}; tints = []
     for pts, uv, mat, nrm in polys:
+        mat, _, tint = mat.partition("*")               # name*rrggbb: this face in another colour
         gk = "paint" if mat.startswith("paint:") else "leaf" if mat.startswith("leaf:") else mat
         if (gk in ("paint", "leaf")):
             S = (1024, 1024) if gk == "paint" else (1024, 512); x, y, w, h = ATLAS[gk][mat.split(":")[1]]; e = 2.5 / w
@@ -225,7 +226,7 @@ def mesh(name, polys, ao=2.5, rays=48, ground=True, ao_floor=.38, shadow=None, c
         if len(set(f)) < len(f):                        # drop repeated corners
             keep = [i for i in range(len(f)) if f[i] != f[i - 1]]; f, uv, fn = [f[i] for i in keep], [uv[i] for i in keep], [fn[i] for i in keep]
             if len(set(f)) < len(f): continue
-        fs.append(f); uvs += uv; nn += fn; mi.append(keys.setdefault(gk, len(keys)))
+        fs.append(f); uvs += uv; nn += fn; tints += [lin(tint)[:3] if tint else (1, 1, 1)] * len(f); mi.append(keys.setdefault(gk, len(keys)))
     me = bpy.data.meshes.new(name); me.from_pydata(vs, [], fs); 
     for k in keys: me.materials.append(mat_for(k))
     me.polygons.foreach_set("material_index", mi); me.polygons.foreach_set("use_smooth", [True] * len(fs))
@@ -252,6 +253,7 @@ def mesh(name, polys, ao=2.5, rays=48, ground=True, ao_floor=.38, shadow=None, c
                         if h[0] is not None: hit += 1 - (h[3] / ao) ** 1.5 * .6
                     cache[k] = max(ao_floor, 1 - hit / rays * .95)
             cols[li_, :3] = cache[k]; li_ += 1
+    cols[:, :3] *= np.array(tints, np.float32)
     if col is not None: cols[:, :3] *= col
     ca = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER"); lin_ = cols.copy(); ca.data.foreach_set("color", lin_.ravel())
     me.normals_split_custom_set([tuple(n) for n in nn]); me.validate(clean_customdata=False)
