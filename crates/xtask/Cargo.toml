@@ -12,6 +12,8 @@ publish.workspace = true
 
 [dependencies]
 bevy_shader = "0.20.1"
+# The encoder of ARM, Apache-2.0. Only for packing, so the version and the sum in Cargo.lock decide what comes out.
+ctt-astcenc = "=0.6.1"
 fairwhirl-content.workspace = true
 fairwhirl-course.workspace = true
 fairwhirl-core.workspace = true
@@ -27,3 +29,6 @@ sha2.workspace = true
 tar = { version = "0.4", default-features = false }
 toml = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+texture2ddecoder = "0.1"

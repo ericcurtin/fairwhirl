@@ -2667,6 +2667,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctt-astcenc"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc6dc5595dd5b65dd4cf644bf0d9159f0bd3de2e37c539a1a8df12fb1ecfdd77"
+dependencies = [
+ "bitflags 2.13.2",
+ "cc",
+ "paste",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7883,6 +7894,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "bevy_shader",
+ "ctt-astcenc",
  "fairwhirl-content",
  "fairwhirl-core",
  "fairwhirl-course",
@@ -7896,6 +7908,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tar",
+ "texture2ddecoder",
  "toml",
  "zip",
 ]

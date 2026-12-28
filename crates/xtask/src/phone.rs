@@ -7,7 +7,7 @@ use crate::{
     fewer::{Shape, WAYS, Way},
     join,
     seen::{Album, Face},
-    shaders,
+    shaders, strong,
     util::{self, read, sha256, write},
 };
 use fairwhirl_content::course::file_name;
@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -98,41 +98,101 @@ fn shrink((mut px, mut w, mut h): (Vec<u8>, u32, u32), most: u32) -> (Vec<u8>, u
     (px, w, h)
 }
 
-/// Keeps what was made before, because packing takes a while.
-fn kept(keep: &Path, parts: &[&[u8]], size: u32, make: impl FnOnce() -> Result<Option<Packed>>) -> Result<Option<Vec<u8>>> {
-    let mut sum = Sha256::new();
-    parts.iter().for_each(|p| sum.update(p));
-    sum.update([VERSION]);
-    sum.update(size.to_le_bytes());
-    let file = keep.join(format!("{:x}", sum.finalize()));
-    if let Ok(b) = fs::read(&file) {
-        return Ok(Some(b));
-    }
-    let Some(b) = make()?.map(|p| p.write()) else { return Ok(None) };
-    // Another program or thread may write the same file at this moment.
-    let part = file.with_extension(format!("{}-{:?}", std::process::id(), std::thread::current().id()));
-    fs::write(&part, &b)?;
-    fs::rename(&part, &file)?;
-    Ok(Some(b))
+/// What was made before, by the sums of all that it is made from, because packing takes minutes.
+struct Kept {
+    dir: PathBuf,
+    /// Files of this run. The others are of no use any more.
+    used: Mutex<BTreeSet<PathBuf>>,
 }
 
-fn pack(keep: &Path, bytes: &[u8], most: u32) -> Result<Vec<u8>> {
-    let made = kept(keep, &[bytes], most, || {
-        let (px, w, h) = shrink(plain(bytes)?, most);
-        Ok(Packed::new(&px, w, h, true))
+impl Kept {
+    /// Never inside of a bundle, or it would be a part of the app.
+    fn new() -> Result<Self> {
+        let named = std::env::var_os("FAIRWHIRL_KEPT").map(PathBuf::from);
+        let dir = named.map_or_else(|| Ok(util::target_dir()?.join("phone-kept")), Ok::<_, Box<dyn std::error::Error>>)?;
+        Ok(Self { dir, used: Mutex::default() })
+    }
+
+    fn get(&self, parts: &[&[u8]], make: impl FnOnce() -> Result<Option<Vec<u8>>>) -> Result<Option<Vec<u8>>> {
+        let mut sum = Sha256::new();
+        for p in parts {
+            sum.update((p.len() as u64).to_le_bytes());
+            sum.update(p);
+        }
+        let file = self.dir.join(format!("{:x}", sum.finalize()));
+        self.used.lock().map_err(|e| e.to_string())?.insert(file.clone());
+        if let Ok(b) = fs::read(&file) {
+            return Ok(Some(b));
+        }
+        let Some(b) = make()? else { return Ok(None) };
+        fs::create_dir_all(&self.dir)?;
+        // Another program or thread may write the same file at this moment.
+        let part = file.with_extension(format!("{}-{:?}", std::process::id(), std::thread::current().id()));
+        fs::write(&part, &b)?;
+        fs::rename(&part, &file)?;
+        Ok(Some(b))
+    }
+
+    /// Drops what this run did not ask for.
+    fn tidy(&self) -> Result {
+        let used = self.used.lock().map_err(|e| e.to_string())?;
+        for f in fs::read_dir(&self.dir).into_iter().flatten() {
+            let f = f?.path();
+            if !used.contains(&f) {
+                fs::remove_file(f)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// How a picture is packed.
+#[derive(Clone, Copy)]
+struct How {
+    /// The longest side.
+    most: u32,
+    /// By all layouts of a block, for what is near.
+    strong: bool,
+    /// Numbers and not colours.
+    plain: bool,
+}
+
+impl How {
+    fn of(name: &str, most: u32) -> Self {
+        let own = name.rsplit_once('.').map_or(name, |n| n.0);
+        Self { most, strong: strong::near(name), plain: own.ends_with("_n") }
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let mut out = self.most.to_le_bytes().to_vec();
+        out.extend([VERSION, self.strong as u8, self.plain as u8]);
+        out
+    }
+
+    fn pack(&self, px: &[u8], w: u32, h: u32, leaves: bool) -> Option<Vec<u8>> {
+        let p = if self.strong { strong::pack(px, w, h, leaves, self.plain) } else { Packed::new(px, w, h, leaves) };
+        p.map(|p| p.write())
+    }
+}
+
+fn pack(keep: &Kept, bytes: &[u8], how: How) -> Result<Vec<u8>> {
+    let made = keep.get(&[bytes, &how.bytes()], || {
+        let (px, w, h) = shrink(plain(bytes)?, how.most);
+        Ok(how.pack(&px, w, h, true))
     })?;
     Ok(made.unwrap_or_else(|| bytes.to_vec()))
 }
 
 /// Slope, roughness and hollows of a kind of ground in one picture, as `land.rs` would pack them.
-fn relief(keep: &Path, n: &[u8], r: &[u8]) -> Result<Vec<u8>> {
-    let made = kept(keep, &[n, r], GROUND, || {
+fn relief(keep: &Kept, n: &[u8], r: &[u8]) -> Result<Vec<u8>> {
+    let how = How { most: GROUND, strong: true, plain: true };
+    let made = keep.get(&[n, r, &how.bytes()], || {
         let ((n, w, h), (r, rw, rh)) = (shrink(plain(n)?, GROUND), shrink(plain(r)?, GROUND));
         if (w, h) != (rw, rh) {
             return Err("relief and roughness differ in size".into());
         }
         let px: Vec<u8> = n.chunks_exact(4).zip(r.chunks_exact(4)).flat_map(|(n, r)| [n[0], n[1], r[1], r[0]]).collect();
-        Ok(Packed::new(&px, w, h, true))
+        Ok(how.pack(&px, w, h, true))
     })?;
     made.ok_or_else(|| "this ground picture has an odd size".into())
 }
@@ -798,8 +858,64 @@ fn moving(m: &Model) -> bool {
 }
 
 /// A model without its pictures, and the pictures.
-fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
-    let mut m = Model::read(bytes)?;
+fn model(from: &Path, keep: &Kept, name: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
+    let m = Model::read(bytes)?;
+    let folder = name.rsplit_once('/').map_or("", |n| n.0);
+    // All that has a say in what comes out.
+    let beside: Vec<Vec<u8>> = (m.json["images"].as_array().into_iter().flatten())
+        .filter_map(|i| i["uri"].as_str())
+        .map(|f| read(&from.join(folder).join(f)))
+        .collect::<Result<_>>()?;
+    // A plainer shape beside it may become a part of it.
+    let plainer = fs::read(from.join(name.replace("_lod1", "_lod2"))).unwrap_or_default();
+    let next = from.join(name.replace(".glb", "_lod1.glb")).exists();
+    let how = [next as u8, far_copy(from, name, &m) as u8, VERSION];
+    let mut parts: Vec<&[u8]> = vec![name.as_bytes(), bytes, &how];
+    parts.extend(CODE.map(str::as_bytes));
+    parts.extend(beside.iter().map(Vec::as_slice));
+    parts.push(&plainer);
+    let made = keep.get(&parts, || Ok(Some(tie(&models(from, keep, name, m)?))))?;
+    // Its pictures are inside, so files of their own are dropped, and a model that changes packs them again.
+    untie(&made.unwrap_or_default()).ok_or_else(|| "what was kept is broken".into())
+}
+
+/// Files with their names as one.
+fn tie(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let mut out = vec![];
+    for (name, bytes) in files {
+        for part in [name.as_bytes(), bytes] {
+            out.extend((part.len() as u64).to_le_bytes());
+            out.extend(part);
+        }
+    }
+    out
+}
+
+fn untie(mut all: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
+    let mut out = vec![];
+    while !all.is_empty() {
+        let mut part = || {
+            let (len, rest) = all.split_at_checked(8)?;
+            let (own, rest) = rest.split_at_checked(u64::from_le_bytes(len.try_into().ok()?) as usize)?;
+            all = rest;
+            Some(own.to_vec())
+        };
+        out.push((String::from_utf8(part()?).ok()?, part()?));
+    }
+    Some(out)
+}
+
+/// The code that makes models simpler and says how their pictures are packed: a new one makes all of them anew.
+const CODE: [&str; 6] = [
+    include_str!("phone.rs"),
+    include_str!("fewer.rs"),
+    include_str!("seen.rs"),
+    include_str!("far.rs"),
+    include_str!("join.rs"),
+    include_str!("strong.rs"),
+];
+
+fn models(from: &Path, keep: &Kept, name: &str, mut m: Model) -> Result<Vec<(String, Vec<u8>)>> {
     let skin = m.skin();
     let folder = name.rsplit_once('/').map_or("", |n| n.0);
     let (mut out, mut paints) = (vec![], BTreeMap::new());
@@ -819,7 +935,7 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
         let most = most(name, if skin.contains(&(i as u64)) { "skin" } else { "" });
         // Some people share a picture.
         let file = format!("tex/{}_{most}.jpg", &sha256(&b)[..12]);
-        out.push((format!("{folder}/{file}"), pack(keep, &b, most)?));
+        out.push((format!("{folder}/{file}"), pack(keep, &b, How::of(name, most))?));
         m.json["images"][i] = json!({ "uri": file });
     }
     if far || piece {
@@ -873,7 +989,7 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
 }
 
 /// What becomes of one file.
-fn convert(from: &Path, keep: &Path, name: &str) -> Result<Vec<(String, Vec<u8>)>> {
+fn convert(from: &Path, keep: &Kept, name: &str) -> Result<Vec<(String, Vec<u8>)>> {
     let bytes = read(&from.join(name))?;
     let one = |b: Vec<u8>| Ok(vec![(name.to_string(), b)]);
     let picture = name.ends_with(".jpg") || name.ends_with(".png");
@@ -886,22 +1002,21 @@ fn convert(from: &Path, keep: &Path, name: &str) -> Result<Vec<(String, Vec<u8>)
         _ if name == "ground/noise.png" || name == "ground/waves_n.png" => one(bytes),
         _ if sky.is_some_and(|s| !s.ends_with("_low.jpg")) => Ok(vec![]),
         _ if let Some(g) = ground => match g.rsplit_once('_') {
-            Some((_, "c")) => one(pack(keep, &bytes, GROUND)?),
+            Some((_, "c")) => one(pack(keep, &bytes, How::of(name, GROUND))?),
             Some((kind, "n")) => one(relief(keep, &bytes, &read(&from.join(format!("ground/{kind}_r.jpg")))?)?),
             Some((_, "r")) => Ok(vec![]),
             _ => one(bytes),
         },
         _ => {
             let loose = !name.contains("/tex/");
-            one(pack(keep, &bytes, most(name, if loose { "loose" } else { "" }))?)
+            one(pack(keep, &bytes, How::of(name, most(name, if loose { "loose" } else { "" })))?)
         }
     }
 }
 
 /// Writes the bundle for phones and returns its files.
 pub fn make(from: &Path, to: &Path, names: &[String]) -> Result<Vec<String>> {
-    let keep = to.with_extension("kept");
-    fs::create_dir_all(&keep)?;
+    let keep = Kept::new()?;
     if to.exists() {
         fs::remove_dir_all(to)?;
     }
@@ -926,6 +1041,7 @@ pub fn make(from: &Path, to: &Path, names: &[String]) -> Result<Vec<String>> {
     files.push(MARK.into());
     files.push(shaders::put(to)?);
     files.extend(drawn::put(to)?);
+    keep.tidy()?;
     // An app cannot look into its folders.
     files.push(LIST.into());
     fs::write(to.join(LIST), files.join("\n"))?;
@@ -944,17 +1060,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn many_threads_may_pack_the_same_picture() {
-        let keep = std::env::temp_dir().join(format!("fairwhirl-kept-{}", std::process::id()));
-        fs::create_dir_all(&keep).unwrap();
+    fn many_threads_may_keep_the_same_and_the_rest_goes() {
+        let dir = std::env::temp_dir().join(format!("fairwhirl-kept-{}", std::process::id()));
+        let new = || Kept { dir: dir.clone(), used: Mutex::default() };
+        let keep = new();
         for round in 0..40u8 {
             std::thread::scope(|s| {
                 for _ in 0..8 {
-                    s.spawn(|| kept(&keep, &[&[round]], 4, || Ok(Packed::new(&[9; 64], 4, 4, true))).unwrap());
+                    s.spawn(|| keep.get(&[&[round]], || Ok(Some(vec![round; 99]))).unwrap());
                 }
             });
         }
-        fs::remove_dir_all(keep).unwrap();
+        let keep = new();
+        assert_eq!(keep.get(&[&[7]], || Err("it is there".into())).unwrap(), Some(vec![7; 99]));
+        // The same bytes in other parts are something else.
+        assert_eq!(keep.get(&[&[7], &[]], || Ok(None)).unwrap(), None);
+        keep.tidy().unwrap();
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn files_come_out_as_they_went_in() {
+        let files = vec![("a.glb".to_string(), vec![1, 2, 3]), ("tex/b.jpg".to_string(), vec![])];
+        let tied = tie(&files);
+        assert_eq!(untie(&tied), Some(files));
+        assert_eq!(untie(&tied[..tied.len() - 1]), None);
     }
 
     #[test]

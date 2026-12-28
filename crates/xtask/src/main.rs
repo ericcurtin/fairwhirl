@@ -29,6 +29,7 @@ mod solids;
 #[path = "../../game/src/splash.rs"]
 #[expect(dead_code, reason = "only the look counts here")]
 mod splash;
+mod strong;
 mod util;
 
 use std::{path::Path, process::ExitCode};

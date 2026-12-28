@@ -17,6 +17,10 @@ Launch monitor support:
 
 - Some of Bevy's shaders come from others under MIT, BSD or Apache-2.0 licences. Their notices are in `LICENCES.txt`.
 
+## Only for packing
+
+- ctt-astcenc 0.6.1 (MIT OR Apache-2.0 OR Zlib) with astcenc, the ASTC encoder of Arm, Copyright 2011-2026 Arm Limited, Apache-2.0. It makes pictures for phones. No code of it is in a package.
+
 ## Courses
 
 - The fills of a course drawing (`crates/course/src/files.rs`) are those of `styles.json` in osm2svg4opcd, Copyright 2025 csites, MIT. No code of it is used.

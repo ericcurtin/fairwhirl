@@ -151,6 +151,7 @@ jobs:
     env:
       FAIRWHIRL_VERSION: ${{ needs.version.outputs.name }}
       FULL: ${{ github.event_name == 'push' && '1' || '' }}
+      FAIRWHIRL_KEPT: ${{ github.workspace }}/phone-kept
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,6 +163,13 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - if: env.FULL
         run: cargo xtask assets
+      # Packing for phones takes ten minutes and more, so what is made once stays until its files or the packer change.
+      - if: env.FULL && (matrix.name == 'android' || matrix.name == 'macos-ios')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: phone-kept
+          key: phone-kept-${{ matrix.name }}-${{ hashFiles('assets.toml', 'crates/texels/src/*.rs', 'crates/xtask/src/phone.rs', 'crates/xtask/src/fewer.rs', 'crates/xtask/src/seen.rs', 'crates/xtask/src/far.rs', 'crates/xtask/src/join.rs', 'crates/xtask/src/strong.rs') }}
+          restore-keys: phone-kept-${{ matrix.name }}-
       # Always the same key, or phones refuse the update.
       - name: Android key
         if: env.FULL && matrix.name == 'android'

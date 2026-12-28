@@ -4,17 +4,19 @@
 use crate::{
     Result,
     ink::{self, Piece},
+    strong,
     util::write,
 };
 use fairwhirl_content::Course;
-use fairwhirl_texels::{Packed, join};
+use fairwhirl_texels::join;
 use std::path::Path;
 
 /// Draws all pieces and puts them one behind the other.
 fn draw(course: &Course, all: &[Piece]) -> Result<Vec<u8>> {
     let one = |p: &Piece| {
         let c = p.draw(course);
-        let packed = Packed::new(&c.bytes(), c.w as u32, c.h as u32, false).ok_or_else(|| format!("{p:?} has an odd size"))?;
+        let packed =
+            strong::pack(&c.bytes(), c.w as u32, c.h as u32, false, false).ok_or_else(|| format!("{p:?} has an odd size"))?;
         Ok((format!("{p:?}"), packed))
     };
     let made: Vec<_> = std::thread::scope(|s| {
