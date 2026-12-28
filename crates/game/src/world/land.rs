@@ -320,15 +320,14 @@ fn stack<'a>(layers: impl Iterator<Item = Option<&'a Image>>, aniso: u16) -> Ima
     let layers: Vec<_> = layers.collect();
     let mut out: Option<Image> = None;
     // Any other layer stands in for a lost one.
-    let Some(spare) = layers.iter().flatten().find(|l| l.data.is_some()).copied() else {
-        return array(PLAIN[0].repeat(LAYERS.len()), 1, TextureFormat::Rgba8Unorm, 1);
-    };
+    let bare = || array(PLAIN[0].repeat(LAYERS.len()), 1, TextureFormat::Rgba8Unorm, 1);
+    let Some(spare) = layers.iter().flatten().find(|l| l.data.is_some()).copied() else { return bare() };
     for l in layers.into_iter().map(|l| l.filter(|l| l.data.is_some()).or(Some(spare))) {
         let Some(data) = l.and_then(|l| l.data.as_ref()) else { continue };
         match (&mut out, l) {
             (None, Some(l)) => out = Some(l.clone()),
             (Some(Image { data: Some(all), .. }), _) if all.len().is_multiple_of(data.len()) => all.extend_from_slice(data),
-            _ => return Image::default(),
+            _ => return bare(),
         }
     }
     let mut img = out.unwrap_or_default();
@@ -1028,7 +1027,10 @@ mod tests {
             first.texture_descriptor.mip_level_count = 1;
             first.data.as_mut().unwrap().truncate(row * row / if blocks { 4 } else { 1 });
             let joined = larger(Some(&first), &own);
-            assert_eq!(joined.data.unwrap().len(), whole.data.unwrap().len());
+            assert_eq!(joined.data.unwrap().len(), whole.data.as_ref().unwrap().len());
+            // Where they do not fit it is plain ground, still with all its layers.
+            let odd = stack([Some(&own), Some(&whole)].into_iter(), 1);
+            assert_eq!(odd.texture_descriptor.size.depth_or_array_layers, LAYERS.len() as u32);
         }
     }
 

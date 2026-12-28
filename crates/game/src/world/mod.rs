@@ -514,10 +514,17 @@ fn lay(w: &mut World) {
         return;
     }
     let _t = crate::pace::took("laying");
+    // Another quality in the middle of it fetches the pictures of the ground anew.
+    let art = w.resource::<land::GroundArt>();
+    let bare = !art.ready && art.lost.is_none();
     let start = Instant::now();
     while start.elapsed().as_secs_f32() < SPELL {
         // It is gone after the last step.
-        let Some(step) = w.get_resource_mut::<Laying>().and_then(|mut l| l.steps.pop_front()) else { return };
+        let Some(mut laying) = w.get_resource_mut::<Laying>() else { return };
+        if bare && matches!(laying.steps.front(), Some(Step::Land)) {
+            return;
+        }
+        let Some(step) = laying.steps.pop_front() else { return };
         let waits = matches!(step, Step::Light);
         match w.run_system_cached_with(step_on, step) {
             Ok(true) if waits => return,
