@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 /// Whether players see the page and the game asks for courses. Off until there is a release `courses`. Builds
 /// for tests, which know another place, have it on.
+#[cfg(feature = "desktop")]
 pub const OPEN: bool = option_env!("FAIRWHIRL_TEST_RELEASES").is_some();
 
 /// How it stands with a course.
