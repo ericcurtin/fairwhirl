@@ -1386,6 +1386,7 @@ pub fn report(
     let marks = profile.progress.bests.book(sensor);
     let hole = marks.hole(&course.id, round.hole as u32).filter(|_| round.plan.mode == Mode::Stroke);
     h.again = g.can_undo(&round);
+    h.feast = g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short);
     h.drop = g.play(round.turn).drop.map(|d| d.past);
     h.here = Here {
         score: hole.and_then(|x| x.score.get(&rule_key(round.rule_of(round.turn))).copied()),

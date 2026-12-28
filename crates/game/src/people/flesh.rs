@@ -150,7 +150,10 @@ fn spectators_keep_their_arms_out_of_themselves() {
     let mut bad: std::collections::BTreeMap<String, (f32, String)> = default();
     let work = |name: &String| {
         let mut bad: Vec<(String, f32, String)> = vec![];
-        let Some(m) = load(name) else { return bad };
+        let Some(m) = load(name) else {
+            super::drill::missing(name);
+            return bad;
+        };
         let mut check = |what: String, pose: &Pose| {
             let (deep, how) = deepest(&m, pose);
             bad.push((what, deep, format!("{name}, {how}")));

@@ -342,15 +342,17 @@ pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer) {
                     text(p, t, first.new.clone(), 104.0 * k, Face::Slant, hue(SUN));
                     text(p, t, first.old.clone(), (HEAD + 4.0) * k, Face::Bold, Color::WHITE);
                 });
+                // Upright two people stand right below it.
+                let k = if t.tall { k.max(0.85 / t.text.max(1.0)) } else { k.max(0.85) };
                 for l in c.lines.iter().skip(1).take(6) {
                     p.spawn((
                         Node { padding: UiRect::axes(px(18), px(6)), border_radius: round(18.0), ..line(14.0) },
                         BackgroundColor(fade(INK, 0.28)),
                     ))
                     .with_children(|p| {
-                        text(p, t, l.title.clone(), LEAD * k.max(0.85), Face::Bold, Color::WHITE);
-                        text(p, t, l.new.clone(), HEAD * k.max(0.85), Face::Slant, hue(SUN));
-                        text(p, t, l.old.clone(), LEAD * k.max(0.85), Face::Semi, Color::WHITE);
+                        text(p, t, l.title.clone(), LEAD * k, Face::Bold, Color::WHITE);
+                        text(p, t, l.new.clone(), HEAD * k, Face::Slant, hue(SUN));
+                        text(p, t, l.old.clone(), LEAD * k, Face::Semi, Color::WHITE);
                     });
                 }
             });

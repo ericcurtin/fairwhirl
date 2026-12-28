@@ -186,9 +186,14 @@ const UNDER: f32 = 98.0;
 fn beside_wind(t: &Theme) -> f32 {
     t.size.x - t.edge * 2.0 - 92.0
 }
-/// Somebody speaks there, in the place of the score.
+/// Somebody speaks there, in the place of the score, or a record is celebrated.
 fn talks(s: &See) -> bool {
-    s.t.tall && !s.real() && s.h.stage != Stage::Flight && (s.h.speech.is_some() || s.h.lesson.is_some())
+    let talk = !s.real() && s.h.stage != Stage::Flight && (s.h.speech.is_some() || s.h.lesson.is_some());
+    s.t.tall && (talk || s.h.feast)
+}
+/// Upright the banner for a record has the place of the wind, the monitor and its numbers.
+fn feast(s: &See) -> bool {
+    s.t.tall && s.h.feast
 }
 
 /// What comes later lies on top.
@@ -518,22 +523,25 @@ fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)),
     ))
     .with_children(|p| {
-        p.spawn((Node { align_items: AlignItems::Center, ..col(4.0) }, When(|s| !s.h.putting && s.h.club != Some(Club::Putter))))
-            .with_children(|p| {
-                p.spawn((ImageNode { image: t.dial.clone(), ..default() }, Node { width: px(78), height: px(78), ..default() }))
-                    .with_children(|p| {
-                        p.spawn((
-                            ImageNode { image: t.needle.clone(), color: hue(SUN), ..default() },
-                            Node { width: px(78), height: px(78), ..default() },
-                            UiTransform::default(),
-                            Turn(|s| s.h.wind_turn as f32),
-                            When(|s| s.h.wind > 0.25),
-                        ));
-                    });
-                live(p, t, if t.tall { BODY / t.text.max(1.0) } else { BODY }, Face::Heavy, Color::WHITE, |s| {
-                    if s.h.wind < 0.25 { "Calm".into() } else { s.u().speed(s.h.wind) }
+        p.spawn((
+            Node { align_items: AlignItems::Center, ..col(4.0) },
+            When(|s| !s.h.putting && s.h.club != Some(Club::Putter) && !feast(s)),
+        ))
+        .with_children(|p| {
+            p.spawn((ImageNode { image: t.dial.clone(), ..default() }, Node { width: px(78), height: px(78), ..default() }))
+                .with_children(|p| {
+                    p.spawn((
+                        ImageNode { image: t.needle.clone(), color: hue(SUN), ..default() },
+                        Node { width: px(78), height: px(78), ..default() },
+                        UiTransform::default(),
+                        Turn(|s| s.h.wind_turn as f32),
+                        When(|s| s.h.wind > 0.25),
+                    ));
                 });
+            live(p, t, if t.tall { BODY / t.text.max(1.0) } else { BODY }, Face::Heavy, Color::WHITE, |s| {
+                if s.h.wind < 0.25 { "Calm".into() } else { s.u().speed(s.h.wind) }
             });
+        });
         knob(p, t, Icon::Menu, if t.tall { 60.0 } else { 54.0 }, Tap::Act(Act::Pause));
     });
 }
@@ -546,7 +554,13 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     } else {
         Node { right: px(edge), top: px(top), align_items: AlignItems::End, ..col(10.0) }
     };
-    p.spawn((pinned(place), Firm, When(|s| s.h.stage == Stage::Aim))).with_children(|p| {
+    // Upright a left-handed golfer stands on that side: they change over, above the club.
+    let over = Place(|s| {
+        let to =
+            if s.t.tall && s.me.settings.left_handed { Val2::px(2.0 * s.t.edge + 60.0 - s.t.size.x, -84.0) } else { Val2::ZERO };
+        UiTransform::from_translation(to)
+    });
+    p.spawn((pinned(place), Firm, When(|s| s.h.stage == Stage::Aim), UiTransform::default(), over)).with_children(|p| {
         let one = |p: &mut Kids, i, s: &str, tap, w: fn(&See) -> bool| {
             p.spawn((Node { ..row(9.0) }, When(w))).with_children(|p| {
                 if !t.small && !t.tall {
@@ -992,7 +1006,7 @@ fn column(s: &See) -> Option<bool> {
 /// How long the meter is.
 fn span(s: &See) -> f32 {
     if s.t.tall {
-        return 172.0;
+        return 150.0;
     }
     match (s.t.small, column(s)) {
         (true, Some(_)) => 116.0,
@@ -1506,11 +1520,14 @@ fn numbers_tall(p: &mut Kids, t: &Theme, low: f32) {
         });
     };
     let place = Node { left: px(t.edge), right: px(t.edge), top: px(UNDER + 88.0), align_items: AlignItems::Center, ..col(5.0) };
-    let on: fn(&See) -> bool = |s| told(s) && (s.h.stage == Stage::Rest || s.h.stage == Stage::Aim && s.h.settled);
+    // At address the head of the golfer is there on a short screen.
+    let on: fn(&See) -> bool = |s| {
+        let again = s.h.stage == Stage::Aim && s.h.settled && s.t.high() > 960.0;
+        told(s) && !feast(s) && (s.h.stage == Stage::Rest || again)
+    };
     p.spawn((Told, pinned(place), When(on))).with_children(|p| {
         line(p, &NUMBERS[..4], |_| true);
-        // On a short screen the head of the golfer is there.
-        line(p, &NUMBERS[4..8], |s| s.h.stage == Stage::Rest || s.t.high() > 900.0);
+        line(p, &NUMBERS[4..8], |_| true);
         line(p, &NUMBERS[8..12], |s| s.h.stage == Stage::Rest);
         p.spawn((
             Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
@@ -1696,10 +1713,17 @@ fn speech(p: &mut Kids, t: &Theme, low: f32) {
         Aside::default(),
     ))
     .with_children(|p| {
+        // On a short upright screen the golfer's head is right below: large letters are a little smaller there.
+        let own = if t.tall && t.high() < 900.0 { (1.05 / t.text).min(1.0) } else { 1.0 };
         p.spawn((
             Node {
                 max_width: px(talk_width(t)),
-                padding: UiRect { left: px(12), right: px(22), top: px(10), bottom: px(11) },
+                padding: UiRect {
+                    left: px(12),
+                    right: px(22),
+                    top: px(if t.small { 6.0 } else { 10.0 }),
+                    bottom: px(if t.small { 7.0 } else { 11.0 }),
+                },
                 border_radius: round(22.0),
                 ..row(13.0)
             },
@@ -1723,9 +1747,9 @@ fn speech(p: &mut Kids, t: &Theme, low: f32) {
                 p.spawn((ImageNode::default(), Node { width: px(54), height: px(54), ..default() }, Portrait));
             });
             p.spawn(Node { flex_shrink: 1.0, ..col(1.0) }).with_children(|p| {
-                let e = text(p, t, "", SMALL, Face::Heavy, hue(CORAL));
+                let e = text(p, t, "", SMALL * own, Face::Heavy, hue(CORAL));
                 p.commands_mut().entity(e).insert(Words(|s| s.h.speech.as_ref().map_or(String::new(), |x| x.0.clone())));
-                let e = text(p, t, "", BODY, Face::Semi, hue(INK));
+                let e = text(p, t, "", BODY * own, Face::Semi, hue(INK));
                 p.commands_mut().entity(e).insert(Words(|s| s.h.speech.as_ref().map_or(String::new(), |x| x.1.clone())));
             });
         });
@@ -1832,7 +1856,7 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
         When(|s| {
             let early = matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver);
             // Upright the ball flies there.
-            s.real() && s.h.lesson.is_none() && !early && !(s.t.tall && s.h.stage == Stage::Flight)
+            s.real() && s.h.lesson.is_none() && !early && !(s.t.tall && s.h.stage == Stage::Flight) && !feast(s)
         }),
     ))
     .with_children(|p| {
@@ -2018,7 +2042,9 @@ fn follow(
         // The flag keeps its tag until the swing, but not where the caddie leaves no room for it.
         let far = to.is_none_or(|o| o.length() > if drift.lost { 90.0 } else { 130.0 });
         drift.lost = far && (drift.order > 1 || hud.stage == Stage::Swing || hud.caddie.is_some())
-            || drift.lost && hud.stage == Stage::Swing;
+            || drift.lost && hud.stage == Stage::Swing
+            // An upright picture may have no place at all for it.
+            || t.tall && to.is_none();
         let to = to.unwrap_or(drift.off);
         let show = if drift.lost { Visibility::Hidden } else { Visibility::Inherited };
         let fresh = vis.set_if_neq(show);

@@ -305,7 +305,7 @@ fn playing(p: &mut Kids, c: &Ctx) {
         if t.tall {
             p.spawn(Node { min_width: px(0), ..col(0.0) }).with_children(|p| {
                 super::players::name_line(p, t, c.me.called(), LEAD, Face::Slant, Color::WHITE);
-                super::players::name_line(p, t, &words, SMALL, Face::Semi, fade(WHITE, 0.85));
+                super::players::name_line(p, t, &words, SMALL / t.text.max(1.0), Face::Semi, fade(WHITE, 0.85));
             });
         } else {
             text(p, t, c.me.called(), LEAD, Face::Slant, Color::WHITE);
@@ -991,7 +991,7 @@ pub fn sheet(p: &mut Kids, t: &Theme, name: &'static str, wide: f32, fill: impl 
         ))
         .with_children(fill);
         if t.tall {
-            soft(p, t, 26.0);
+            soft(p, t, 26.0, 0.0);
         }
     });
 }

@@ -123,6 +123,7 @@ fn frames(windows: Query<&ExtractedWindow>, (page, mut shown, mut whole): (Res<W
     if page.0 {
         OUT.store(true, Ordering::Relaxed);
     }
+    windows.iter().for_each(|w| splash::drawn(w.physical_width > w.physical_height));
     // The picture that is just being drawn may be the one before, and it takes one more to reach the screen.
     if WHOLE.load(Ordering::Relaxed) && *whole < 3 {
         *whole += 1;

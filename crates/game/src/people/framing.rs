@@ -2,7 +2,7 @@
 //! The picture at address on every tee, for every golfer and shape of the window: golfer, caddie, bags
 //! and tee markers are whole in it or not in it at all, under no panel, and nobody stands in anything.
 
-use super::{caddie, flesh, moves::*, rig::Pose, swing_pose};
+use super::{caddie, drill::missing, flesh, moves::*, rig::Pose, swing_pose};
 use crate::{
     app::{Screen, Stage},
     director::{View, behind},
@@ -161,10 +161,23 @@ struct Cast {
     marker: Vec<Vec3>,
 }
 
+/// The model as it is published. Without it nothing is looked at, so that is a fault too.
+fn model(name: &str) -> Option<flesh::Model> {
+    let m = flesh::load(name);
+    if m.is_none() {
+        missing(name);
+    }
+    m
+}
+
+fn worn(g: &Golfer) -> Vec<&str> {
+    if g.outfits.is_empty() { vec![g.worn(0)] } else { g.outfits.iter().map(|o| o.model.as_str()).collect() }
+}
+
 fn cast(all: &[Golfer]) -> Option<Cast> {
     let mut golfers = vec![];
-    for g in all {
-        let m = flesh::load(&g.id)?;
+    for (g, name) in all.iter().flat_map(|g| worn(g).into_iter().map(move |w| (g, w))) {
+        let m = model(name)?;
         let k = m.skel.size;
         for club in [Club::Driver, Club::Iron7, Club::Sand, Club::Putter] {
             let mut st = Stance::new(club, &g.putter, k, g.style);
@@ -176,7 +189,7 @@ fn cast(all: &[Golfer]) -> Option<Cast> {
                 // From the ball, x ahead and z to the side the golfer looks to.
                 let from = st.ball.with_y(0.0) * flip * k;
                 let body = body.into_iter().map(|p| (p - from) * flip).collect();
-                golfers.push((g.id.clone(), club, left, body));
+                golfers.push((name.to_string(), club, left, body));
             }
         }
     }
@@ -185,7 +198,7 @@ fn cast(all: &[Golfer]) -> Option<Cast> {
     names.dedup();
     let (mut caddies, mut legs) = (vec![], [vec![], vec![]]);
     for n in names {
-        let m = flesh::load(&n)?;
+        let m = model(&n)?;
         let look = Vec3::new(0.3, -0.1, 0.95).normalize();
         let points = [1.0, -1.0].map(|k| {
             let l = caddie::Line { ball: Vec3::ZERO, ahead: Vec3::X, side: Vec3::Z * k, left: k < 0.0 };
@@ -199,7 +212,14 @@ fn cast(all: &[Golfer]) -> Option<Cast> {
         let wait = person(&m, &super::beside_bag(Watch::Idle, 0.0, look, Vec3::X, true));
         caddies.push((n, points, wait));
     }
-    Some(Cast { golfers, caddies, legs, bag: prop("golf_bag")?, marker: prop("tee_marker")? })
+    let thing = |name: &str| {
+        let p = prop(name);
+        if p.is_none() {
+            missing(name);
+        }
+        p
+    };
+    Some(Cast { golfers, caddies, legs, bag: thing("golf_bag")?, marker: thing("tee_marker")? })
 }
 
 fn facing(l: &caddie::Line) -> Quat {
@@ -395,10 +415,7 @@ fn tell(bad: &[String]) -> String {
 
 #[test]
 fn everybody_is_whole_in_the_picture_or_not_in_it() {
-    let Some(cast) = cast(&fairwhirl_content::golfers()) else {
-        println!("no bundle, nothing checked");
-        return;
-    };
+    let Some(cast) = cast(&fairwhirl_content::golfers()) else { return };
     let screens = screens();
     let (bad, _, _) = look(&[0, 6], &BEFORE, &screens, &cast);
     for hole in ["hole 1,", "hole 7,"] {
@@ -430,7 +447,7 @@ fn everybody_is_whole_in_the_picture_or_not_in_it() {
 
 /// Everything somebody on show in the menus reaches with body, hair and club once they have come, from the front.
 fn on_show(g: &Golfer, model: &str) -> Option<Vec<Vec3>> {
-    let m = flesh::load(model)?;
+    let m = self::model(model)?;
     let k = m.skel.size;
     let long = Stance::new(g.favourite, &g.putter, k, g.style).address().long;
     let after = super::show::entrance(g.style).long;
@@ -458,10 +475,9 @@ fn nobody_on_show_is_behind_the_page() {
         },
     };
     let golfers = fairwhirl_content::golfers();
-    let Some(bodies) = golfers.iter().map(|g| on_show(g, g.worn(0))).collect::<Option<Vec<_>>>() else {
-        println!("no bundle, nothing checked");
-        return;
-    };
+    // All that a golfer can wear, at once.
+    let all = |g: &Golfer| worn(g).into_iter().map(|w| on_show(g, w)).collect::<Option<Vec<_>>>().map(|v| v.concat());
+    let Some(bodies) = golfers.iter().map(all).collect::<Option<Vec<_>>>() else { return };
     let ends = |body: &Vec<Vec3>| body.iter().fold((Vec3::MAX, Vec3::MIN), |r, p| (r.0.min(*p), r.1.max(*p)));
     for (g, all) in golfers.iter().zip(bodies.iter().map(ends)) {
         println!("{}: x {:.2} to {:.2}, up to {:.2}", g.id, all.0.x, all.1.x, all.1.y);

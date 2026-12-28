@@ -19,8 +19,12 @@ pub fn gone() -> bool {
     true
 }
 
+/// A picture of this shape is on its way to the screen.
+#[cfg(not(target_os = "android"))]
+pub fn drawn(_: bool) {}
+
 #[cfg(target_os = "android")]
-pub use android::{done, gone};
+pub use android::{done, drawn, gone};
 
 #[cfg(target_os = "android")]
 mod android {
@@ -30,7 +34,10 @@ mod android {
     use std::{
         ffi::{CStr, c_char, c_void},
         ptr::{null, null_mut},
-        sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
+        sync::{
+            Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
+            atomic::{AtomicU8, Ordering},
+        },
         thread::JoinHandle,
         time::Duration,
     };
@@ -51,10 +58,12 @@ mod android {
         drawn: Option<(usize, Vec<u8>)>,
         cover: Option<Cover>,
         done: bool,
+        /// Whether the last picture of the game was wide.
+        wide: Option<bool>,
     }
 
     static STATE: (Mutex<State>, Condvar) =
-        (Mutex::new(State { mark: None, drawn: None, cover: None, done: false }), Condvar::new());
+        (Mutex::new(State { mark: None, drawn: None, cover: None, done: false, wide: None }), Condvar::new());
 
     fn state() -> MutexGuard<'static, State> {
         STATE.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -69,6 +78,14 @@ mod android {
 
     pub fn gone() -> bool {
         state().done
+    }
+
+    pub fn drawn(wide: bool) {
+        static LAST: AtomicU8 = AtomicU8::new(0);
+        if LAST.swap(1 + wide as u8, Ordering::Relaxed) != 1 + wide as u8 {
+            state().wide = Some(wide);
+            STATE.1.notify_all();
+        }
     }
 
     /// Right after an update the program is only on the disk, and would come from there bit by bit.
@@ -173,6 +190,12 @@ mod android {
         }
         let wait = |s: &mut State| !s.done && s.cover.is_none();
         drop(STATE.1.wait_timeout_while(state(), Duration::from_millis(3500), wait));
+        // While the screen turns, Android holds the picture from before until this returns, and then fades. Too early,
+        // it would fade to the old picture squeezed into the new shape.
+        // SAFETY: the window is alive during this call.
+        let wide = unsafe { ANativeWindow_getWidth(window) > ANativeWindow_getHeight(window) };
+        let wait = |s: &mut State| s.done && s.wide.is_some_and(|w| w != wide);
+        drop(STATE.1.wait_timeout_while(state(), Duration::from_millis(1500), wait));
     }
 
     /// Functions of Android 10 and newer, looked up because the game also runs on Android 9.

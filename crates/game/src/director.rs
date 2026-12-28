@@ -301,7 +301,8 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool, wide: 
     // A flag behind the golfer's head comes out beside it when the camera goes to the other side.
     let flag = Vec3::new(map.pin.x as f32, 0.0, map.pin.y as f32) - ball;
     let off = flag.dot(r).atan2(flag.dot(f));
-    let more = if upright(wide) && !putt && (-0.175..0.0).contains(&off) { ((0.075 - off) * back - 0.42).max(0.0) } else { 0.0 };
+    let more =
+        if upright(wide) && !putt && (-0.175..0.0).contains(&off) { ((0.075 - off) * back - 0.42).clamp(0.0, 0.26) } else { 0.0 };
     let eye = above(map, ball - f * back + r * (side + more) + Vec3::Y * up, 1.05);
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     let far = if upright(wide) {
@@ -555,7 +556,7 @@ fn outlook(map: &HoleMap, l: &Live, eye: Vec3) -> Vec3 {
 }
 
 /// Stands past the landing spot and lets the ball come towards it.
-fn landing(map: &HoleMap, l: &Live) -> View {
+fn landing(map: &HoleMap, l: &Live, wide: f32) -> View {
     let (land, end) = (l.land.as_vec3(), l.end.as_vec3());
     let h = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
     let side = Vec3::new(-h.z, 0.0, h.x);
@@ -563,7 +564,14 @@ fn landing(map: &HoleMap, l: &Live) -> View {
     let near = (Vec3::new(end.x, 0.0, end.z) - pin).length() < 45.0;
     let run = (end - land).length();
     let mid = land.lerp(end, 0.6);
-    let mut eye = if near {
+    let mut eye = if near && upright(wide) {
+        // The picture is too narrow for a flag beside the ball: they stand one behind the other, seen from beyond both.
+        let ball = Vec3::new(end.x, 0.0, end.z);
+        let (last, away) = if (ball - pin).dot(h) > 0.0 { (ball, ball - pin) } else { (pin, pin - ball) };
+        let away = if away.length() > 2.0 { away.normalize() } else { h };
+        let base = last + (away + Vec3::new(-away.z, 0.0, away.x) * 0.1) * 11.0;
+        Vec3::new(base.x, end.y + 3.4, base.z)
+    } else if near {
         // Beyond the green, with the flag between.
         let away = (pin - Vec3::new(land.x, 0.0, land.z)).normalize_or(h);
         let base = Vec3::new(pin.x, end.y, pin.z) + (away + side * 0.55).normalize() * 13.0;
@@ -788,7 +796,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
             });
             (Kind::Card, v, 0.0)
         }
-        Stage::Replay => replay(g, d.now),
+        Stage::Replay => replay(g, d.now, d.aspect),
     };
     go_to(d, &g.map, kind, want, speed, g.live.as_ref().map(Live::pos), dt)
 }
@@ -841,7 +849,7 @@ fn in_flight(d: &mut Director, map: &HoleMap, l: &Live, base: View, left: bool, 
             }
             d.blind = 1.0;
         }
-        let mut v = *d.land.get_or_insert_with(|| if d.blind < 1.0 { landing(map, l) } else { d.now });
+        let mut v = *d.land.get_or_insert_with(|| if d.blind < 1.0 { landing(map, l, d.aspect) } else { d.now });
         let hidden = t > air && !sees(map, v.eye, l.pos());
         d.blind = if hidden || d.blind >= 1.0 { d.blind + dt } else { 0.0 };
         if d.blind > 0.4 {
@@ -995,7 +1003,7 @@ pub fn close(map: &HoleMap, body: Vec3, (f, r): (Vec3, Vec3), angle: f32, tall: 
     View { eye, look, fov: fov.max(head * 2.12) }
 }
 
-fn replay(g: &Game, now: View) -> (Kind, View, f32) {
+fn replay(g: &Game, now: View, wide: f32) -> (Kind, View, f32) {
     let Some(tape) = &g.tape else { return (Kind::Replay(0), now, 0.0) };
     let l = &tape.live;
     let t = g.clock;
@@ -1027,7 +1035,7 @@ fn replay(g: &Game, now: View) -> (Kind, View, f32) {
     if t - 0.8 < land - 1.3 {
         return (Kind::Replay(1), beside(&g.map, from.lerp(l.land.as_vec3(), 0.45) + r * 38.0, at), 0.0);
     }
-    let v = landing(&g.map, l);
+    let v = landing(&g.map, l, wide);
     (Kind::Replay(2), View { look: at, fov: close_up(v.eye, at, 6.0).min(0.5), ..v }, 0.0)
 }
 
@@ -1207,6 +1215,40 @@ mod tests {
         }
         // Past a tree the camera stands somewhere else.
         assert!(lost.len() * 50 < all, "{} of {all}\n{}", lost.len(), lost.join("\n"));
+    }
+
+    /// Upright: a ball that stops on the green stops with the flag in the picture.
+    #[cfg(feature = "upright")]
+    #[test]
+    fn upright_a_ball_on_the_green_lies_by_the_flag() {
+        let course = &fairwhirl_content::courses()[0];
+        let (mut all, mut lost) = (0, vec![]);
+        for (i, h) in course.holes.iter().enumerate() {
+            let map = HoleMap::new(h, fairwhirl_content::hole_seed(course, i), 0);
+            let ground = |p: glam::DVec2| glam::DVec3::new(p.x, map.height(p.x, p.y), p.y);
+            let from = map.pin + (map.land.axis().at(0.0) - map.pin).normalize() * 120.0;
+            let to = map.pin - from;
+            for turn in 0..8 {
+                let end = map.pin + glam::DVec2::from_angle(turn as f64 * 0.785) * 7.0;
+                if map.surface(end.x, end.y) != fairwhirl_core::Surface::Green {
+                    continue;
+                }
+                let sim = Sim::new(ground(from), Club::Pitching.usual(1.0), to.x.atan2(-to.y), Air::default(), Some(map.pin));
+                let mut l = Live::new(sim, &map);
+                (l.land, l.end) = (ground(end - to.normalize() * 4.0), ground(end));
+                let wide = 1080.0 / 2460.0;
+                let v = landing(&map, &l, wide);
+                let far = v.eye.distance(l.end.as_vec3());
+                let fov = (2.0 * (2.3 / far).atan()).clamp(0.10, v.fov);
+                let v = View { look: l.end.as_vec3() + Vec3::Y * 0.15, fov, ..v };
+                all += 1;
+                let flag = v.sees(ground(map.pin).as_vec3() + Vec3::Y * 1.0, wide).unwrap_or(Vec2::splat(9.0));
+                if flag.abs().max_element() > 1.0 {
+                    lost.push(format!("hole {} from {turn}: {flag}", i + 1));
+                }
+            }
+        }
+        assert!(all > 60 && lost.len() * 8 < all, "{} of {all}\n{}", lost.len(), lost.join("\n"));
     }
 
     /// In sand, under trees and behind slopes too.

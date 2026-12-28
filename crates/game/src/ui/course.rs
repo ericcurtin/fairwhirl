@@ -78,6 +78,10 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                 }
             });
             let practice = c.desk.mode == Mode::Practice;
+            if c.book.courses.len() > 1 {
+                p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) })
+                    .with_children(|p| next_one(p, t, &course.name, &course.place, Tap::Course(1)));
+            }
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
                 let (name, note) =
                     if practice { ("Practice", "As many balls as you like.") } else { ("Stroke play", "Every shot counts.") };
@@ -394,6 +398,10 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                         }
                     });
                 });
+                if t.small {
+                    // Above the button.
+                    soft(p, t, 0.0, 74.0);
+                }
                 p.spawn(Node { padding: UiRect::all(px(10)), flex_shrink: 0.0, ..row(0.0) }).with_children(|p| {
                     let n = Node {
                         min_height: px(if t.small { 54.0 } else { 68.0 }),
@@ -483,14 +491,14 @@ pub fn scroller(p: &mut Kids, name: &'static str, gap: f32, fill: impl FnOnce(&m
     .with_children(fill);
 }
 
-/// The same with a soft edge where it goes on, for upright pages.
+/// The same with a soft edge where it goes on, for phones.
 pub fn soft_scroller(p: &mut Kids, t: &Theme, name: &'static str, gap: f32, fill: impl FnOnce(&mut Kids)) {
-    if !t.tall {
+    if !t.tall && !t.small {
         return scroller(p, name, gap, fill);
     }
     p.spawn(Node { flex_shrink: 1.0, min_height: px(0), ..col(0.0) }).with_children(|p| {
         scroller(p, name, gap, fill);
-        soft(p, t, 0.0);
+        soft(p, t, 0.0, 0.0);
     });
 }
 
@@ -1056,55 +1064,67 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                         text(p, t, format!("{} shots", first.card.total()), SMALL + 1.0, Face::Semi, hue(MUTED));
                     });
                 });
-                soft_scroller(p, t, "results", if t.small || t.tall { 9.0 } else { 15.0 }, |p| {
-                    let card = &first.card;
-                    let card_of = if t.small { halves } else { scorecard };
-                    card_of(p, c, &pars(c), &r.players);
-                    let group = r.players.len() > 1;
-                    // How it was done. In a group nobody would know whose fairways these are.
-                    if !group {
-                        let h = &card.holes;
-                        let share = |n: usize, of: usize| if of == 0 { "\u{2013}".into() } else { format!("{n}/{of}") };
-                        let fair: Vec<bool> = h.iter().filter_map(|x| x.fairway).collect();
-                        p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
-                            let cells = [
-                                ("Fairways", share(fair.iter().filter(|x| **x).count(), fair.len())),
-                                ("Greens in time", share(h.iter().filter(|x| x.gir).count(), h.len())),
-                                ("Under par", h.iter().filter(|x| x.to_par() < 0).count().to_string()),
-                                ("Putts", h.iter().map(|x| x.putts).sum::<u32>().to_string()),
-                                ("Penalties", h.iter().map(|x| x.penalties).sum::<u32>().to_string()),
-                            ];
-                            for (name, v) in cells {
-                                p.spawn(Node { align_items: AlignItems::Center, ..col(0.0) }).with_children(|p| {
-                                    text(p, t, v, 25.0, Face::Slant, hue(INK));
-                                    text(p, t, name, SMALL, Face::Semi, hue(MUTED));
-                                });
-                            }
-                        });
-                    }
-                    // On a phone two beside each other, so that four are seen without scrolling.
-                    let pairs = if group && t.small { 2 } else { 1 };
-                    let gains: Vec<_> = r.players.iter().filter(|x| x.gain.xp > 0 && (group || !t.small)).collect();
-                    for line in gains.chunks(pairs) {
-                        p.spawn(row(22.0)).with_children(|p| {
-                            for x in line {
-                                p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) })
-                                    .with_children(|p| gain_line(p, t, group.then_some(x.name.as_str()), &x.gain, x.level));
-                            }
-                        });
-                    }
-                    for x in r.players.iter().filter(|x| x.gain.feats.iter().any(|f| f.kind == Kind::Beat)) {
-                        if group {
-                            text(p, t, format!("{}\u{2019}s new bests", x.name), BODY, Face::Heavy, hue(INK));
+                soft_scroller(
+                    p,
+                    t,
+                    "results",
+                    if t.small {
+                        5.0
+                    } else if t.tall {
+                        9.0
+                    } else {
+                        15.0
+                    },
+                    |p| {
+                        let card = &first.card;
+                        let card_of = if t.small { halves } else { scorecard };
+                        card_of(p, c, &pars(c), &r.players);
+                        let group = r.players.len() > 1;
+                        // How it was done. In a group nobody would know whose fairways these are.
+                        if !group {
+                            let h = &card.holes;
+                            let share = |n: usize, of: usize| if of == 0 { "\u{2013}".into() } else { format!("{n}/{of}") };
+                            let fair: Vec<bool> = h.iter().filter_map(|x| x.fairway).collect();
+                            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
+                                let cells = [
+                                    ("Fairways", share(fair.iter().filter(|x| **x).count(), fair.len())),
+                                    ("Greens in time", share(h.iter().filter(|x| x.gir).count(), h.len())),
+                                    ("Under par", h.iter().filter(|x| x.to_par() < 0).count().to_string()),
+                                    ("Putts", h.iter().map(|x| x.putts).sum::<u32>().to_string()),
+                                    ("Penalties", h.iter().map(|x| x.penalties).sum::<u32>().to_string()),
+                                ];
+                                for (name, v) in cells {
+                                    p.spawn(Node { align_items: AlignItems::Center, ..col(0.0) }).with_children(|p| {
+                                        text(p, t, v, 25.0, Face::Slant, hue(INK));
+                                        text(p, t, name, SMALL, Face::Semi, hue(MUTED));
+                                    });
+                                }
+                            });
                         }
-                        let set: Vec<Feat> = x.gain.feats.iter().filter(|f| f.kind == Kind::Beat).cloned().collect();
-                        marks(p, c, &set);
-                    }
-                    // Everything that was earned, of everybody.
-                    for x in &r.players {
-                        earned(p, c, x, group);
-                    }
-                });
+                        // On a phone two beside each other, so that four are seen without scrolling.
+                        let pairs = if group && t.small { 2 } else { 1 };
+                        let gains: Vec<_> = r.players.iter().filter(|x| x.gain.xp > 0 && (group || !t.small)).collect();
+                        for line in gains.chunks(pairs) {
+                            p.spawn(row(22.0)).with_children(|p| {
+                                for x in line {
+                                    p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) })
+                                        .with_children(|p| gain_line(p, t, group.then_some(x.name.as_str()), &x.gain, x.level));
+                                }
+                            });
+                        }
+                        for x in r.players.iter().filter(|x| x.gain.feats.iter().any(|f| f.kind == Kind::Beat)) {
+                            if group {
+                                text(p, t, format!("{}\u{2019}s new bests", x.name), BODY, Face::Heavy, hue(INK));
+                            }
+                            let set: Vec<Feat> = x.gain.feats.iter().filter(|f| f.kind == Kind::Beat).cloned().collect();
+                            marks(p, c, &set);
+                        }
+                        // Everything that was earned, of everybody.
+                        for x in &r.players {
+                            earned(p, c, x, group);
+                        }
+                    },
+                );
                 if t.tall {
                     return;
                 }

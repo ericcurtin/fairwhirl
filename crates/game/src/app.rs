@@ -551,6 +551,8 @@ pub struct Hud {
     pub lesson: Option<(String, usize, usize)>,
     pub over: Option<HoleEnd>,
     pub here: Here,
+    /// A record is celebrated, with a banner as wide as an upright phone.
+    pub feast: bool,
     /// The last shot may be taken again.
     pub again: bool,
     /// After a ball in the water: whether the other place to drop is the one past the water.

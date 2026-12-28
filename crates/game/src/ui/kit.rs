@@ -449,11 +449,11 @@ pub fn stepper(p: &mut Kids, t: &Theme, label: &str, note: &str, value: &str, do
 #[derive(Component)]
 pub struct Soft;
 
-pub fn soft(p: &mut Kids, t: &Theme, corner: f32) {
+pub fn soft(p: &mut Kids, t: &Theme, corner: f32, low: f32) {
     let node = Node {
         left: px(0),
         right: px(0),
-        bottom: px(0),
+        bottom: px(low),
         height: px(64),
         border_radius: BorderRadius::bottom(px(corner)),
         justify_content: JustifyContent::Center,

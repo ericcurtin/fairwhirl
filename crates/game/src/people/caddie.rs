@@ -148,7 +148,7 @@ pub fn room(map: &HoleMap, l: &Line, v: &View, aspect: f32) -> bool {
     walks
         && !director::upright(aspect)
         && (!l.left || tee && aspect < 2.0)
-        && corners.into_iter().all(|p| v.sees(p, aspect).is_some_and(|q| q.x.abs() < 0.96 && (-0.68..0.69).contains(&q.y)))
+        && corners.into_iter().all(|p| v.sees(p, aspect).is_some_and(|q| q.x.abs() < 0.96 && (-0.68..0.67).contains(&q.y)))
 }
 
 impl Caddie {
