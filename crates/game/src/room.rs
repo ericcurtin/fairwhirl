@@ -41,8 +41,8 @@ pub struct Room {
     root: Option<Entity>,
     /// Goes up with every change.
     round: u32,
-    /// The place that was found, for which panels and which body.
-    found: Option<(u32, Option<Rect>)>,
+    /// The place that was found, for which panels and which shape of the picture.
+    found: Option<(u32, f32, Option<Rect>)>,
     now: Option<Rect>,
 }
 
@@ -185,10 +185,15 @@ impl Room {
     pub fn fit(&mut self, v: View, foot: Vec3, b: Body, wide: f32, dt: f32) -> View {
         let Some(usual) = seen(&v, foot, b, wide).filter(|_| self.root.is_some()) else { return v };
         let place = match self.found {
-            Some((round, place)) if round == self.round => place,
+            // After a turn the page has its new shape first, and the camera a moment later.
+            Some((round, shape, place)) if (round, shape) == (self.round, wide) => place,
             _ => self.place(usual, wide),
         };
-        self.found = Some((self.round, place));
+        if self.found.is_some_and(|f| f.1 != wide) {
+            // Another shape: at once, no gliding there.
+            self.now = None;
+        }
+        self.found = Some((self.round, wide, place));
         let want = place.unwrap_or(usual);
         let now = self.now.map_or(want, |n| {
             let k = 1.0 - (-dt * PACE).exp();
@@ -234,6 +239,17 @@ mod tests {
         let v = View { eye: Vec3::new(0.0, 1.3, 4.3), look: Vec3::Y * 0.9, fov: 0.66 };
         let mut r = room(&[Rect::new(0.7, 0.1, 1.0, 0.9)]);
         assert_eq!(r.fit(v, Vec3::ZERO, BODY, 1.78, 0.03), v);
+    }
+
+    /// The page has its new shape one picture before the camera: what was found in between counts for nothing.
+    #[test]
+    fn after_a_turn_they_are_as_large_as_before() {
+        let v = View { eye: Vec3::new(0.0, 1.3, 4.0), look: Vec3::Y * 0.9, fov: 0.66 };
+        let panels = [Rect::new(0.03, 0.66, 0.97, 0.98), Rect::new(0.03, 0.02, 0.97, 0.17)];
+        let mut turned = room(&panels);
+        turned.fit(v, Vec3::ZERO, BODY, 2.28, 0.03);
+        let after = turned.fit(v, Vec3::ZERO, BODY, 0.44, 0.03);
+        assert_eq!(after, room(&panels).fit(v, Vec3::ZERO, BODY, 0.44, 0.03));
     }
 
     #[test]

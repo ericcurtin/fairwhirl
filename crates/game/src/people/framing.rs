@@ -640,6 +640,7 @@ fn the_card_of_a_hole_hides_nobody() {
             for told in [false, true].into_iter().take(1 + (wide < 0.8 && players == 1) as usize) {
                 if told {
                     app.world_mut().resource_mut::<crate::app::Monitor>().kind = crate::app::SensorKind::R10;
+                    app.world_mut().resource_mut::<crate::app::Round>().with_sensor = true;
                 }
                 let stage = if told { Stage::Rest } else { Stage::HoleOver };
                 app.insert_resource(fits::hud(stage, size.as_vec2() / scale, false, told));

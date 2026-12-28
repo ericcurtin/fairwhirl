@@ -554,7 +554,7 @@ fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             let word = |s: &See| if s.h.wind < 0.25 { "Calm".into() } else { s.u().speed(s.h.wind) };
             let e = live(p, t, if t.tall { BODY / t.text.max(1.0) } else { BODY }, Face::Heavy, Color::WHITE, word);
             p.commands_mut().entity(e).insert(When(|s| !s.r.bare()));
-            let e = live(p, t, if t.small { 27.0 } else { 40.0 }, Face::Heavy, Color::WHITE, word);
+            let e = live(p, t, if t.small || t.tall { 27.0 } else { 40.0 }, Face::Heavy, Color::WHITE, word);
             p.commands_mut().entity(e).insert((When(|s| s.r.bare()), TextLayout::no_wrap()));
         });
         knob(p, t, Icon::Menu, if t.tall { 60.0 } else { 54.0 }, Tap::Act(Act::Pause));
@@ -571,8 +571,12 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     };
     // Upright a left-handed golfer stands on that side: they change over, above the club.
     let over = Place(|s| {
-        let to =
-            if s.t.tall && s.me.settings.left_handed { Val2::px(2.0 * s.t.edge + 60.0 - s.t.size.x, -84.0) } else { Val2::ZERO };
+        let to = match (s.t.tall, far(s)) {
+            // Above the large numbers.
+            (true, true) => Val2::px(0.0, -90.0),
+            (true, _) if s.me.settings.left_handed => Val2::px(2.0 * s.t.edge + 60.0 - s.t.size.x, -84.0),
+            _ => Val2::ZERO,
+        };
         UiTransform::from_translation(to)
     });
     p.spawn((pinned(place), Firm, When(|s| s.h.stage == Stage::Aim), UiTransform::default(), over)).with_children(|p| {
@@ -644,7 +648,7 @@ fn club_tall(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     p.spawn((
         pinned(Node { left: px(edge), bottom: px(low), width: px(CLUB), ..col(8.0) }),
         Firm,
-        When(|s| s.aiming()),
+        When(|s| s.aiming() && !far(s)),
         UiTransform::default(),
         // The meter may want this side.
         Place(|s| {
@@ -1223,6 +1227,10 @@ fn boosted(s: &See) -> bool {
     s.h.heat >= 1.0 || s.h.way_up.is_some_and(|w| w.1)
 }
 
+/// Upright: how wide the spin in the air is, and the button on the other side.
+const SPIN: f32 = 96.0 + 9.0 + 12.0;
+const NEXT: f32 = 60.0;
+
 /// The spin in the air: how the ball was turned, and what is left for this shot.
 fn twist(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let d = if t.small { 74.0 } else { 96.0 };
@@ -1261,7 +1269,13 @@ fn twist(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                 dot(p, d - 4.0, SUN, |s| s.h.twist.map_or(Vec2::ZERO, |w| w.0.as_vec2()));
             });
             p.spawn((
-                Node { width: px(12), height: px(d), border_radius: round(6.0), border: UiRect::all(px(2)), ..default() },
+                Node {
+                    width: px(SPIN - 105.0),
+                    height: px(d),
+                    border_radius: round(6.0),
+                    border: UiRect::all(px(2)),
+                    ..default()
+                },
                 glass(),
             ))
             .with_children(|p| {
@@ -1363,8 +1377,14 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
         }),
     ))
     .with_children(|p| {
-        let flown = live(p, t, if t.tall { 52.0 } else { 60.0 }, Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
-        p.commands_mut().entity(flown).insert(Firm);
+        let flown =
+            live(p, t, if t.tall { 52.0 / t.text.max(1.0) } else { 60.0 }, Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
+        p.commands_mut().entity(flown).insert((Firm, TextLayout::no_wrap()));
+        if t.tall {
+            // In the middle between what turns the ball and the button, which is not the middle of the screen.
+            let more = SPIN - NEXT;
+            p.commands_mut().entity(flown).insert(Node { margin: UiRect::left(px(more)), ..default() });
+        }
         p.spawn((Node { padding: UiRect::axes(px(14), px(6)), border_radius: round(18.0), ..row(14.0) }, glass(), Firm))
             .with_children(|p| {
                 live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("Height {}", s.far(s.h.apex)));
@@ -1449,21 +1469,30 @@ fn room(t: &Theme) -> f32 {
     (t.size.x / if t.small { 900.0 } else { 1340.0 }).min(1.0)
 }
 
+/// Whoever aims stands two or three steps away. Upright the meter for a putt on the screen needs the room.
+fn far(s: &See) -> bool {
+    s.r.bare() && (!s.t.tall || s.h.by_club)
+}
+
 /// The same for somebody who stands two or three metres away with a club: how far, which club, and the lie.
 fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     // As large as fits. The text setting would only push them over each other.
     let k = room(t);
-    let size = |small: f32, large: f32| if t.small { small } else { large } * k / t.text;
+    let size = |small: f32, large: f32, tall: f32| match (t.tall, t.small) {
+        (true, _) => tall / t.text,
+        (_, true) => small * k / t.text,
+        _ => large * k / t.text,
+    };
     p.spawn((
         pinned(Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..col(if t.small { 4.0 } else { 8.0 }) }),
         Firm,
-        When(|s| s.aiming() && s.r.bare()),
+        When(|s| s.aiming() && far(s)),
     ))
     .with_children(|p| {
         p.spawn(row(0.0)).with_children(|p| drops(p, t, Stage::Aim));
         p.spawn((Node { padding: UiRect::axes(px(12), px(3)), border_radius: round(18.0), ..row(0.0) }, glass())).with_children(
             |p| {
-                let e = live(p, t, size(19.0, 30.0), Face::Bold, Color::WHITE, |s| {
+                let e = live(p, t, size(19.0, 30.0, 24.0), Face::Bold, Color::WHITE, |s| {
                     let lost = (1.0 - s.h.lie_keeps) * 100.0;
                     let lie = if lost > 1.0 { format!("{} \u{2212}{lost:.0}%", s.h.lie.label()) } else { s.h.lie.label().into() };
                     let rise = s.h.rise;
@@ -1486,15 +1515,15 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             BackgroundColor(fade(INK, 0.90)),
         ))
         .with_children(|p| {
-            let e = live(p, t, size(66.0, 112.0), Face::Slant, Color::WHITE, |s| {
+            let e = live(p, t, size(66.0, 112.0, 88.0), Face::Slant, Color::WHITE, |s| {
                 // The putter in the hand on a tee, or from far off the green.
                 if s.h.putting && s.h.to_pin < 40.0 { s.u().putt(s.h.to_pin) } else { s.far(s.h.to_pin) }
             });
             p.commands_mut().entity(e).insert(TextLayout::no_wrap());
             p.spawn(row(10.0)).with_children(|p| {
-                let knobs = if t.small { 44.0 } else { 52.0 };
+                let knobs = t.touch(if t.small { 44.0 } else { 52.0 });
                 knob(p, t, Icon::Left, knobs, Tap::Act(Act::Club(-1)));
-                let e = live(p, t, size(33.0, 48.0), Face::Slant, Color::WHITE, |s| {
+                let e = live(p, t, size(33.0, 48.0, 31.0), Face::Slant, Color::WHITE, |s| {
                     s.h.club.map_or(String::new(), |c| c.name().into())
                 });
                 p.commands_mut().entity(e).insert(TextLayout::no_wrap());
@@ -1519,8 +1548,49 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             Firm,
         ))
         .with_children(|p| {
-            let e = live(p, t, size(76.0, 122.0), Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
+            let e = live(p, t, size(76.0, 122.0, 82.0), Face::Slant, Color::WHITE, |s| s.far(s.h.flown));
             p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+        });
+    });
+}
+
+/// Upright: from side to side, the four that matter most low, where nothing of the course is, and the others high.
+fn result_tall(p: &mut Kids, t: &Theme, low: f32, cells: impl Fn(&mut Kids, &[Number], f32, f32, f32)) {
+    let wide = t.size.x - 2.0 * t.edge - 12.0;
+    let own = 1.0 / t.text;
+    let place = |bottom: f32| Node { left: px(t.edge), right: px(t.edge), bottom: px(bottom), ..col(5.0) };
+    let rest: fn(&See) -> bool = |s| s.h.stage == Stage::Rest && told(s) && s.r.bare() && !feast(s);
+    p.spawn((pinned(Node { align_items: AlignItems::Center, ..place(low + 176.0) }), When(rest))).with_children(|p| {
+        if t.high() < 900.0 {
+            // The ball lies right above.
+            cells(p, &NUMBERS[..4], wide * 0.25, 42.0 * own, 15.0 * own);
+        } else {
+            for two in [&NUMBERS[..2], &NUMBERS[2..4]] {
+                cells(p, two, wide * 0.5, 66.0 * own, 21.0 * own);
+            }
+        }
+        estimated(p, t);
+    });
+    p.spawn((pinned(Node { align_items: AlignItems::Start, ..place(low + 72.0) }), When(rest))).with_children(|p| hit_with(p, t));
+    p.spawn((pinned(Node { left: px(t.edge), bottom: px(low), ..row(0.0) }), When(rest))).with_children(|p| {
+        drops(p, t, Stage::Rest);
+        p.spawn((row(0.0), When(|s| s.h.again && s.h.drop.is_none())))
+            .with_children(|p| _ = button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan)));
+    });
+    // On a short screen the ball lies close below.
+    let high = UNDER + if t.high() < 900.0 { 96.0 } else { 100.0 };
+    let top = Node { left: px(t.edge), right: px(t.edge), top: px(high), align_items: AlignItems::Center, ..col(5.0) };
+    let alone: fn(&See) -> bool = |s| {
+        let rest = s.h.stage == Stage::Rest && s.h.golfer.is_none();
+        told(s) && s.r.bare() && !feast(s) && (rest || s.h.stage == Stage::Aim)
+    };
+    p.spawn((pinned(top), When(alone))).with_children(|p| {
+        // Before the next ball the four of the last one.
+        p.spawn((row(0.0), When(|s| s.h.stage == Stage::Aim)))
+            .with_children(|p| cells(p, &NUMBERS[..4], wide * 0.25, 38.0 * own, 15.0 * own));
+        p.spawn((col(5.0), When(|s| s.h.stage == Stage::Rest))).with_children(|p| {
+            cells(p, &NUMBERS[4..8], wide * 0.25, 30.0 * own, 14.0 * own);
+            cells(p, &NUMBERS[8..12], wide * 0.25, 30.0 * own, 14.0 * own);
         });
     });
 }
@@ -1528,7 +1598,7 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
 /// What became of a real shot, to be read from where it was hit: the four numbers that matter most, at the right. The
 /// middle stays free, there the ball leaves and there it comes to rest. The other numbers stand below while it is looked at.
 fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
-    let k = room(t);
+    let k = if t.tall { 1.0 } else { room(t) };
     let size = |small: f32, large: f32| if t.small { small } else { large } * k / t.text;
     let cells = |p: &mut Kids, part: &[Number], wide: f32, value: f32, name: f32| {
         p.spawn((
@@ -1547,6 +1617,9 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             }
         });
     };
+    if t.tall {
+        return result_tall(p, t, low, cells);
+    }
     // On a small screen clear of the buttons at the right edge.
     let right = edge + if t.small { 60.0 } else { 0.0 };
     let places: [(f32, fn(&See) -> bool); 2] = [
@@ -2092,7 +2165,13 @@ fn status(p: &mut Kids, t: &Theme, most: f32) {
         Firm,
     ))
     .with_children(|p| {
-        let far = if t.small { 27.0 } else { 40.0 };
+        let far = if t.tall {
+            27.0 / t.text.max(1.0)
+        } else if t.small {
+            27.0
+        } else {
+            40.0
+        };
         // One of the two at a time, there is little room.
         p.spawn((Node { max_width: percent(100), ..row(9.0) }, When(|s| s.m.refused.as_ref().is_none_or(|r| r.1 >= 6.0))))
             .with_children(|p| {
@@ -2150,8 +2229,9 @@ const CORNER: f32 = 72.0;
 /// Says how to go on when there is nothing else to press.
 fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let above = low + if t.small { 172.0 } else { 194.0 };
+    let over = low + if t.small { 268.0 } else { 378.0 };
     p.spawn((
-        Lift(px(low), px(if t.tall { low } else { above }), px(low + if t.small { 268.0 } else { 378.0 })),
+        Lift(px(low), px(if t.tall { low } else { above }), px(if t.tall { low } else { over })),
         pinned(Node { right: px(edge), bottom: px(low), align_items: AlignItems::End, ..row(10.0) }),
         When(|s| matches!(s.h.stage, Stage::Flyover | Stage::Flight | Stage::Rest | Stage::Replay)),
     ))

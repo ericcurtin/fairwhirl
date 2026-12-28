@@ -435,7 +435,9 @@ fn carry_on(p: &mut Kids, c: &Ctx, k: &Kept, high: f32) {
             });
         });
         p.commands_mut().entity(e).insert(Begin);
-        let n = Node { justify_content: JustifyContent::Center, ..node(12.0, 0.0) };
+        // The question is shorter: upright nothing moves away under the thumb.
+        let least = if t.tall { px(90.0 * t.text.max(1.0)) } else { auto() };
+        let n = Node { justify_content: JustifyContent::Center, min_width: least, ..node(12.0, 0.0) };
         pad(p, Style::Light, n, Tap::LeaveIt, |p| {
             let e = text(p, t, if sure { "Sure?" } else { "Leave it" }, BODY, Face::Bold, hue(if sure { CORAL } else { INK }));
             p.commands_mut().entity(e).insert(TextLayout::no_wrap());

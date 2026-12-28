@@ -458,8 +458,18 @@ fn the_pause_page_shows_the_putting_rule() {
 /// A score stands under the number of its hole, and the line ends inside its card.
 #[test]
 fn a_score_stands_under_its_hole() {
-    for (x, y, scale) in
-        [(1920, 1080, 1.0), (1280, 720, 1.0), (1280, 800, 1.0), (2460, 1080, 2.6), (1080, 2460, 2.6)].into_iter().filter(held)
+    for (x, y, scale) in [
+        (1920, 1080, 1.0),
+        (1280, 720, 1.0),
+        (1280, 800, 1.0),
+        (2460, 1080, 2.6),
+        (1080, 2460, 2.6),
+        (1080, 1920, 2.6),
+        (1080, 2340, 3.0),
+        (1600, 2560, 2.0),
+    ]
+    .into_iter()
+    .filter(held)
     {
         let size = UVec2::new(x, y);
         let mut app = phone(size, scale, Insets::default());
@@ -657,6 +667,52 @@ fn tags_keep_clear_of_the_golfer() {
         }
     }
     assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(12)].join("\n"));
+}
+
+/// Upright: how far the ball has flown stands between what turns it and the button, on nothing, with three digits too.
+#[cfg(feature = "upright")]
+#[test]
+fn upright_the_distance_has_its_own_place() {
+    let mut bad = vec![];
+    for (size, scale, i) in UPRIGHT {
+        for text in [1.0, 1.3, 1.6] {
+            for (far, units) in [(196.0, Units::Yards), (320.0, Units::Yards), (238.0, Units::Metres)] {
+                let mut app = phone(size, scale, Insets::new(i));
+                app.world_mut().resource_mut::<Profile>().settings.text = text;
+                app.world_mut().resource_mut::<Profile>().settings.units = units;
+                go(&mut app, Screen::Play);
+                round(&mut app, 18, 1, false, Mode::Stroke);
+                let mut h = hud(Stage::Flight, size.as_vec2() / scale, false, false);
+                (h.flown, h.twist, h.speech) = (far, Some((default(), 1.0)), None);
+                (h.golfer, h.flag, h.mark, h.best_line, h.pole) = (None, None, None, None, None);
+                app.insert_resource(h);
+                (0..6).for_each(|_| app.update());
+                let word = format!("{:.0} {}", units.distance(far), units.short());
+                let w = app.world_mut();
+                let mut all = w.query::<(
+                    &ComputedNode,
+                    &UiGlobalTransform,
+                    &InheritedVisibility,
+                    Option<&Text>,
+                    Option<&BackgroundColor>,
+                    Has<ImageNode>,
+                    Has<BackgroundGradient>,
+                )>();
+                let seen: Vec<_> = all
+                    .iter(w)
+                    .filter(|x| x.2.get() && x.0.size.min_element() > 1.0)
+                    .filter(|x| x.3.is_some_and(|t| !t.is_empty()) || x.4.is_some_and(|b| b.0.alpha() > 0.05) || x.5 || x.6)
+                    .map(|x| (Rect::from_center_size(x.1.translation, x.0.size), x.3.map(|t| t.0.clone())))
+                    .collect();
+                let own = seen.iter().find(|s| s.1.as_ref() == Some(&word)).expect("the distance").0;
+                // A little air on both sides, or it looks like one thing.
+                let air = Rect { min: own.min - Vec2::X * 8.0 * scale, max: own.max + Vec2::X * 8.0 * scale };
+                let hit = seen.iter().find(|s| s.1.as_ref() != Some(&word) && !s.0.intersect(air).is_empty());
+                bad.extend(hit.map(|b| format!("{size} letters {text}: {word} at {own:?} on {b:?}")));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }
 
 /// Nobody talks over the golfer's face: not at address, not after a shot, not beside the card of the hole.
@@ -913,8 +969,19 @@ fn a_name_can_be_typed_and_kept_above_the_keyboard_of_a_phone() {
 #[test]
 fn the_middle_is_free_for_a_real_ball() {
     let mut bad = vec![];
-    for (x, y, scale) in
-        [(1280, 720, 1.0), (1280, 800, 1.0), (1920, 1080, 1.0), (3440, 1440, 1.0), (2400, 1080, 2.6), (2460, 1080, 2.6)]
+    for (x, y, scale) in [
+        (1280, 720, 1.0),
+        (1280, 800, 1.0),
+        (1920, 1080, 1.0),
+        (3440, 1440, 1.0),
+        (2400, 1080, 2.6),
+        (2460, 1080, 2.6),
+        (1080, 2460, 2.75),
+        (1080, 1920, 2.6),
+        (1600, 2560, 2.0),
+    ]
+    .into_iter()
+    .filter(held)
     {
         for text in [1.0, 1.3] {
             let size = UVec2::new(x, y);
@@ -930,12 +997,22 @@ fn the_middle_is_free_for_a_real_ball() {
                 for club in [Club::Driver, Club::Pitching, Club::Putter] {
                     let mut h = hud(stage, logical, club == Club::Putter, true);
                     (h.club, h.golfer, h.flag, h.mark, h.best_line, h.pole) = (Some(club), None, None, None, None, None);
+                    h.by_club = x < y;
                     app.insert_resource(h);
                     (0..6).for_each(|_| app.update());
                     let middle = Rect::new(0.45 * x as f32, 0.40 * y as f32, 0.55 * x as f32, y as f32);
                     // At rest the ball is in the middle, and the ground below it says little.
                     let middle =
                         if stage == Stage::Rest { Rect { max: middle.max.with_y(0.60 * y as f32), ..middle } } else { middle };
+                    // Upright the numbers stand below the way of the ball, and it flies away upwards.
+                    let low = match stage {
+                        // With the button for a drop, on 16:9.
+                        Stage::Aim if x * 16 == y * 9 => 0.62,
+                        Stage::Aim => 0.70,
+                        Stage::Flight => 0.85,
+                        _ => 0.56,
+                    };
+                    let middle = if x < y { Rect { max: middle.max.with_y(low * y as f32), ..middle } } else { middle };
                     let w = app.world_mut();
                     let mut all =
                         w.query::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility, Option<&Text>, Has<hud::Firm>)>();
@@ -945,7 +1022,7 @@ fn the_middle_is_free_for_a_real_ball() {
                         let over = r.intersect(middle);
                         // The flag may stand up to the upper edge while the player aims.
                         let pole = Rect::new(0.475 * x as f32, 0.0, 0.525 * x as f32, y as f32);
-                        let over = if over.is_empty() && stage == Stage::Aim { r.intersect(pole) } else { over };
+                        let over = if over.is_empty() && stage == Stage::Aim && x > y { r.intersect(pole) } else { over };
                         if !over.is_empty() && n.size.min_element() > 1.0 && n.size.x < 0.95 * x as f32 {
                             bad.push(format!("{size} text {text:?} {stage:?} {club:?}: {:?} {:?}", over.size(), r));
                         }

@@ -40,7 +40,7 @@ pub enum Way {
 pub const OPEN: bool = cfg!(feature = "upright");
 
 /// How phones are held when nobody has said anything.
-const USUAL: Way = Way::Sideways;
+const USUAL: Way = if OPEN { Way::Upright } else { Way::Sideways };
 
 /// What `Hold::Auto` means.
 pub const AUTO: &str = match USUAL {

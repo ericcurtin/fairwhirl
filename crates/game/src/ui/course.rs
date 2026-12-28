@@ -79,10 +79,12 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                 }
             });
             let practice = c.desk.mode.free();
-            another(p, c);
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
-                let (name, note) =
-                    if practice { ("Practice", "As many balls as you like.") } else { ("Stroke play", "Every shot counts.") };
+                let (name, note) = match c.desk.mode {
+                    Mode::Practice => ("Practice", "One hole, again and again."),
+                    Mode::Range => ("Range", "All balls from the tee."),
+                    _ => ("Stroke play", "Every shot counts."),
+                };
                 next_one(p, t, name, note, Tap::Mode(1));
                 let (n, name) = LENGTHS[c.desk.length];
                 let last = (c.desk.hole + n - 1) % course.holes.len();
@@ -608,8 +610,8 @@ fn controls(p: &mut Kids, c: &Ctx) {
 }
 
 /// Widths of the last two columns of a card, usually and upright.
-const SUM: [f32; 2] = [50.0, 38.0];
-const PAR: [f32; 2] = [44.0, 34.0];
+const SUM: [f32; 2] = [50.0, 35.0];
+const PAR: [f32; 2] = [44.0, 33.0];
 
 /// Every hole and every player.
 pub fn scorecard(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player]) {
@@ -628,7 +630,8 @@ fn halves(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player]) {
 fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: usize) {
     let t = c.t;
     let cell = match (t.tall, pars.len() > 9, t.small) {
-        (true, ..) => 27.0,
+        // Nine, the name and both sums go from side to side of an upright phone.
+        (true, ..) => 25.5,
         (_, true, true) => 27.0,
         // All 18 and the name fit into the card of the results.
         (_, true, false) => 29.0,
@@ -639,7 +642,7 @@ fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: 
         // A short round leaves room for the whole name.
         (true, _) => {
             if pars.len() > 4 {
-                58.0
+                52.0
             } else {
                 190.0
             }
@@ -651,7 +654,12 @@ fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: 
     let cell = if t.small && players.first().is_some_and(|x| x.card.holes.len() > 9) { 27.0 } else { cell };
     let line = |p: &mut Kids, back: Color, fill: &dyn Fn(&mut Kids)| {
         p.spawn((
-            Node { padding: UiRect::axes(px(8), px(5)), border_radius: round(12.0), flex_shrink: 0.0, ..row(3.0) },
+            Node {
+                padding: UiRect::axes(px(if t.tall { 6.0 } else { 8.0 }), px(5)),
+                border_radius: round(12.0),
+                flex_shrink: 0.0,
+                ..row(if t.tall { 2.0 } else { 3.0 })
+            },
             BackgroundColor(back),
         ))
         .with_children(fill);

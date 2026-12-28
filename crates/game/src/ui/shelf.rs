@@ -63,10 +63,13 @@ fn line(p: &mut Kids, c: &Ctx, i: usize, x: &Item) {
     let here = matches!(x.state, State::Here) || x.newer;
     let on = c.book.courses.get(c.desk.course).is_some_and(|c| c.id == x.id);
     let sure = c.desk.doubt == Some(i);
-    p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+    // Upright two buttons stand below the name, or nothing would be left of it.
+    let drop = x.fetched || matches!(x.state, State::Stopped(_));
+    let below = t.tall && (sure || matches!(x.state, State::Later(_)) || drop && (x.newer || !matches!(x.state, State::Here)));
+    p.spawn(Node { flex_shrink: 0.0, ..if below { col(8.0) } else { row(8.0) } }).with_children(|p| {
         let node = Node {
             flex_grow: 1.0,
-            flex_basis: px(0),
+            flex_basis: if below { auto() } else { px(0) },
             min_width: px(0),
             min_height: px(76),
             padding: UiRect::axes(px(16), px(9)),
@@ -94,25 +97,33 @@ fn line(p: &mut Kids, c: &Ctx, i: usize, x: &Item) {
         } else {
             p.spawn((node, BackgroundColor(fade(INK, 0.05)))).with_children(fill);
         }
-        if sure {
-            button(p, t, Style::Main, None, "Delete it", Tap::ReallyDrop(i));
-            button(p, t, Style::Light, None, "Keep it", Tap::Drop(i));
-            return;
-        }
-        match x.state {
-            State::Coming(_) | State::Waiting(_) => _ = button(p, t, Style::Light, None, "Stop", Tap::Halt(i)),
-            State::Later(_) => {
-                button(p, t, Style::Main, None, "Try now", Tap::Fetch(i));
-                button(p, t, Style::Light, None, "Stop", Tap::Halt(i));
-            }
-            State::Stopped(_) => _ = button(p, t, Style::Main, None, "Go on", Tap::Fetch(i)),
-            State::Trouble(_) => _ = button(p, t, Style::Main, None, "Try again", Tap::Fetch(i)),
-            State::Away => _ = button(p, t, Style::Main, None, "Get", Tap::Fetch(i)),
-            State::Here if x.newer => _ = button(p, t, Style::Main, None, "Get", Tap::Fetch(i)),
-            _ => {}
-        }
-        if x.fetched || matches!(x.state, State::Stopped(_)) {
-            button(p, t, Style::Light, None, "Delete", Tap::Drop(i));
+        if below {
+            p.spawn(Node { justify_content: JustifyContent::End, ..row(8.0) }).with_children(|p| buttons(p, t, i, x, sure));
+        } else {
+            buttons(p, t, i, x, sure);
         }
     });
+}
+
+fn buttons(p: &mut Kids, t: &Theme, i: usize, x: &Item, sure: bool) {
+    if sure {
+        button(p, t, Style::Main, None, "Delete it", Tap::ReallyDrop(i));
+        button(p, t, Style::Light, None, "Keep it", Tap::Drop(i));
+        return;
+    }
+    match x.state {
+        State::Coming(_) | State::Waiting(_) => _ = button(p, t, Style::Light, None, "Stop", Tap::Halt(i)),
+        State::Later(_) => {
+            button(p, t, Style::Main, None, "Try now", Tap::Fetch(i));
+            button(p, t, Style::Light, None, "Stop", Tap::Halt(i));
+        }
+        State::Stopped(_) => _ = button(p, t, Style::Main, None, "Go on", Tap::Fetch(i)),
+        State::Trouble(_) => _ = button(p, t, Style::Main, None, "Try again", Tap::Fetch(i)),
+        State::Away => _ = button(p, t, Style::Main, None, "Get", Tap::Fetch(i)),
+        State::Here if x.newer => _ = button(p, t, Style::Main, None, "Get", Tap::Fetch(i)),
+        _ => {}
+    }
+    if x.fetched || matches!(x.state, State::Stopped(_)) {
+        button(p, t, Style::Light, None, "Delete", Tap::Drop(i));
+    }
 }
