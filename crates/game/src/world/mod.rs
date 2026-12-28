@@ -455,7 +455,18 @@ fn step_on(
     let mut again = None;
     match step {
         Step::Clear(all) => all.into_iter().for_each(|e| commands.entity(e).try_despawn()),
-        Step::Sky => sky::spawn(&mut commands, root, &l.weather, &q, &server, &mut s.meshes, &mut s.skies),
+        Step::Sky => {
+            sky::spawn(&mut commands, root, &l.weather, &q, &server, &mut s.meshes, &mut s.skies);
+            // Before anything is drawn: without haze every shader is another one, and a first start would make them all twice.
+            let [r, g, b] = l.weather.mood.haze.map(|v| v * l.weather.mood.sky);
+            for e in &eye {
+                commands.entity(e).insert(DistanceFog {
+                    color: Color::linear_rgb(r, g, b),
+                    falloff: FogFalloff::Exponential { density: 1.0 / l.weather.mood.haze_reach },
+                    ..default()
+                });
+            }
+        }
         Step::Land => {
             let parts = &mut l.made.land;
             let f = l.fields.get_or_insert_with(|| land::fields(&map, parts, &l.palette, &art, &mut s.images, &mut s.grounds));
@@ -491,17 +502,7 @@ fn step_on(
                 if light.is_none() {
                     error!("no light from the sky: {} is missing", l.weather.mood.file);
                 }
-                let [r, g, b] = l.weather.mood.haze;
-                let sky = l.weather.mood.sky;
-                for e in &eye {
-                    let mut e = commands.entity(e);
-                    e.insert(DistanceFog {
-                        color: Color::linear_rgb(r * sky, g * sky, b * sky),
-                        falloff: FogFalloff::Exponential { density: 1.0 / l.weather.mood.haze_reach },
-                        ..default()
-                    });
-                    e.remove::<sky::Lit>();
-                }
+                eye.iter().for_each(|e| _ = commands.entity(e).remove::<sky::Lit>());
                 glow.iter().for_each(|e| commands.entity(e).despawn());
                 let intensity = l.weather.mood.fill;
                 if let Some(light) = light.map(|i| s.images.add(i)) {
