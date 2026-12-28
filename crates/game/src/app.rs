@@ -657,8 +657,8 @@ pub struct Hud {
     pub pole: Option<Rect>,
     /// The caddie or golfer speaks: who, what.
     pub speech: Option<(String, String)>,
-    /// The lesson step text, with its number and the count.
-    pub lesson: Option<(String, usize, usize)>,
+    /// The card of the lesson.
+    pub lesson: Option<crate::play::lesson::Card>,
     pub over: Option<HoleEnd>,
     pub here: Here,
     /// A record is celebrated, with a banner as wide as an upright phone.

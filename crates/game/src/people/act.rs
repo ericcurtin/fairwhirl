@@ -896,13 +896,15 @@ fn float(
     let numbers = t.tall
         && matches!(hud.stage, Stage::Rest | Stage::Aim)
         && hud.last.is_some_and(|l| l.measured.is_some() && l.club != Club::Putter);
-    if numbers {
+    // And so does the lesson, which is there to be read.
+    let quiet = numbers || t.tall && hud.lesson.is_some();
+    if quiet {
         q.next.retain(|(_, n)| !matches!(n, Note::Chat { .. }));
     }
     for (e, mut f, mut u) in &mut shown {
         f.age += dt;
         let k = f.age / f.life;
-        if k >= 1.0 || hud.paused || numbers && f.chat || (card && f.sway > 0.0) {
+        if k >= 1.0 || hud.paused || quiet && f.chat || (card && f.sway > 0.0) {
             commands.entity(e).try_despawn();
             continue;
         }

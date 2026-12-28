@@ -19,6 +19,9 @@ use fairwhirl_core::{
     units::MPH,
 };
 
+/// The short ball of the lesson: metres to the hole, and where its mark may be.
+const SHORT: (f64, std::ops::Range<f64>) = (52.0, 0.45..0.72);
+
 pub fn begin(
     mut commands: Commands,
     plan: Option<Res<Plan>>,
@@ -375,20 +378,48 @@ impl Game {
         self.advice = Some(p);
     }
 
-    /// In the lesson every ball is a new one: on the tee, or for the last step on the green. A putt that is on its
-    /// way to the hole goes on from where it stopped.
-    fn lesson_ball(&mut self, putts: bool) {
-        let play = &mut self.plays[0];
+    /// In the lesson every ball is a new one, where its step can be learned best: on the tee, on the fairway or on the
+    /// green. A putt that is on its way to the hole goes on from where it stopped.
+    fn lesson_ball(&mut self, step: usize) {
+        let play = &self.plays[0];
+        let putts = step >= lesson::STEPS - 1;
         if putts && play.lie == Surface::Green {
             return;
         }
-        *play = HolePlay::new(play.facts);
-        if putts {
-            let at = |d: DVec2| self.map.pin + d.normalize() * 4.0;
-            let sides = [DVec2::new(0.3, 1.0), DVec2::new(-0.6, 1.0), DVec2::new(1.0, 0.4), DVec2::new(-1.0, 0.2)];
-            let to = sides.map(at).into_iter().find(|p| self.map.surface(p.x, p.y) == Surface::Green).unwrap_or(at(DVec2::Y));
-            (play.ball, play.lie) = (DVec3::new(to.x, self.map.height(to.x, to.y), to.y), Surface::Green);
+        let (map, pin) = (self.map.clone(), self.map.pin);
+        let back = (play.facts.tee.xz() - pin).normalize_or(DVec2::Y);
+        // So far from the hole and so far round it, or the nearest place to that with this ground.
+        let near = |far: f64, turn: f64, on: Surface| {
+            let turns = (0..60).map(move |i| turn + if i % 2 == 0 { 1.0 } else { -1.0 } * (i / 2) as f64 * 0.04);
+            let mut all = turns.map(|t| pin + DVec2::from_angle(t).rotate(back) * far);
+            all.find(|p| map.surface(p.x, p.y) == on)
+        };
+        let place = match step {
+            // A short one, so that its mark is in the middle of the meter.
+            1 => near(SHORT.0, 0.0, Surface::Fairway),
+            2 => near(150.0, 0.0, Surface::Fairway),
+            5 => near(115.0, 0.35, Surface::Fairway),
+            // Longer and shorter clubs on both sides of this one.
+            6 => near(135.0, -0.2, Surface::Fairway),
+            _ if putts => near(4.0, 0.3, Surface::Green),
+            _ => None,
+        };
+        let mut play = HolePlay::new(play.facts);
+        if let Some(p) = place {
+            (play.ball, play.lie) = (DVec3::new(p.x, self.map.height(p.x, p.y), p.y), self.map.surface(p.x, p.y));
         }
+        self.plays[0] = play;
+    }
+
+    /// The club with its mark in the middle of the meter.
+    fn lesson_club(&mut self) {
+        let fits = |g: &mut Self, c: Club| {
+            g.club = c;
+            SHORT.1.contains(&g.guide(0))
+        };
+        let clubs = [Club::Lob, Club::Sand, Club::Gap, Club::Pitching, Club::Iron9];
+        let club = clubs.into_iter().find(|c| fits(self, *c)).unwrap_or(Club::Sand);
+        (self.club, self.chosen, self.heading) = (club, Some(club), bot::heading(self.plays[0].ball, self.map.pin));
     }
 
     /// The next ball lies on the tee, and club and line are those of the last one.
@@ -953,6 +984,8 @@ pub fn advance(
                 stay(book.golfer(&round.players[turn].golfer), &g, &round, profile.settings.calm, profile.settings.left_handed)
                     .max(2.0)
             };
+            // Time to read what the lesson says about the ball.
+            let wait = if round.plan.mode == Mode::Lesson { wait.max(3.6) } else { wait };
             // Time to enjoy a record. Any press, or the next real shot, cuts it short.
             let wait = wait.max(g.cheer.map_or(0.0, crate::party::length));
             if g.clock > wait {
@@ -961,11 +994,15 @@ pub fn advance(
                 } else if g.plays.iter().all(|p| p.finished.is_some()) {
                     hole_over(&mut g, &round, &mut moments);
                 } else {
-                    if round.plan.mode == Mode::Lesson {
-                        g.lesson_ball(lesson.is_some_and(|l| l.putts()));
+                    let step = lesson.as_ref().filter(|_| round.plan.mode == Mode::Lesson).map(|l| l.step());
+                    if let Some(step) = step {
+                        g.lesson_ball(step);
                     }
                     let pace = |who| roster.find(&profile, who).and_then(|o| o.progress.pace);
                     g.next_shot(&mut round, pace, &mut moments);
+                    if step == Some(1) {
+                        g.lesson_club();
+                    }
                 }
             }
         }
@@ -1190,6 +1227,10 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     let practice = round.plan.mode != Mode::Stroke;
     let rule = round.rule_of(turn);
     let outcome = g.plays[turn].apply(&l.sim, l.club, &l.launch, l.heading, &*map, rule);
+    if round.plan.mode == Mode::Lesson && l.from != Surface::Green {
+        // A lucky one from the fairway does not end the lesson.
+        g.plays[turn].finished = None;
+    }
     let play = &g.plays[turn];
     let left = if outcome == Outcome::Holed { 0.0 } else { play.to_pin() };
     let par = play.facts.par;
@@ -1519,7 +1560,7 @@ pub fn report(
         let run = g.live.as_ref().filter(|l| l.sim.time > 1.0).map(|l| l.sim.total());
         Some((spot(Vec3::new(p.x as f32, ground(p.x, p.y) + 1.4, p.y as f32))?, d, run))
     });
-    h.lesson = lesson.line();
+    h.lesson = lesson.card();
     h.settled = g.stage == Stage::Aim && g.clock > 2.2;
     h.fresh = g.stage == Stage::Aim && g.clock < FRESH && (h.fresh || came);
 

@@ -779,16 +779,131 @@ fn the_lesson_can_be_finished_with_everything() {
             frames += 1;
             let strikes = app.world().resource::<Messages<crate::play::Moment>>();
             balls += strikes.iter_current_update_messages().filter(|m| matches!(m, crate::play::Moment::Strike { .. })).count();
-            if let Some((_, i, _)) = app.world().resource::<crate::play::lesson::Lesson>().line()
-                && steps.last() != Some(&i)
+            // After a ball the card still speaks of its step.
+            if let Some(c) = app.world().resource::<crate::play::lesson::Lesson>().card()
+                && c.good.is_none()
+                && steps.last() != Some(&c.step)
             {
-                steps.push(i);
+                steps.push(c.step);
             }
             assert!(frames < 40_000, "{by:?} {with:?}: still in step {steps:?} after {balls} balls");
         }
         println!("{by:?} {with:?}: {balls} balls");
         assert_eq!(steps, (1..=crate::play::lesson::STEPS).collect::<Vec<_>>());
         assert!(app.world().resource::<Profile>().taught && balls < 26, "{balls}");
+    }
+}
+
+/// Whoever does what the card says is told so, and is through each step with one ball. Whoever does not is told why.
+#[test]
+fn the_lesson_says_what_was_right_and_what_was_not() {
+    use crate::play::lesson::{Card, Lesson, STEPS};
+    let card = |app: &App| app.world().resource::<Lesson>().card().expect("a card");
+    let rest = |app: &mut App| -> Card {
+        wait(app, Stage::Rest);
+        (0..3).for_each(|_| app.update());
+        card(app)
+    };
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum With {
+        Finger,
+        Keys,
+        Stick,
+    }
+    let swing = |app: &mut App, with: With, power: f64, line: f32, boost: bool| match with {
+        With::Finger | With::Keys => {
+            let by = if with == With::Keys { finger::By::Keys } else { finger::By::Finger };
+            let (hold, guide) = (if boost { 0.9 } else { 0.12 }, app.world().resource::<Game>().guide(0));
+            hand(app, by, &format!("swing {power} guide={guide} line={line} hold={hold}"));
+        }
+        With::Stick => {
+            let full = app.world().resource::<Game>().guide(0);
+            let share = (power / crate::play::input::reach(full) as f64).min(1.0) as f32;
+            order(app, &format!("lstick 0 {} 0.45", -crate::play::stick::pull(share)));
+            if boost {
+                (0..3).for_each(|_| order(app, "hold south 0.05"));
+            }
+            (0..12).for_each(|_| app.update());
+            order(app, &format!("lstick {} 1 0.12", line / 20.0));
+            order(app, "lstick 0 0 0.05");
+        }
+    };
+    for with in [With::Stick, With::Keys, With::Finger] {
+        let mut app = hole(Mode::Lesson, Scheme::Left);
+        if with == With::Stick {
+            // As it comes from the menus, in somebody's hands.
+            wait(&mut app, Stage::Aim);
+            order(&mut app, "hold south 0.05");
+        }
+        let mut balls = 0;
+        // First a slip, a swing far from the mark, and one without what the step is about.
+        for step in 1..STEPS {
+            for right in [false, true] {
+                // One of them shows all that can go wrong.
+                if !right && with != With::Finger {
+                    continue;
+                }
+                wait(&mut app, Stage::Aim);
+                (0..80).for_each(|_| app.update());
+                let now = card(&app);
+                assert!(now.step == step && now.shown && now.good.is_none(), "{with:?} {step} {right}: {now:?}");
+                assert_eq!(now.text.starts_with("Once more: "), right && with == With::Finger, "{with:?} {step}: {now:?}");
+                let g = app.world().resource::<Game>();
+                let (guide, club) = (g.guide(0), g.club);
+                if step == 2 {
+                    assert!((0.4..0.75).contains(&guide), "the mark is in the middle: {guide:.2} with {club:?}");
+                }
+                match (step, right) {
+                    (1, false) => swing(&mut app, with, 0.2, 0.0, false),
+                    (2, false) => swing(&mut app, with, guide + 0.25, 0.0, false),
+                    (3, true) => swing(&mut app, with, guide, 8.0, false),
+                    (4, true) => swing(&mut app, with, 1.0, 0.0, true),
+                    (5, true) => {
+                        swing(&mut app, with, guide, 0.0, false);
+                        wait(&mut app, Stage::Flight);
+                        (0..50).for_each(|_| app.update());
+                        let air = card(&app);
+                        assert!(air.shown && air.text.contains("in the air"), "{air:?}");
+                        match with {
+                            With::Finger => hand(&mut app, finger::By::Finger, "swipe 0.5 0"),
+                            With::Keys => hand(&mut app, finger::By::Keys, "key ArrowRight 0.2"),
+                            With::Stick => {
+                                order(&mut app, "lstick 1 0 0.1");
+                                order(&mut app, "hold south 0.1");
+                                order(&mut app, "lstick 0 0 0.05");
+                            }
+                        }
+                        assert_eq!(card(&app).good, Some(true));
+                    }
+                    (6 | 7, true) => {
+                        match (step, with) {
+                            (6, With::Finger) => hand(&mut app, finger::By::Finger, "aim 0.12"),
+                            (6, With::Keys) => hand(&mut app, finger::By::Keys, "key ArrowLeft 0.5"),
+                            (6, With::Stick) => order(&mut app, "hold right 0.5"),
+                            (_, With::Finger) => _ = app.world_mut().write_message(Act::Club(-1)),
+                            (_, With::Keys) => hand(&mut app, finger::By::Keys, "key ArrowDown"),
+                            (_, With::Stick) => order(&mut app, "l"),
+                        }
+                        (0..3).for_each(|_| app.update());
+                        assert_eq!(card(&app).good, Some(true), "{with:?} {step}: told at once");
+                        swing(&mut app, with, 0.8, 0.0, false);
+                    }
+                    _ => swing(&mut app, with, guide.min(1.0), 0.0, false),
+                }
+                balls += 1;
+                let told = rest(&mut app);
+                let last = app.world().resource::<Game>().last;
+                assert_eq!(
+                    (told.step, told.good),
+                    (step, Some(right)),
+                    "{with:?}, guide {guide:.2} {club:?}: {told:?}, {last:?}"
+                );
+            }
+        }
+        println!("{with:?}: {balls} balls and the putts");
+        wait(&mut app, Stage::Aim);
+        (0..3).for_each(|_| app.update());
+        assert_eq!((card(&app).step, app.world().resource::<Game>().club), (STEPS, Club::Putter));
     }
 }
 

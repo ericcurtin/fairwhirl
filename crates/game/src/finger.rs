@@ -61,10 +61,10 @@ impl Finger {
     }
 
     /// Down, a wait, and up through the ball. `reach` is the length of a full pull.
-    fn swing(&mut self, power: f32, line: f32, hold: f32, reach: f32) {
+    fn swing(&mut self, power: f32, guide: f32, line: f32, hold: f32, reach: f32) {
         if self.by == By::Keys {
             // As much of the bar as it takes, and into the red for whoever would hold still.
-            let share = if hold > 0.45 { 1.05 } else { power / input::reach(power as f64).max(power) };
+            let share = if hold > 0.45 { 1.05 } else { (power / input::reach(guide as f64)).min(1.0) };
             let press = |wait: f32| [(wait, KeyCode::Space, true), (0.05, KeyCode::Space, false)];
             let late = line / 45.0;
             self.keys.extend(press(0.0));
@@ -115,7 +115,8 @@ impl Finger {
         let num = |i: usize, or: f32| words.get(i).and_then(|w| w.parse().ok()).unwrap_or(or);
         let key = |k: &str, or: f32| words.iter().find_map(|w| w.strip_prefix(k)?.strip_prefix('=')?.parse().ok()).unwrap_or(or);
         match words.first().copied().unwrap_or_default() {
-            "swing" => self.swing(num(1, 1.0), key("line", 0.0), key("hold", 0.12), reach),
+            // The mark, where the power is meant to be another: the bar of the keys is as long as that says.
+            "swing" => self.swing(num(1, 1.0), key("guide", num(1, 1.0)), key("line", 0.0), key("hold", 0.12), reach),
             "swipe" => self.swipe(Vec2::new(num(1, 0.0), num(2, 0.0))),
             "tap" => self.tap(),
             "key" => match words.get(1).copied().and_then(key_named) {
@@ -173,7 +174,7 @@ fn play(f: &mut Finger, a: &mut Auto, g: &Game, r: &Round, reach: f32, dt: f32) 
             let hold = if full && guide as f64 >= FULL && a.shots % 3 == 1 { 0.6 } else { 0.12 };
             let play = g.play(r.turn);
             info!("shot {} {:?} from {:?}, {:.0} m left, power {guide:.2}", play.strokes + 1, g.club, play.lie, play.to_pin());
-            f.swing(guide, 0.0, hold, reach);
+            f.swing(guide, guide, 0.0, hold, reach);
             (a.did, a.time) = (1, 0.0);
         }
         // It did not count.

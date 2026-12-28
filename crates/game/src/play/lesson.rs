@@ -8,6 +8,11 @@ use crate::{
     pad::Pads,
 };
 use bevy::prelude::*;
+use fairwhirl_core::{
+    Club,
+    round::Outcome,
+    swing::{ShotKind, Strike},
+};
 
 /// What the player does with, as the words need it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,6 +66,59 @@ fn words(tool: Tool, step: usize) -> &'static str {
     }
 }
 
+/// Why a step does not count yet.
+fn missing(tool: Tool, step: usize, last: &Strike, guide: f64) -> &'static str {
+    let clicks = matches!(tool, Tool::Click | Tool::Keys | Tool::Pad(Scheme::Clicks));
+    match step {
+        0 if clicks => "That was only a touch. Let the power go much further down.",
+        0 => "That was only a touch. Take the club back much further.",
+        1 if last.power < guide => "Too soft: the power stopped short of the yellow mark.",
+        1 => "Too hard: the power went past the yellow mark.",
+        2 if clicks => "That was straight. Hit a little earlier or later than the top.",
+        2 => "That was straight. Go up more to one side.",
+        3 => match tool {
+            Tool::Drag => "No boost: hold still at the bottom until the meter is red.",
+            Tool::Pad(Scheme::Left | Scheme::Right) => "No boost: press the lower button three times before you push up.",
+            _ => "No boost: the power has to stop in the red end.",
+        },
+        4 => match tool {
+            Tool::Keys => "No spin: press an arrow key while the ball is still in the air.",
+            Tool::Pad(_) => "No spin: hold the stick to a side and press the lower button while the ball is in the air.",
+            _ => "No spin: swipe while the ball is still in the air.",
+        },
+        5 => "You hit without turning your aim. Turn first, then hit.",
+        6 => "Club and kind of shot were the same as before. Change one first, then hit.",
+        _ => "Not in yet. Go on from where it lies.",
+    }
+}
+
+/// What has been learned.
+fn praise(step: usize, last: &Strike) -> &'static str {
+    match step {
+        0 => "That's it, a real swing.",
+        1 => "That's it, right at the mark.",
+        2 if last.line.abs() > 12.0 => "That's it. So much of it flies short: a little is enough.",
+        2 if last.line > 0.0 => "That's it: it started to the right and curved back to the left.",
+        2 => "That's it: it started to the left and curved back to the right.",
+        3 => "That's it. A boost flies further, but every mistake counts nearly double.",
+        4 => "That's it: you turned the ball in the air.",
+        5 => "That's it: the ball went where you turned.",
+        _ => "That's it.",
+    }
+}
+
+/// The card of the lesson.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Card {
+    pub text: String,
+    /// From 1.
+    pub step: usize,
+    /// Whether the step is done, once that is known.
+    pub good: Option<bool>,
+    /// While the ball flies it is only there when it says what to do in the air.
+    pub shown: bool,
+}
+
 #[derive(Resource, Default)]
 pub struct Lesson {
     on: bool,
@@ -69,16 +127,40 @@ pub struct Lesson {
     tries: u8,
     /// What this step is about has been done.
     done: bool,
+    stage: Stage,
+    /// Degrees the aim was turned for this ball, and metres the target was moved.
+    turned: f64,
+    /// Club and kind of shot a frame ago.
+    was: Option<(Club, ShotKind)>,
+    /// About the ball that has just come to rest: the step it belongs to, what to say, and whether it is done.
+    told: Option<(usize, String, bool)>,
 }
 
+/// A swing that is none, and how near to the mark is at the mark.
+const TOUCH: f64 = 0.4;
+const NEAR: f64 = 0.10;
+
 impl Lesson {
-    pub fn line(&self) -> Option<(String, usize, usize)> {
+    pub fn card(&self) -> Option<Card> {
+        if !self.on {
+            return None;
+        }
         let i = self.step.min(STEPS - 1);
-        self.on.then(|| (words(self.tool, i).to_string(), i + 1, STEPS))
+        let what = words(self.tool, i);
+        let card = |text: String, step: usize, good: Option<bool>| Card { text, step: step + 1, good, shown: true };
+        Some(match (self.stage, &self.told) {
+            (Stage::Rest, Some((step, text, good))) => card(text.clone(), *step, Some(*good)),
+            (Stage::Flight, _) if i == 4 && self.done => card("That's it.".into(), i, Some(true)),
+            (Stage::Flight, _) if i == 4 => card(what.into(), i, None),
+            (Stage::Aim, _) if self.done => card("That's it. Now hit the ball.".into(), i, Some(true)),
+            (Stage::Aim | Stage::Swing, _) if self.tries > 0 && i < STEPS - 1 => card(format!("Once more: {what}"), i, None),
+            (Stage::Aim | Stage::Swing, _) => card(what.into(), i, None),
+            _ => Card { shown: false, ..card(String::new(), i, None) },
+        })
     }
-    /// The next ball lies on the green, not on the tee.
-    pub fn putts(&self) -> bool {
-        self.step >= STEPS - 1
+    /// The step the next ball is for, from 0.
+    pub fn step(&self) -> usize {
+        self.step
     }
 }
 
@@ -108,20 +190,27 @@ pub fn teach(
         _ => Tool::Drag,
     };
     let Some(g) = game else { return };
+    l.stage = g.stage;
+    let now = (g.club, g.kind);
     for a in acts.read() {
-        l.done |= match a {
-            Act::Aim(_) | Act::Far(_) => l.step == 5,
-            Act::Club(_) | Act::Kind => l.step == 6,
-            _ => false,
-        };
+        match a {
+            Act::Aim(by) => l.turned += by,
+            Act::Far(by) => l.turned += by * 0.3,
+            // A press that changed nothing teaches nothing.
+            Act::Club(_) | Act::Kind => l.done |= l.step == 6 && l.was.is_some_and(|w| w != now),
+            _ => {}
+        }
     }
+    l.was = Some(now);
+    l.done |= l.step == 5 && g.stage == Stage::Aim && l.turned.abs() > 1.0;
     for m in moments.read() {
         match m {
+            Moment::Setup => (l.turned, l.told) = (0.0, None),
             Moment::Strike { .. } => {
                 let last = g.last.unwrap_or_default();
                 l.done |= match l.step {
-                    0 => true,
-                    1 => last.power > 0.6,
+                    0 => last.power >= TOUCH,
+                    1 => (last.power - g.guide(0)).abs() <= NEAR,
                     2 => last.line.abs() > 2.5,
                     3 => last.boosted() > 0.9,
                     _ => false,
@@ -130,8 +219,18 @@ pub fn teach(
             }
             Moment::Twist => l.done |= l.step == 4,
             // The ball lies still.
-            Moment::Rest { .. } if !l.putts() && (l.done || l.tries >= TRIES) => {
-                (l.step, l.tries, l.done) = (l.step + 1, 0, false);
+            Moment::Rest { outcome, .. } => {
+                let (step, last) = (l.step.min(STEPS - 1), g.last.unwrap_or_default());
+                let done = l.done || step == STEPS - 1 && *outcome == Outcome::Holed;
+                let on = !done && step < STEPS - 1 && l.tries >= TRIES;
+                let mut text = if done { praise(step, &last) } else { missing(l.tool, step, &last, g.guide(0)) }.to_string();
+                if on {
+                    text += " Let's go on, you can come back to it.";
+                }
+                l.told = Some((step, text, done));
+                if step < STEPS - 1 && (done || on) {
+                    (l.step, l.tries, l.done) = (step + 1, 0, false);
+                }
             }
             Moment::HoleOver { .. } => profile.taught = true,
             _ => {}
@@ -153,6 +252,13 @@ mod tests {
             let all: Vec<_> = (0..STEPS).map(|i| words(tool, i)).collect();
             assert!(all.iter().all(|w| w.len() <= 100 && w.ends_with('.')), "{tool:?}: {all:#?}");
             assert!(all.windows(2).all(|w| w[0] != w[1]));
+            for i in 0..STEPS {
+                for power in [0.2, 0.9] {
+                    let last = Strike { power, line: power * 20.0, ..default() };
+                    let said = [missing(tool, i, &last, 0.6), praise(i, &last)];
+                    assert!(said.iter().all(|w| w.len() <= 92 && w.ends_with('.')), "{tool:?}: {said:?}");
+                }
+            }
         }
     }
 }

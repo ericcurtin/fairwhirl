@@ -102,8 +102,14 @@ impl Pilot {
             "go" => self.goals.push_back(Goal::Words(rest(), true)),
             "to" => self.goals.push_back(Goal::Words(rest(), false)),
             "type" => self.goals.extend(rest().chars().map(Goal::Letter)),
-            "stick" => self.todo.push_back(Do::Stick(true, Vec2::new(num(1, 0.0), num(2, 0.0)), num(3, 0.0))),
-            "lstick" => self.todo.push_back(Do::Stick(false, Vec2::new(num(1, 0.0), num(2, 0.0)), num(3, 0.0))),
+            "stick" | "lstick" => {
+                let right = words[0] == "stick";
+                if self.todo.is_empty() {
+                    // From where it is, not from the middle.
+                    self.from = self.at[right as usize];
+                }
+                self.todo.push_back(Do::Stick(right, Vec2::new(num(1, 0.0), num(2, 0.0)), num(3, 0.0)));
+            }
             "hold" => match words.get(1).copied().and_then(button) {
                 Some(b) => self.press(b, num(2, 0.5)),
                 None => return false,

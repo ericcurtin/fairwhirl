@@ -188,7 +188,8 @@ fn beside_wind(t: &Theme) -> f32 {
 }
 /// Somebody speaks there, in the place of the score, or a record is celebrated.
 fn talks(s: &See) -> bool {
-    let talk = !s.real() && s.h.stage != Stage::Flight && (s.h.speech.is_some() || s.h.lesson.is_some());
+    let card = s.h.lesson.as_ref().is_some_and(|l| l.shown);
+    let talk = !s.real() && (s.h.stage != Stage::Flight && s.h.speech.is_some() || card);
     s.t.tall && (talk || s.h.feast)
 }
 /// Upright the banner for a record has the place of the wind, the monitor and its numbers.
@@ -923,11 +924,13 @@ pub fn said(w: &mut World) -> [Option<Rect>; 2] {
     let mut all = w.query::<(&Aside, &Children, Has<PopText>)>();
     let rows: Vec<_> = all.iter(w).map(|(_, k, word)| (k[0], word)).collect();
     [false, true].map(|word| {
-        let e = rows.iter().find(|r| r.1 == word)?.0;
-        let (n, g) = (w.get::<ComputedNode>(e)?, w.get::<UiGlobalTransform>(e)?);
-        let k = n.inverse_scale_factor;
-        let shown = g.to_scale_angle_translation().0 * n.size * k;
-        (shown.min_element() > 1.0).then(|| Rect::from_center_size(g.translation * k, shown))
+        // Whoever speaks and the lesson have a row each, and one of them is there.
+        rows.iter().filter(|r| r.1 == word).find_map(|r| {
+            let (n, g) = (w.get::<ComputedNode>(r.0)?, w.get::<UiGlobalTransform>(r.0)?);
+            let k = n.inverse_scale_factor;
+            let shown = g.to_scale_angle_translation().0 * n.size * k;
+            (shown.min_element() > 1.0).then(|| Rect::from_center_size(g.translation * k, shown))
+        })
     })
 }
 
@@ -1994,47 +1997,57 @@ struct Talk;
 #[derive(Component)]
 struct Portrait;
 
+/// Like whoever speaks, the card keeps off the golfer's face.
 fn lesson(p: &mut Kids, t: &Theme, low: f32) {
-    // Between the hole and the wind.
-    let sides = if t.small { UiRect { left: px(268), right: px(172), ..default() } } else { default() };
     let place = if t.tall {
-        Node { left: px(t.edge), top: px(UNDER), width: px(beside_wind(t)), ..row(0.0) }
+        Node { left: px(t.edge), top: px(UNDER), ..row(0.0) }
     } else {
-        Node { width: percent(100), top: px(low), padding: sides, justify_content: JustifyContent::Center, ..row(0.0) }
+        Node { width: percent(100), top: px(low), justify_content: JustifyContent::Center, ..row(0.0) }
     };
-    p.spawn((pinned(place), When(|s| s.h.lesson.is_some() && matches!(s.h.stage, Stage::Aim | Stage::Swing)))).with_children(
-        |p| {
+    let shown = When(|s| s.h.lesson.as_ref().is_some_and(|l| l.shown));
+    p.spawn((pinned(place), shown, UiTransform::default(), Aside::default())).with_children(|p| {
+        p.spawn((
+            Node { max_width: px(talk_width(t)), padding: UiRect::axes(px(18), px(13)), border_radius: round(22.0), ..row(15.0) },
+            paper(),
+            Talk,
+            Firm,
+        ))
+        .with_children(|p| {
             p.spawn((
-                Node { max_width: px(560), padding: UiRect::axes(px(18), px(13)), border_radius: round(22.0), ..row(15.0) },
-                paper(),
-                Firm,
+                Node {
+                    width: px(50),
+                    height: px(50),
+                    justify_content: JustifyContent::Center,
+                    border_radius: round(16.0),
+                    flex_shrink: 0.0,
+                    ..row(0.0)
+                },
+                BackgroundColor(hue(0x0F9C8F)),
+                Tint(|s| match s.h.lesson.as_ref().and_then(|l| l.good) {
+                    Some(true) => hue(s.t.good()),
+                    Some(false) => hue(CORAL),
+                    None => hue(0x0F9C8F),
+                }),
             ))
             .with_children(|p| {
-                p.spawn((
-                    Node {
-                        width: px(50),
-                        height: px(50),
-                        justify_content: JustifyContent::Center,
-                        border_radius: round(16.0),
-                        flex_shrink: 0.0,
-                        ..row(0.0)
-                    },
-                    slope(0x2FCDBF, 0x0F9C8F),
-                ))
-                .with_children(|p| {
-                    icon(p, t, Icon::Lesson, 31.0, Color::WHITE);
-                });
-                p.spawn(Node { flex_shrink: 1.0, ..col(2.0) }).with_children(|p| {
-                    let e = text(p, t, "", SMALL, Face::Heavy, hue(0x0B7C72));
-                    p.commands_mut()
-                        .entity(e)
-                        .insert(Words(|s| s.h.lesson.as_ref().map_or(String::new(), |l| format!("Lesson {} of {}", l.1, l.2))));
-                    let e = text(p, t, "", BODY + 1.0, Face::Semi, hue(INK));
-                    p.commands_mut().entity(e).insert(Words(|s| s.h.lesson.as_ref().map_or(String::new(), |l| l.0.clone())));
-                });
+                let e = icon(p, t, Icon::Lesson, 31.0, Color::WHITE);
+                p.commands_mut().entity(e).insert(Glyph(|s| match s.h.lesson.as_ref().and_then(|l| l.good) {
+                    Some(true) => Icon::Check,
+                    Some(false) => Icon::Replay,
+                    None => Icon::Lesson,
+                }));
             });
-        },
-    );
+            p.spawn(Node { flex_shrink: 1.0, min_width: px(0), ..col(2.0) }).with_children(|p| {
+                let e = text(p, t, "", SMALL, Face::Heavy, hue(0x0B7C72));
+                p.commands_mut().entity(e).insert(Words(|s| {
+                    let l = s.h.lesson.as_ref();
+                    l.map_or(String::new(), |l| format!("Lesson {} of {}", l.step, crate::play::lesson::STEPS))
+                }));
+                let e = text(p, t, "", BODY + 1.0, Face::Semi, hue(INK));
+                p.commands_mut().entity(e).insert(Words(|s| s.h.lesson.as_ref().map_or(String::new(), |l| l.text.clone())));
+            });
+        });
+    });
 }
 
 pub fn state_ink(t: &Theme, s: Link) -> u32 {
@@ -2542,7 +2555,8 @@ fn aside(
     rows.sort_by_key(|r| r.3);
     for (mut a, mut tr, kids, word) in rows {
         let Some((mut n, own)) = kids.first().and_then(|k| nodes.get_mut(*k).ok()) else { continue };
-        let words = if word { p.text.as_str() } else { hud.speech.as_ref().map_or("", |s| &s.1) };
+        let card = hud.lesson.as_ref().filter(|l| l.shown).map(|l| l.text.as_str());
+        let words = if word { p.text.as_str() } else { card.or(hud.speech.as_ref().map(|s| s.1.as_str())).unwrap_or_default() };
         if a.said != words || a.stage != Some(hud.stage) {
             *a = Aside { said: words.into(), stage: Some(hud.stage), fresh: 6, ..default() };
         }
@@ -2561,7 +2575,7 @@ fn aside(
         } else {
             // The next line may be as wide as it gets.
             let low = if t.tall { UNDER } else { low(&t) };
-            under = if own.is_empty() { 0.0 } else { low + size.y + 6.0 };
+            under = if own.is_empty() { under } else { low + size.y + 6.0 };
             if t.tall {
                 // In the sky over everybody's head.
                 if n.max_width != px(talk_width(&t)) {
@@ -2596,6 +2610,11 @@ fn aside(
             let half = if word { wide * share } else { size.x.min(most) } * 0.5;
             // No further than it has to.
             to.x = if right { (room.0 + half).max(middle) } else { (room.1 - half).min(middle) } - middle;
+            // In a narrow window there may be no room beside the face: a card stays on the screen all the same.
+            if card.is_some() && !word {
+                let most = (middle - half).max(0.0);
+                to.x = to.x.clamp(-most, most);
+            }
         }
         if !word && n.max_width != px(most) {
             n.max_width = px(most);

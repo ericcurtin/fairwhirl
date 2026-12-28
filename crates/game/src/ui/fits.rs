@@ -390,9 +390,13 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
     }
     round(&mut app, 1, 1, false, Mode::Lesson);
     let mut h = hud(Stage::Aim, logical, false, false);
-    h.lesson = Some(("Pull down until the bar reaches the yellow mark, then flick up through the ball.".into(), 2, 6));
-    app.insert_resource(h);
-    outside(&mut app, size, "lesson", &mut bad);
+    let long = "That was only a touch. Take the club back much further. Let's go on, you can come back to it.";
+    for (stage, good) in [(Stage::Aim, None), (Stage::Flight, None), (Stage::Rest, Some(false)), (Stage::Rest, Some(true))] {
+        h.stage = stage;
+        h.lesson = Some(crate::play::lesson::Card { text: long.into(), step: 2, good, shown: true });
+        app.insert_resource(h.clone());
+        outside(&mut app, size, &format!("lesson, {stage:?}"), &mut bad);
+    }
     for feat in [Size::Short, Size::Biggest] {
         let line = |a: &str| party::Line { title: a.into(), new: "262 yd".into(), old: "was 255 yd".into(), size: feat };
         let c = Cheer { who: Some(("Sam".into(), 2)), lines: vec![line("Longest drive"), line("New best on hole 18")] };
