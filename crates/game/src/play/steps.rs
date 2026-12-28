@@ -869,7 +869,9 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     if round.plan.mode != Mode::Lesson {
         // The ball's speed is certain at once.
         let at = desk.scene(g, round, measured.is_some());
-        let gain = desk.add(round, &Fact::Struck { club: g.club, speed: launch.speed, at });
+        // As it was measured, before the lie took its share.
+        let speed = measured.map_or(launch.speed, |r| r.launch.speed);
+        let gain = desk.add(round, &Fact::Struck { club: g.club, speed, at });
         desk.cheer(g, round, &gain.feats, moments);
     }
     if said == Contact::Perfect
@@ -1604,6 +1606,19 @@ mod tests {
                 assert!((l.speed / 58.3 - lie.feel().speed).abs() < 1e-12);
             }
         }
+    }
+
+    /// The fastest ball is the one that was measured, whatever the rough leaves of it.
+    #[test]
+    fn a_record_of_speed_is_the_measured_one() {
+        let mut a = app(true, None);
+        a.world_mut().resource_mut::<Game>().plays[0].lie = Surface::DeepRough;
+        real(&mut a, numbers(150.0, 13.0, 2600.0, 105.0));
+        to_rest(&mut a);
+        let kept = a.world().resource::<Profile>().progress.bests.sensor.ball_speed.unwrap();
+        assert!((kept - 150.0 * MPH).abs() < 1e-9, "{}", kept / MPH);
+        let flew = a.world().resource::<Game>().tape.clone().unwrap().live.launch.speed;
+        assert!(flew < 120.0 * MPH, "{}", flew / MPH);
     }
 
     /// A real putt slides first, so it needs more speed than one on the screen.
