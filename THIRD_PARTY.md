@@ -115,7 +115,6 @@ Assets are not in this repository. Each one is listed with its source, author, l
 | bevy_sprite_render | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_state | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_tasks | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
-| bevy_text | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_time | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_transform | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
 | bevy_ui | 0.20.1 | MIT OR Apache-2.0 | https://github.com/bevyengine/bevy |
