@@ -180,7 +180,7 @@ def slope(g, pts, soffit="paint:trim", amp=.055, thick=.07):
 
 def cap(g, a, b, r=.13, up=(0, 0, 1)):
     """Row of half-round tiles from low point a to high point b."""
-    a, b = V(a), V(b); d = b - a; L = d.length; d.normalize(); s = d.cross(V(up)).normalized(); w = s.cross(d); n = 1 if g.far else max(1, round(L / .42)); k = 3 if g.far else 6
+    a, b = V(a), V(b); d = b - a; L = d.length; d.normalize(); s = d.cross(V(up)).normalized(); w = s.cross(d); n = 1 if g.far else max(1, round(L / .42)); k = getattr(g, "ridge", 3) if g.far else 6
     for i in range(n):
         p0, p1 = a + d * L * i / n, a + d * (L * (i + 1) / n + (0 if g.far else .03)); r0, r1 = (r, r) if g.far else (r * 1.1, r * .9)
         ring = lambda p, q: [(p + (s * math.cos(t) + w * math.sin(t)) * q, (s * math.cos(t) + w * math.sin(t))) for t in (pi * j / k for j in range(k + 1))]

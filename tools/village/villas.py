@@ -62,7 +62,7 @@ def panes(g, L, h, ops, m):
     for o in ops:
         if o in deep: continue
         if o.get("arch"):
-            for e, y, m_ in ((.14, -.03, "paint:trim"), (0, -.07, "paint:dark")): g.poly([(x, y, z) for x, z in outline(dict(o, seg=4), e)], m_)
+            for e, y, m_ in ((.14, -.03, "paint:trim"), (0, -.07, "paint:dark")): g.poly([(x, y, z) for x, z in outline(dict(o, seg=4), e)], m_) if e == 0 or L < 24 else None
             continue
         a, b, z0, z1 = o["x"] - o["w"] / 2, o["x"] + o["w"] / 2, o["z"], o["z"] + o["h"]; e = .16; g.quad((a - e, -.03, z0 - e), (b + e, -.03, z0 - e), (b + e, -.03, z1 + e), (a - e, -.03, z1 + e), o.get("trim") or "paint:trim"); g.quad((a, -.07, z0), (b, -.07, z0), (b, -.07, z1), (a, -.07, z1), o.get("pane", "paint:french" if o.get("kind") == "french" else "paint:win_white"))
         for q in (a - o["w"] / 2 - .05, b + .05) if o.get("sh") else (): g.quad((q, -.07, z0), (q + o["w"] / 2, -.07, z0), (q + o["w"] / 2, -.07, z1), (q, -.07, z1), "paint:shutter_" + o["sh"])
@@ -150,7 +150,7 @@ def villa_d(g):
     """Very large, peach walls and clay tiles: a U round a court with arcades. 41 x 25."""
     m = C("peach"); W = [dict(at=(-20.5, 3, 20.5, 12.5), h=3.5, own={"f": [dict(o, x=o["x"] + 8.5) for o in arcade(24, 7, 2.2, 2.7)]}), dict(at=(-20.5, -12.5, -11.5, 12.5), h=3.5), dict(at=(12.5, -9.5, 20.5, 12.5), h=3.5), dict(at=(-5, 4, 7, 13), h=6.5), dict(at=(-20, 2, -12, 10), h=6.5)]
     villa(g, W, m, sh="brown", oe=.85); stack(g, 10.4, 8.5, 6.9, mat=m); stack(g, -8.2, 8.4, 6.9, mat=m); stack(g, 20.7, -2, 6.3, 1.0, 1.8, m)
-    yard(g, (-11.5, -9.2), (12.5, -9.2), 1.2, mat=m, gate=12); terrace(g, -11.5, -9, 12.5, 3); g.lathe([(2.0, .1), (2.0, .55), (1.7, .55), (1.7, .4), (.3, .4), (.25, 1.3), (.8, 1.4), (0, 1.5)], 8 if g.far else 14, "paint:trim")
+    yard(g, (-11.5, -9.2), (12.5, -9.2), 1.2, mat=m, gate=12); terrace(g, -11.5, -9, 12.5, 3); g.lathe([(2.0, .1), (2.0, .55), (0, .5)] if g.far else [(2.0, .1), (2.0, .55), (1.7, .55), (1.7, .4), (.3, .4), (.25, 1.3), (.8, 1.4), (0, 1.5)], 6 if g.far else 14, "paint:trim")
 
 @piece
 def villa_e(g):
@@ -190,7 +190,7 @@ def main():
     for n in P:
         if ONLY and n not in ONLY: continue
         for far in (False, True):
-            clear(); setup(TEXD, col, "" if far else "_s"); Geo.tiny = far; g = Geo(sum(map(ord, n)), far=far); g.clay = {"villa_a": "b4a8a2", "villa_b": "a29088", "villa_d": "c2b4aa"}.get(n, "aa9c94"); P[n](g); f = n + "_lod1" if far else n
+            clear(); setup(TEXD, col, "" if far else "_s"); Geo.tiny = far; g = Geo(sum(map(ord, n)), far=far); g.ridge = 2 if far else 3; g.clay = {"villa_a": "b4a8a2", "villa_b": "a29088", "villa_d": "c2b4aa"}.get(n, "aa9c94"); P[n](g); f = n + "_lod1" if far else n
             ob = mesh("lod1" if far else n, distant(seen(g.p)) if far else seen(g.p, 90), ao=5 if far else 3, rays=32, ground=False, ao_floor=.3); Geo.tiny = False
             export(OUT + f + ".glb", [ob]); d = ob.dimensions; print("PIECE", f, tris(ob), [round(d[0], 1), round(d[2], 1), round(d[1], 1)], [m.name for m in ob.data.materials], flush=True)
 if __name__ == "__main__": main()
