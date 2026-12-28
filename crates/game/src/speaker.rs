@@ -2,6 +2,10 @@
 //! Plays the sounds of the game with the engine's own player. Sea, wind, birds, people and music go on
 //! all the time, so they are mixed here into one sound: six of them, each with its own way through
 //! the player, took a fifth of a processor of a phone.
+//!
+//! The engine opens a sound in the middle of the picture in which it starts. That takes a phone 10 ms or more for
+//! each, and a stroke starts several: the picture of the impact was late every time. So nothing is opened there:
+//! short sounds are unpacked once at the start, and longer ones by a thread of their own.
 
 use crate::{
     audio::{self, Hush, Loop, Sound},
@@ -14,11 +18,12 @@ use bevy::{
 };
 use lewton::{inside_ogg::OggStreamReader, samples::InterleavedSamples};
 use std::{
+    collections::VecDeque,
     io::Cursor,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU32, Ordering::Relaxed},
-        mpsc::{Receiver, sync_channel},
+        mpsc::{Receiver, TryRecvError, sync_channel},
     },
     time::Duration,
 };
@@ -28,9 +33,13 @@ pub struct SpeakerPlugin;
 impl Plugin for SpeakerPlugin {
     fn build(&self, app: &mut App) {
         app.add_audio_source::<Bed>()
+            .add_audio_source::<Short>()
+            .add_audio_source::<Long>()
             .init_resource::<Files>()
+            .init_resource::<Unpacked>()
             .init_resource::<New>()
             .add_systems(Startup, load)
+            .add_systems(Update, unpack)
             .add_systems(PreUpdate, hush.after(away::turn).run_if(resource_changed::<Hush>))
             // The engine starts sounds after the transforms. What is faded out must be gone by then.
             .add_systems(PostUpdate, (once, begin, follow).chain().after(audio::fade).before(TransformSystems::Propagate));
@@ -51,11 +60,196 @@ fn load(
     commands.spawn(AudioPlayer(beds.add(Bed(new.clone()))));
 }
 
-fn once(mut commands: Commands, files: Res<Files>, mut news: MessageReader<Sound>) {
+fn once(
+    mut commands: Commands,
+    (files, sources): (Res<Files>, Res<Assets<AudioSource>>),
+    unpacked: Res<Unpacked>,
+    mut long: ResMut<Assets<Long>>,
+    mut news: MessageReader<Sound>,
+) {
     for s in news.read() {
-        let Some(h) = files.0.get(&s.file) else { continue };
-        let volume = Volume::Linear(s.volume);
-        commands.spawn((AudioPlayer(h.clone()), PlaybackSettings { volume, speed: s.speed, ..PlaybackSettings::DESPAWN }));
+        let how = PlaybackSettings { volume: Volume::Linear(s.volume), speed: s.speed, ..PlaybackSettings::DESPAWN };
+        if let Some(h) = unpacked.all.get(&s.file) {
+            commands.spawn((AudioPlayer(h.clone()), how));
+        } else if let Some(source) = files.0.get(&s.file).and_then(|h| sources.get(h)) {
+            commands.spawn((AudioPlayer(long.add(Long(source.clone()))), how));
+        }
+    }
+}
+
+/// Files up to this many seconds are unpacked at the start. All of them together take 8 MB.
+const SHORT: f32 = 1.25;
+
+/// As the engine unpacks them, so that every sample is the same.
+type Samples = InterleavedSamples<f32>;
+
+/// Channels, samples a second and seconds, as the first and the last page of the file have them.
+fn shape(file: &[u8]) -> Option<(ChannelCount, SampleRate, f32)> {
+    let first = file.windows(7).take(256).position(|w| w == b"\x01vorbis")?;
+    let channels = ChannelCount::new(*file.get(first + 11)? as u16)?;
+    let rate = u32::from_le_bytes(file.get(first + 12..first + 16)?.try_into().ok()?);
+    let last = file.windows(4).rposition(|w| w == b"OggS")?;
+    let samples = u64::from_le_bytes(file.get(last + 6..last + 14)?.try_into().ok()?);
+    Some((channels, SampleRate::new(rate)?, samples as f32 / rate as f32))
+}
+
+/// A sound that is ready.
+#[derive(Asset, TypePath, Clone)]
+struct Short {
+    samples: Arc<[f32]>,
+    channels: ChannelCount,
+    rate: SampleRate,
+}
+
+impl Short {
+    fn new(source: AudioSource) -> Option<Self> {
+        let (channels, rate, _) = shape(&source.bytes)?;
+        let (mut file, mut all) = (OggStreamReader::new(Cursor::new(source)).ok()?, vec![]);
+        while let Ok(Some(p)) = file.read_dec_packet_generic::<Samples>() {
+            all.extend(p.samples);
+        }
+        Some(Self { samples: all.into(), channels, rate })
+    }
+}
+
+#[derive(Resource, Default)]
+struct Unpacked {
+    all: HashMap<String, Handle<Short>>,
+    /// What the thread has finished. Nothing before it has begun.
+    done: Option<Arc<Mutex<Vec<(String, Short)>>>>,
+}
+
+/// Unpacks the short ones beside the game, once all files are there.
+fn unpack(files: Res<Files>, sources: Res<Assets<AudioSource>>, mut to: ResMut<Unpacked>, mut shorts: ResMut<Assets<Short>>) {
+    if let Some(done) = &to.done {
+        if Arc::strong_count(done) == 1 && done.lock().is_ok_and(|d| d.is_empty()) {
+            return;
+        }
+        let new = std::mem::take(&mut *done.lock().unwrap_or_else(|e| e.into_inner()));
+        to.all.extend(new.into_iter().map(|(name, s)| (name, shorts.add(s))));
+        return;
+    }
+    let all: Option<Vec<_>> = files.0.iter().map(|(name, h)| Some((name.clone(), sources.get(h)?.clone()))).collect();
+    let Some(mut all) = all else { return };
+    all.retain(|(_, s)| shape(&s.bytes).is_some_and(|s| s.2 <= SHORT));
+    let done = Arc::new(Mutex::new(vec![]));
+    to.done = Some(done.clone());
+    let work = move || {
+        for (name, source) in all {
+            if let Some(s) = Short::new(source) {
+                done.lock().unwrap_or_else(|e| e.into_inner()).push((name, s));
+            }
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("unpack".into()).spawn(work) {
+        error!("no thread for the short sounds: {e}");
+    }
+}
+
+impl Decodable for Short {
+    type Decoder = Ready;
+
+    fn decoder(&self) -> Ready {
+        Ready { sound: self.clone(), at: 0 }
+    }
+}
+
+struct Ready {
+    sound: Short,
+    at: usize,
+}
+
+impl Iterator for Ready {
+    type Item = f32;
+
+    #[inline]
+    fn next(&mut self) -> Option<f32> {
+        self.at += 1;
+        self.sound.samples.get(self.at - 1).copied()
+    }
+}
+
+impl Source for Ready {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        self.sound.channels
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.sound.rate
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// A sound that a thread of its own unpacks while it plays.
+#[derive(Asset, TypePath, Clone)]
+struct Long(AudioSource);
+
+impl Decodable for Long {
+    type Decoder = Coming;
+
+    fn decoder(&self) -> Coming {
+        let (send, parts) = sync_channel(16);
+        let source = self.0.clone();
+        let (channels, rate, _) =
+            shape(&source.bytes).unwrap_or(const { (ChannelCount::new(2).unwrap(), SampleRate::new(RATE).unwrap(), 0.0) });
+        let work = move || {
+            let Ok(mut file) = OggStreamReader::new(Cursor::new(source)) else { return };
+            while let Ok(Some(p)) = file.read_dec_packet_generic::<Samples>() {
+                if send.send(p.samples).is_err() {
+                    return;
+                }
+            }
+        };
+        if let Err(e) = std::thread::Builder::new().name("sound once".into()).spawn(work) {
+            error!("no thread for a sound: {e}");
+        }
+        Coming { parts, part: vec![], at: 0, channels, rate }
+    }
+}
+
+struct Coming {
+    parts: Receiver<Vec<f32>>,
+    part: Vec<f32>,
+    at: usize,
+    channels: ChannelCount,
+    rate: SampleRate,
+}
+
+impl Iterator for Coming {
+    type Item = f32;
+
+    #[inline]
+    fn next(&mut self) -> Option<f32> {
+        while self.at == self.part.len() {
+            self.part = match self.parts.try_recv() {
+                Ok(p) => p,
+                // Until the thread has opened the file, a millisecond or so of silence at a time.
+                Err(TryRecvError::Empty) => vec![0.0; 64 * self.channels.get() as usize],
+                Err(TryRecvError::Disconnected) => return None,
+            };
+            self.at = 0;
+        }
+        self.at += 1;
+        Some(self.part[self.at - 1])
+    }
+}
+
+impl Source for Coming {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        self.channels
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.rate
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
     }
 }
 
@@ -73,13 +267,8 @@ fn begin(
     for (e, l) in &waiting {
         let Some(source) = files.0.get(&l.file).and_then(|h| sources.get(h)) else { continue };
         let loud = Arc::new(AtomicU32::new(l.volume.to_bits()));
-        match Track::new(source.clone(), loud.clone()) {
-            Some(t) => new.0.lock().unwrap_or_else(|e| e.into_inner()).push(t),
-            None => warn!("{} does not play, it needs two channels at {RATE} Hz", l.file),
-        }
+        new.0.lock().unwrap_or_else(|e| e.into_inner()).push_back((source.clone(), loud.clone()));
         commands.entity(e).insert(Loud(loud));
-        // To open one takes a phone half a picture.
-        break;
     }
 }
 
@@ -94,9 +283,9 @@ fn hush(hush: Res<Hush>, all: Query<&AudioSink>) {
 /// All files that go on have this many samples a second, and two channels.
 const RATE: u32 = 44100;
 
-/// Tracks on their way to the mixer.
+/// Files on their way to the mixer, and how loud they are.
 #[derive(Resource, Clone, Default)]
-struct New(Arc<Mutex<Vec<Track>>>);
+struct New(Arc<Mutex<VecDeque<(AudioSource, Arc<AtomicU32>)>>>);
 
 /// All sounds that go on, as one.
 #[derive(Asset, TypePath, Clone)]
@@ -195,7 +384,14 @@ impl Track {
 
 /// The next block of all tracks together. Those that are over leave.
 fn mixed(new: &New, all: &mut Vec<Track>) -> Vec<f32> {
-    all.append(&mut new.0.lock().unwrap_or_else(|e| e.into_inner()));
+    // One for each block: to open it takes a phone 10 ms, and there are only so many blocks ahead.
+    let next = new.0.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
+    if let Some((source, loud)) = next {
+        match Track::new(source, loud) {
+            Some(t) => all.push(t),
+            None => warn!("a lasting sound does not play, it needs two channels at {RATE} Hz"),
+        }
+    }
     let mut out = vec![0.0; BLOCK];
     all.retain_mut(|t| t.mix(&mut out));
     out
@@ -247,7 +443,7 @@ mod tests {
         // Only where the bundle is there.
         let Ok(bytes) = std::fs::read(file) else { return };
         let (loud, new) = (Arc::new(AtomicU32::new(1f32.to_bits())), New::default());
-        new.0.lock().unwrap().push(Track::new(AudioSource { bytes: bytes.into() }, loud.clone()).unwrap());
+        new.0.lock().unwrap().push_back((AudioSource { bytes: bytes.into() }, loud.clone()));
         let mut all = vec![];
         let mut next = |n: usize| (0..n).flat_map(|_| mixed(&new, &mut all)).collect::<Vec<_>>();
         // It lasts 24 seconds.
@@ -260,5 +456,35 @@ mod tests {
         drop(loud);
         next(1);
         assert!(all.is_empty());
+    }
+
+    #[test]
+    fn a_sound_is_the_same_whoever_unpacks_it() {
+        for file in bundle::list("sound", ".ogg") {
+            let Ok(bytes) = std::fs::read(std::path::Path::new(&bundle::folder()).join(&file)) else { continue };
+            let source = AudioSource { bytes: bytes.into() };
+            let Some((channels, rate, seconds)) = shape(&source.bytes) else { panic!("{file} has no shape") };
+            if seconds > 10.0 {
+                continue;
+            }
+            let engine = source.decoder();
+            assert_eq!((engine.channels(), engine.sample_rate()), (channels, rate), "{file}");
+            let engine: Vec<f32> = engine.collect();
+            let short: Vec<f32> = Short::new(source.clone()).unwrap().decoder().collect();
+            assert!((short.len() as f32 / rate.get() as f32 / channels.get() as f32 - seconds).abs() < 0.05, "{file}");
+            assert!(short == engine, "{file}: {} and {} samples", short.len(), engine.len());
+            // Silence comes first, as long as the thread needs.
+            let long = Long(source).decoder();
+            let mut at = 0;
+            for s in long {
+                if at < engine.len() && s == engine[at] {
+                    at += 1;
+                } else {
+                    assert!(s == 0.0, "{file} at {at}");
+                    std::thread::sleep(Duration::from_micros(20));
+                }
+            }
+            assert_eq!(at, engine.len(), "{file}");
+        }
     }
 }
