@@ -1059,6 +1059,48 @@ fn a_round_with_real_balls_is_carried_on_with() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+/// The putter is in the hand and the line leads to the hole, though nobody walked up to this ball.
+#[test]
+fn a_round_that_ended_on_the_green_goes_on_with_a_putt() {
+    let root = std::env::temp_dir().join(format!("fairwhirl-putt-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let (first, second) = (root.join("a"), root.join("b"));
+    let mut app = started(&first);
+    app.insert_resource(Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), taught: true, ..default() });
+    let players = vec![Seat { who: 5, golfer: "juno".into() }];
+    app.insert_resource(Plan { course: 0, first: 2, holes: 3, players, mode: Mode::Stroke, seed: 7 });
+    go(&mut app, Screen::Play);
+    order(&mut app, "play");
+    let putts =
+        |app: &App| app.world().get_resource::<Game>().is_some_and(|g| g.stage == Stage::Aim && g.plays[0].lie == Surface::Green);
+    let until = |app: &mut App, there: &dyn Fn(&App) -> bool| {
+        for _ in 0..30_000 {
+            if there(app) {
+                return;
+            }
+            app.update();
+        }
+        panic!("never came there");
+    };
+    until(&mut app, &putts);
+    app.update();
+    written(&app, &first);
+    copy(&first, &second);
+    let was = app.world().resource::<Game>().plays[0].clone();
+    drop(app);
+    let mut app = started(&second);
+    order(&mut app, "go Carry on");
+    until(&mut app, &|app| app.world().get_resource::<Game>().is_some_and(|g| g.stage == Stage::Aim));
+    let g = app.world().resource::<Game>();
+    let now = &g.plays[0];
+    assert_eq!((now.lie, now.strokes, g.club), (Surface::Green, was.strokes, Club::Putter));
+    assert!(now.ball.distance(was.ball) < 0.01, "{} became {}", was.ball, now.ball);
+    let to = g.map.pin - glam::DVec2::new(now.ball.x, now.ball.z);
+    let off = (g.heading - to.x.atan2(-to.y)).sin().abs();
+    assert!(off < 0.35, "aims {:.0} degrees past the hole", off.asin().to_degrees());
+    std::fs::remove_dir_all(&root).ok();
+}
+
 /// A phone ends the game whenever it likes. What it had on the disk is enough to go on.
 #[test]
 fn a_round_survives_the_end_of_the_program_at_any_moment() {

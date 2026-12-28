@@ -765,7 +765,13 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
             goes_round(d, own, g.clock - 1.0, |d, own, t| moved(reaction(g, turn, left, d.tall, t, d.aspect), own))
         }
     };
+    // A look back at whoever has something to say while the ball flies.
+    let says = cut::flight(style, g, turn, round.hole).filter(|(_, u)| !calm && !round.with_sensor && cut::back(*u));
     let (kind, want, speed) = match g.stage {
+        Stage::Flight if says.is_some() => {
+            let own = goes_along(d, stand(g, turn, left), 1.0);
+            (Kind::Aside, moved(reaction(g, turn, left, d.tall, 0.0, d.aspect), own), 0.0)
+        }
         _ if gone && d.aside.is_some() => (Kind::Aside, d.aside.unwrap_or(d.now), 0.0),
         Stage::Flyover if calm => (Kind::Address, base, 0.0),
         Stage::Flyover => (Kind::Fly, flyover(&g.map, g.clock / 7.4, base), 0.0),
