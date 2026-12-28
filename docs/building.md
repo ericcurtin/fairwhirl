@@ -35,12 +35,14 @@ The game fills the screen. F11 or Alt+Enter (Control+Command+F on macOS) switch 
 
 ### Handheld mode
 
-`--handheld`, or "Handheld" under Settings, Picture, is for small computers held in the hand: 1280x720, at most 30 frames a second at an even pace, the simplest picture and little memory. It changes no other setting. With small pictures beside the usual ones it needs less memory still and starts sooner:
+`--handheld`, or "Handheld" under Settings, Picture, is for small computers held in the hand: 1280x720, at most 30 frames a second at an even pace, the simplest picture and little memory. It changes no other setting. With small pictures beside the usual ones it needs less memory still and starts sooner, if the graphics can read ASTC:
 
 ```sh
 cargo xtask phone assets assets-small
 cargo run --release -- --handheld
 ```
+
+Packing takes some ten minutes the first time. What was made is kept in `target/phone-kept`, or in the folder that `FAIRWHIRL_KEPT` names, and only what has changed is made again.
 
 That bundle also holds the shaders of the lowest quality, finished as SPIR-V, because composing them takes a phone ten seconds. `crates/game/shaders.txt` lists them. After a change to materials, cameras or anything else that makes new variants, write the list again; the log says `not finished while packing` for each one that is missing. The game makes those itself, only later.
 

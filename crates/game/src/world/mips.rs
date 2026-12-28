@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Mip levels for loaded pictures, so distant surfaces do not sparkle.
 
-use crate::handheld;
+use crate::{handheld, studio::Args};
 use bevy::{
     asset::{
         AssetLoader, LoadContext, RenderAssetUsages,
@@ -205,6 +205,12 @@ pub fn blocks(can: Option<&CompressedImageFormatSupport>) -> bool {
     can.is_some_and(|c| c.0.contains(CompressedImageFormats::ASTC_LDR))
 }
 
+const NO_BLOCKS: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
+    "The graphics of this device cannot show the pictures of Fairwhirl, so the game does not run on it."
+} else {
+    "The graphics of this computer cannot show the small pictures for phones. Remove the folder assets-small, and Fairwhirl takes the usual ones."
+};
+
 pub struct MipsPlugin;
 
 impl Plugin for MipsPlugin {
@@ -216,6 +222,15 @@ impl Plugin for MipsPlugin {
     }
     fn finish(&self, app: &mut App) {
         let blocks = blocks(app.world().get_resource());
+        // Fewer than one phone in a thousand. What reads the blocks here knows only those of our own packer.
+        if crate::bundle::phone() && !blocks {
+            let why = "the graphics cannot read ASTC";
+            if app.world().get_resource::<Args>().is_none_or(Args::alone) {
+                warn!("{why}: many pictures are wrong");
+            } else {
+                crate::crash::unfit(why, NO_BLOCKS);
+            }
+        }
         app.register_asset_loader(Pictures { plain: ImageLoader::new(CompressedImageFormats::NONE), blocks });
     }
 }

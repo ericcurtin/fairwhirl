@@ -139,6 +139,13 @@ pub fn guard() {
     }));
 }
 
+/// The device can never run the game, which is known before anything is shown.
+pub fn unfit(why: &str, text: &str) -> ! {
+    note(&why);
+    say(text);
+    std::process::exit(1)
+}
+
 /// The graphics card refused something for good. The picture stands still from here on, so a
 /// message says why, and the game ends when it was read. Asked again for every picture.
 fn stopped(error: &RenderError, main: &mut World, _: &mut World) -> RenderErrorPolicy {
