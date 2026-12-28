@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: Apache-2.0
+# Written by tools/nature/west_sources.py. Everything here is CC0-1.0.
+
+[[file]]
+path = "plants/coastpine_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/coastpine_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/coastscrub_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/coastscrub_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/iceplant_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/iceplant_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/impostors_west.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_impostors.py"
+
+[[file]]
+path = "plants/impostors_west_n.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_impostors.py"
+
+[[file]]
+path = "plants/tex/coastpine_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_cards.py"
+
+[[file]]
+path = "plants/tex/coastscrub_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_cards.py"
+
+[[file]]
+path = "plants/tex/darkpine_bark_c.jpg"
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/pine_bark"]
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/tex/darkpine_bark_n.jpg"
+author = "Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/pine_bark"]
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/tex/iceplant_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_cards.py"
+
+[[file]]
+path = "plants/tex/silver_bark_c.jpg"
+author = "Dario Barresi, Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/bark_willow"]
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/tex/silver_bark_n.jpg"
+author = "Dario Barresi, Dimitrios Savva"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/bark_willow"]
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/tex/windcypress_leaves.png"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_cards.py"
+
+[[file]]
+path = "plants/windcypress_a.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/windcypress_b.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"
+
+[[file]]
+path = "plants/windcypress_c.glb"
+author = "Fairwhirl contributors"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/nature/west_plants.py"

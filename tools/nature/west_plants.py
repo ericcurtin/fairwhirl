@@ -128,7 +128,7 @@ def windcypress(v):
         dead = [([[-1.2, 4.6, -1.2], [-3.0, 5.8, -1.0], [-4.4, 5.9, -1.8], [-5.8, 6.8, -1.6]], 0.12), ([[0.0, 4.4, 0.4], [-1.2, 5.2, 2.0], [-1.8, 5.5, 3.6], [-2.6, 6.4, 4.8]], 0.11)]
         grown("windcypress_b", "windcypress", "silver", stems, plates, 0.60, 860, 1.10, 265, dead=dead, k_ao=0.26, under=0.14, **look)
     else:
-        # the old one on the rock: one heavy trunk thrown over by the wind, few torn tables, much bare wood
+        # for the edge of cliffs: one heavy trunk thrown over by the wind, few torn tables, much bare wood
         stems = [([[0, -0.5, 0], [-0.25, 0.9, 0.1], [0.5, 2.3, 0.25], [1.5, 4.1, -0.1], [3.4, 6.2, 0.1], [4.6, 7.4, -0.2]], 1.0),
                  ([[-0.15, 0.4, 0.05], [-0.1, 1.9, 0.7], [0.1, 3.8, 1.3], [0.9, 6.0, 1.5]], 0.56)]
         plates = tables([(8, 8.5, 3.0, 4.6, 2.4, 1.25, 0.0), (5, 6.7, 5.2, 3.0, 2.8, 1.05, 0.35), (2, 5.0, 6.8, 1.2, 1.7, 0.80, 0.5)], r, 0.26)
