@@ -90,6 +90,10 @@ pub struct GroundArt {
     pub reliefs: Handle<Image>,
     pub noise: Handle<Image>,
     pub ready: bool,
+    /// The course cannot do without any of them. Otherwise plain ground stands in for a lost one.
+    strict: bool,
+    /// The file of the first picture that could not be read.
+    pub lost: Option<String>,
     /// Layers that are being made, by their place.
     work: Vec<(usize, Task<Option<[Vec<u8>; 2]>>)>,
     /// All layers one behind the other, as far as they are made.
@@ -102,13 +106,20 @@ impl GroundArt {
     pub fn asked(&self) -> bool {
         !self.names.is_empty()
     }
+    /// Plain ground is drawn where a picture is lost.
+    pub fn stands_in(&self) -> bool {
+        !self.strict
+    }
     /// Asks for the pictures of a course, unless they are here already.
-    pub fn want(&mut self, server: &AssetServer, names: &[String]) {
-        if self.names == names {
+    pub fn want(&mut self, server: &AssetServer, names: &[String], strict: bool) {
+        self.strict = strict;
+        if self.names == names && self.lost.is_none() {
             return;
         }
+        self.lost = None;
         (self.names, self.parts, self.ready) = (names.to_vec(), vec![], false);
         (self.work, self.stacks, self.pile) = (vec![], default(), None);
+        (self.colours, self.reliefs) = default();
         self.noise = server.load("ground/noise.png");
         self.ask(server);
     }
@@ -127,9 +138,30 @@ impl GroundArt {
             self.parts.push(kinds.iter().map(load).collect());
         }
     }
+    /// Whether all of these are there or never will be. Notes the file of one that is lost.
+    fn come<'a>(&mut self, server: &AssetServer, images: &Assets<Image>, all: impl Iterator<Item = &'a Handle<Image>>) -> bool {
+        let mut all_here = true;
+        for h in all.filter(|h| !images.contains(*h)) {
+            if server.load_state(h).is_failed() {
+                self.lost.get_or_insert_with(|| h.path().map_or_else(String::new, |p| p.to_string()));
+            } else {
+                all_here = false;
+            }
+        }
+        all_here
+    }
     /// Packs each layer as soon as its pictures have arrived, on other threads.
     pub fn pack(&mut self, server: &AssetServer, images: &mut Assets<Image>, size: usize, aniso: u16) {
         if self.ready || self.names.is_empty() {
+            return;
+        }
+        let (parts, noise) = (self.parts.clone(), self.noise.clone());
+        let even = self.come(server, images, [&noise].into_iter());
+        if self.lost.is_some() && !images.contains(&noise) && even {
+            _ = images.insert(&noise, plain(PLAIN[1]));
+        }
+        let here: Vec<bool> = parts.iter().map(|p| self.come(server, images, p.iter())).collect();
+        if self.strict && self.lost.is_some() {
             return;
         }
         if crate::bundle::phone() {
@@ -140,7 +172,7 @@ impl GroundArt {
                 }
                 return;
             }
-            if !self.parts.iter().flatten().chain([&self.noise]).all(|h| images.contains(h)) {
+            if !even || here.contains(&false) {
                 return;
             }
             // Two layers may share a picture.
@@ -154,7 +186,7 @@ impl GroundArt {
             return;
         }
         for k in 0..self.parts.len() {
-            if self.parts[k].is_empty() || !self.parts[k].iter().all(|h| images.contains(h)) {
+            if self.parts[k].is_empty() || !here[k] {
                 continue;
             }
             let own = std::mem::take(&mut self.parts[k]);
@@ -163,7 +195,8 @@ impl GroundArt {
                 if shared { images.get(h).cloned() } else { images.remove(h) }
             };
             let art: Vec<_> = own.iter().map(&mut get).collect();
-            self.work.push((k, AsyncComputeTaskPool::get().spawn(async move { layer(art, size) })));
+            let make = move || layer(art, size).or_else(|| Some(PLAIN.map(|c| levels(c.repeat(size * size), size))));
+            self.work.push((k, AsyncComputeTaskPool::get().spawn(async move { make() })));
         }
         let mut failed = false;
         let stacks = &mut self.stacks;
@@ -189,6 +222,14 @@ impl GroundArt {
             self.ready = true;
         }
     }
+}
+
+/// Colour and relief of the ground where its pictures are lost.
+const PLAIN: [[u8; 4]; 2] = [[112, 124, 72, 255], [128, 128, 235, 235]];
+
+fn plain(c: [u8; 4]) -> Image {
+    let size = Extent3d { width: 1, height: 1, depth_or_array_layers: 1 };
+    Image::new(size, TextureDimension::D2, c.to_vec(), TextureFormat::Rgba8Unorm, RenderAssetUsages::RENDER_WORLD)
 }
 
 /// The colours of a layer with their smaller levels, and the same for its relief.
@@ -224,12 +265,14 @@ fn array(data: Vec<u8>, size: usize, format: TextureFormat, aniso: u16) -> Image
 
 /// Pictures of the bundle for phones as they are, one behind the other.
 fn stack<'a>(layers: impl Iterator<Item = Option<&'a Image>>, aniso: u16) -> Image {
+    let layers: Vec<_> = layers.collect();
     let mut out: Option<Image> = None;
-    for l in layers {
-        let Some(data) = l.and_then(|l| l.data.as_ref()) else {
-            error!("some ground pictures could not be read");
-            return Image::default();
-        };
+    // Any other layer stands in for a lost one.
+    let Some(spare) = layers.iter().flatten().find(|l| l.data.is_some()).copied() else {
+        return array(PLAIN[0].repeat(LAYERS.len()), 1, TextureFormat::Rgba8Unorm, 1);
+    };
+    for l in layers.into_iter().map(|l| l.filter(|l| l.data.is_some()).or(Some(spare))) {
+        let Some(data) = l.and_then(|l| l.data.as_ref()) else { continue };
         match (&mut out, l) {
             (None, Some(l)) => out = Some(l.clone()),
             (Some(Image { data: Some(all), .. }), _) if all.len().is_multiple_of(data.len()) => all.extend_from_slice(data),
@@ -884,6 +927,40 @@ impl LandParts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Fetches the ground of a course from an empty bundle until something is known.
+    fn from_nothing(strict: bool) -> (bool, Option<String>) {
+        let empty = std::env::temp_dir().join(format!("fairwhirl-empty-{strict}-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let mut app = App::new();
+        let files = AssetPlugin { file_path: empty.to_string_lossy().into_owned(), ..default() };
+        app.add_plugins((MinimalPlugins, files, bevy::image::ImagePlugin::default())).init_resource::<GroundArt>();
+        let names: Vec<String> = LAYERS.iter().map(|l| l.to_string()).collect();
+        app.add_systems(Update, move |mut a: ResMut<GroundArt>, server: Res<AssetServer>, mut images: ResMut<Assets<Image>>| {
+            if !a.asked() {
+                a.want(&server, &names, strict);
+            }
+            a.pack(&server, &mut images, 8, 1);
+        });
+        let begin = std::time::Instant::now();
+        let known = |a: &GroundArt| a.ready || strict && a.lost.is_some();
+        while !known(app.world().resource::<GroundArt>()) && begin.elapsed().as_secs() < 30 {
+            app.update();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        std::fs::remove_dir_all(&empty).ok();
+        let a = app.world().resource::<GroundArt>();
+        (a.ready, a.lost.clone())
+    }
+
+    /// A picture that is missing is told, and nobody waits for it for ever.
+    #[test]
+    fn a_lost_picture_is_told() {
+        let (ready, lost) = from_nothing(true);
+        assert!(!ready && lost.is_some_and(|f| f.starts_with("ground/")));
+        let (ready, lost) = from_nothing(false);
+        assert!(ready && lost.is_some(), "plain ground stands in");
+    }
 
     /// Where the fine land ends, the far land begins at the same height, on cliffs too.
     #[test]

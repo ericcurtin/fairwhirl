@@ -65,7 +65,15 @@ struct Made {
 }
 
 #[derive(Resource)]
-struct Making(Task<Made>);
+struct Making(Task<Result<Made, String>>);
+
+/// Why the hole that was asked for never comes, or what is wrong with it, for the player to read.
+#[derive(Resource, Clone, Debug)]
+pub struct Missing {
+    pub why: String,
+    /// Something stands in for what is lost, and one can play.
+    pub playable: bool,
+}
 
 /// Light panoramas, kept because the light cube is made from them.
 #[derive(Resource)]
@@ -171,19 +179,35 @@ fn stock(
     mut art: ResMut<land::GroundArt>,
     mut ready: ResMut<Ready>,
     mut now: Local<Option<usize>>,
+    mut commands: Commands,
 ) {
     let course = order.map(|o| o.course).or(soon.map(|s| s.0)).unwrap_or(0);
     // The pictures of the ground are gone after a rest in the background.
     if *now == Some(course) && art.asked() {
         return;
     }
-    *now = Some(course);
+    // Two courses together need a quarter of a gigabyte more for a moment, and the system does not get it back.
+    if now.replace(course).is_some_and(|old| old != course) {
+        commands.queue(let_go);
+    }
     let all = fairwhirl_content::courses();
     let Some(c) = all.get(course) else { return };
-    art.want(&server, &look::Palette::new(c).ground);
+    art.want(&server, &look::Palette::new(c).ground, course > 0);
     if kit.stock(&server, &needs(c, &all)) || !art.ready {
         ready.0 = false;
     }
+}
+
+/// The hole of the course before, with all that only it holds.
+fn let_go(w: &mut World) {
+    let roots = [w.remove_resource::<Loaded>().map(|l| l.root), w.remove_resource::<Laying>().map(|l| l.root)];
+    for e in roots.into_iter().flatten() {
+        w.get_entity_mut(e).map(|e| e.despawn()).ok();
+    }
+    w.remove_resource::<grass::Lawn>();
+    w.remove_resource::<plants::Nursery>();
+    w.remove_resource::<sites::Yard>();
+    w.resource_mut::<Later>().0.clear();
 }
 
 /// Plants and set pieces that are taken up, as many in a picture as fit into it.
@@ -217,8 +241,16 @@ fn prepare(
     if ready.0 {
         return;
     }
+    let before = art.lost.is_some();
     art.pack(&server, &mut images, q.layer_size, q.aniso);
-    if art.ready && lights.0.iter().all(|l| images.contains(&l.1)) && kit.loaded(&server) {
+    if let Some(file) = art.lost.clone().filter(|_| !before) {
+        error!("{file} is missing");
+        let why = format!("The game's file {file} is missing. Please install the game again.");
+        commands.insert_resource(Missing { why, playable: art.stands_in() });
+    }
+    // The light of a sky that is missing is left out.
+    let sky = |h: &Handle<Image>| images.contains(h) || server.load_state(h).is_failed();
+    if art.ready && lights.0.iter().all(|l| sky(&l.1)) && kit.loaded(&server) {
         let _t = crate::pace::took("nursery and yard");
         let start = Instant::now();
         let l = learning.get_or_insert_with(|| Learning {
@@ -256,8 +288,13 @@ fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
     let Some(order) = order.filter(|o| o.is_changed()) else { return };
     let order = *order;
     let light = q.tier == Tier::Lowest;
-    commands.insert_resource(Making(AsyncComputeTaskPool::get().spawn(async move {
-        let course = &fairwhirl_content::courses()[order.course];
+    commands.insert_resource(Making(AsyncComputeTaskPool::get().spawn(async move { make(order, light) })));
+}
+
+fn make(order: Order, light: bool) -> Result<Made, String> {
+    let all = fairwhirl_content::courses();
+    let course = all.get(order.course).ok_or("This course is no longer here.")?;
+    course.pack.as_ref().map(|p| p.land()).transpose()?;
         let seed = fairwhirl_content::hole_seed(course, order.hole);
         let map = HoleMap::of(course, order.hole, order.pin);
         let land = land::build(&map, light);
@@ -265,8 +302,7 @@ fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
         if crate::bundle::lean() {
             far.retain(|p| p.variant % if p.kind.is_tree() { 5 } else { 2 } > 0);
         }
-        Made { order, map: Arc::new(map), land, far }
-    })));
+        Ok(Made { order, map: Arc::new(map), land, far })
 }
 
 #[derive(SystemParam)]
@@ -394,6 +430,15 @@ fn finish(
     }
     let Some(made) = block_on(poll_once(&mut making.0)) else { return };
     commands.remove_resource::<Making>();
+    let made = match made {
+        Ok(m) => m,
+        Err(e) => {
+            error!("a hole cannot be made: {e}");
+            let why = "The file of this course is damaged. Please delete it and fetch it again.".into();
+            commands.insert_resource(Missing { why, playable: false });
+            return;
+        }
+    };
     let mut steps = VecDeque::new();
     if let Some(old) = old {
         commands.remove_resource::<Loaded>();
@@ -577,4 +622,15 @@ fn sun_side(map: &HoleMap) -> f32 {
     let mid = map.land.axis().at(map.length() * 0.5);
     let sea = |x: f64| map.land.spot(mid + glam::DVec2::new(x, 0.0)).shore;
     if sea(160.0) < sea(-160.0) { -128.0 } else { 128.0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_course_that_is_gone_is_told() {
+        let order = Order { course: 99, hole: 0, pin: 0, wind: Vec2::ZERO };
+        assert!(make(order, true).is_err_and(|e| e.contains("no longer here")));
+    }
 }

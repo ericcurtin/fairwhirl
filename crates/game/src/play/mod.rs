@@ -448,7 +448,8 @@ impl Plugin for PlayPlugin {
             .init_resource::<Monitor>()
             .init_resource::<input::Keys>()
             .init_resource::<lesson::Lesson>()
-            .add_systems(Startup, pointer::start);
+            .add_systems(Startup, pointer::start)
+            .add_systems(Update, steps::give_up);
         round(app);
     }
 }

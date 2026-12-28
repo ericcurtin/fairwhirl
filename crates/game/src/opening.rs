@@ -14,7 +14,7 @@ use crate::{
     still::Change,
     studio::Args,
     ui::{self, Page, gallery::Gallery, kit::Theme},
-    world::{Loaded, Order, Ready, Soon, kit::Kit, sky::Lit},
+    world::{Loaded, Missing, Order, Ready, Soon, kit::Kit, sky::Lit},
 };
 use bevy::{
     prelude::*,
@@ -164,7 +164,7 @@ fn whole_shapes(mut limit: ResMut<RenderAssetBytesPerFrameLimiter>) {
 
 fn open(
     mut o: ResMut<Opening>,
-    (ready, loaded, soon): (Res<Ready>, Option<Res<Loaded>>, Option<Res<Soon>>),
+    (ready, loaded, soon, missing): (Res<Ready>, Option<Res<Loaded>>, Option<Res<Soon>>, Option<Res<Missing>>),
     (kit, server, g, pipes, card): (Res<Kit>, Res<AssetServer>, Res<Gallery>, Res<Pipes>, Option<Res<RenderDevice>>),
     (actors, coming, lit): (Query<&crate::people::Actor>, Query<(), With<Arriving>>, Query<(), (With<Eye>, With<Lit>)>),
     time: Res<Time<Real>>,
@@ -196,14 +196,14 @@ fn open(
     let creep = 1.0 - (-dt * pace).exp();
     let share = match o.act {
         Act::Read => {
-            if ready.0 {
+            if ready.0 || missing.as_ref().is_some_and(|m| !m.playable) {
                 o.turn(Act::Build, card);
             }
             kit.share(&server) * 0.45
         }
         Act::Build => {
-            if soon.is_some() {
-                // A script starts its own hole.
+            if soon.is_some() || missing.is_some_and(|m| !m.playable) {
+                // A script starts its own hole. Without one there is still the menu.
                 next.set(Screen::Title);
             } else if !change.waits() && loaded.is_some_and(|l| order.as_ref().is_some_and(|o| l.order == **o)) {
                 o.turn(Act::Golfer, card);

@@ -5,7 +5,8 @@ use crate::camera::{Eye, Front};
 use crate::party::Cheer;
 use crate::people::act::{calm, draw, says, stay};
 use crate::roster::Roster;
-use crate::world::{Loaded, Whole};
+use crate::quality::SOFTWARE;
+use crate::world::{Loaded, Missing, Whole};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use fairwhirl_core::{
     Ground, STEP,
@@ -120,6 +121,36 @@ pub fn open_hole(
     let Some(game) = making.as_mut().and_then(|m| block_on(poll_once(&mut m.1))) else { return };
     (*calm, *making) = (0, None);
     commands.insert_resource(game);
+}
+
+/// So long may a hole take before nobody believes in it any more, in seconds. Without a graphics driver it takes minutes.
+const PATIENCE: f32 = 150.0;
+
+/// A hole that never comes: says why, and goes back to the menu.
+pub fn give_up(
+    mut commands: Commands,
+    (missing, order, game): (Option<Res<Missing>>, Option<Res<Order>>, Option<Res<Game>>),
+    (round, book, screen): (Option<Res<Round>>, Res<Book>, Res<State<Screen>>),
+    time: Res<Time<Real>>,
+    mut next: ResMut<NextState<Screen>>,
+    mut toasts: MessageWriter<Toast>,
+    mut waited: Local<f32>,
+) {
+    let play = *screen.get() == Screen::Play;
+    let waits = play && round.is_some() && game.is_none() && !SOFTWARE.load(std::sync::atomic::Ordering::Relaxed);
+    // After a rest in the background the first frame seems long.
+    *waited = if waits { *waited + time.delta_secs().min(0.25) } else { 0.0 };
+    let late = || Missing { why: "It does not get ready. Please try again.".into(), playable: false };
+    let Some(m) = missing.map(|m| m.clone()).or_else(|| (*waited > PATIENCE).then(late)) else { return };
+    commands.remove_resource::<Missing>();
+    *waited = 0.0;
+    let name = order.as_ref().and_then(|o| book.courses.get(o.course)).map_or("This course", |c| c.name.as_str());
+    let title = if m.playable { "A file is missing".into() } else { format!("{name} cannot be played") };
+    toasts.write(Toast { kind: ToastKind::Note, title, text: m.why });
+    if play && !m.playable {
+        commands.remove_resource::<Order>();
+        next.set(Screen::Home);
+    }
 }
 
 fn make_game(round: &Round, loaded: &Loaded, book: &Book, profile: &Profile, roster: &Roster) -> Task<Game> {

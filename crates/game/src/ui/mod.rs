@@ -350,12 +350,8 @@ impl Plugin for UiPlugin {
 }
 
 /// The next round is where the last one was, if that course is still here.
-fn last_course(mut desk: ResMut<Desk>, line: Option<Res<Line>>, book: Option<Res<Book>>, mut commands: Commands) {
-    let at = line.zip(book).and_then(|(l, b)| b.courses.iter().position(|c| c.id == l.1));
-    if let Some(i) = at.filter(|i| *i > 0) {
-        desk.course = i;
-        commands.insert_resource(crate::world::Soon(i));
-    }
+fn last_course(mut desk: ResMut<Desk>, line: Option<Res<Line>>, book: Option<Res<Book>>) {
+    desk.course = line.zip(book).and_then(|(l, b)| b.courses.iter().position(|c| c.id == l.1)).unwrap_or(0);
 }
 
 /// The ground of the loading picture, as strong as asked for.
@@ -1120,7 +1116,6 @@ fn serve(
             Tap::Course(by) => {
                 desk.course = (desk.course as i32 + by).rem_euclid(book.courses.len() as i32) as usize;
                 line.1 = book.courses[desk.course].id.clone();
-                commands.insert_resource(crate::world::Soon(desk.course));
             }
             Tap::Length(by) => {
                 desk.length = (desk.length as i32 + by).rem_euclid(LENGTHS.len() as i32) as usize;
