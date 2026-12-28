@@ -175,6 +175,33 @@ fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course], 
     out
 }
 
+/// Every file that a course needs from the bundle for computers. Pictures beside the models are not named.
+pub fn files(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) -> BTreeSet<String> {
+    let set: BTreeSet<String> = course
+        .pack
+        .iter()
+        .flat_map(|p| p.buildings.iter())
+        .flat_map(|s| sites::models(s))
+        .map(|m| format!("props/{m}"))
+        .collect();
+    // Things of play that no released game knows do not belong to it.
+    let known = |n: &String| !n.starts_with("props/") || set.contains(n) || crate::bundle::shipped(&format!("{n}.glb"));
+    let models = needs(course, all, false).into_iter().filter(known);
+    let models: Vec<String> = models.collect();
+    let mut out: BTreeSet<String> = models.iter().map(|n| format!("{n}.glb")).collect();
+    for sheet in models.iter().filter_map(|n| woods::sheet(n.strip_prefix("plants/")?)) {
+        out.extend(["", "_n"].map(|k| format!("plants/{sheet}{k}.png")));
+    }
+    for g in look::Palette::new(course).ground {
+        out.extend(["c", "n", "r"].map(|k| format!("ground/{g}_{k}.jpg")));
+    }
+    for h in &course.holes {
+        let sky = sky::mood(h.sky).file;
+        out.extend([".jpg", "_low.jpg", "_env.rgbe.png"].map(|k| format!("sky/{sky}{k}")));
+    }
+    out
+}
+
 /// Fetches what the next course needs and lets go of the last one.
 fn stock(
     order: Option<Res<Order>>,
@@ -204,6 +231,7 @@ fn stock(
     }
     let all = fairwhirl_content::courses();
     let Some(c) = all.get(course) else { return };
+    crate::bundle::turn_to(c.pack.clone());
     // Once there, it stays: its own memory must not count against it.
     let fine = kit.is_full() && (art.fine || crate::away::roomy());
     art.want(&server, &look::Palette::new(c).ground, course > 0, fine);
@@ -309,7 +337,7 @@ fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
 fn make(order: Order, light: bool) -> Result<Made, String> {
     let all = fairwhirl_content::courses();
     let course = all.get(order.course).ok_or("This course is no longer here.")?;
-    course.pack.as_ref().map(|p| p.land()).transpose()?;
+    course.pack.as_ref().map(|p| crate::bundle::unfit(p).map_or_else(|| p.land(), Err)).transpose()?;
     let seed = fairwhirl_content::hole_seed(course, order.hole);
     let map = HoleMap::of(course, order.hole, order.pin);
     let land = land::build(&map, light);

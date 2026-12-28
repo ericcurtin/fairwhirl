@@ -78,6 +78,12 @@ pub fn metadata(extra: &[&str]) -> Result<serde_json::Value> {
     Ok(serde_json::from_slice(&out.stdout)?)
 }
 
+/// The game, built from this source.
+pub fn game() -> Result<PathBuf> {
+    run(cargo().args(["build", "--release", "--quiet", "-p", "fairwhirl"]))?;
+    Ok(target_dir()?.join("release").join(format!("fairwhirl{}", std::env::consts::EXE_SUFFIX)))
+}
+
 /// Where cargo puts what it builds.
 pub fn target_dir() -> Result<PathBuf> {
     let m = metadata(&["--no-deps"])?;

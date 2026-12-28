@@ -125,4 +125,15 @@ cargo xtask course pack FOLDER my-course.fwcourse
 FAIRWHIRL_COURSES=FOLDER-WITH-THE-FILE cargo run --release
 ```
 
-`check` also lets the game draw the view from every tee as a phone does, and fails if one takes more than 275 thousand corners or 172 draws: phones have to keep 30 pictures a second. It needs the bundle for phones, `cargo xtask phone assets assets-small`, or `FAIRWHIRL_PHONE=FOLDER`. Mostly it is the houses: leave out those that nobody sees, and take models that have a light copy for far away (`NAME_lod1.glb`).
+`check` also lets the game draw the view from every tee as a phone does, and fails if one takes more than 275 thousand corners or 172 draws: phones have to keep 30 pictures a second. It needs the bundle for phones, `cargo xtask phone assets assets-small`, or `FAIRWHIRL_PHONE=FOLDER`, and `FAIRWHIRL_ALL`, see below. Mostly it is the houses: leave out those that nobody sees, and take models that have a light copy for far away (`NAME_lod1.glb`).
+
+## What players get
+
+`course pack` writes the land alone, enough to try a course with all models in the bundle. Players have only the bundle of the game, so their file also holds every model and picture that is not in it: plants, houses, ground, far pictures.
+
+```
+export FAIRWHIRL_ALL=FOLDER-WITH-ALL-MODELS FAIRWHIRL_PHONE=assets-small
+cargo xtask course whole my-course.fwcourse OUT
+```
+
+That makes `ID-VERSION.fwcourse` for computers and `ID-VERSION-phone.fwcourse` for phones, each packed without loss. The game says itself what a course needs (`fairwhirl --files ID`). A model in the course goes before one of the same name in the game. What a course takes from the game stays in the bundle for good: `crates/content/data/leans.txt` lists it for the courses that were given out, and `cargo xtask check` looks after it.

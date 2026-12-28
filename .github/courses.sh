@@ -24,7 +24,8 @@ if grep -q '^courses\.txt ' <<<"$there"; then
   fi
   [ "$(jq .number "$list")" -gt "$(jq .number "$work/old.json")" ] || stop "The number in courses.json has to go up"
 fi
-jq -r '.courses[] | "\(.id)-\(.version).fwcourse \(.bytes) sha256:\(.sha256)"' "$list" >"$work/want"
+jq -r '.courses[] | "\(.id)-\(.version).fwcourse \(.bytes) sha256:\(.sha256)",
+  "\(.id)-\(.version)-phone.fwcourse \(.phone.bytes) sha256:\(.phone.sha256)"' "$list" >"$work/want"
 while read -r course; do
   grep -qxF "$course" <<<"$there" || stop "Not in the release courses: $course"
 done <"$work/want"

@@ -58,6 +58,11 @@ fn manifest() -> Result<Manifest> {
     Ok(toml::from_str(&fs::read_to_string(root().join("assets.toml"))?)?)
 }
 
+/// The names of all files that the app has.
+pub fn names() -> Result<Vec<String>> {
+    Ok(manifest()?.file.into_iter().map(|f| f.path).collect())
+}
+
 /// Whether a fresh copy of the repository can fetch the bundle.
 pub fn downloads() -> Result<bool> {
     let m = manifest()?;

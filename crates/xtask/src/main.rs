@@ -32,6 +32,7 @@ mod splash;
 mod strong;
 mod util;
 mod weigh;
+mod whole;
 
 use std::{path::Path, process::ExitCode};
 
@@ -50,6 +51,8 @@ const HELP: &str = "cargo xtask <task>
            Fill in the tees, pins and card of a course folder from its drawing and heights
   course check FOLDER
            Say what is wrong with a course folder, and what each tee costs a phone
+  course whole FILE.fwcourse OUT
+           Make the files that players get, for computers and for phones
   course pack FOLDER OUT.fwcourse
            Make the file that players get
   course list OUT FILE.fwcourse ...
@@ -94,6 +97,10 @@ fn main() -> ExitCode {
             Some(f) if f == "pack" => match &args[2..] {
                 [dir, out] => folder::pack(dir, out),
                 _ => Err("usage: cargo xtask course pack FOLDER OUT".into()),
+            },
+            Some(f) if f == "whole" => match &args[2..] {
+                [file, out] => folder::whole(file, out),
+                _ => Err("usage: cargo xtask course whole FILE.fwcourse OUT".into()),
             },
             Some(f) if f == "list" => match &args[2..] {
                 [out, files @ ..] if !files.is_empty() => folder::list(out, files),

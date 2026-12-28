@@ -27,7 +27,7 @@ pub fn bundle() -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
-/// Prints what each tee costs and returns those that cost too much.
+/// Prints what each tee costs and returns those that cost too much. `file` is the one for phones.
 pub fn weigh(file: &Path, phone: &Path) -> Result<Vec<String>> {
     let c = course::on_shelf(Source::File(file.into()))?;
     let work = std::env::temp_dir().join(format!("fairwhirl-weigh-{}", std::process::id()));
@@ -37,8 +37,7 @@ pub fn weigh(file: &Path, phone: &Path) -> Result<Vec<String>> {
     let one =
         |n: usize| format!("play course={} hole={n} golfer=juno seed=5; until aim; wait 6; sum -; wait 1; sum tee{n}; ", c.id);
     let script = tees.clone().map(one).collect::<String>() + "quit";
-    util::run(util::cargo().args(["build", "--release", "--quiet", "-p", "fairwhirl"]))?;
-    let game = util::target_dir()?.join("release").join(format!("fairwhirl{}", std::env::consts::EXE_SUFFIX));
+    let game = util::game()?;
     let how = "--headless --quality lowest --split --pace --size 2460x1080 --scale 2.6 --fps 30";
     println!("{} is drawn as on a phone, from {} tees", c.name, c.holes.len());
     let done = Command::new(game)

@@ -5,7 +5,7 @@ use crate::{Folder, files::What, guess::line, heights::Grid, svg::Shape};
 use fairwhirl_content::{
     Course, Kind as Plants,
     course::{Green, Hole, Place},
-    pack::{FORMAT, Field, Outline, Pack, SIDE, guess},
+    pack::{FILES, FORM, FORMAT, Field, LEANS, Outline, Pack, Packed, SIDE, Source, guess},
 };
 use fairwhirl_pack::{Kind, WINDOW};
 use glam::DVec2;
@@ -17,8 +17,12 @@ const FAR: f64 = 200.0;
 
 /// The one place where bytes are packed. The length they had comes first.
 pub fn squeeze(data: &[u8]) -> Vec<u8> {
+    squeezed(data, Kind::Plain)
+}
+
+fn squeezed(data: &[u8], kind: Kind) -> Vec<u8> {
     let mut out = (data.len() as u32).to_le_bytes().to_vec();
-    out.extend(fairwhirl_pack::pack(data, Kind::Plain, WINDOW));
+    out.extend(fairwhirl_pack::pack(data, kind, WINDOW));
     out
 }
 
@@ -249,6 +253,48 @@ pub fn with(file: Vec<u8>, name: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     let mut zip = ZipWriter::new_append(std::io::Cursor::new(file)).map_err(|e| e.to_string())?;
     zip.start_file(name, plain()).and_then(|()| Ok(zip.write_all(&squeeze(data))?)).map_err(|e| e.to_string())?;
     Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
+}
+
+/// What a course brings along for one kind of device.
+pub struct Luggage {
+    /// Models and pictures by their names in the bundle.
+    pub files: BTreeMap<String, Vec<u8>>,
+    pub phone: bool,
+    /// The files that it takes from the game.
+    pub leans: Vec<String>,
+}
+
+/// The same file with all that the game does not have: what players fetch.
+pub fn whole(file: Vec<u8>, l: &Luggage) -> Result<Vec<u8>, String> {
+    let mut zip = ZipWriter::new_append(std::io::Cursor::new(file)).map_err(|e| e.to_string())?;
+    let form = if l.phone { "phone\n" } else { "computer\n" };
+    let texts = [(FORM, form.to_string()), (LEANS, l.leans.join("\n"))].map(|(n, t)| (n.to_string(), t.into_bytes()));
+    // Each by itself on a thread of its own: packing takes long, and the game fetches them one by one.
+    let names: Vec<_> = l.files.iter().collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut out = vec![];
+        while let Some((n, b)) = names.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            out.push((format!("{FILES}{n}"), squeezed(b, Kind::of(b))));
+        }
+        out
+    };
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let mut packed: Vec<_> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..cores).map(|_| s.spawn(work)).collect();
+        all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+    });
+    if packed.len() != names.len() {
+        return Err("a thread stopped".into());
+    }
+    packed.sort();
+    for (name, data) in texts.into_iter().chain(packed) {
+        zip.start_file(name, plain()).and_then(|()| Ok(zip.write_all(&data)?)).map_err(|e| e.to_string())?;
+    }
+    let bytes = zip.finish().map_err(|e| e.to_string())?.into_inner();
+    let (_, all) = Packed::look(Source::Bytes(bytes.as_slice().into()))?;
+    let same = |(n, b): (&String, &Vec<u8>)| all.bring(n).is_some_and(|r| r.as_ref() == Ok(b));
+    if l.files.iter().all(same) { Ok(bytes) } else { Err("what was packed does not come out again".into()) }
 }
 
 /// Always the same bytes for the same folder.

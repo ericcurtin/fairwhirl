@@ -36,7 +36,7 @@ use crate::{
 };
 use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
-    asset::io::AssetSourceBuilder,
+    asset::io::AssetSourceId,
     camera::{ImageRenderTarget, RenderTarget},
     gltf::GltfPlugin,
     light::NotShadowCaster,
@@ -76,6 +76,8 @@ use std::{
 
 #[derive(Clone, Debug, Resource)]
 pub struct Args {
+    /// Only say which files this course needs.
+    pub files: Option<String>,
     pub demo: Option<VecDeque<String>>,
     /// No window: pictures and film only.
     pub headless: bool,
@@ -168,6 +170,7 @@ impl Args {
 
     pub fn read() -> Self {
         let mut a = Self {
+            files: None,
             demo: None,
             headless: false,
             out: ".".into(),
@@ -239,6 +242,7 @@ impl Args {
                 "--windowed" => a.windowed = Some(true),
                 "--fullscreen" => a.windowed = Some(false),
                 "--update" => a.update = true,
+                "--files" => a.files = Some(v()),
                 "--version" => {
                     println!("{}", crate::VERSION);
                     a.help = true;
@@ -279,8 +283,8 @@ fn threads() -> TaskPoolPlugin {
 }
 
 pub fn engine(app: &mut App, args: &mut Args) {
-    let again = AssetSourceBuilder::platform_default(&crate::bundle::folder(), None);
-    app.register_asset_source(crate::world::kit::FULL, again);
+    app.register_asset_source(AssetSourceId::Default, crate::bundle::source());
+    app.register_asset_source(crate::world::kit::FULL, crate::bundle::source());
     let assets = AssetPlugin { file_path: crate::bundle::folder(), ..default() };
     // The loader of `mips.rs` stands in for the one of the engine on purpose.
     let log = LogPlugin {

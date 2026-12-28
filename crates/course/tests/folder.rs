@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A made-up course of plain fields: from a drawing and heights alone to a course that passes.
 
-use fairwhirl_content::{HoleMap, pack::Tiles};
+use fairwhirl_content::{
+    HoleMap,
+    pack::{Packed, Source, Tiles},
+};
 use fairwhirl_core::{Ground, Surface};
 use fairwhirl_course::{
     Building, Folder, Plant, check,
@@ -212,4 +215,39 @@ fn a_packed_course_is_the_same_land() {
         assert!(fairwhirl_content::course::open(&bad).is_err(), "byte {at}");
     }
     assert!(fairwhirl_content::course::open(&bytes[..bytes.len() / 2]).unwrap_err().contains("damaged"));
+}
+
+#[test]
+fn a_whole_course_brings_its_files_along() {
+    let mut f = plain();
+    guess::fill(&mut f);
+    let land = pack::pack(&f).unwrap();
+    let noise: Vec<u8> = (0..70_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+    let files = [("village/hut.glb", noise.clone()), ("ground/clay_c.jpg", b"red".to_vec())].map(|(n, b)| (n.to_string(), b));
+    let luggage =
+        pack::Luggage { files: files.clone().into(), phone: true, leans: vec!["props/ball.glb".into(), "sky/day.jpg".into()] };
+    let bytes = pack::whole(land.clone(), &luggage).unwrap();
+    let path = std::env::temp_dir().join(format!("fairwhirl-whole-{}.fwcourse", std::process::id()));
+    std::fs::write(&path, &bytes).unwrap();
+    // From memory and from the disk.
+    for from in [Source::Bytes(bytes.as_slice().into()), Source::File(path.as_path().into())] {
+        let (_, p) = Packed::look(from).unwrap();
+        assert!(p.phone && p.leans.iter().eq(["props/ball.glb", "sky/day.jpg"]));
+        assert!(p.files().eq(["ground/clay_c.jpg", "village/hut.glb"]));
+        files.iter().for_each(|(n, b)| assert_eq!(p.bring(n).unwrap().as_ref(), Ok(b)));
+        assert!(p.bring("village/villa.glb").is_none() && !p.has("village/villa.glb"));
+        p.land().unwrap();
+    }
+    // A wrong byte in a model is told when that is read. The land can still be opened.
+    let name = b"files/village/hut.glb";
+    let at = bytes.windows(name.len()).position(|w| w == name).unwrap() + name.len() + 40;
+    let mut bad = bytes.clone();
+    bad[at] ^= 1;
+    let (_, p) = Packed::look(Source::Bytes(bad.as_slice().into())).unwrap();
+    assert!(p.bring("village/hut.glb").unwrap().is_err() && p.bring("ground/clay_c.jpg").unwrap().is_ok());
+    p.land().unwrap();
+    // Half of it is no course.
+    assert!(Packed::look(Source::Bytes(bytes[..bytes.len() / 2].into())).is_err());
+    assert_eq!(pack::whole(land, &luggage).unwrap(), bytes, "always the same bytes");
+    std::fs::remove_file(path).ok();
 }

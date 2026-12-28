@@ -50,6 +50,12 @@ pub fn run() -> Result {
     if !crate::assets::downloads()? {
         bad.push("assets.toml: no archive to download, run `cargo xtask bundle`, upload it, then commit".into());
     }
+    // Whoever has fetched a course keeps it for years.
+    let names = crate::assets::names()?;
+    let leans = fs::read_to_string(crate::folder::LEANS).unwrap_or_default();
+    for l in leans.lines().filter(|l| !l.starts_with('#') && !names.iter().any(|n| n == l)) {
+        bad.push(format!("{l}: courses that players have fetched need it, see {}", crate::folder::LEANS));
+    }
     if bad.is_empty() {
         println!("repository check: ok");
         return Ok(());

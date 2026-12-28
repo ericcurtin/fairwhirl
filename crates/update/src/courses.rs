@@ -38,6 +38,18 @@ pub struct Offer {
     pub format: u32,
     pub bytes: u64,
     pub sha256: Sum,
+    /// The file for phones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<Small>,
+    /// Whether that is the one to fetch.
+    #[serde(skip)]
+    pub small: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Small {
+    pub bytes: u64,
+    pub sha256: Sum,
 }
 
 /// The list: its signature on the first line, then this.
@@ -53,6 +65,11 @@ impl Offer {
     pub fn file(&self) -> String {
         format!("{}-{}.{END}", self.id, self.version)
     }
+
+    /// Its name where it comes from.
+    fn remote(&self) -> String {
+        format!("{}-{}{}.{END}", self.id, self.version, if self.small { "-phone" } else { "" })
+    }
 }
 
 impl Offers {
@@ -61,9 +78,23 @@ impl Offers {
         let all: Self = serde_json::from_slice(signed(text, keys)?).map_err(|e| bad(&e.to_string()))?;
         let good = |o: &Offer| {
             let id = !o.id.is_empty() && o.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-            id && safe(&o.file()) && (1..=MOST).contains(&o.bytes) && !o.name.trim().is_empty()
+            let sizes = [Some(o.bytes), o.phone.as_ref().map(|p| p.bytes)];
+            id && safe(&o.file()) && sizes.into_iter().flatten().all(|b| (1..=MOST).contains(&b)) && !o.name.trim().is_empty()
         };
         if all.courses.iter().all(good) { Ok(all) } else { Err(bad("a course in it makes no sense")) }
+    }
+
+    /// What there is for this kind of device.
+    pub fn fit(mut self, phone: bool) -> Self {
+        if phone {
+            let small = |mut o: Offer| {
+                let s = o.phone.clone()?;
+                (o.bytes, o.sha256, o.small) = (s.bytes, s.sha256, true);
+                Some(o)
+            };
+            self.courses = self.courses.into_iter().filter_map(small).collect();
+        }
+        self
     }
 }
 
@@ -109,7 +140,7 @@ impl Shop {
         if !to.exists() && system::room(&self.dir).is_some_and(|r| r < need) {
             return Err(Fault::Room(need));
         }
-        let done = keep(&self.web, &Want { url: &self.url(&o.file()), at: 0, bytes: o.bytes, sha256: o.sha256 }, &to, c);
+        let done = keep(&self.web, &Want { url: &self.url(&o.remote()), at: 0, bytes: o.bytes, sha256: o.sha256 }, &to, c);
         done.map_err(|e| if matches!(e, Fault::Room(_)) { Fault::Room(need) } else { e })?;
         sweep(&self.dir, &o.id, Some(o.version))?;
         Ok(to)

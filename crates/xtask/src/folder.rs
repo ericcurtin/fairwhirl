@@ -5,15 +5,15 @@ use crate::{
     Result, drawn,
     ink::PLANS,
     util::{self, sha256},
-    weigh,
+    weigh, whole,
 };
 use fairwhirl_content::{
-    HoleMap, course,
+    Course, HoleMap, course,
     course::{Source, courses},
     pack::FORMAT,
 };
 use fairwhirl_course::{Folder, check, guess, pack};
-use std::{fs, path::Path, time::Instant};
+use std::{collections::BTreeSet, fs, path::Path, time::Instant};
 
 /// Adds to `holes.toml` what is not there yet.
 pub fn make(dir: &str) -> Result {
@@ -29,6 +29,8 @@ pub fn make(dir: &str) -> Result {
 
 /// The list of the courses that players can fetch, in the top folder. A release signs it.
 const LIST: &str = "courses.json";
+/// What those courses take from the game.
+pub const LEANS: &str = "crates/content/data/leans.txt";
 
 pub fn check(dir: &str) -> Result {
     let f = Folder::read(Path::new(dir))?;
@@ -37,11 +39,31 @@ pub fn check(dir: &str) -> Result {
         println!("not weighed: that needs the bundle for phones, see FAIRWHIRL_PHONE");
         return Ok(());
     };
-    let file = std::env::temp_dir().join(format!("fairwhirl-check-{}.fwcourse", std::process::id()));
-    fs::write(&file, pack::pack(&f)?)?;
-    let bad = weigh::weigh(&file, &phone);
-    fs::remove_file(&file).ok();
+    let work = std::env::temp_dir().join(format!("fairwhirl-check-{}", std::process::id()));
+    fs::create_dir_all(&work)?;
+    let (land, small) = (work.join("land.fwcourse"), work.join("small.fwcourse"));
+    fs::write(&land, pack::pack(&f)?)?;
+    let bad = whole::make(&land, &phone).and_then(|w| Ok(fs::write(&small, &w[1])?)).and_then(|()| weigh::weigh(&small, &phone));
+    fs::remove_dir_all(&work).ok();
     light(&bad?)
+}
+
+/// The files that players get, under the names they are fetched by.
+fn wholes(file: &str, out: &Path, phone: &Path) -> Result<(Course, [Vec<u8>; 2])> {
+    let c = course::on_shelf(Source::File(Path::new(file).into()))?;
+    println!("{}, version {}", c.name, c.version);
+    let both = whole::make(Path::new(file), phone)?;
+    fs::create_dir_all(out)?;
+    for (bytes, end) in both.iter().zip(["", "-phone"]) {
+        fs::write(out.join(format!("{}-{}{end}.fwcourse", c.id, c.version)), bytes)?;
+    }
+    println!("  the files are {:.1} MB and {:.1} MB", both[0].len() as f64 / 1e6, both[1].len() as f64 / 1e6);
+    Ok((c, both))
+}
+
+pub fn whole(file: &str, out: &str) -> Result {
+    let phone = weigh::bundle().ok_or("that needs the bundle for phones, see FAIRWHIRL_PHONE")?;
+    wholes(file, Path::new(out), &phone).map(|_| ())
 }
 
 /// Fails if a tee is too heavy for a phone.
@@ -60,31 +82,37 @@ pub fn pack(dir: &str, out: &str) -> Result {
     Ok(fs::write(out, bytes)?)
 }
 
-/// Puts packed courses into a folder under the names they are fetched by, with the list of them. That
-/// still has to be signed, see `crates/update/src/bin/updates.rs`.
+/// Makes the files that players fetch, and the list of them. That still has to be signed, see
+/// `crates/update/src/bin/updates.rs`. A course that is too heavy for a phone is not listed.
 pub fn list(out: &str, files: &[String]) -> Result {
     let out = Path::new(out);
     let to = &util::root().join(LIST);
     let phone = weigh::bundle().ok_or("no course is offered unweighed: that needs the bundle for phones, see FAIRWHIRL_PHONE")?;
-    files.iter().try_for_each(|f| light(&weigh::weigh(Path::new(f), &phone)?))?;
     // Players never go back to a lower number.
     let last = fs::read(to).ok().map(|b| serde_json::from_slice::<serde_json::Value>(&b)).transpose()?;
     let number = last.and_then(|l| l["number"].as_u64()).unwrap_or(0) + 1;
-    fs::create_dir_all(out)?;
-    let mut all = vec![];
+    let (mut all, mut leans) = (vec![], BTreeSet::new());
     for f in files {
-        let bytes = fs::read(f)?;
-        let c = course::open(&bytes)?;
-        fs::write(out.join(format!("{}-{}.fwcourse", c.id, c.version)), &bytes)?;
-        println!("{}, version {}, {:.1} MB", c.name, c.version, bytes.len() as f64 / 1e6);
+        let (c, [computer, small]) = wholes(f, out, &phone)?;
+        light(&weigh::weigh(&out.join(format!("{}-{}-phone.fwcourse", c.id, c.version)), &phone)?)?;
+        let own = course::on_shelf(Source::Bytes(computer.as_slice().into()))?;
+        leans.extend(own.pack.iter().flat_map(|p| p.leans.iter().cloned()));
         all.push(serde_json::json!({
             "id": c.id, "name": c.name, "place": c.place, "version": c.version, "format": FORMAT,
-            "bytes": bytes.len(), "sha256": sha256(&bytes),
+            "bytes": computer.len(), "sha256": sha256(&computer),
+            "phone": { "bytes": small.len(), "sha256": sha256(&small) },
         }));
     }
     let list = serde_json::json!({ "number": number, "courses": all });
     fs::write(to, serde_json::to_vec_pretty(&list)?)?;
-    println!("{LIST} is number {number}. First upload the files in {} to the release `courses`, then commit it.", out.display());
+    let head = "# Files of the game that courses which players have fetched rely on. They stay in the bundle. Written by `cargo xtask course list`.\n";
+    let before = fs::read_to_string(util::root().join(LEANS)).unwrap_or_default();
+    leans.extend(before.lines().filter(|l| !l.starts_with('#')).map(String::from));
+    fs::write(util::root().join(LEANS), head.to_string() + &leans.into_iter().map(|l| l + "\n").collect::<String>())?;
+    println!(
+        "{LIST} is number {number}. First upload the files in {} to the release `courses`, then commit it with {LEANS}.",
+        out.display()
+    );
     Ok(())
 }
 

@@ -1048,6 +1048,27 @@ fn convert(from: &Path, keep: &Kept, name: &str) -> Result<Vec<(String, Vec<u8>)
     }
 }
 
+/// What becomes of some files, by name. They need not be in the bundle.
+pub fn some(from: &Path, names: &[String]) -> Result<std::collections::BTreeMap<String, Vec<u8>>> {
+    let keep = Kept::new()?;
+    let next = AtomicUsize::new(0);
+    let work = || -> std::result::Result<Vec<(String, Vec<u8>)>, String> {
+        let mut out = vec![];
+        while let Some(name) = names.get(next.fetch_add(1, Ordering::Relaxed)) {
+            out.extend(convert(from, &keep, name).map_err(|e| format!("{name}: {e}"))?);
+        }
+        Ok(out)
+    };
+    let n = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let all: Vec<_> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..n).map(|_| s.spawn(work)).collect();
+        all.into_iter()
+            .map(|t| t.join().unwrap_or_else(|_| Err("a thread stopped".into())))
+            .collect::<std::result::Result<_, _>>()
+    })?;
+    Ok(all.into_iter().flatten().collect())
+}
+
 /// Writes the bundle for phones and returns its files.
 pub fn make(from: &Path, to: &Path, names: &[String]) -> Result<Vec<String>> {
     let keep = Kept::new()?;

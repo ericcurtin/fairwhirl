@@ -1,8 +1,69 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Finds the asset bundle.
+//! Finds the asset bundle, and what the open course brings along beside it.
 
 use crate::handheld;
-use std::path::PathBuf;
+use bevy::asset::io::{
+    AssetReader, AssetReaderError, AssetSource, AssetSourceBuilder, ErasedAssetReader, PathStream, Reader, VecReader,
+};
+use fairwhirl_content::pack::Packed;
+use std::{
+    path::{Path, PathBuf},
+    sync::{PoisonError, RwLock},
+};
+
+/// The course that is played. Its models and pictures are found before those of the bundle.
+static OPEN: RwLock<Option<Packed>> = RwLock::new(None);
+
+fn open() -> std::sync::RwLockReadGuard<'static, Option<Packed>> {
+    OPEN.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// From now on this course is played.
+pub fn turn_to(course: Option<Packed>) {
+    *OPEN.write().unwrap_or_else(PoisonError::into_inner) = course;
+}
+
+/// Why a course cannot be shown here although it can be read.
+pub fn unfit(c: &Packed) -> Option<String> {
+    if c.files().next().is_some() && c.phone != phone() {
+        return Some("This course is for another kind of device. Delete it and get it again.".into());
+    }
+    let lost = c.leans.iter().find(|f| !there(f))?;
+    bevy::log::error!("{lost} is not in this version of the game");
+    Some("This course needs another version of the game.".into())
+}
+
+/// Reads for the engine.
+struct Shelf(Box<dyn ErasedAssetReader>);
+
+impl AssetReader for Shelf {
+    async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
+        // A copy, so that nobody who opens another course has to wait while this is unpacked.
+        let course = open().clone();
+        let name = path.to_str().unwrap_or_default().replace('\\', "/");
+        let brought: Box<dyn Reader + 'a> = match course.and_then(|c| c.bring(&name)) {
+            Some(Ok(b)) => Box::new(VecReader::new(b)),
+            Some(Err(e)) => return Err(std::io::Error::other(format!("{name}: {e}")).into()),
+            None => self.0.read(path).await?,
+        };
+        Ok(brought)
+    }
+    async fn read_meta<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
+        self.0.read_meta(path).await
+    }
+    async fn read_directory<'a>(&'a self, path: &'a Path) -> Result<Box<PathStream>, AssetReaderError> {
+        self.0.read_directory(path).await
+    }
+    async fn is_directory<'a>(&'a self, path: &'a Path) -> Result<bool, AssetReaderError> {
+        self.0.is_directory(path).await
+    }
+}
+
+/// Where the engine finds models and pictures.
+pub fn source() -> AssetSourceBuilder {
+    let mut own = AssetSource::get_default_reader(folder());
+    AssetSourceBuilder::platform_default(&folder(), None).with_reader(move || Box::new(Shelf(own())))
+}
 
 /// Written last, when the bundle for phones is complete.
 const MARK: &str = "phone.txt";
@@ -62,24 +123,50 @@ pub fn read(name: &str) -> Option<Vec<u8>> {
     std::fs::read(PathBuf::from(folder()).join(name)).ok()
 }
 
-/// Files of one kind in a folder of the bundle, as asset paths.
+/// Whether the bundle has a file.
+fn there(name: &str) -> bool {
+    PathBuf::from(folder()).join(name).exists() || files().is_some_and(|f| f.binary_search_by(|x| x.as_str().cmp(name)).is_ok())
+}
+
+/// Files of one kind in a folder, of the bundle and of the open course, as asset paths.
 pub fn list(dir: &str, ext: &str) -> Vec<String> {
+    let mut all = own(dir, ext);
+    if let Some(c) = open().as_ref() {
+        let here = |f: &&str| {
+            f.ends_with(ext) && f.strip_prefix(dir).and_then(|r| r.strip_prefix('/')).is_some_and(|r| !r.contains('/'))
+        };
+        all.extend(c.files().filter(here).map(String::from));
+        all.sort();
+        all.dedup();
+    }
+    all
+}
+
+/// All files, when the bundle is packed inside an app. The list has what was made while packing too.
+fn files() -> Option<&'static Vec<String>> {
+    static FILES: std::sync::OnceLock<Option<Vec<String>>> = std::sync::OnceLock::new();
+    let read = || {
+        if Path::new(&folder()).is_dir() {
+            return None;
+        }
+        let list = read("files.txt").and_then(|f| String::from_utf8(f).ok());
+        let mut all =
+            list.map_or_else(|| manifest().map(String::from).collect(), |l| l.lines().map(String::from).collect::<Vec<_>>());
+        all.sort();
+        Some(all)
+    };
+    FILES.get_or_init(read).as_ref()
+}
+
+fn own(dir: &str, ext: &str) -> Vec<String> {
     if let Ok(read) = std::fs::read_dir(PathBuf::from(folder()).join(dir)) {
         let mut v: Vec<String> =
             read.flatten().map(|e| format!("{dir}/{}", e.file_name().to_string_lossy())).filter(|f| f.ends_with(ext)).collect();
         v.sort();
         return v;
     }
-    // Packed inside an app. The list has what was made while packing too.
-    static FILES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    let files = FILES.get_or_init(|| {
-        let list = read("files.txt").and_then(|f| String::from_utf8(f).ok());
-        list.map_or_else(|| manifest().map(String::from).collect(), |l| l.lines().map(String::from).collect())
-    });
-    let mut v: Vec<String> =
-        files.iter().filter(|p| p.strip_prefix(dir).is_some_and(|r| r.starts_with('/')) && p.ends_with(ext)).cloned().collect();
-    v.sort();
-    v
+    let files = files().into_iter().flatten();
+    files.filter(|p| p.strip_prefix(dir).is_some_and(|r| r.starts_with('/')) && p.ends_with(ext)).cloned().collect()
 }
 
 /// The files that the bundle for phones is made from.
@@ -89,5 +176,5 @@ fn manifest() -> impl Iterator<Item = &'static str> {
 
 /// Whether a file is not only made while packing for phones.
 pub fn shipped(file: &str) -> bool {
-    manifest().any(|f| f == file)
+    manifest().any(|f| f == file) || open().as_ref().is_some_and(|c| c.has(file))
 }

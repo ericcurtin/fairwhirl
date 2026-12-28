@@ -114,7 +114,7 @@ mod work {
 #[cfg(feature = "desktop")]
 mod work {
     use super::*;
-    use crate::{app::Screen, store, ui::Desk, update as from, world::Order};
+    use crate::{app::Screen, bundle::phone, store, ui::Desk, update as from, world::Order};
     use fairwhirl_content::{course, pack::FORMAT};
     use fairwhirl_update::{
         Control, Fault,
@@ -217,7 +217,7 @@ mod work {
     fn open(folder: Option<Res<store::Folder>>) {
         let Some(dir) = folder.and_then(|f| f.0.clone()).filter(|_| OPEN) else { return };
         let dir = dir.join("courses");
-        let mut said = Said { offers: server::kept(&dir, &known()).unwrap_or_default(), ..default() };
+        let mut said = Said { offers: server::kept(&dir, &known()).unwrap_or_default().fit(phone()), ..default() };
         said.count(&dir);
         let c = Counter { dir, said: said.into(), control: default(), stop: default(), bell: default(), fell: default() };
         COUNTER.set(Arc::new(c)).ok();
@@ -313,7 +313,7 @@ mod work {
                     s.note.clear();
                     match found {
                         Ok(o) => {
-                            s.offers = o;
+                            s.offers = o.fit(phone());
                             s.again.remove(ALL);
                         }
                         Err(e) => {

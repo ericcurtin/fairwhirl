@@ -111,6 +111,16 @@ pub fn run(platform: impl Platform) -> AppExit {
         return end;
     }
     handheld::begin(&mut args);
+    if let Some(id) = &args.files {
+        let all = fairwhirl_content::courses();
+        return match all.iter().find(|c| c.id == *id) {
+            Some(c) => {
+                world::files(c, &all).iter().for_each(|f| println!("{f}"));
+                AppExit::Success
+            }
+            None => AppExit::error(),
+        };
+    }
     let (pace, watch, sort, many) = (args.pace, args.watch, args.sort, args.many);
     if let Some(dir) = store::cache() {
         bevy::shader::keep_composed_in(dir);

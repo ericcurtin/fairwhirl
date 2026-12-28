@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A packed course: a ZIP with the text of the course, grids of heights in tiles, outlines, plants
 //! and buildings. Written by the crate `fairwhirl-course`. Works from memory, without a system.
+//!
+//! A file for players also holds under `files/` every model and picture that the game itself does not
+//! have, so that a new course needs no new game.
 
 use crate::course::Course;
 use alloc::{collections::BTreeMap, format, string::String, sync::Arc, vec, vec::Vec};
 use glam::DVec2;
 
 /// Goes up when an older program can no longer read what a newer one writes.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 /// Points along one side of a tile.
 pub const SIDE: usize = 256;
 
@@ -64,32 +67,58 @@ fn crc(data: &[u8]) -> u32 {
     !data.iter().fold(!0, |c, b| table[((c ^ *b as u32) & 255) as usize] ^ (c >> 8))
 }
 
-/// The entries of a ZIP.
-fn unzip(file: &[u8], want: impl Fn(&str) -> bool) -> Option<BTreeMap<String, Arc<[u8]>>> {
-    let end = (0..=file.len().checked_sub(22)?).rev().take(66_000).find(|i| file[*i..].starts_with(b"PK\x05\x06"))?;
-    let mut e = Bytes(&file[end + 10..]);
-    let (n, _, at) = (e.u16()?, e.u32()?, e.u32()? as usize);
-    let mut out = BTreeMap::new();
-    let mut dir = Bytes(file.get(at..end)?);
-    for _ in 0..n {
-        let h = dir.take(46).filter(|h| h.starts_with(b"PK\x01\x02"))?;
-        let [method, name, extra, note] = [10, 28, 30, 32].map(|i| u16::from_le_bytes([h[i], h[i + 1]]) as usize);
-        let [sum, packed, full, from] = [16, 20, 24, 42].map(|i| u32::from_le_bytes([h[i], h[i + 1], h[i + 2], h[i + 3]]));
-        let name = String::from_utf8_lossy(dir.take(name)?).into_owned();
-        dir.take(extra + note)?;
-        if !want(&name) {
-            continue;
+/// Something in the ZIP: where it begins, how long it is, and its sum.
+#[derive(Clone, Copy, Debug)]
+struct Entry {
+    from: usize,
+    len: usize,
+    sum: u32,
+}
+
+/// What lies in a ZIP. Only its end is read.
+fn directory(file: &Source) -> Result<BTreeMap<String, Entry>, String> {
+    let len = file.len()?;
+    let first = len.saturating_sub(66_000);
+    let tail = file.part(first, len - first)?;
+    let find = || {
+        let end = (0..=tail.len().checked_sub(22)?).rev().find(|i| tail[*i..].starts_with(b"PK\x05\x06"))?;
+        let mut e = Bytes(&tail[end + 10..]);
+        Some((e.u16()?, e.u32()? as usize, e.u32()? as usize))
+    };
+    let (n, size, at) = find().ok_or(BROKEN)?;
+    let list = file.part(at, size)?;
+    let read = || {
+        let mut dir = Bytes(&list);
+        let mut out = BTreeMap::new();
+        for _ in 0..n {
+            let h = dir.take(46).filter(|h| h.starts_with(b"PK\x01\x02"))?;
+            let [method, name, extra, note] = [10, 28, 30, 32].map(|i| u16::from_le_bytes([h[i], h[i + 1]]) as usize);
+            let [sum, packed, full, from] = [16, 20, 24, 42].map(|i| u32::from_le_bytes([h[i], h[i + 1], h[i + 2], h[i + 3]]));
+            let name = String::from_utf8_lossy(dir.take(name)?).into_owned();
+            dir.take(extra + note)?;
+            // The ZIP is only the shell: what lies in it is packed by ourselves.
+            if method != 0 || packed != full {
+                return None;
+            }
+            out.insert(name, Entry { from: from as usize, len: packed as usize, sum });
         }
-        let l = file.get(from as usize..)?.get(..30)?;
-        let skip = 30 + [26, 28].map(|i| u16::from_le_bytes([l[i], l[i + 1]]) as usize).iter().sum::<usize>();
-        let data = file.get(from as usize + skip..)?.get(..packed as usize)?;
-        // The ZIP is only the shell: what lies in it is packed by ourselves.
-        if method != 0 || data.len() != full as usize || crc(data) != sum {
-            return None;
-        }
-        out.insert(name, data.into());
-    }
-    Some(out)
+        Some(out)
+    };
+    read().ok_or_else(|| BROKEN.into())
+}
+
+/// The bytes of an entry, if they are the right ones.
+fn entry(file: &Source, e: &Entry) -> Result<Arc<[u8]>, String> {
+    let l = file.part(e.from, 30)?;
+    let skip = 30 + [26, 28].map(|i| u16::from_le_bytes([l[i], l[i + 1]]) as usize).iter().sum::<usize>();
+    let data = file.part(e.from + skip, e.len)?;
+    if crc(&data) == e.sum { Ok(data) } else { Err(BROKEN.into()) }
+}
+
+/// The entries of a ZIP that are wanted.
+fn unzip(file: &Source, want: impl Fn(&str) -> bool) -> Result<BTreeMap<String, Arc<[u8]>>, String> {
+    let all = directory(file)?.into_iter().filter(|(n, _)| want(n));
+    all.map(|(n, e)| Ok((n, entry(file, &e)?))).collect()
 }
 
 /// A piece of a grid of whole numbers. The first row is in the south.
@@ -382,7 +411,20 @@ pub struct Packed {
     file: Source,
     pub plants: Arc<[String]>,
     pub buildings: Arc<[String]>,
+    /// Models and pictures that it brings along, by their names in the bundle.
+    files: Arc<BTreeMap<String, Entry>>,
+    /// Whether those are in the form for phones.
+    pub phone: bool,
+    /// What it takes from the game.
+    pub leans: Arc<[String]>,
 }
+
+/// Where the models and pictures lie in the file.
+pub const FILES: &str = "files/";
+/// `phone` or `computer`: which bundle those belong to.
+pub const FORM: &str = "form.txt";
+/// The names of the files that a course takes from the game, one a line.
+pub const LEANS: &str = "leans.txt";
 
 #[derive(Clone)]
 pub enum Source {
@@ -392,11 +434,33 @@ pub enum Source {
 }
 
 impl Source {
-    fn read(&self) -> Result<Arc<[u8]>, String> {
+    fn len(&self) -> Result<usize, String> {
         match self {
-            Self::Bytes(b) => Ok(b.clone()),
+            Self::Bytes(b) => Ok(b.len()),
             #[cfg(feature = "std")]
-            Self::File(f) => std::fs::read(f).map(Into::into).map_err(|e| format!("{}: {e}", f.display())),
+            Self::File(f) => std::fs::metadata(f).map(|m| m.len() as usize).map_err(|e| format!("{}: {e}", f.display())),
+        }
+    }
+    /// Some bytes from a place on.
+    fn part(&self, from: usize, len: usize) -> Result<Arc<[u8]>, String> {
+        match self {
+            Self::Bytes(b) => from.checked_add(len).and_then(|to| b.get(from..to)).map(Into::into).ok_or_else(|| BROKEN.into()),
+            #[cfg(feature = "std")]
+            Self::File(f) => {
+                use std::io::{Read, Seek, SeekFrom};
+                // A damaged directory may ask for more than there is.
+                if from.checked_add(len).is_none_or(|to| to > self.len().unwrap_or(0)) {
+                    return Err(BROKEN.into());
+                }
+                let mut all = vec![0; len];
+                let mut read = || {
+                    let mut file = std::fs::File::open(f)?;
+                    file.seek(SeekFrom::Start(from as u64))?;
+                    file.read_exact(&mut all)
+                };
+                read().map_err(|e| format!("{}: {e}", f.display()))?;
+                Ok(all.into())
+            }
         }
     }
     #[cfg(feature = "std")]
@@ -418,17 +482,41 @@ impl core::fmt::Debug for Packed {
 impl Packed {
     /// The course without its land, quickly.
     pub fn look(file: Source) -> Result<(Course, Self), String> {
-        let bytes = file.read()?;
-        let all = unzip(&bytes, |n| ["format.txt", "course.ron", "plants.bin", "buildings.bin"].contains(&n)).ok_or(BROKEN)?;
+        let mut files = directory(&file)?;
+        let mut all = BTreeMap::new();
+        for n in ["format.txt", "course.ron", "plants.bin", "buildings.bin", FORM, LEANS] {
+            if let Some(e) = files.get(n) {
+                all.insert(n.into(), entry(&file, e)?);
+            }
+        }
         let course = course(&all)?;
+        files = files.into_iter().filter_map(|(n, e)| Some((n.strip_prefix(FILES)?.into(), e))).collect();
+        let text = |n: &str| all.get(n).map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_default();
+        let leans = text(LEANS).lines().map(String::from).collect();
+        let phone = text(FORM).trim() == "phone";
         let names = |n: &str| Some(things(&unpack(all.get(n)?, MOST)?)?.0.into());
         let (plants, buildings) = (names("plants.bin").ok_or(BROKEN)?, names("buildings.bin").ok_or(BROKEN)?);
-        Ok((course, Self { file, plants, buildings }))
+        Ok((course, Self { file, plants, buildings, files: files.into(), phone, leans }))
     }
 
     /// Something of the folder `art/` in the file.
     pub fn art(&self, name: &str) -> Option<Vec<u8>> {
-        unpack(unzip(&self.file.read().ok()?, |n| n == name)?.get(name)?, MOST)
+        unpack(unzip(&self.file, |n| n == name).ok()?.get(name)?, MOST)
+    }
+
+    /// The names of the models and pictures that it brings along.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.files.keys().map(String::as_str)
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.files.contains_key(name)
+    }
+
+    /// One of them, unpacked. None if it is not there, an error if it is damaged.
+    pub fn bring(&self, name: &str) -> Option<Result<Vec<u8>, String>> {
+        let e = self.files.get(name)?;
+        Some(entry(&self.file, e).and_then(|b| unpack(&b, MOST).ok_or_else(|| BROKEN.into())))
     }
 
     /// The land. Of all courses only that of the last one stays in memory.
@@ -442,13 +530,13 @@ impl Packed {
             return Ok(p.clone());
         }
         *last = None;
-        let p = Arc::new(Pack::open(&self.file.read()?)?);
+        let p = Arc::new(Pack::of(&self.file)?);
         *last = Some((self.file.clone(), p.clone()));
         Ok(p)
     }
     #[cfg(not(feature = "std"))]
     pub fn land(&self) -> Result<Arc<Pack>, String> {
-        Ok(Arc::new(Pack::open(&self.file.read()?)?))
+        Ok(Arc::new(Pack::of(&self.file)?))
     }
 }
 
@@ -471,7 +559,11 @@ fn course(all: &BTreeMap<String, Arc<[u8]>>) -> Result<Course, String> {
 impl Pack {
     /// Opens the bytes of a file. Pictures and models in it are left alone.
     pub fn open(file: &[u8]) -> Result<Self, String> {
-        let all = unzip(file, |n| !n.starts_with("art/")).ok_or(BROKEN)?;
+        Self::of(&Source::Bytes(file.into()))
+    }
+
+    fn of(file: &Source) -> Result<Self, String> {
+        let all = unzip(file, |n| !n.starts_with("art/") && !n.starts_with(FILES))?;
         let get = |n: &str| all.get(n).cloned().ok_or_else(|| format!("{BROKEN}: {n} is missing"));
         let open = |n: &str| unpack(&get(n)?, MOST).ok_or_else(|| format!("{BROKEN}: {n}"));
         let tiles = |n: &str| Tiles::open(get(n)?).ok_or_else(|| format!("{BROKEN}: {n}"));

@@ -102,6 +102,11 @@ pub struct Card {
     tall: f32,
 }
 
+/// The picture file with the cards of a plant.
+pub fn sheet(name: &str) -> Option<&'static str> {
+    card(name).map(|c| SHEETS[c.sheet].0)
+}
+
 pub fn card(name: &str) -> Option<Card> {
     SHEETS.iter().enumerate().find_map(|(sheet, (_, list))| {
         let i = list.iter().position(|c| c.0 == name)?;

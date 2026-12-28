@@ -5,14 +5,24 @@ mod server;
 
 use fairwhirl_update::{
     Control, Fault, Sum,
-    courses::{LIST, Offer, Offers, Shop, begun, delete, have, kept},
+    courses::{LIST, Offer, Offers, Shop, Small, begun, delete, have, kept},
 };
 use server::{Faults, Server, folder, noise};
 use std::{fs, sync::atomic::Ordering::Relaxed, thread, time::Duration};
 
 fn offer(id: &str, version: u32, data: &[u8]) -> Offer {
     let (name, place) = (id.to_uppercase(), "By the sea".into());
-    Offer { id: id.into(), name, place, version, format: 1, bytes: data.len() as u64, sha256: Sum::of(data) }
+    Offer {
+        id: id.into(),
+        name,
+        place,
+        version,
+        format: 1,
+        bytes: data.len() as u64,
+        sha256: Sum::of(data),
+        phone: None,
+        small: false,
+    }
 }
 
 fn give_out(s: &Server, number: u64, all: &[(Offer, Vec<u8>)]) -> Vec<u8> {
@@ -150,4 +160,23 @@ fn a_full_disk() {
     let p = Shop { dir: small.join("courses"), ..shop(&s, "full-course-to") };
     assert!(matches!(p.load(&o, &Control::default()), Err(Fault::Room(b)) if b > 900_000));
     assert!(asked(&s).is_empty() && have(&p.dir).is_empty());
+}
+
+#[test]
+fn a_phone_fetches_its_own_file() {
+    let s = Server::new("small");
+    let (large, small) = (noise(900_000, 5), noise(300_000, 6));
+    let mut o = offer("two-bays", 3, &large);
+    o.phone = Some(Small { bytes: small.len() as u64, sha256: Sum::of(&small) });
+    let only = offer("for-computers", 1, &large);
+    give_out(&s, 1, &[(o, large.clone()), (only, large.clone())]);
+    fs::write(s.dir.join("courses/two-bays-3-phone.fwcourse"), &small).unwrap();
+    for (phone, want, n) in [(true, &small, 1), (false, &large, 2)] {
+        let p = shop(&s, if phone { "small-phone" } else { "small-computer" });
+        let list = p.look().unwrap().fit(phone);
+        assert_eq!(list.courses.len(), n);
+        let to = p.load(&list.courses[0], &Control::default()).unwrap();
+        assert!(&fs::read(&to).unwrap() == want);
+        assert_eq!(have(&p.dir), [("two-bays".to_string(), 3)]);
+    }
 }
