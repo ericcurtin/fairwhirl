@@ -2021,6 +2021,18 @@ pub fn brief(s: &Status) -> String {
     .into()
 }
 
+/// The same in as few words as "Ready", for somebody who stands at the ball.
+pub fn from_afar(s: Link) -> &'static str {
+    match s {
+        Link::Off | Link::Searching => "No monitor",
+        Link::Connecting => "Connecting",
+        Link::Connected => "Not ready",
+        Link::Ready => "Ready",
+        Link::Asleep => "Asleep",
+        Link::Error => "Monitor fault",
+    }
+}
+
 /// The launch monitor is always in view when it is used.
 fn sensor(p: &mut Kids, t: &Theme, low: f32) {
     // In first person the flag stands in the middle, up to the upper edge: there it is between the middle and the wind.
@@ -2094,7 +2106,7 @@ fn status(p: &mut Kids, t: &Theme, most: f32) {
                     When(|s| s.r.bare() && s.m.status.state != Link::Ready),
                 ))
                 .with_children(|p| {
-                    live(p, t, far * 0.72, Face::Heavy, Color::WHITE, |s| brief(&s.m.status));
+                    live(p, t, far, Face::Heavy, Color::WHITE, |s| from_afar(s.m.status.state).into());
                 });
                 let e = live(p, t, if t.tall { (SMALL + 1.0) / t.text.max(1.0) } else { BODY }, Face::Heavy, Color::WHITE, |s| {
                     let word = match s.m.status.state {
