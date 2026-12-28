@@ -5,6 +5,10 @@
 use crate::app::Book;
 use bevy::prelude::*;
 
+/// Whether players see the page and the game asks for courses. Off until there is a release `courses`. Builds
+/// for tests, which know another place, have it on.
+pub const OPEN: bool = option_env!("FAIRWHIRL_TEST_RELEASES").is_some();
+
 /// How it stands with a course.
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
@@ -210,7 +214,7 @@ mod work {
     }
 
     fn open(folder: Option<Res<store::Folder>>) {
-        let Some(dir) = folder.and_then(|f| f.0.clone()) else { return };
+        let Some(dir) = folder.and_then(|f| f.0.clone()).filter(|_| OPEN) else { return };
         let dir = dir.join("courses");
         let mut said = Said { offers: server::kept(&dir, &known()).unwrap_or_default(), ..default() };
         said.count(&dir);
