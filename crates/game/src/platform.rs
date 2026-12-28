@@ -51,8 +51,7 @@ pub struct Desktop;
 #[cfg(feature = "desktop")]
 impl Platform for Desktop {
     fn zone(&self) -> i64 {
-        use chrono::Offset;
-        chrono::Local::now().offset().fix().local_minus_utc() as i64
+        zone()
     }
     fn window(&self, _: &mut Window) -> bool {
         true
@@ -66,6 +65,33 @@ impl Platform for Desktop {
 }
 #[cfg(not(feature = "desktop"))]
 impl Platform for Desktop {}
+
+/// Seconds that the clock on the wall is ahead of the world's.
+#[cfg(all(feature = "desktop", unix))]
+fn zone() -> i64 {
+    // SAFETY: plain numbers, zero is a time. Both pointers are good for the call.
+    unsafe {
+        let mut wall: libc::tm = std::mem::zeroed();
+        let now = libc::time(std::ptr::null_mut());
+        if libc::localtime_r(&now, &mut wall).is_null() { 0 } else { wall.tm_gmtoff as i64 }
+    }
+}
+#[cfg(all(feature = "desktop", windows))]
+fn zone() -> i64 {
+    use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
+    // SAFETY: plain numbers, and the pointer is good for the call.
+    let (kind, z) = unsafe {
+        let mut z: TIME_ZONE_INFORMATION = std::mem::zeroed();
+        (GetTimeZoneInformation(&mut z), z)
+    };
+    // 1 is winter time, 2 summer time.
+    let more = match kind {
+        1 => z.StandardBias,
+        2 => z.DaylightBias,
+        _ => 0,
+    };
+    -60 * (z.Bias + more) as i64
+}
 
 /// Asks the system, which knows the player's browser.
 #[cfg(all(feature = "desktop", not(any(target_os = "android", target_os = "ios"))))]
@@ -101,4 +127,14 @@ pub fn bare(plugins: PluginGroupBuilder) -> PluginGroupBuilder {
     #[cfg(feature = "desktop")]
     let plugins = plugins.disable::<bevy::winit::WinitPlugin>();
     plugins
+}
+
+#[cfg(all(test, feature = "desktop", unix))]
+mod tests {
+    #[test]
+    fn the_wall_clock_is_that_of_the_system() {
+        let said = std::process::Command::new("date").arg("+%z").output().unwrap().stdout;
+        let said: i64 = String::from_utf8(said).unwrap().trim().parse().unwrap();
+        assert_eq!(super::zone(), (said / 100 * 60 + said % 100) * 60);
+    }
 }

@@ -16,7 +16,7 @@ default = ["desktop"]
 # them, see `platform.rs`, and this one only draws pictures with `--headless`.
 desktop = [
     "bevy/default_platform", "bevy/audio", "bevy/system_font_discovery",
-    "dep:chrono", "dep:fontique", "dep:lewton", "dep:windows-sys", "dep:wayland-client", "dep:wayland-protocols",
+    "dep:fontique", "dep:lewton", "dep:windows-sys", "dep:wayland-client", "dep:wayland-protocols",
     "dep:fairwhirl-update", "fairwhirl-sensors/default",
 ]
 # Android loads a library, not a program: the same code, built only on request.
@@ -32,7 +32,6 @@ bevy.workspace = true
 fairwhirl-core.workspace = true
 fairwhirl-texels.workspace = true
 glam.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 fairwhirl-sensors.workspace = true
 half = "2"
 fairwhirl-content.workspace = true
@@ -45,22 +44,23 @@ wgpu.workspace = true
 [dev-dependencies]
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # Names in scripts our own font lacks use the system's fonts. Looked up when the
 # game starts, so the program also runs where the library is missing.
 [target.'cfg(target_os = "linux")'.dependencies]
 fontique = { version = "0.11", default-features = false, features = ["fontconfig-dlopen"], optional = true }
-libc = "0.2"
 # When pictures were on the screen. The window library brings both anyway.
 wayland-client = { version = "0.31", features = ["dlopen", "system"], optional = true }
 wayland-protocols = { version = "0.32", features = ["client"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"], optional = true }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 ash = { version = "0.38", default-features = false, features = ["std"] }
 bevy = { workspace = true, features = ["android-native-activity"] }
-libc = "0.2"
 jni = "0.22"
 ndk-sys = "0.6"
 
