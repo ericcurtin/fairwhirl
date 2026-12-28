@@ -187,6 +187,10 @@ fn updates(kind: Kind) {
     let tidy = |v: &str| {
         let own = p.program.file_name().unwrap().to_str().unwrap();
         let want: Vec<String> = if kind == Kind::File { vec![own.into()] } else { vec![own.into(), format!("v{v}")] };
+        if cfg!(windows) && p.names() != want {
+            // Something may still look at the old files. Then the next start takes them away.
+            p.start();
+        }
         assert_eq!(p.names(), want);
         if kind == Kind::Folder {
             assert_eq!(fs::read_to_string(p.dir.join(format!("game/v{v}/assets/version.txt"))).unwrap(), v);

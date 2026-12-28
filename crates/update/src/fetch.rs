@@ -47,11 +47,11 @@ pub fn keep(web: &Web, w: &Want, to: &Path, c: &Control) -> Result {
     }
     fs::create_dir_all(to.parent().unwrap_or(to))?;
     let part = beside(to, ".part");
-    let mut f = fs::OpenOptions::new().create(true).append(true).open(&part)?;
-    let mut have = f.metadata()?.len();
+    // Not for appending: Windows would not let it start again from nothing.
+    let mut f = fs::OpenOptions::new().create(true).write(true).truncate(false).open(&part)?;
+    let mut have = f.seek(SeekFrom::End(0))?;
     if have > w.bytes {
-        f.set_len(0)?;
-        have = 0;
+        have = empty(&mut f)?;
     }
     c.done.fetch_add(have, Relaxed);
     // What came may be wrong as a whole, when the file has changed since the last time.
@@ -62,9 +62,8 @@ pub fn keep(web: &Web, w: &Want, to: &Path, c: &Control) -> Result {
             drop(f);
             return Ok(fs::rename(part, to)?);
         }
-        f.set_len(0)?;
         c.done.fetch_sub(have, Relaxed);
-        have = 0;
+        have = empty(&mut f)?;
         if left > 0 {
             c.sleep(Duration::from_secs(1))?;
         }
@@ -72,6 +71,11 @@ pub fn keep(web: &Web, w: &Want, to: &Path, c: &Control) -> Result {
     drop(f);
     fs::remove_file(&part)?;
     Err(Fault::Bad(format!("{} is not what the list says", w.url)))
+}
+
+fn empty(f: &mut fs::File) -> Result<u64> {
+    f.set_len(0)?;
+    Ok(f.seek(SeekFrom::Start(0))?)
 }
 
 /// Asks for the rest until all is here. Each time from the first address on, because the one it leads

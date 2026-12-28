@@ -61,7 +61,7 @@ impl Server {
         let ring = Arc::new(rustls::crypto::ring::default_provider());
         let tls = ServerConfig::builder_with_provider(ring).with_safe_default_protocol_versions().unwrap();
         let tls = Arc::new(tls.with_no_client_auth().with_single_cert(vec![cert.clone().into()], secret).unwrap());
-        let listen = TcpListener::bind("127.0.0.1:0").unwrap();
+        let listen = TcpListener::bind("localhost:0").unwrap();
         let (port, dir, faults) = (listen.local_addr().unwrap().port(), folder(name), Arc::<Mutex<Faults>>::default());
         let (d, f) = (dir.clone(), faults.clone());
         thread::spawn(move || {
