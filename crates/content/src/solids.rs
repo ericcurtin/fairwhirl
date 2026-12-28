@@ -76,7 +76,7 @@ impl Solid {
         self.at + self.outward(p * self.scale)
     }
     /// A point of the world in the model.
-    fn find(&self, p: DVec3) -> DVec3 {
+    pub fn find(&self, p: DVec3) -> DVec3 {
         self.inward(p - self.at) / self.scale
     }
 

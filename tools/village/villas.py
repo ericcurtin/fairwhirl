@@ -110,7 +110,7 @@ def terrace(g, x0, y0, x1, y1, z=.1, mat="tilefloor", wall_=None):
     m = mat if not g.far else "paint:sand"; g.quad((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z), m)
     for k, (M, L) in sides(x0, y0, x1, y1).items():
         if k == "b": continue
-        with g.push(M): g.quad((0, 0, -4), (L, 0, -4), (L, 0, z), (0, 0, z), "rubble")
+        with g.push(M): g.quad((0, 0, -4), (L, 0, -4), (L, 0, z), (0, 0, z), "rubble" if g.far else mat)
 
 def pergola(g, x0, y0, x1, y1, z=2.7, green=True):
     """Beams on posts, with a climber over them."""

@@ -130,12 +130,25 @@ fn maps() -> Vec<(String, HoleMap)> {
     all().into_iter().flat_map(holes).map(|(i, m)| (format!("hole {}", i + 1), m)).collect()
 }
 
+/// The houses that only packed courses have, each alone on the first fairway.
+fn houses() -> Vec<(String, HoleMap)> {
+    let c = &all()[0];
+    let stand = |name: &str| {
+        let mut h = c.holes[0].clone();
+        h.sites = vec![course::Site(name.into(), 0.0, 170.0, 30.0, 1.0)];
+        h.woods.clear();
+        h.rows.clear();
+        (name.to_string(), HoleMap::new(&h, hole_seed(c, 0), 0))
+    };
+    ["villa_a", "villa_b", "villa_c", "villa_d", "villa_e", "garage_a", "garage_b"].map(stand).into()
+}
+
 /// Balls rolled and struck at every building, wall and rock of every hole, from all sides.
 #[test]
 fn nothing_solid_lets_a_ball_through() {
     let (mut moved, mut tight) = (0, 0);
-    let (mut bad, mut stopped, mut longest, mut taken) = (vec![], std::collections::BTreeMap::new(), 0.0f64, 0);
-    for (hole, map) in maps() {
+    let (mut bad, mut stopped, mut longest, mut taken) = (vec![], std::collections::BTreeMap::new(), 0.0f64, vec![]);
+    for (hole, map) in maps().into_iter().chain(houses()) {
         for (name, ..) in &map.sites {
             let known = map.solids.iter().any(|s| s.name == *name) || solids::GIVES_WAY.contains(&name.as_str());
             assert!(known, "{hole}: a ball passes {name}, run `cargo xtask solids`");
@@ -181,7 +194,9 @@ fn nothing_solid_lets_a_ball_through() {
                     while !sim.ball.phase.done() {
                         let was = sim.ball.pos;
                         sim.step(&map, &mut |e| met |= e == BallEvent::Post);
-                        taken += u32::from(sim.ball.phase == Phase::Resting && sim.ball.pos.distance(was) > 0.1);
+                        if sim.ball.phase == Phase::Resting && sim.ball.pos.distance(was) > 0.1 {
+                            taken.push(format!("{hole}: {} at {:.2}, {speed} m/s, {up} degrees, side {i}", s.name, s.find(was)));
+                        }
                         if (sim.ball.pos - s.at).xz().length() < wide + 1.0 {
                             near = sim.time;
                         }
@@ -207,7 +222,7 @@ fn nothing_solid_lets_a_ball_through() {
     }
     println!("{stopped:?}\nat most {longest:.1} s at one place, {moved} moved, {tight} without room");
     assert!(tight == 0, "no room to play {tight} balls");
-    assert!(longest < 20.0 && taken == 0, "caught for {longest:.1} s, {taken} never came down");
+    assert!(longest < 20.0 && taken.is_empty(), "caught for {longest:.1} s, never came down: {taken:?}");
     assert!(bad.is_empty(), "{} times\n{}", bad.len(), bad[..bad.len().min(30)].join("\n"));
     let missed: Vec<_> = stopped.iter().filter(|s| *s.1 == 0).collect();
     assert!(missed.is_empty(), "never hit: {missed:?}");

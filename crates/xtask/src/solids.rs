@@ -14,7 +14,7 @@ const PACKED: [&str; 8] = ["clubhouse_links", "garage_a", "garage_b", "villa_a",
 type P3 = [f32; 3];
 
 /// The corners of all faces, three for each. Leaves and glass do not count, plainer copies neither.
-fn faces(m: &Model) -> Vec<[P3; 3]> {
+fn faces(name: &str, m: &Model) -> Vec<[P3; 3]> {
     let mut out = vec![];
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     for node in list(&m.json["nodes"]) {
@@ -25,7 +25,9 @@ fn faces(m: &Model) -> Vec<[P3; 3]> {
         let shift: Vec<f32> = list(&node["translation"]).iter().filter_map(|v| v.as_f64().map(|v| v as f32)).collect();
         for p in list(&m.json["meshes"][mesh as usize]["primitives"]) {
             let mat = p["material"].as_u64().map(|i| &m.json["materials"][i as usize]);
-            if mat.is_some_and(|m| m["alphaMode"].is_string() && m["alphaMode"] != "OPAQUE") {
+            // A ball in the court of a villa lies on the land, not on a box as high as the walls allow.
+            let floor = |m: &Value| name.starts_with("villa_") && m["name"] == "tilefloor";
+            if mat.is_some_and(|m| m["alphaMode"].is_string() && m["alphaMode"] != "OPAQUE" || floor(m)) {
                 continue;
             }
             let part = |a: &Value| {
@@ -224,7 +226,7 @@ pub fn run(folder: &Path) -> Result {
     for name in names.into_iter().filter(|n| !GIVES_WAY.contains(n)) {
         let file = ["village", "rocks", "props"].map(|d| folder.join(d).join(file_name(name)).with_extension("glb"));
         let file = file.iter().find(|f| f.exists()).ok_or_else(|| format!("no model for {name}"))?;
-        let all = boxes(&faces(&Model::read(&fs::read(file)?)?));
+        let all = boxes(&faces(name, &Model::read(&fs::read(file)?)?));
         println!("{name}: {} boxes", all.len());
         writeln!(text, "    \"{name}\": [")?;
         for b in all {
