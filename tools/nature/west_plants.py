@@ -22,12 +22,17 @@ def wavy(p, q, r, n, amp):
     return p + (q - p) * t + o
 
 
-def skeleton(b, stems, plates, r0, seed, detail, twigs, dead=(), vs=0.45, forks=(0.25, 0.92), least=18):
+def skeleton(b, stems, plates, r0, seed, detail, twigs, dead=(), vs=0.45, forks=(0.25, 0.92), least=18, crook=0.0):
     """Stems from one foot, a bough to every plate of leaves, twigs that fan out below it, and dead wood."""
     r = R(seed)
     lines, thick = [], []
     for i, (s, k) in enumerate(stems):
-        q = curve(s, 14 if detail else 5)
+        s = np.asarray(s, float)
+        if crook:
+            bend = np.random.default_rng(seed + 31 + i).normal(0, crook, s.shape) * [1, 0.3, 1]
+            bend[:2] = 0
+            s = s + bend
+        q = curve(s, 12 if detail else 6)
         w = r0 * k * np.linspace(1, 0.34, len(q)) ** 0.85
         tube(b, q, w, 10 if detail else 5, 0, vs, 2, 0.8 if detail else 0)
         fine = curve(s, 40)
@@ -57,13 +62,13 @@ def skeleton(b, stems, plates, r0, seed, detail, twigs, dead=(), vs=0.45, forks=
         w0 = min(w[j] * 0.80, 0.035 + 0.052 * rad[0] + 0.010 * far)
         if not detail and i not in big:
             continue
-        q = curve([p - t * w0, a + k[0], m + k[1], en], 8 if detail else 4)
-        tube(b, q, np.linspace(w0, w0 * 0.42, len(q)), 6 if detail else 3, ph[i] * 0.999, vs)
+        q = curve([p - t * w0, a + k[0], m + k[1], en], 6 if detail else 4)
+        tube(b, q, np.linspace(w0, w0 * 0.42, len(q)), 5 if detail else 3, ph[i] * 0.999, vs)
         for e in range(twigs if detail else 0):
             g = (e + r.uniform(-0.3, 0.3)) / twigs * 2 * np.pi
-            s = q[r.integers(4, 7)]
+            s = q[r.integers(3, 5)]
             tip = cc + np.array([np.cos(g), r.uniform(-0.1, 0.35), np.sin(g)]) * rad * 0.82
-            tube(b, curve(wavy(s, tip, r, 4, 0.05), 4), np.linspace(w0 * 0.45, w0 * 0.12, 4), 3, ph[i] * 0.999, vs)
+            tube(b, curve(wavy(s, tip, r, 3, 0.06), 3), np.linspace(w0 * 0.45, w0 * 0.12, 3), 3, ph[i] * 0.999, vs)
     for s, w0 in dead if detail else dead[:2]:
         q = curve(s, 7 if detail else 3)
         tube(b, q, np.linspace(w0, w0 * 0.12, len(q)), 5 if detail else 3, 0.5, vs)
@@ -74,7 +79,7 @@ def skeleton(b, stems, plates, r0, seed, detail, twigs, dead=(), vs=0.45, forks=
     return ph
 
 
-def grown(name, sp, bark, stems, plates, r0, n0, size, n1, twigs=4, dead=(), k_ao=0.34, bend=0.68, wide=1.45, least=18, forks=(0.25, 0.92), vs=0.45, **kw):
+def grown(name, sp, bark, stems, plates, r0, n0, size, n1, twigs=4, dead=(), k_ao=0.34, bend=0.68, wide=1.45, least=18, forks=(0.25, 0.92), vs=0.45, crook=0.0, **kw):
     c, rr = plates
     seed = zlib.crc32(name.encode())
     H = float((c[:, 1] + rr[:, 1]).max())
@@ -82,7 +87,7 @@ def grown(name, sp, bark, stems, plates, r0, n0, size, n1, twigs=4, dead=(), k_a
     lods = []
     for d in (1, 0):
         b, l = Geo(), Geo()
-        ph = skeleton(b, stems, plates, r0, seed, d, twigs, dead, vs, forks, least)
+        ph = skeleton(b, stems, plates, r0, seed, d, twigs, dead, vs, forks, least, crook)
         crown(l, plates, n0 if d else n1, size if d else size * wide, R(seed + 5), quad=not d, phases=ph, **kw)
         lods.append((finish(b.get(), plates, H, Rm, k_ao * 0.5, 0, False), finish(l.get(), plates, H, Rm, k_ao, bend, True)))
     write(name, sp, bark, lods, "tree", r0)
@@ -95,40 +100,41 @@ def tables(rows, r, flat):
         i = np.arange(n) + 0.5
         q = np.sqrt(inner + (1 - inner) * i / n)
         a = i * 2.39996 + r.random() * 6
-        w = s * r.uniform(0.78, 1.25, n)
-        C.append(np.column_stack([x + q * np.cos(a) * rx, y - 0.10 * y * q ** 2 * 0.5 + r.normal(0, 0.020, n) * y, q * np.sin(a) * rz]))
-        S.append(np.column_stack([w * 1.12, w * flat, w * 0.92]))
+        w = s * r.uniform(0.62, 1.30, n)
+        q = q * r.uniform(0.80, 1.16, n)
+        C.append(np.column_stack([x + q * np.cos(a) * rx, y - 0.10 * y * q ** 2 * 0.5 + r.normal(0, 0.026, n) * y, q * np.sin(a) * rz]))
+        S.append(np.column_stack([w * 1.22, w * flat, w * 0.90]))
     return np.vstack(C), np.vstack(S)
 
 
 def windcypress(v):
     r = R(700 + v)
-    look = dict(mix=(0, 1, 3), edge=(2,), edge_p=0.34, tilt=0.42, dome=0.22, depth=0.86, twigs=5)
+    look = dict(mix=(0, 1, 3), edge=(2,), edge_p=0.34, tilt=0.42, dome=0.22, depth=0.80, twigs=3, crook=0.32)
     if v == 0:
         # leaning, three stems, storeys that stream away from the sea
         stems = [([[0, -0.4, 0], [0.5, 1.6, 0.1], [0.9, 4.0, -0.5], [2.6, 7.4, -0.3], [4.2, 11.6, -0.6]], 1.0),
                  ([[0.1, -0.3, 0.1], [-0.3, 1.8, 0.7], [0.2, 4.6, 1.8], [1.0, 8.0, 2.6], [2.0, 11.4, 3.3]], 0.72),
                  ([[0.0, -0.3, -0.1], [-0.6, 1.5, -0.7], [-1.0, 4.4, -1.7], [-0.4, 7.8, -2.7], [0.4, 10.8, -3.4]], 0.66)]
-        plates = tables([(13, 13.6, 2.2, 5.4, 4.6, 2.05, 0.0), (9, 10.9, 3.0, 6.2, 5.2, 1.75, 0.45), (6, 8.0, 4.3, 5.0, 4.8, 1.45, 0.55), (3, 5.6, 5.4, 3.2, 3.2, 1.10, 0.6)], r, 0.36)
+        plates = tables([(12, 14.2, 2.6, 5.8, 4.4, 1.80, 0.0), (9, 11.3, 4.0, 6.0, 5.0, 1.55, 0.45), (6, 8.3, 5.4, 4.8, 4.4, 1.30, 0.50), (3, 5.9, 6.6, 2.8, 2.8, 1.00, 0.6)], r, 0.27)
         dead = [([[-0.6, 4.6, -1.5], [-2.0, 6.2, -1.7], [-3.1, 6.8, -1.2], [-4.4, 8.2, -1.5]], 0.13), ([[0.1, 4.4, 1.7], [-1.4, 5.4, 2.4], [-2.5, 7.0, 2.6], [-3.6, 7.3, 3.2]], 0.12),
                 ([[0.8, 3.6, -0.4], [-0.6, 4.4, -0.2], [-2.0, 4.4, 0.3], [-3.0, 5.0, 0.2]], 0.09)]
-        grown("windcypress_a", "windcypress", "silver", stems, plates, 0.52, 1020, 0.86, 250, dead=dead, k_ao=0.30, under=0.10, **look)
+        grown("windcypress_a", "windcypress", "silver", stems, plates, 0.52, 830, 0.95, 250, dead=dead, k_ao=0.30, under=0.10, **look)
     elif v == 1:
         # upright and dense, a broad dome with a flat top
         stems = [([[0, -0.4, 0], [0.2, 2.4, 0.1], [-0.3, 6.0, 0.4], [0.4, 10.5, 0.2], [0.8, 15.6, 0.0]], 1.0),
                  ([[0.2, -0.3, 0.1], [0.9, 2.0, 0.7], [2.1, 5.2, 1.6], [3.4, 9.4, 2.5], [4.4, 13.6, 3.0]], 0.70),
                  ([[-0.2, -0.3, -0.1], [-0.7, 2.2, -0.6], [-1.7, 5.4, -1.5], [-2.6, 9.6, -2.4], [-3.4, 13.6, -3.2]], 0.70)]
-        plates = tables([(12, 17.2, 0.5, 5.2, 4.8, 2.35, 0.0), (11, 13.9, 0.6, 6.9, 6.4, 2.10, 0.45), (8, 10.4, 0.9, 7.2, 6.6, 1.80, 0.60), (5, 7.2, 1.2, 6.2, 5.6, 1.35, 0.62)], r, 0.42)
+        plates = tables([(12, 17.6, 1.0, 5.6, 5.0, 2.10, 0.0), (11, 14.2, 1.2, 7.4, 6.6, 1.85, 0.45), (8, 10.6, 1.8, 7.6, 6.6, 1.55, 0.60), (5, 7.3, 2.4, 6.4, 5.6, 1.20, 0.62)], r, 0.31)
         dead = [([[-1.2, 4.6, -1.2], [-3.0, 5.8, -1.0], [-4.4, 5.9, -1.8], [-5.8, 6.8, -1.6]], 0.12), ([[0.0, 4.4, 0.4], [-1.2, 5.2, 2.0], [-1.8, 5.5, 3.6], [-2.6, 6.4, 4.8]], 0.11)]
-        grown("windcypress_b", "windcypress", "silver", stems, plates, 0.60, 1090, 0.98, 265, dead=dead, k_ao=0.26, under=0.14, **look)
+        grown("windcypress_b", "windcypress", "silver", stems, plates, 0.60, 860, 1.10, 265, dead=dead, k_ao=0.26, under=0.14, **look)
     else:
         # the old one on the rock: one heavy trunk thrown over by the wind, few torn tables, much bare wood
         stems = [([[0, -0.5, 0], [-0.25, 0.9, 0.1], [0.5, 2.3, 0.25], [1.5, 4.1, -0.1], [3.4, 6.2, 0.1], [4.6, 7.4, -0.2]], 1.0),
                  ([[-0.15, 0.4, 0.05], [-0.1, 1.9, 0.7], [0.1, 3.8, 1.3], [0.9, 6.0, 1.5]], 0.56)]
-        plates = tables([(8, 8.2, 2.7, 4.2, 2.5, 1.45, 0.0), (5, 6.4, 4.6, 3.0, 2.8, 1.20, 0.35), (2, 4.9, 6.0, 1.2, 1.7, 0.90, 0.5)], r, 0.33)
+        plates = tables([(8, 8.5, 3.0, 4.6, 2.4, 1.25, 0.0), (5, 6.7, 5.2, 3.0, 2.8, 1.05, 0.35), (2, 5.0, 6.8, 1.2, 1.7, 0.80, 0.5)], r, 0.26)
         dead = [([[0.0, 3.2, 1.1], [-1.2, 4.3, 1.4], [-1.7, 5.6, 1.1], [-2.9, 6.5, 1.5]], 0.11), ([[0.4, 2.1, 0.2], [-0.9, 2.9, -0.5], [-1.9, 2.9, -0.9], [-2.9, 3.6, -0.8]], 0.12),
                 ([[1.4, 4.0, -0.1], [0.4, 5.4, -0.9], [-0.2, 5.8, -1.7], [-1.0, 7.0, -1.9]], 0.10), ([[2.4, 5.0, 0.0], [3.2, 4.6, -1.4], [4.4, 4.5, -2.2], [5.2, 3.9, -2.6]], 0.08)]
-        grown("windcypress_c", "windcypress", "silver", stems, plates, 0.46, 640, 0.72, 170, dead=dead, k_ao=0.36, under=0.08, vs=0.6, **look)
+        grown("windcypress_c", "windcypress", "silver", stems, plates, 0.46, 600, 0.76, 170, dead=dead, k_ao=0.36, under=0.08, vs=0.6, **look)
 
 
 def coastpine(v):
@@ -137,27 +143,27 @@ def coastpine(v):
     H, W, lo = [(25.0, 4.9, 0.50), (20.0, 5.4, 0.38)][v]
     s = r.normal(0, 0.5, 2)
     trunk = [[0, -0.4, 0], [s[0] * 0.4, H * 0.22, -s[1] * 0.3], [s[0], H * 0.48, s[1]], [s[0] * 0.4, H * 0.74, s[1] * 0.6], [s[0] * 0.9, H * 0.95, s[1]]]
-    n = [27, 28][v]
+    n = [25, 26][v]
     h = (np.arange(n) + 0.5) / n
     a = np.arange(n) * 2.39996 + r.random() * 6
-    q = W * np.interp(h, [0, 0.25, 0.6, 0.85, 1], [0.62, 0.92, 0.80, 0.52, 0.10]) * r.uniform(0.62, 1.12, n)
-    c = np.column_stack([np.cos(a) * q * 0.82 + s[0] * 0.8, H * (lo + (0.95 - lo) * h) + r.normal(0, 0.25, n), np.sin(a) * q * 0.82 + s[1] * 0.8])
-    w = W * r.uniform(0.27, 0.40, n)
-    plates = c, np.column_stack([w, w * 0.62, w])
+    q = W * np.interp(h, [0, 0.25, 0.6, 0.85, 1], [0.70, 1.0, 0.84, 0.50, 0.06]) * np.where(np.arange(n) % 3 == 0, 0.55, 1.0) * r.uniform(0.80, 1.18, n)
+    c = np.column_stack([np.cos(a) * q * 0.90 + s[0] * 0.8, H * (lo + (0.95 - lo) * h) + r.normal(0, 0.25, n), np.sin(a) * q * 0.90 + s[1] * 0.8])
+    w = W * r.uniform(0.20, 0.33, n)
+    plates = c, np.column_stack([w, w * 0.50, w])
     dead = []
     for i in range(7):
         g, y = r.random() * 6.3, H * r.uniform(lo * 0.45, lo * 1.05)
         o = np.array([np.cos(g), 0, np.sin(g)])
         p = np.array([s[0] * 0.8, y, s[1] * 0.6])
         dead.append(([p, p + o * 0.9 + UP * 0.1, p + o * r.uniform(1.6, 2.8) - UP * r.uniform(0.0, 0.5)], 0.055))
-    grown(f"coastpine_{'ab'[v]}", "coastpine", "darkpine", [(trunk, 1.0)], plates, [0.42, 0.40][v], [960, 1000][v], W * 0.185, 240, twigs=3, dead=dead, k_ao=0.27, bend=0.70, least=16, forks=(0.30, 0.97), vs=0.35,
-          mix=(0, 1, 3), edge=(2,), edge_p=0.30, tilt=0.42, dome=0.25, under=0.30, depth=0.84)
+    grown(f"coastpine_{'ab'[v]}", "coastpine", "darkpine", [(trunk, 1.0)], plates, [0.42, 0.40][v], [820, 850][v], W * 0.200, 240, twigs=3, dead=dead, k_ao=0.27, bend=0.70, least=16, forks=(0.30, 0.97), vs=0.35,
+          mix=(0, 1, 3), edge=(2,), edge_p=0.30, tilt=0.42, dome=0.25, under=0.30, depth=0.78)
 
 
 def coastscrub(v):
     """Low brush that the wind keeps short: a green with gold heads, b grey sage with rust."""
     lobes = [heap(13, R(741), 1.25, 1.05, 0.62, 0.8), heap(14, R(742), 1.35, 0.80, 0.55, 0.8)][v]
-    mound(f"coastscrub_{'ab'[v]}", "coastscrub", lobes, [330, 330][v], [85, 85][v], [0.34, 0.32][v], 743 + v, k_ao=0.9, mix=[(0, 0, 1), (2, 2, 3)][v], edge=[(0, 1), (2, 3)][v], edge_p=0.26, tilt=0.45, under=0.2, bend=0.72)
+    mound(f"coastscrub_{'ab'[v]}", "coastscrub", lobes, [330, 330][v], [85, 85][v], [0.34, 0.32][v], 743 + v, k_ao=0.9, mix=[(0, 0, 1), (2, 2, 3)][v], edge=[(0, 1), (2, 3)][v], edge_p=0.14, tilt=0.45, under=0.2, bend=0.72)
 
 
 def iceplant(v):
@@ -173,7 +179,7 @@ def iceplant(v):
     ph = r.random(n)
     for d in (1, 0):
         l = Geo()
-        crown(l, (c, rr), 210 if d else 60, 0.25 if d else 0.37, R(753 + v), quad=not d, phases=ph, mix=[(0, 0, 1, 3), (0, 2, 2, 3)][v], edge=(0, 3), edge_p=0.10, tilt=0.30, under=0.0, dome=0.2)
+        crown(l, (c, rr), 210 if d else 60, 0.25 if d else 0.37, R(753 + v), quad=not d, phases=ph, mix=[(0, 0, 0, 1, 1, 3), (0, 0, 2, 2, 0, 3)][v], edge=(0, 3), edge_p=0.0, tilt=0.26, under=0.0, dome=0.2)
         m = finish(l.get(), (c, rr), H, Rm, 0.5, 0.5, True)
         m["c"][:, 0] *= 0.12
         m["c"][:, 2] = np.clip(m["c"][:, 2] * 1.1, 0.35, 1)

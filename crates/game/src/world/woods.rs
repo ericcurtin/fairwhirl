@@ -2,7 +2,7 @@
 //! Trees far away: one mesh of cards that turn to the camera, with pictures
 //! of every tree from two sides. Close trees are real models.
 
-use super::{cards_n1, cards_n2, plants::unseen_early};
+use super::{cards_n1, cards_n2, cards_west, plants::unseen_early};
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::NoAutoAabb},
@@ -86,8 +86,12 @@ const CARDS: [(&str, f32, f32); 30] = [
 ];
 
 /// Picture files, each with its list of plants.
-const SHEETS: [(&str, &[(&str, f32, f32)]); 3] =
-    [("impostors", &CARDS), ("impostors_n1", &cards_n1::CARDS), ("impostors_n2", &cards_n2::CARDS)];
+const SHEETS: [(&str, &[(&str, f32, f32)]); 4] = [
+    ("impostors", &CARDS),
+    ("impostors_n1", &cards_n1::CARDS),
+    ("impostors_n2", &cards_n2::CARDS),
+    ("impostors_west", &cards_west::CARDS),
+];
 
 /// A picture and the size of what it shows.
 #[derive(Clone, Copy, Debug, PartialEq)]

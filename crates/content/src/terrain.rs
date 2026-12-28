@@ -855,10 +855,13 @@ impl HoleMap {
     fn take(&mut self, b: &Baked) {
         let mid = self.land.axis.at(self.length() * 0.5);
         let (names, all) = &b.pack.plants;
-        let kinds: Vec<Option<Kind>> = names.iter().map(|n| Kind::ALL.into_iter().find(|k| k.file() == n)).collect();
+        let kinds: Vec<_> = names.iter().map(|n| Kind::named(n)).collect();
         for t in all {
-            let (p, Some(kind)) = (b.own(t.at), kinds[t.name as usize]) else { continue };
+            let (p, Some((kind, shape))) = (b.own(t.at), kinds[t.name as usize]) else { continue };
             let variant = (t.at.x * 100.0) as i64 as u32 ^ ((t.at.y * 100.0) as i64 as u32).rotate_left(13);
+            let variant = variant.wrapping_mul(0x9E37_79B9);
+            // Up to four shapes, or six, are chosen by the rest of a division.
+            let variant = shape.map_or(variant, |s| variant % 100_000 * 12 + s);
             // Far away every third tree is enough.
             let away = p.distance(mid);
             if away > 2400.0 || (away > 1000.0 && !(kind.is_tree() && (t.at.x as i64 + t.at.y as i64) % 3 == 0)) {
@@ -869,8 +872,9 @@ impl HoleMap {
                 kind,
                 pos: DVec3::new(p.x, self.height(p.x, p.y), p.y),
                 scale: t.scale,
-                turn: t.turn.to_radians(),
-                variant: variant.wrapping_mul(0x9E37_79B9),
+                // The wind has bent all of them the same way, whichever way a hole goes.
+                turn: -b.heading(t.turn),
+                variant,
                 off: if near { 0.0 } else { self.land.axis.near(p).distance },
             };
             if near { &mut self.plants } else { &mut self.gardens }.push(plant);

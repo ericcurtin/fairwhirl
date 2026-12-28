@@ -4,6 +4,7 @@
 mod cards_n1;
 mod cards_n2;
 pub mod detail;
+mod cards_west;
 pub mod grass;
 pub mod kit;
 pub mod land;
@@ -147,7 +148,7 @@ fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) 
             woods.chain(h.rows.iter().map(|r| r.kind)).chain(h.scenery.iter().map(|s| s.0)).chain(h.undergrowth())
         })
         .collect();
-    let packed = course.pack.iter().flat_map(|p| p.plants.iter().map(String::as_str));
+    let packed = course.pack.iter().flat_map(|p| p.plants.iter().filter_map(|n| Kind::named(n))).map(|k| k.0.file());
     let starts: Vec<&str> = kinds.iter().map(|k| k.file()).chain(packed).collect();
     let palms = starts.contains(&Kind::Palm.file()).then_some("fanpalm");
     let starts: Vec<&str> = starts.into_iter().chain(palms).collect();

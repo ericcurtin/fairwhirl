@@ -463,6 +463,9 @@ pub enum Kind {
     Iris,
     /// Broad, dark and flat on top, bent by the wind of a cold coast.
     WindCypress,
+    CoastPine,
+    CoastScrub,
+    IcePlant,
 }
 
 /// The parts of a plant the ball can hit, metres at scale 1.
@@ -485,7 +488,7 @@ impl Build {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 58] = [
+    pub const ALL: [Kind; 61] = [
         Kind::Pine,
         Kind::Cypress,
         Kind::Olive,
@@ -544,6 +547,9 @@ impl Kind {
         Kind::Alder,
         Kind::Iris,
         Kind::WindCypress,
+        Kind::CoastPine,
+        Kind::CoastScrub,
+        Kind::IcePlant,
     ];
     pub fn build(self) -> Build {
         let b = |height, crown, base, trunk, leaves| Build { height, crown, base, trunk, leaves };
@@ -606,6 +612,9 @@ impl Kind {
             Kind::Alder => b(11.0, 3.4, 2.0, 0.24, 0.8),
             Kind::Iris => b(1.1, 0.6, 0.0, 0.0, 0.15),
             Kind::WindCypress => b(15.0, 7.2, 4.0, 0.45, 0.9),
+            Kind::CoastPine => b(22.0, 4.8, 9.5, 0.4, 0.8),
+            Kind::CoastScrub => b(1.3, 1.5, 0.0, 0.0, 0.6),
+            Kind::IcePlant => b(0.5, 1.5, 0.0, 0.0, 0.05),
         }
     }
     pub fn is_tree(self) -> bool {
@@ -672,7 +681,19 @@ impl Kind {
             Kind::Alder => "alder",
             Kind::Iris => "iris",
             Kind::WindCypress => "windcypress",
+            Kind::CoastPine => "coastpine",
+            Kind::CoastScrub => "coastscrub",
+            Kind::IcePlant => "iceplant",
         }
+    }
+    /// The kind that a course calls by this name, and its shape where a letter asks for one: `oak`, `oak_b`.
+    pub fn named(name: &str) -> Option<(Kind, Option<u32>)> {
+        let find = |n: &str| Kind::ALL.into_iter().find(|k| k.file() == n);
+        find(name).map(|k| (k, None)).or_else(|| {
+            let (n, letter) = name.rsplit_once('_')?;
+            let shape = letter.bytes().next().filter(|b| letter.len() == 1 && (b'a'..=b'f').contains(b))?;
+            Some((find(n)?, Some(u32::from(shape - b'a'))))
+        })
     }
 }
 

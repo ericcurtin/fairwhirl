@@ -170,8 +170,7 @@ pub fn check(f: &Folder) -> Report {
     if !(68..=74).contains(&par) {
         r.notes.push(format!("par {par} is unusual"));
     }
-    let known: Vec<String> = Kind::ALL.iter().map(|k| k.file().to_string()).collect();
-    let mut strange: Vec<&str> = f.plants.iter().map(|p| p.kind.as_str()).filter(|k| !known.iter().any(|n| n == k)).collect();
+    let mut strange: Vec<&str> = f.plants.iter().map(|p| p.kind.as_str()).filter(|k| Kind::named(k).is_none()).collect();
     strange.sort();
     strange.dedup();
     if !strange.is_empty() {

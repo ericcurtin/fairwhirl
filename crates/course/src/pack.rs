@@ -286,7 +286,7 @@ pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
         shapes.push(Outline { field, level, rings: s.rings.clone() });
     }
     entries.push(("outlines.bin".into(), outlines(&shapes), true));
-    let high = |k: &str| Plants::ALL.iter().find(|n| n.file() == k).map_or(1.0, |k| k.build().height);
+    let high = |k: &str| Plants::named(k).map_or(1.0, |k| k.0.build().height);
     let plants = f.plants.iter().map(|p| {
         let scale = if p.height > 0.0 { p.height / high(&p.kind) } else { 1.0 };
         (p.kind.as_str(), p.at, p.turn, scale, !p.low)

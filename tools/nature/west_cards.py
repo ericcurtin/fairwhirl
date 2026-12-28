@@ -40,10 +40,10 @@ def fingers(m, q, t, sp, rng):
     a = np.repeat(np.linspace(0.15, 1, k // 2), 2)[:k]
     P, T = along(q, t, a)
     R = unit(np.cross(T, rng.normal(0, 1, (k, 3))) + Z * 0.35)
-    red = np.clip(rng.normal(sp["red"], 0.30, (k, 1)), 0, 1)
+    red = np.clip(rng.normal(sp["red"], 0.24, (k, 1)), 0, 1)
     c0 = sp["old"] * (1 - red * 0.35) + sp["tan"] * red * 0.35
     c1 = sp["new"] * (1 - red) + sp["tan"] * red
-    m.leaves(P, T * 0.55 + R + UP * 0.15, Z * 0.8 + rng.normal(0, 0.35, (k, 3)), sp["L"] * rng.uniform(0.75, 1.1, k), sp["W"], c0, c1, "lance", 0.95, -0.12, rows=6, rng=rng, var=0.08, rib=0.25)
+    m.leaves(P, T * 0.55 + R + UP * 0.15, Z * 0.8 + rng.normal(0, 0.35, (k, 3)), sp["L"] * rng.uniform(0.75, 1.1, k), sp["W"], c0, c1, "needle", 1.1, -0.14, rows=6, rng=rng, var=0.08, rib=0.25)
 
 
 def pompons(n, r, c0, c1):
@@ -64,15 +64,15 @@ BRUSH = G(shoots=62, side=26, per=13, L=0.105, W=0.034, old=hx("2f4a26"), new=hx
 SAGE = G(shoots=54, side=24, per=16, L=0.14, W=0.016, old=hx("5a6b50"), new=hx("9aa98a"), wood=hx("6b5a48"), shape="lance", fold=0.3)
 RUST = dict(SAGE, bloom=pompons(3, 0.060, hx("d8b79a"), hx("9c5a3c")), bloom_p=0.6)
 GOLDEN = dict(BRUSH, bloom=pompons(3, 0.050, hx("d9b43a"), hx("f0d768")), bloom_p=0.35)
-ICE = G(shoots=40, side=20, per=14, L=0.20, W=0.030, old=hx("4f7034"), new=hx("86a24c"), tan=hx("a8452e"), red=0.22, wood=hx("7a4a3a"), tip=fingers)
-MAGENTA = dict(ICE, bloom=bloom(1, 0.02, 0.17, hx("b3266f"), hx("e667ad"), hx("f3e08a"), 26, -0.12, 0.10), bloom_p=0.26)
-YELLOW = dict(ICE, red=0.40, bloom=bloom(1, 0.02, 0.17, hx("e8cf62"), hx("f8eeb0"), hx("e0b83a"), 26, -0.12, 0.10), bloom_p=0.22)
+ICE = G(shoots=54, side=24, per=14, L=0.21, W=0.024, old=hx("4a7038"), new=hx("86ab58"), tan=hx("a8452e"), red=-0.12, wood=hx("7a4a3a"), tip=fingers)
+MAGENTA = dict(ICE, bloom=bloom(1, 0.02, 0.17, hx("b3266f"), hx("e667ad"), hx("f3e08a"), 26, -0.12, 0.10), bloom_p=0.16)
+YELLOW = dict(ICE, red=0.16, bloom=bloom(1, 0.02, 0.17, hx("e8cf62"), hx("f8eeb0"), hx("e0b83a"), 26, -0.12, 0.10), bloom_p=0.13)
 
 cards.SPECIES = {
     "windcypress": [(puff, CYPRESS), (puff, CYPRESS), (spray, CYPRESS), (puff, dict(CYPRESS, shoots=34))],
     "coastpine": [(puff, PINE), (puff, PINE), (spray, PINE), (puff, PINE)],
     "coastscrub": [(puff, BRUSH), (puff, GOLDEN), (puff, SAGE), (puff, RUST)],
-    "iceplant": [(puff, ICE), (puff, MAGENTA), (puff, YELLOW), (puff, dict(ICE, red=0.75))],
+    "iceplant": [(puff, ICE), (puff, MAGENTA), (puff, YELLOW), (puff, dict(ICE, red=0.55))],
 }
 
 if __name__ == "__main__":
