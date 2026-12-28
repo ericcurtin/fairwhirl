@@ -36,6 +36,8 @@ pub struct Device {
     pub last: u64,
     /// The last line-up.
     pub line: Vec<u64>,
+    /// The id of the last course.
+    pub course: String,
 }
 
 /// A number nobody has yet.
@@ -145,6 +147,7 @@ pub struct Found {
     pub me: Profile,
     pub roster: Roster,
     pub line: Vec<u64>,
+    pub course: String,
     pub notes: Vec<String>,
     /// Off when the files are from a newer version.
     pub keep: bool,
@@ -212,7 +215,7 @@ pub fn read(dir: &Path, today: Day) -> Found {
     if first && !had {
         match save::load::<Profile>(&old) {
             Loaded::Good(p) | Loaded::Restored(p) => {
-                device = Device { settings: p.settings.clone(), last: FIRST, line: vec![FIRST] };
+                device = Device { settings: p.settings.clone(), last: FIRST, line: vec![FIRST], ..Device::default() };
                 let p = Profile { id: FIRST, ..p };
                 match write(dir, &p).and_then(|_| keep_device(dir, &device)) {
                     Ok(()) => {}
@@ -249,7 +252,7 @@ pub fn read(dir: &Path, today: Day) -> Found {
     if pick.is_some() {
         me.settings.own(&own);
     }
-    Found { me, roster: Roster { others: all }, line: device.line, notes, keep }
+    Found { me, roster: Roster { others: all }, line: device.line, course: device.course, notes, keep }
 }
 
 /// Where players are written to and looked for: the usual folders, then our own.
@@ -369,7 +372,7 @@ mod tests {
             if round == 1 {
                 // As if it had stopped between the two files.
                 std::fs::remove_file(d.join("device.json")).unwrap();
-                keep_device(&d, &Device { settings: f.me.settings.clone(), last: 1, line: vec![] }).unwrap();
+                keep_device(&d, &Device { settings: f.me.settings.clone(), last: 1, ..Device::default() }).unwrap();
             }
         }
         assert!(d.join("save.json").exists(), "the old file stays");

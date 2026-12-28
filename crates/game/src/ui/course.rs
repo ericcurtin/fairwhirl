@@ -20,7 +20,7 @@ use fairwhirl_core::{
 /// Upright: the hole, all holes to choose from, and the round as four large buttons. A press takes the next choice.
 fn courses_tall(p: &mut Kids, c: &Ctx) {
     let t = c.t;
-    let course = &c.book.courses[0];
+    let course = &c.book.courses[c.desk.course];
     let hole = &course.holes[c.desk.hole];
     let units = c.me.settings.units;
     let far = c.g.lengths.get(c.desk.hole).map_or(0.0, |l| l[c.me.settings.rule.tees as usize]);
@@ -161,7 +161,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
     if t.tall {
         return courses_tall(p, c);
     }
-    let course = &c.book.courses[0];
+    let course = &c.book.courses[c.desk.course];
     let hole = &course.holes[c.desk.hole];
     let units = c.me.settings.units;
     let far = |i: usize| c.g.lengths.get(i).map_or(0.0, |l| l[c.me.settings.rule.tees as usize]);
@@ -330,6 +330,9 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                     ScrollPosition::default(),
                 ))
                 .with_children(|p| {
+                    if c.book.courses.len() > 1 {
+                        pick(p, t, &course.name, &course.place, Tap::Course(-1), Tap::Course(1));
+                    }
                     pick(
                         p,
                         t,

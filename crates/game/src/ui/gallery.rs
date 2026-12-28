@@ -66,17 +66,17 @@ pub fn stock(
     mut g: ResMut<Gallery>,
     mut images: ResMut<Assets<Image>>,
     mut work: Local<Option<Task<Drawn>>>,
-    mut begun: Local<bool>,
+    mut begun: Local<Option<usize>>,
     mut seen: Local<Vec<[u8; 3]>>,
     mut coming: Local<Vec<Task<[(Handle<Image>, Image); 2]>>>,
 ) {
     let _t = crate::pace::took("gallery");
-    if !*begun {
-        *begun = true;
-        let (course, blocks) = (book.courses[0].clone(), blocks(can.as_deref()));
+    if *begun != Some(desk.course) && work.is_none() {
+        *begun = Some(desk.course);
+        let (course, blocks) = (book.courses[desk.course].clone(), blocks(can.as_deref()));
         *work = Some(AsyncComputeTaskPool::get().spawn(async move {
             let all = draw::later(&course);
-            let made = draw::pictures("drawn/later.bin", &all, &course, blocks);
+            let made = draw::pictures(&draw::later_file(&course), &all, &course, blocks);
             let lengths = (0..course.holes.len()).map(|i| draw::lengths(&course, i)).collect();
             (all.into_iter().zip(made).collect(), lengths)
         }));
@@ -86,6 +86,7 @@ pub fn stock(
     {
         *work = None;
         g.lengths = lengths;
+        g.plans.clear();
         for (piece, img) in made {
             match piece {
                 Piece::Medal(i, tier) => _ = g.medals.insert((i, tier), images.add(img)),

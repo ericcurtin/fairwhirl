@@ -66,7 +66,7 @@ pub fn models(site: &str) -> Vec<String> {
 /// How many times its own size away a set piece of a property is still drawn. There one sees those of all
 /// holes, and further away it is smaller than a letter.
 fn reach() -> f32 {
-    if crate::bundle::lean() { 85.0 } else { 260.0 }
+    if crate::bundle::lean() { 70.0 } else { 260.0 }
 }
 
 /// Metres across.

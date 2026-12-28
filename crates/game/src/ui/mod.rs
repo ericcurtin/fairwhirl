@@ -107,6 +107,7 @@ pub enum Tap {
     Tab(u8),
     Award(usize),
     Hole(usize),
+    Course(i32),
     Length(i32),
     Mode(i32),
     Rule(i32),
@@ -173,6 +174,8 @@ pub struct Tapped(pub Tap);
 /// Choices on the menus that are not saved.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Desk {
+    /// The course of the next round, by its place in the book.
+    pub course: usize,
     pub golfer: usize,
     pub tab: u8,
     pub award: usize,
@@ -240,6 +243,7 @@ fn ease(desk: &mut Desk, me: &mut Profile) {
 impl Default for Desk {
     fn default() -> Self {
         Self {
+            course: 0,
             golfer: 0,
             tab: 0,
             award: 0,
@@ -315,7 +319,7 @@ impl Plugin for UiPlugin {
             .insert_resource(ClearColor(hue(INK)))
             .add_plugins((stage::StagePlugin, hud::HudPlugin))
             // Before all others: the loading picture needs the letters, and files come in the order they are asked for.
-            .add_systems(PreStartup, theme)
+            .add_systems(PreStartup, (theme, last_course))
             .init_resource::<Pads>()
             .add_systems(
                 PreUpdate,
@@ -342,6 +346,15 @@ impl Plugin for UiPlugin {
                     .chain(),
             );
         focus::follow(app);
+    }
+}
+
+/// The next round is where the last one was, if that course is still here.
+fn last_course(mut desk: ResMut<Desk>, line: Option<Res<Line>>, book: Option<Res<Book>>, mut commands: Commands) {
+    let at = line.zip(book).and_then(|(l, b)| b.courses.iter().position(|c| c.id == l.1));
+    if let Some(i) = at.filter(|i| *i > 0) {
+        desk.course = i;
+        commands.insert_resource(crate::world::Soon(i));
     }
 }
 
@@ -1104,6 +1117,11 @@ fn serve(
                 sound = "ui_move";
                 desk.hole = i;
             }
+            Tap::Course(by) => {
+                desk.course = (desk.course as i32 + by).rem_euclid(book.courses.len() as i32) as usize;
+                line.1 = book.courses[desk.course].id.clone();
+                commands.insert_resource(crate::world::Soon(desk.course));
+            }
             Tap::Length(by) => {
                 desk.length = (desk.length as i32 + by).rem_euclid(LENGTHS.len() as i32) as usize;
                 desk.hole = if desk.length == 0 { 0 } else { desk.hole };
@@ -1141,7 +1159,7 @@ fn serve(
                     players.truncate(1);
                 }
                 commands.insert_resource(Plan {
-                    course: 0,
+                    course: desk.course,
                     first: desk.hole,
                     holes: if practice { 1 } else { n },
                     mode: desk.mode,
@@ -1153,7 +1171,7 @@ fn serve(
             Tap::Lesson => {
                 sound = "ui_go";
                 commands.insert_resource(Plan {
-                    course: 0,
+                    course: desk.course,
                     first: 0,
                     holes: 1,
                     mode: Mode::Lesson,

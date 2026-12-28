@@ -1,3 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-/// Plants in `plants/impostors_n1.png`, two pictures each. Width and height in metres.
-pub const CARDS: [(&str, f32, f32); 0] = [];
+/// Plants in `plants/impostors_n1.png`, two pictures each. Width and height in metres. Places without a name are not measured.
+pub const CARDS: [(&str, f32, f32); 25] = [
+    ("thorn_a", 8.85, 4.1),
+    ("thorn_b", 9.34, 4.4),
+    ("thorn_c", 8.33, 3.63),
+    ("gorse_a", 3.98, 2.07),
+    ("gorse_b", 5.02, 1.73),
+    ("beech_a", 17.0, 17.72),
+    ("beech_b", 19.02, 18.68),
+    ("beech_c", 14.68, 14.8),
+    ("linden_a", 13.14, 15.98),
+    ("linden_b", 13.22, 17.59),
+    ("linden_c", 12.05, 13.21),
+    ("poplar_a", 6.21, 20.3),
+    ("poplar_b", 6.47, 21.92),
+    ("", 1.0, 1.0),
+    ("", 1.0, 1.0),
+    ("", 1.0, 1.0),
+    ("rhododendron_a", 5.53, 3.18),
+    ("rhododendron_b", 5.92, 3.11),
+    ("rhododendron_c", 5.31, 3.28),
+    ("scotspine_a", 12.54, 17.67),
+    ("scotspine_b", 11.36, 19.04),
+    ("scotspine_c", 10.09, 14.66),
+    ("birch_a", 8.27, 13.3),
+    ("birch_b", 8.46, 14.71),
+    ("birch_c", 6.75, 11.24),
+];

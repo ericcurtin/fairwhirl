@@ -1,3 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-/// Plants in `plants/impostors_n2.png`, two pictures each. Width and height in metres.
-pub const CARDS: [(&str, f32, f32); 0] = [];
+/// Plants in `plants/impostors_n2.png`, two pictures each. Width and height in metres. Places without a name are not measured.
+pub const CARDS: [(&str, f32, f32); 32] = [
+    ("saguaro_a", 1.99, 6.38),
+    ("saguaro_b", 2.11, 7.28),
+    ("saguaro_c", 1.81, 4.28),
+    ("ocotillo_a", 6.11, 4.05),
+    ("ocotillo_b", 5.27, 3.43),
+    ("ocotillo_c", 6.24, 4.51),
+    ("joshua_a", 6.9, 6.25),
+    ("joshua_b", 6.12, 6.37),
+    ("joshua_c", 4.02, 3.86),
+    ("paloverde_a", 7.53, 6.31),
+    ("paloverde_b", 9.09, 6.99),
+    ("paloverde_c", 6.57, 4.91),
+    ("", 1.0, 1.0),
+    ("", 1.0, 1.0),
+    ("", 1.0, 1.0),
+    ("", 1.0, 1.0),
+    ("", 1.0, 1.0),
+    ("", 1.0, 1.0),
+    ("coconut_a", 11.74, 13.86),
+    ("coconut_b", 10.03, 16.18),
+    ("coconut_c", 13.72, 10.83),
+    ("banana_a", 4.69, 3.88),
+    ("banana_b", 4.68, 4.14),
+    ("frangipani_a", 6.46, 5.08),
+    ("frangipani_b", 6.61, 5.83),
+    ("frangipani_c", 4.81, 4.1),
+    ("treefern_a", 5.39, 5.8),
+    ("treefern_b", 5.29, 6.69),
+    ("treefern_c", 5.35, 4.05),
+    ("ohia_a", 6.58, 6.53),
+    ("ohia_b", 6.88, 8.42),
+    ("ohia_c", 5.26, 5.3),
+];

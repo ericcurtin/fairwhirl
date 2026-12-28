@@ -3,11 +3,11 @@
 //! origin, `x` is metres to the right and `d` metres ahead. World z is `-d`.
 //! Heights are metres above the sea.
 
-use crate::pack::Pack;
+pub use crate::pack::Source;
+use crate::pack::Packed;
 use alloc::{
     format,
     string::{String, ToString},
-    sync::Arc,
     vec,
     vec::Vec,
 };
@@ -39,7 +39,7 @@ pub struct Course {
     pub holes: Vec<Hole>,
     /// The land of a packed course. Without it every hole has a land of its own by the formula.
     #[serde(skip)]
-    pub pack: Option<Arc<Pack>>,
+    pub pack: Option<Packed>,
 }
 
 /// The kind of country a course lies in. It chooses ground pictures, colours and defaults.
@@ -734,11 +734,17 @@ pub fn load(text: &str) -> Result<Course, String> {
     Ok(c)
 }
 
-/// A packed course with its land.
+/// A packed course. Its land is looked over too.
 pub fn open(file: &[u8]) -> Result<Course, String> {
-    let pack = Pack::open(file)?;
-    let mut course = pack.course.clone();
-    course.pack = Some(Arc::new(pack));
+    let course = on_shelf(Source::Bytes(file.into()))?;
+    course.pack.as_ref().map(Packed::land).transpose()?;
+    Ok(course)
+}
+
+/// The same without a look at its land, which takes a while.
+pub fn on_shelf(file: Source) -> Result<Course, String> {
+    let (mut course, pack) = Packed::look(file)?;
+    course.pack = Some(pack);
     Ok(course)
 }
 
@@ -748,21 +754,45 @@ pub fn courses() -> Vec<Course> {
     COURSES.iter().filter_map(|t| load(t).ok()).collect()
 }
 
-/// The same, read once, with the files of `others`.
+/// The same, read once, with those that were added.
 #[cfg(feature = "std")]
 pub fn courses() -> Vec<Course> {
-    static ALL: std::sync::OnceLock<Vec<Course>> = std::sync::OnceLock::new();
+    shelf().read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+#[cfg(feature = "std")]
+fn shelf() -> &'static std::sync::RwLock<Vec<Course>> {
+    static ALL: std::sync::OnceLock<std::sync::RwLock<Vec<Course>>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
         let mut all: Vec<Course> = COURSES.iter().filter_map(|t| load(t).ok()).collect();
-        for c in others() {
-            match all.iter_mut().find(|a| a.id == c.id) {
-                Some(a) => *a = c,
-                None => all.push(c),
-            }
-        }
-        all
+        others().into_iter().for_each(|c| put(&mut all, c));
+        all.into()
     })
-    .clone()
+}
+
+/// A course takes the place of the one with the same id.
+#[cfg(feature = "std")]
+fn put(all: &mut Vec<Course>, c: Course) {
+    match all.iter_mut().find(|a| a.id == c.id) {
+        Some(a) => *a = c,
+        None => all.push(c),
+    }
+}
+
+/// Puts a packed course on the shelf, behind the others. Its place there tells it apart while the game runs;
+/// whatever is kept goes by its id.
+#[cfg(feature = "std")]
+pub fn add(file: Source) -> Result<String, String> {
+    let c = on_shelf(file)?;
+    let id = c.id.clone();
+    put(&mut shelf().write().unwrap_or_else(|e| e.into_inner()), c);
+    Ok(id)
+}
+
+/// Takes a course away again. Not while a round is played: those behind it move up.
+#[cfg(feature = "std")]
+pub fn remove(id: &str) {
+    shelf().write().unwrap_or_else(|e| e.into_inner()).retain(|c| c.id != id);
 }
 
 /// Course files in the folder `FAIRWHIRL_COURSES`: a way to work on a course without building the game.
@@ -773,7 +803,7 @@ fn others() -> Vec<Course> {
     files.sort();
     let read = |f: &std::path::PathBuf| match f.extension()?.to_str()? {
         "ron" => Some(load(&std::fs::read_to_string(f).ok()?)),
-        "fwcourse" => Some(open(&std::fs::read(f).ok()?)),
+        "fwcourse" => Some(on_shelf(Source::File(f.as_path().into()))),
         _ => None,
     };
     files.iter().filter_map(|f| read(f)?.inspect_err(|e| std::eprintln!("{}: {e}", f.display())).ok()).collect()

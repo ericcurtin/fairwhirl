@@ -363,22 +363,100 @@ pub struct Pack {
 
 const BROKEN: &str = "this course file is damaged";
 
+/// A packed course as it stands on the shelf: its file, and the names of what grows and stands there. The
+/// land is only unpacked when a hole of it is played.
+#[derive(Clone)]
+pub struct Packed {
+    file: Source,
+    pub plants: Arc<[String]>,
+    pub buildings: Arc<[String]>,
+}
+
+#[derive(Clone)]
+pub enum Source {
+    Bytes(Arc<[u8]>),
+    #[cfg(feature = "std")]
+    File(Arc<std::path::Path>),
+}
+
+impl Source {
+    fn read(&self) -> Result<Arc<[u8]>, String> {
+        match self {
+            Self::Bytes(b) => Ok(b.clone()),
+            #[cfg(feature = "std")]
+            Self::File(f) => std::fs::read(f).map(Into::into).map_err(|e| format!("{}: {e}", f.display())),
+        }
+    }
+    #[cfg(feature = "std")]
+    fn same(&self, o: &Self) -> bool {
+        match (self, o) {
+            (Self::Bytes(a), Self::Bytes(b)) => Arc::ptr_eq(a, b),
+            (Self::File(a), Self::File(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl core::fmt::Debug for Packed {
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        f.write_str("Packed")
+    }
+}
+
+impl Packed {
+    /// The course without its land, quickly.
+    pub fn look(file: Source) -> Result<(Course, Self), String> {
+        let bytes = file.read()?;
+        let all = unzip(&bytes, |n| ["format.txt", "course.ron", "plants.bin", "buildings.bin"].contains(&n)).ok_or(BROKEN)?;
+        let course = course(&all)?;
+        let names = |n: &str| Some(things(&unpack(all.get(n)?, MOST)?)?.0.into());
+        let (plants, buildings) = (names("plants.bin").ok_or(BROKEN)?, names("buildings.bin").ok_or(BROKEN)?);
+        Ok((course, Self { file, plants, buildings }))
+    }
+
+    /// The land. Of all courses only that of the last one stays in memory.
+    #[cfg(feature = "std")]
+    pub fn land(&self) -> Result<Arc<Pack>, String> {
+        static LAST: std::sync::Mutex<Option<(Source, Arc<Pack>)>> = std::sync::Mutex::new(None);
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((s, p)) = &*last
+            && s.same(&self.file)
+        {
+            return Ok(p.clone());
+        }
+        *last = None;
+        let p = Arc::new(Pack::open(&self.file.read()?)?);
+        *last = Some((self.file.clone(), p.clone()));
+        Ok(p)
+    }
+    #[cfg(not(feature = "std"))]
+    pub fn land(&self) -> Result<Arc<Pack>, String> {
+        Ok(Arc::new(Pack::open(&self.file.read()?)?))
+    }
+}
+
+/// The text of the course, if this program can read it.
+fn course(all: &BTreeMap<String, Arc<[u8]>>) -> Result<Course, String> {
+    let get = |n: &str| all.get(n).ok_or_else(|| format!("{BROKEN}: {n} is missing"));
+    let format = get("format.txt")?;
+    let format: u32 = core::str::from_utf8(format).ok().and_then(|t| t.trim().parse().ok()).ok_or(BROKEN)?;
+    if format > FORMAT {
+        return Err("this course needs a newer version of the game".into());
+    }
+    let text = unpack(get("course.ron")?, MOST).ok_or(BROKEN)?;
+    let course = crate::course::load(core::str::from_utf8(&text).map_err(|_| BROKEN)?)?;
+    if course.holes.iter().any(|h| h.place.is_none()) {
+        return Err(BROKEN.into());
+    }
+    Ok(course)
+}
+
 impl Pack {
     /// Opens the bytes of a file. Pictures and models in it are left alone.
     pub fn open(file: &[u8]) -> Result<Self, String> {
         let all = unzip(file, |n| !n.starts_with("art/")).ok_or(BROKEN)?;
         let get = |n: &str| all.get(n).cloned().ok_or_else(|| format!("{BROKEN}: {n} is missing"));
         let open = |n: &str| unpack(&get(n)?, MOST).ok_or_else(|| format!("{BROKEN}: {n}"));
-        let format = get("format.txt")?;
-        let format: u32 = core::str::from_utf8(&format).ok().and_then(|t| t.trim().parse().ok()).ok_or(BROKEN)?;
-        if format > FORMAT {
-            return Err("this course needs a newer version of the game".into());
-        }
-        let text = open("course.ron")?;
-        let course = crate::course::load(core::str::from_utf8(&text).map_err(|_| BROKEN)?)?;
-        if course.holes.iter().any(|h| h.place.is_none()) {
-            return Err(BROKEN.into());
-        }
         let tiles = |n: &str| Tiles::open(get(n)?).ok_or_else(|| format!("{BROKEN}: {n}"));
         let whole = |n: &str| tiles(n)?.whole().ok_or_else(|| format!("{BROKEN}: {n}"));
         let wide = |n: &str| {
@@ -386,7 +464,7 @@ impl Pack {
         };
         let list = |n: &str| things(&open(n)?).ok_or_else(|| format!("{BROKEN}: {n}"));
         Ok(Self {
-            course,
+            course: course(&all)?,
             inner: tiles("inner.tiles")?,
             fine: all.keys().filter(|k| k.starts_with("fine/")).map(|k| tiles(k)).collect::<Result<_, _>>()?,
             near: wide("near")?,

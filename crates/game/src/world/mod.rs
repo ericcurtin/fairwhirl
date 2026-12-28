@@ -123,7 +123,7 @@ fn fetch(mut commands: Commands, server: Res<AssetServer>) {
 /// Models that a course needs: its plants, its set pieces, and what every round uses.
 fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) -> BTreeSet<String> {
     let sites = |c: &fairwhirl_content::Course| -> BTreeSet<String> {
-        let packed = c.pack.iter().flat_map(|p| &p.buildings.0).flat_map(|s| sites::models(s));
+        let packed = c.pack.iter().flat_map(|p| p.buildings.iter()).flat_map(|s| sites::models(s));
         c.holes.iter().flat_map(|h| h.sites.iter().flat_map(|s| sites::models(&s.0))).chain(packed).collect()
     };
     let here = sites(course);
@@ -147,7 +147,7 @@ fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) 
             woods.chain(h.rows.iter().map(|r| r.kind)).chain(h.scenery.iter().map(|s| s.0)).chain(h.undergrowth())
         })
         .collect();
-    let packed = course.pack.iter().flat_map(|p| p.plants.0.iter().map(String::as_str));
+    let packed = course.pack.iter().flat_map(|p| p.plants.iter().map(String::as_str));
     let starts: Vec<&str> = kinds.iter().map(|k| k.file()).chain(packed).collect();
     let palms = starts.contains(&Kind::Palm.file()).then_some("fanpalm");
     let starts: Vec<&str> = starts.into_iter().chain(palms).collect();

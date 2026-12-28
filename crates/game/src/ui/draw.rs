@@ -36,6 +36,11 @@ pub fn pictures(file: &str, all: &[Piece], course: &Course, blocks: bool) -> Vec
     super::gallery::spread(all.len(), |i| image(&all[i].draw(course)))
 }
 
+/// Where the ready-made ones of a course would be.
+pub fn later_file(course: &Course) -> String {
+    if course.pack.is_some() { format!("drawn/later-{}.bin", course.id) } else { "drawn/later.bin".into() }
+}
+
 /// One colour that turns into another along the longer side, a stretched picture in place of a gradient
 /// where that would cover the screen: the engine works those out anew for every dot.
 pub fn fading(size: UVec2, from: Color, to: Color) -> Image {

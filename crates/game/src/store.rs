@@ -7,6 +7,7 @@ use crate::{
     roster::{self, Device, Roster},
 };
 use bevy::{app::AppExit, platform::collections::HashMap, prelude::*};
+use fairwhirl_content::course::Source;
 use std::{
     path::PathBuf,
     sync::{
@@ -20,9 +21,9 @@ use std::{
 #[derive(Resource)]
 pub struct Folder(pub Option<PathBuf>);
 
-/// The last line-up, for the next round.
+/// The last line-up and the id of the last course, for the next round.
 #[derive(Resource, Default)]
-pub struct Line(pub Vec<u64>);
+pub struct Line(pub Vec<u64>, pub String);
 
 pub fn folder() -> Option<PathBuf> {
     here().saves()
@@ -91,6 +92,7 @@ impl Plugin for StorePlugin {
         if !found.keep {
             dir = None;
         }
+        shelve(dir.as_deref());
         let book = Book {
             courses: fairwhirl_content::courses(),
             golfers: fairwhirl_content::golfers(),
@@ -111,7 +113,7 @@ impl Plugin for StorePlugin {
         app.insert_resource(book)
             .insert_resource(found.me)
             .insert_resource(found.roster)
-            .insert_resource(Line(found.line))
+            .insert_resource(Line(found.line, found.course))
             .insert_resource(Folder(dir))
             .add_systems(Last, keep);
         let notes = found.notes;
@@ -121,6 +123,24 @@ impl Plugin for StorePlugin {
                     t.write(Toast { kind: ToastKind::Note, title: "Save".into(), text: text.clone() });
                 }
             });
+        }
+    }
+}
+
+/// Packed courses: those in the bundle, then those the player has fetched.
+fn shelve(saves: Option<&std::path::Path>) {
+    let own = crate::bundle::list("courses", ".fwcourse").into_iter().filter_map(|f| {
+        let there = PathBuf::from(crate::bundle::folder()).join(&f);
+        // Inside an app there are no files.
+        if there.exists() { Some(Source::File(there.into())) } else { Some(Source::Bytes(crate::bundle::read(&f)?.into())) }
+    });
+    let mut fetched: Vec<PathBuf> = saves
+        .and_then(|d| std::fs::read_dir(d.join("courses")).ok())
+        .map_or(vec![], |all| all.flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e == "fwcourse")).collect());
+    fetched.sort();
+    for file in own.chain(fetched.into_iter().map(|f| Source::File(f.into()))) {
+        if let Err(e) = fairwhirl_content::course::add(file) {
+            error!("a course could not be read: {e}");
         }
     }
 }
@@ -188,7 +208,7 @@ fn keep(
                     send(Page::Player(Box::new(p.clone())));
                 }
             }
-            let now = Device { settings: me.settings.clone(), last: me.id, line: line.0.clone() };
+            let now = Device { settings: me.settings.clone(), last: me.id, line: line.0.clone(), course: line.1.clone() };
             if device.as_ref() != Some(&now) {
                 send(Page::Device(Box::new(now.clone())));
                 *device = Some(now);

@@ -395,7 +395,7 @@ fn play_golf(p: &mut Kids, c: &Ctx, high: f32) {
     let (tap, i, title, below) = if new(c) {
         (Tap::Lesson, Icon::Lesson, "Learn", format!("{} short steps", crate::play::lesson::STEPS))
     } else {
-        (Tap::Go(Screen::Who), Icon::Flag, "Play golf", c.book.courses[0].name.clone())
+        (Tap::Go(Screen::Who), Icon::Flag, "Play golf", c.book.courses[c.desk.course].name.clone())
     };
     let e = pad(p, Style::Main, big, tap, |p| {
         icon(p, t, i, if t.small { 44.0 } else { 56.0 }, Color::WHITE);

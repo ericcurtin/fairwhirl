@@ -376,8 +376,8 @@ impl Land {
         let Some((pack, place)) = course.pack.as_ref().zip(h.place.as_ref()) else { return land };
         let (low, cols, rows) = land.grid;
         let high = low + DVec2::new((cols - 1) as f64, (rows - 1) as f64) * CELL;
-        // Its parts were looked at when the file was opened.
-        match Baked::new(pack.clone(), place, low, high) {
+        // Its parts were looked at before the file was put on the shelf.
+        match pack.land().ok().and_then(|p| Baked::new(p, place, low, high)) {
             Some(b) => land.on(b),
             None => land,
         }
