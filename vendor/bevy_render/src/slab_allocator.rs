@@ -1084,7 +1084,7 @@ enum SlabGrowthResult {
 
 /// The allocator keeps 32 bytes for every piece that a slab may ever have, and by itself takes 131072
 /// of them: 4 MB for each slab. A slab that has no room for more pieces is followed by a new one.
-const MAX_SLAB_ALLOCATIONS: u32 = 16 * 1024;
+const MAX_SLAB_ALLOCATIONS: u32 = 4 * 1024;
 
 impl<I> GeneralSlab<I>
 where

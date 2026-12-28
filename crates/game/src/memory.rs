@@ -14,9 +14,12 @@ use bevy::{
         texture::GpuImage,
     },
 };
-use std::sync::{
-    Mutex,
-    atomic::{AtomicU64, Ordering::Relaxed},
+use std::{
+    collections::VecDeque,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
 };
 
 /// Bytes on the graphics card, counted where it is used.
@@ -29,6 +32,9 @@ pub struct MemoryPlugin;
 impl Plugin for MemoryPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, watch);
+        if crate::bundle::lean() {
+            app.add_systems(Update, forget);
+        }
         if let Some(r) = app.get_sub_app_mut(RenderApp) {
             r.add_systems(Render, count);
             if crate::bundle::lean() {
@@ -37,6 +43,40 @@ impl Plugin for MemoryPlugin {
                 r.insert_resource(MeshAllocatorSettings { slab_allocator_settings: all, ..default() });
             }
         }
+    }
+}
+
+/// Of a model's shape the game itself only needs to know where the corners are, and for people which bone moves
+/// them. The rest is on the graphics card by then. Nobody is told of this change, or it would be sent again.
+fn forget(
+    mut news: MessageReader<AssetEvent<Mesh>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    (server, time): (Res<AssetServer>, Res<Time<Real>>),
+    mut later: Local<VecDeque<(f32, AssetId<Mesh>)>>,
+) {
+    let now = time.elapsed_secs();
+    let new = news.read().filter_map(|e| if let AssetEvent::Added { id } = e { Some(*id) } else { None });
+    later.extend(new.filter(|id| server.get_path(*id).is_some()).map(|id| (now + 2.0, id)));
+    for _ in 0..8 {
+        let Some((_, id)) = later.pop_front_if(|l| l.0 < now) else { return };
+        if let Some(m) = meshes.get_mut_untracked(id) {
+            lighten(m);
+        }
+    }
+}
+
+fn lighten(m: &mut Mesh) {
+    let kept = [Mesh::ATTRIBUTE_POSITION, Mesh::ATTRIBUTE_JOINT_INDEX, Mesh::ATTRIBUTE_JOINT_WEIGHT].map(|a| a.id);
+    let Ok(all) = m.try_attributes() else { return };
+    let gone: Vec<_> = all.map(|(a, _)| a.id).filter(|a| !kept.contains(a)).collect();
+    for a in gone {
+        m.remove_attribute(a);
+    }
+    if m.has_morph_targets() {
+        m.set_morph_targets(vec![]);
+    }
+    if !m.contains_attribute(Mesh::ATTRIBUTE_JOINT_INDEX) {
+        m.remove_indices();
     }
 }
 
@@ -150,5 +190,32 @@ pub fn largest(server: &AssetServer, card: Option<&RenderDevice>) {
     }
     for (n, id, what) in all.into_iter().take(16) {
         info!("  {:5.1} MB {what} {}", n as f64 / 1e6, server.get_path(id).map_or(String::new(), |p| p.to_string()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::{asset::RenderAssetUsages, mesh::Indices, render::render_resource::PrimitiveTopology};
+
+    #[test]
+    fn a_shape_on_the_card_keeps_what_the_game_reads() {
+        let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::all())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[1.0f32; 3]; 3])
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; 3])
+            .with_inserted_indices(Indices::U16(vec![0, 1, 2]));
+        let person = m.clone().with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, vec![[1.0f32, 0.0, 0.0, 0.0]; 3]);
+        let mut person = person
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, bevy::mesh::VertexAttributeValues::Uint16x4(vec![[0; 4]; 3]));
+        lighten(&mut m);
+        lighten(&mut person);
+        assert!(m.contains_attribute(Mesh::ATTRIBUTE_POSITION) && !m.contains_attribute(Mesh::ATTRIBUTE_NORMAL));
+        assert!(m.indices().is_none() && person.indices().is_some());
+        assert!(
+            person.contains_attribute(Mesh::ATTRIBUTE_JOINT_INDEX) && person.contains_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT)
+        );
+        // The size of the whole is still known when it is set up again.
+        use bevy::camera::primitives::MeshAabb;
+        assert!(m.compute_aabb().is_some());
     }
 }

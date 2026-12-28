@@ -60,7 +60,7 @@ macro_rules! truncate {
     ($($kind:ident)*) => {
         fn truncate(v: &mut VertexAttributeValues, n: usize) {
             match v {
-                $(VertexAttributeValues::$kind(v) => v.truncate(n),)*
+                $(VertexAttributeValues::$kind(v) => { v.truncate(n); v.shrink_to_fit() })*
             }
         }
     };

@@ -13,16 +13,17 @@ All are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2.
 
 - what the driver makes of the shaders is kept in a file for the next start, one for each graphics card and driver, with a checksum, and thrown away when a start with it did not get through;
 - finished stages go to Vulkan as they are;
-- `src/slab_allocator.rs`: the list of what is in a buffer for shapes takes 0.5 MB and not 4;
+- `src/slab_allocator.rs`: the list of what is in a buffer for shapes takes 0.12 MB and not 4;
 - new `src/texture/slices.rs`, used in `src/texture/gpu_image.rs`: with a limit of bytes per frame a picture over 1 MB goes to the graphics card in slices;
 - `PrepareNextFrameAssets::waiting` in `src/render_asset.rs` tells how many wait;
 - `WgpuSettings::fit` lets the game take less than the graphics card offers, once it is known;
+- `Slim` in `src/view/mod.rs`: a camera that draws straight to its output gets no pictures of its own, and samples that nobody keeps stay inside the graphics card;
 - `SurfaceData::surface` in `src/view/window/mod.rs` gives the surface of the window to the game.
 
 `bevy_text`, changed in `src/font_atlas.rs`:
 
 - the empty picture for letters of a new size is made at once and not byte by byte, which took three quarters of the time of a new page's letters;
-- small letters get a picture of 256 by 256 dots and not 512.
+- small letters, and the first of the middle ones, get a picture of 256 by 256 dots and not 512;
 - its replacement font is left out, also with the feature `default_font`, and the tests that need it do not build. The game brings its own.
 
 Tests: `cargo test --manifest-path vendor/bevy_shader/Cargo.toml`.
