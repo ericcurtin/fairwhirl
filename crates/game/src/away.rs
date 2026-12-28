@@ -223,13 +223,21 @@ fn settle<A: Asset>(w: &mut World) {
     }
 }
 
-fn uncover(mut commands: Commands, covers: Query<Entity, With<Cover>>, loaded: Option<Res<Loaded>>, mut wait: Local<u32>) {
+fn uncover(
+    mut commands: Commands,
+    covers: Query<Entity, With<Cover>>,
+    whole: crate::world::Whole,
+    time: Res<Time<Real>>,
+    (mut calm, mut since): (Local<u32>, Local<f32>),
+) {
     if covers.is_empty() {
+        (*calm, *since) = (0, 0.0);
         return;
     }
-    // A few frames, so that everything is on the graphics card.
-    *wait = if loaded.is_some_and(|l| l.is_changed()) { 12 } else { wait.saturating_sub(1) };
-    if *wait == 1 {
+    // A few frames with everything and everybody there. A model that never comes must not keep anybody out.
+    *calm = if whole.drawn() { *calm + 1 } else { 0 };
+    *since += time.delta_secs();
+    if *calm == 8 || *since > 20.0 {
         covers.iter().for_each(|e| commands.entity(e).despawn());
         veil(&mut commands);
     }

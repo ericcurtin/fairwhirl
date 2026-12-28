@@ -193,18 +193,17 @@ impl Actor {
     fn ready(&self) -> bool {
         self.skel.is_some() && self.suits.iter().all(Task::is_finished)
     }
-    /// The stance that suits them with a club.
-    fn stand_with(&mut self, club: Club, putter: &str, skel: &Skeleton) -> Stance {
+    /// The stance that suits them with a club. It takes a phone two pictures to find, so others work on it,
+    /// and there is none before they are done.
+    fn stand_with(&mut self, club: Club, putter: &str, skel: &Skeleton) -> Option<Stance> {
         let (done, open) = std::mem::take(&mut self.suits).into_iter().partition::<Vec<_>, _>(Task::is_finished);
         self.suits = open;
         self.stances.extend(done.into_iter().map(block_on));
-        if let Some(s) = self.stances.iter().find(|s| s.club == club) {
-            return *s;
-        }
-        if self.suits.is_empty() {
+        let found = self.stances.iter().find(|s| s.club == club).copied();
+        if found.is_none() && self.suits.is_empty() {
             self.try_clubs(putter, skel);
         }
-        suited(club, putter, self.style, skel)
+        found
     }
     /// Starts from a calm stance at a new place.
     pub fn afresh(&mut self) {
@@ -759,7 +758,10 @@ fn act(
                     Some(s) if s.club == c => s,
                     _ => {
                         let putter = &book.golfer(&a.id).putter;
-                        let s = a.stand_with(c, putter, &skel);
+                        let Some(s) = a.stand_with(c, putter, &skel) else {
+                            a.skel = Some(skel);
+                            continue;
+                        };
                         a.stance = Some(s);
                         s
                     }
