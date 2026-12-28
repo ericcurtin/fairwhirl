@@ -215,7 +215,6 @@ mod tests {
             person.contains_attribute(Mesh::ATTRIBUTE_JOINT_INDEX) && person.contains_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT)
         );
         // The size of the whole is still known when it is set up again.
-        use bevy::camera::primitives::MeshAabb;
-        assert!(m.compute_aabb().is_some());
+        assert!(bevy::camera::primitives::MeshAabb::get_aabb(&m).is_some());
     }
 }
