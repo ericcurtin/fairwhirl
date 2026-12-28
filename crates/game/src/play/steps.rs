@@ -1126,7 +1126,7 @@ pub fn fly(game: Option<ResMut<Game>>, hud: Res<Hud>, time: Res<Time>, mut momen
     if let Some(a) = g.ahead.as_mut().and_then(|t| block_on(poll_once(t))) {
         g.ahead = None;
         if let Some(l) = &mut g.live {
-            (l.end, l.end_time, l.land, l.land_time, l.quiet) = (a.end, a.end_time, a.land, a.land_time, a.quiet);
+            (l.end, l.end_time, l.land, l.land_time, l.busy) = (a.end, a.end_time, a.land, a.land_time, a.busy);
         }
     }
     let Some(l) = &mut g.live else { return };

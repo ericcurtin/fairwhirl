@@ -114,8 +114,8 @@ pub struct Ahead {
     pub end_time: f64,
     pub land_time: f64,
     pub land: DVec3,
-    /// From when on nothing more is decided: it only rolls out.
-    pub quiet: f64,
+    /// From when until when there is something to see: the landing, sand, water or the flag close by. Else it only rolls.
+    pub busy: Vec<(f64, f64)>,
     /// All of its way, and when it is where.
     pub way: Vec<Vec3>,
     pub when: Vec<f32>,
@@ -142,7 +142,7 @@ fn eventful(map: &HoleMap, p: DVec3) -> bool {
 
 impl Ahead {
     fn of(mut sim: Sim, map: &HoleMap) -> Self {
-        let (mut land_time, mut quiet, mut look) = (None, 0.0f64, 0.0);
+        let (mut land_time, mut busy, mut look) = (None, vec![], 0.0);
         let (mut way, mut when) = (vec![sim.ball.pos.as_vec3()], vec![sim.time as f32]);
         while !sim.ball.phase.done() {
             sim.step(map, &mut |_| {});
@@ -153,12 +153,16 @@ impl Ahead {
             }
             if sim.landed.is_some() && land_time.is_none() {
                 land_time = Some(sim.time);
-                quiet = sim.time + FRESH;
+                busy = vec![(sim.time, sim.time + FRESH)];
             }
             if land_time.is_some() && sim.time >= look {
                 look = sim.time + 0.1;
                 if eventful(map, sim.ball.pos) {
-                    quiet = quiet.max(sim.time + 0.3);
+                    let until = sim.time + 0.3;
+                    match busy.last_mut().filter(|q| q.1 >= sim.time) {
+                        Some(q) => q.1 = q.1.max(until),
+                        None => busy.push((sim.time, until)),
+                    }
                 }
             }
         }
@@ -169,7 +173,7 @@ impl Ahead {
             end_time: sim.time,
             land_time: land_time.unwrap_or(sim.time),
             land: sim.landed.unwrap_or(sim.ball.pos),
-            quiet: if land_time.is_some() { quiet } else { sim.time },
+            busy: if land_time.is_some() { busy } else { vec![(0.0, sim.time)] },
         }
     }
 }
@@ -195,7 +199,7 @@ pub struct Live {
     pub end_time: f64,
     pub land_time: f64,
     pub land: DVec3,
-    pub quiet: f64,
+    pub busy: Vec<(f64, f64)>,
     /// The whole way as it was worked out when the ball left, and when it is where.
     pub way: Vec<Vec3>,
     pub when: Vec<f32>,
@@ -217,12 +221,15 @@ impl Live {
         }
         let ease = |x: f32| x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
         let left = self.sim.ball.pos.xz().distance(self.end.xz()) as f32;
-        1.0 + (HASTE - 1.0) * ease((self.sim.time - self.quiet) as f32 / 0.9) * ease((left - LAST) / 1.4)
+        let t = self.sim.time;
+        // In the air everything counts, and later it slows down before there is something to see.
+        let free = if t < self.land_time { 0.0 } else { self.busy.iter().map(|q| (q.0 - t).max(t - q.1)).fold(9.0, f64::min) };
+        1.0 + (HASTE - 1.0) * ease(free as f32 / 0.9) * ease((left - LAST) / 1.4)
     }
 
     /// A ball that sets off, with the end of its way worked out.
     pub fn new(sim: Sim, map: &HoleMap) -> Self {
-        let Ahead { end, end_time, land_time, land, quiet, way, when } = Ahead::of(sim.clone(), map);
+        let Ahead { end, end_time, land_time, land, busy, way, when } = Ahead::of(sim.clone(), map);
         Self {
             way,
             when,
@@ -232,7 +239,7 @@ impl Live {
             end_time,
             land_time,
             land,
-            quiet,
+            busy,
             twist: DVec2::ZERO,
             before: sim.ball.pos,
             sim,
