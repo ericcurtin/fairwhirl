@@ -783,7 +783,7 @@ fn listen(
     (game, round): (Option<Res<Game>>, Option<Res<Round>>),
     (book, me, hud): (Res<Book>, Res<Profile>, Res<crate::app::Hud>),
     mut q: ResMut<Queue>,
-    mut said: Local<String>,
+    (mut said, mut blown): (Local<String>, Local<bool>),
 ) {
     let (Some(g), Some(round)) = (game, round) else {
         moments.clear();
@@ -810,6 +810,12 @@ fn listen(
             q.next.push((i as f32 * 0.13, Note::Heart((i as f32 * 0.618).fract())));
         }
     };
+    let says = cut::flight(golfer.style, &g, round.turn, round.hole).filter(|_| !calm && !round.with_sensor);
+    let blows = says.is_some_and(|(_, u)| u >= score::WHISTLE);
+    if blows && !*blown {
+        q.next.push((0.0, Note::Sound("referee_whistle")));
+    }
+    *blown = blows;
     for m in moments.read() {
         let c = &golfer.chat;
         if matches!(m, Moment::Strike { club, .. } if *club != Club::Putter) && golfer.style == SwingStyle::SlapShot {

@@ -65,6 +65,13 @@ source = []
 made_by = "tools/sound/build.sh"
 
 [[file]]
+path = "sound/box_bell.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
 path = "sound/cheer.ogg"
 author = "Fairwhirl project (model or synthesis); eXpl0it3r"
 licence = "CC0-1.0"
@@ -311,6 +318,13 @@ made_by = "tools/sound/build.sh"
 
 [[file]]
 path = "sound/record.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/referee_whistle.ogg"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []

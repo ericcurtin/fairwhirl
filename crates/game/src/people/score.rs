@@ -431,7 +431,7 @@ static RIFF: LazyLock<Score> = LazyLock::new(|| {
 pub const BOX: u32 = 2;
 /// Seconds in which he sits out his two minutes, and what is heard in the box.
 pub const SITS: (f32, f32) = (2.80, 4.62);
-pub const BOXED: [(f32, &str); 3] = [(2.80, "trunk_knock"), (4.62, "clock_alarm"), (5.20, "land_turf")];
+pub const BOXED: [(f32, &str); 3] = [(2.80, "trunk_knock"), (4.62, "box_bell"), (5.20, "land_turf")];
 
 /// He is his own referee: out! Two steps to a box that is not there, the door shut, two minutes, and over the boards.
 static SIN_BIN: LazyLock<Score> = LazyLock::new(|| {
@@ -629,6 +629,9 @@ static GOAL: LazyLock<Score> = LazyLock::new(|| referee(true));
 /// Or straight up, and held: a penalty is coming, as soon as the ball is down.
 static PENALTY: LazyLock<Score> = LazyLock::new(|| referee(false));
 
+/// Seconds until he blows it.
+pub const WHISTLE: f32 = 0.46;
+
 fn referee(good: bool) -> Score {
     use Pace::*;
     let key = |at, pace, pose| Key { at, pace, pose };
@@ -684,7 +687,7 @@ fn referee(good: bool) -> Score {
     let keys = vec![
         key(0.0, Flow, base),
         key(0.22, Out, breath),
-        key(0.46, Flow, whistles),
+        key(WHISTLE, Flow, whistles),
         key(0.86, Flow, whistles),
         // The hand leaves the mouth to the front first, so that the elbow stays below it.
         key(

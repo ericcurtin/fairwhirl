@@ -96,6 +96,17 @@ def leaves_rustle():
     return fade(y, .003, .3)
 @sound(.85)
 def trunk_knock(): y = np.zeros((int(.7 * SR), 2)); add(y, norm(trim(src("woodmetal/wood_hit_04.ogg")))[: int(.5 * SR)], 0, .45); add(y, modes(.4, (285, 512, 860, 1340, 2150), (1, .8, .5, .3, .15), (.14, .11, .08, .05, .03)), 0, .6); add(y, bp(noise(.02), 1500, 7000) * np.exp(-t_(.02) * 500), 0, .5); return outdoor(fade(y, .0005, .15), .14)
+@sound(.6)
+def referee_whistle():
+    d = .46; t = t_(d); pea = .5 + .5 * np.sin(TAU * 34 * t + 1.4 * np.sin(TAU * 7 * t)); on = np.minimum(t / .012, 1) * np.minimum((d - t) / .035, 1).clip(0)
+    bend = 1 - .05 * np.exp(-t * 60) - .03 * np.clip((t - d + .05) / .05, 0, 1)
+    y = sum(a * np.sin(TAU * np.cumsum(f * bend * (1 + .012 * pea)) / SR) for f, a in ((2840, .6), (3130, .45), (5690, .07)))
+    y = y * (.45 + .55 * pea) + .16 * bp(noise(d), 2200, 6500) * (.6 + .4 * pea); return outdoor(fade(y * on, .002, .03), .16)
+@sound(.6)
+def box_bell():
+    y = np.zeros((int(1.5 * SR), 2)); hit = modes(.5, (1180, 1960, 2870, 3990, 5230), (1, .7, .5, .3, .16), (.34, .24, .16, .10, .06))
+    for k in range(11): add(y, hit, .062 * k, .55 + .1 * (k % 2))
+    add(y, modes(.8, (1180, 1960, 2870), (1, .6, .4), (.7, .45, .25)), .062 * 11, .6); return outdoor(fade(y, .001, .3), .14)
 @sound(.8)
 def pin_clank(): y = modes(1.0, (930, 1710, 2590, 4020, 5480, 7300), (.5, .9, .7, .45, .25, .12), (.30, .55, .42, .28, .16, .09)); y += .7 * modes(1.0, (934.5, 1717, 2602), (.5, .9, .7), (.3, .5, .4)); add(y, bp(noise(.02), 2500, 12000) * np.exp(-t_(.02) * 700), 0, .9); w = 1 + .25 * np.sin(TAU * 23 * t_(1.0)) * np.exp(-t_(1.0) * 6); return outdoor(y * w, .10)
 @sound(.85)

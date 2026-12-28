@@ -21,7 +21,7 @@ const GAINS: &[(f32, &[&str])] = &[
     (0.45, &["amb_breeze", "bounce_turf", "ui_move"]),
     (0.5, &["amb_sea", "music_tense", "swing_whoosh", "ui_back", "ui_toggle"]),
     (0.55, &["applause_small", "land_green", "music_menu", "music_result", "ui_select"]),
-    (0.6, &["hit_putt", "ui_tick"]),
+    (0.6, &["box_bell", "hit_putt", "referee_whistle", "ui_tick"]),
     (0.65, &["aww", "groan", "ui_go"]),
     (0.7, &["club_clatter", "gasp_ooh", "land_turf", "leaves_rustle", "music_title", "perfect_strike", "ring_closed"]),
     (0.75, &["land_sand"]),
