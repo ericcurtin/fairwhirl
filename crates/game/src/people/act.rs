@@ -574,8 +574,10 @@ pub fn scene(
     let cross = g.whose == round.turn && matches!(g.feeling, Feeling::Cross | Feeling::Furious);
     // With a wedge she plays with the ball instead.
     let plays = style == SwingStyle::Elegant && g.club.is_wedge();
-    let full =
-        g.club != Club::Putter && !plays && g.play(round.turn).lie != Surface::Sand && !(cross && g.play(round.turn).strokes > 0);
+    if g.club == Club::Putter {
+        return score::reads(style, n).filter(|s| g.clock < s.long).map(|s| (s, g.clock, Some(from)));
+    }
+    let full = !plays && g.play(round.turn).lie != Surface::Sand && !(cross && g.play(round.turn).strokes > 0);
     score::routine(style, n).filter(|s| full && g.clock < s.long).map(|s| (s, g.clock, Some(from)))
 }
 

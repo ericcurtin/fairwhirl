@@ -63,7 +63,7 @@ fn best(style: SwingStyle, f: Feeling, n: u32) -> Option<f32> {
         (SwingStyle::Elegant, Feeling::Record) => Some(1.42),
         (SwingStyle::Elegant, Feeling::Thrilled) => Some([0.45, 0.90, 2.46][n as usize % 3]),
         (SwingStyle::Smooth, Feeling::Record) => Some(1.42),
-        (SwingStyle::Smooth, Feeling::Thrilled) => Some(1.0),
+        (SwingStyle::Smooth, Feeling::Thrilled) => Some([1.0, 3.30][n as usize % 2]),
         _ => None,
     }
 }

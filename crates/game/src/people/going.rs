@@ -142,6 +142,7 @@ fn to_ball(from: &Pose, to: &Pose, u: f32) -> Pose {
             fingers,
             curl: a.curl + (0.35 - a.curl) * ahead,
             point: 0.0,
+            count: 0.0,
             lock: (a.lock * lets_go).max(b.lock * takes[s]),
             chin: a.chin * (1.0 - part(0.0, 0.30)),
             by: a.by,

@@ -876,6 +876,7 @@ fn act(
                         let how = pals::Meet::of(round.players[round.turn].felt[f as usize] + n);
                         let (from, hand) = *a.met.get_or_insert_with(|| (now, pals::hands(how, style, &skel, &now)));
                         (want, rate) = how.golfer().at(a.style, t, &from);
+                        pals::eye_to_eye(&mut want, k, t);
                         let out = |p: Vec3| turn * mirror(p);
                         let [to, front] = pals::ways().map(out);
                         let hands = at + out(hand);

@@ -49,7 +49,7 @@ pub const MEETS: f32 = 1.91;
 pub const STAYS: f32 = 0.14;
 pub const LONG: f32 = 3.15;
 /// How far before him his hand is then, and metres from the golfer to where he comes from.
-const REACH: f32 = 0.44;
+const REACH: [f32; 2] = [0.44, 0.50];
 const FROM: f32 = 3.60;
 /// He is a little turned to the camera.
 const OPEN: f32 = 0.30;
@@ -63,6 +63,12 @@ pub struct Pair {
     pub to: Vec3,
     pub front: Vec3,
     pub hands: Vec3,
+}
+
+/// Whoever is tall looks down to the caddie, until both turn to the camera. `size` is the golfer's.
+pub fn eye_to_eye(p: &mut Pose, size: f32, t: f32) {
+    let k = smooth((t - 0.4) / 0.4) * smooth((MEETS + 0.6 - t) / 0.3);
+    p.look.y -= ((size - 0.94) * 2.0).clamp(0.0, 0.4) * k;
 }
 
 /// Where a hand touches the other one, in the frame of its body.
@@ -116,7 +122,7 @@ impl Pair {
     /// Metres from the golfer: at an even pace, and slower at last.
     fn far(&self, size: f32) -> f32 {
         let u = (self.t / THERE).clamp(0.0, 1.0);
-        let apart = (self.hands - self.at).dot(self.to) + REACH * size;
+        let apart = (self.hands - self.at).dot(self.to) + REACH[self.how as usize] * size;
         apart + (FROM - apart) * (1.0 - u) * (1.0 - 0.35 * u) / (1.0 - 0.35 * u * u).max(0.1)
     }
 

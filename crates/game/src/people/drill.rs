@@ -173,6 +173,18 @@ pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
         }
     };
     match st.style {
+        SwingStyle::Smooth => {
+            let there = Vec3::new(st.ball.x - score::BALL.x, 0.0, st.ball.z - score::BALL.z);
+            let off = moves::hold_club().with(|p| p.root = there);
+            for (name, s, from) in [
+                ("chalk", score::routine(st.style, 1), off),
+                ("level", score::reads(st.style, 0), off),
+                ("balance", score::idle(st.style, 0), st.address()),
+            ] {
+                let s = s.expect("a move");
+                one(name, s.long, &|t| s.at(st.style, t, &from));
+            }
+        }
         SwingStyle::Elegant => {
             one("juggle", show::JUGGLE, &|t| (show::juggle(t).0, 14.0));
             one("dribble", show::JUGGLE, &|t| (show::dribble(t).0, 14.0));
@@ -204,7 +216,6 @@ pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
             add(&mut s, dt, "wrestle", 8.0, |t| (show::wrestle(t).with(|p| p.root_yaw += 38.0), moves::settle(t)));
             all.push(s);
         }
-        _ => {}
     }
     all
 }

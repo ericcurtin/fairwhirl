@@ -46,6 +46,8 @@ pub struct Hand {
     pub curl: f32,
     /// 1 keeps the first finger straight whatever the others do, -1 the thumb, up from the fist, and 2 both.
     pub point: f32,
+    /// How many fingers stay straight, from the first one on, as in counting.
+    pub count: f32,
     /// 1 holds the club.
     pub lock: f32,
     /// Moves the elbow: added to its usual direction.
@@ -141,6 +143,7 @@ impl Pose {
             a.fingers += b.fingers * w;
             a.curl += b.curl * w;
             a.point += b.point * w;
+            a.count += b.count * w;
             a.lock += b.lock * w;
             a.elbow += b.elbow * w;
             a.chin += b.chin * w;
@@ -1340,7 +1343,8 @@ impl Skeleton {
             for (fi, joints) in id.fingers.iter().flat_map(|f| f[s].iter()).enumerate() {
                 let mut q = dh;
                 let up = (-h.point).max(h.point - 1.0).clamp(0.0, 1.0);
-                let bent = [1.0 - up, 1.0 - h.point.clamp(0.0, 1.0), 1.0][fi.min(2)];
+                let counts = 1.0 - (h.count + 1.0 - fi as f32).clamp(0.0, 1.0);
+                let bent = [1.0 - up, (1.0 - h.point.clamp(0.0, 1.0)).min(counts), counts][fi.min(2)];
                 for (j, bone) in joints.iter().enumerate() {
                     let step = if fi == 0 {
                         Quat::from_axis_angle(
