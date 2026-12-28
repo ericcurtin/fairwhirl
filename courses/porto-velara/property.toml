@@ -37,6 +37,14 @@ line = [[-640, -640], [-560, -720], [-740, -700]]
 wide = 260.0
 [[country.stroke]]
 land = true
+line = [[-420, -1090], [-500, -1260]]
+wide = 330.0
+[[country.stroke]]
+land = true
+line = [[330, 1050], [490, 1095]]
+wide = 250.0
+[[country.stroke]]
+land = true
 line = [[150, 440], [130, 400]]
 wide = 230.0
 [[country.stroke]]
@@ -78,6 +86,18 @@ high = 22.0
 at = [-640, -680]
 size = [230, 170]
 high = 92.0
+# Behind the avenue of 8.
+[[country.hill]]
+at = [415, 1100]
+size = [215, 145]
+high = 128.0
+turn = 14.0
+# Ahead of 13, away from the view of 14 to the sea.
+[[country.hill]]
+at = [-520, -1290]
+size = [310, 250]
+high = 165.0
+turn = 25.0
 [[country.hill]]
 at = [1420, 640]
 size = [430, 520]
@@ -106,9 +126,9 @@ size = [230, 200]
 high = 70.0
 
 [[country.island]]
-at = [770, 1850]
-size = [470, 380]
-high = 205.0
+at = [600, 1830]
+size = [540, 450]
+high = 250.0
 turn = 10.0
 [[country.island]]
 at = [-720, 1500]
@@ -126,10 +146,10 @@ size = [740, 480]
 high = 265.0
 turn = 8.0
 [[country.island]]
-at = [760, -1470]
-size = [660, 490]
-high = 265.0
-turn = -20.0
+at = [840, -1310]
+size = [700, 540]
+high = 300.0
+turn = -12.0
 [[country.island]]
 at = [104, 1330]
 size = [38, 30]

@@ -119,10 +119,12 @@ impl Rise {
         // Large ones have more than one top and sharper ridges, small ones are for houses and trees.
         let large = smooth(140.0, 330.0, s);
         let tops = 0.24 * large * fbm(q / (s * 0.8), 2, seed + 41);
-        mix(0.62, 0.36, large)
+        let up = mix(0.62, 0.47, large)
             + tops
-            + mix(0.34, 0.60, large) * crags(q / s, seed + 11)
-            + mix(0.09, 0.15, large) * crags(q / (s * 0.36).min(150.0), seed + 23)
+            + mix(0.34, 0.44, large) * crags(q / s, seed + 11)
+            + mix(0.09, 0.17, large) * crags(q / (s * 0.36).min(150.0), seed + 23);
+        // Broad shoulders at the top, never a cone.
+        up - 0.55 * (up - 0.86).max(0.0)
     }
 }
 
@@ -214,7 +216,7 @@ impl Country {
         };
         let isle = |(i, r): (usize, &Rise)| {
             let d = r.away(p, SEED + 100 + i as u64 * 17);
-            let up = (-1.7 * d * d).exp() * (1.0 - smooth(0.8, 1.3, d));
+            let up = (-1.7 * d * d).exp() * (1.0 - smooth(0.5, 1.25, d));
             if up > 0.0 { r.high * up * r.relief(p, SEED + 500 + i as u64 * 29) } else { 0.0 }
         };
         self.sketch.hills.iter().enumerate().map(hill).sum::<f64>()
