@@ -11,7 +11,7 @@ from plants import P, UP, Geo, INFO, crown, curve, finish, heap, leaf_texture, m
 R = np.random.default_rng
 SPECIES = ("windcypress", "coastpine", "coastscrub", "iceplant")
 plants.BARK.update(silver=("bark_willow", "a7a196", 0.95, 0.12), darkpine=("pine_bark", "5f4c40", 0.95, 0.4))
-plants.TINT.update(windcypress=np.array([1.25, 1.22, 1.15]), coastpine=np.array([1.15, 1.12, 1.05]), coastscrub=np.array([1.2, 1.2, 1.1]), iceplant=np.array([1.15, 1.15, 1.1]))
+plants.TINT.update(windcypress=np.array([1.62, 1.52, 1.35]), coastpine=np.array([1.02, 0.92, 0.95]), coastscrub=np.array([1.2, 1.2, 1.1]), iceplant=np.array([1.15, 1.15, 1.1]))
 
 
 def wavy(p, q, r, n, amp):
@@ -157,33 +157,37 @@ def coastpine(v):
         p = np.array([s[0] * 0.8, y, s[1] * 0.6])
         dead.append(([p, p + o * 0.9 + UP * 0.1, p + o * r.uniform(1.6, 2.8) - UP * r.uniform(0.0, 0.5)], 0.055))
     grown(f"coastpine_{'ab'[v]}", "coastpine", "darkpine", [(trunk, 1.0)], plates, [0.42, 0.40][v], [820, 850][v], W * 0.200, 240, twigs=3, dead=dead, k_ao=0.27, bend=0.70, least=16, forks=(0.30, 0.97), vs=0.35,
-          mix=(0, 1, 3), edge=(2,), edge_p=0.30, tilt=0.42, dome=0.25, under=0.30, depth=0.78)
+          mix=(0, 1, 2, 3), edge=(2,), edge_p=0.46, tilt=0.55, dome=0.25, under=0.30, up=0.8, depth=0.78)
 
 
 def coastscrub(v):
     """Low brush that the wind keeps short: a green with gold heads, b grey sage with rust."""
     lobes = [heap(13, R(741), 1.25, 1.05, 0.62, 0.8), heap(14, R(742), 1.35, 0.80, 0.55, 0.8)][v]
-    mound(f"coastscrub_{'ab'[v]}", "coastscrub", lobes, [330, 330][v], [85, 85][v], [0.34, 0.32][v], 743 + v, k_ao=0.9, mix=[(0, 0, 1), (2, 2, 3)][v], edge=[(0, 1), (2, 3)][v], edge_p=0.14, tilt=0.45, under=0.2, bend=0.72)
+    mound(f"coastscrub_{'ab'[v]}", "coastscrub", lobes, [330, 330][v], [85, 85][v], [0.34, 0.32][v], 743 + v, k_ao=0.9, mix=[(0, 0, 1), (2, 2, 3)][v], edge=[(0, 1), (2, 3)][v], edge_p=0.0, tilt=0.55, under=0.2, bend=0.72)
 
 
 def iceplant(v):
-    """A thick mat. It goes on below the ground, so that it lies on slopes too."""
-    n = [15, 17][v]
-    k = np.arange(n) + 0.5
-    q, a = np.sqrt(k / n), k * 2.39996 + v
+    """A thick mat with a ragged edge. The game lays it on the slope."""
     r = R(751 + v)
-    c = np.column_stack([q * np.cos(a) * [1.05, 1.35][v], 0.02 - 0.16 * q ** 2 + r.normal(0, 0.025, n), q * np.sin(a) * [1.05, 0.95][v]])
-    rr = np.tile([0.50, 0.24, 0.50], (n, 1)) * r.uniform(0.85, 1.2, (n, 1))
     lods = []
-    H, Rm = 0.3, 1.8
-    ph = r.random(n)
     for d in (1, 0):
         l = Geo()
-        crown(l, (c, rr), 210 if d else 60, 0.25 if d else 0.37, R(753 + v), quad=not d, phases=ph, mix=[(0, 0, 0, 1, 1, 3), (0, 0, 2, 2, 0, 3)][v], edge=(0, 3), edge_p=0.0, tilt=0.26, under=0.0, dome=0.2)
-        m = finish(l.get(), (c, rr), H, Rm, 0.5, 0.5, True)
-        m["c"][:, 0] *= 0.12
-        m["c"][:, 2] = np.clip(m["c"][:, 2] * 1.1, 0.35, 1)
-        m["n"] = nrm(m["n"] + UP * 0.5)
+        n = 120 if d else 34
+        k = np.arange(n) + 0.5
+        a = k * 2.39996 + v
+        rim = 1 + 0.22 * np.sin(a * 2 + v) + 0.14 * np.sin(a * 3 + 1) + 0.08 * np.sin(a * 5)
+        q = np.sqrt(k / n)
+        lump = 0.16 + 0.05 * np.sin(q * 9 + a)
+        x, y = q * rim * 1.45 * np.cos(a), q * rim * 1.45 * np.sin(a) * [1, 0.8][v]
+        C = np.column_stack([x, lump * (1 - q ** 4) + 0.015, y])
+        N = nrm(np.column_stack([np.cos(a) * q ** 3 * 0.8, np.ones(n), np.sin(a) * q ** 3 * 0.8]) + r.normal(0, 0.20, (n, 3)))
+        S = (0.25 if d else 0.45) * r.uniform(0.8, 1.2, n)
+        cells = r.choice([(0, 0, 0, 1, 0, 3), (0, 0, 2, 0, 0, 3)][v], n)
+        plants.cards(l, C, N, nrm(r.normal(0, 1, (n, 3)) * [1, 0, 1]), S, cells, r.random(n), 0.16, quad=not d)
+        m = l.get()
+        m["c"][:, 0] = 0.05
+        m["c"][:, 2] = np.clip(0.62 + m["v"][:, 1] * 2.0, 0, 1)
+        m["n"] = nrm(m["n"] * 0.45 + UP * 0.55)
         lods.append((None, m))
     write(f"iceplant_{'ab'[v]}", "iceplant", None, lods, "shrub", 0, rough=0.5)
 

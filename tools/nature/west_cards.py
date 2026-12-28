@@ -64,9 +64,9 @@ BRUSH = G(shoots=62, side=26, per=13, L=0.105, W=0.034, old=hx("2f4a26"), new=hx
 SAGE = G(shoots=54, side=24, per=16, L=0.14, W=0.016, old=hx("5a6b50"), new=hx("9aa98a"), wood=hx("6b5a48"), shape="lance", fold=0.3)
 RUST = dict(SAGE, bloom=pompons(3, 0.060, hx("d8b79a"), hx("9c5a3c")), bloom_p=0.6)
 GOLDEN = dict(BRUSH, bloom=pompons(3, 0.050, hx("d9b43a"), hx("f0d768")), bloom_p=0.35)
-ICE = G(shoots=54, side=24, per=14, L=0.21, W=0.024, old=hx("4a7038"), new=hx("86ab58"), tan=hx("a8452e"), red=-0.12, wood=hx("7a4a3a"), tip=fingers)
-MAGENTA = dict(ICE, bloom=bloom(1, 0.02, 0.17, hx("b3266f"), hx("e667ad"), hx("f3e08a"), 26, -0.12, 0.10), bloom_p=0.16)
-YELLOW = dict(ICE, red=0.16, bloom=bloom(1, 0.02, 0.17, hx("e8cf62"), hx("f8eeb0"), hx("e0b83a"), 26, -0.12, 0.10), bloom_p=0.13)
+ICE = G(shoots=110, side=24, per=12, L=0.135, W=0.017, old=hx("4a7038"), new=hx("86ab58"), tan=hx("a8452e"), red=-0.12, wood=hx("7a4a3a"), tip=fingers)
+MAGENTA = dict(ICE, bloom=bloom(1, 0.02, 0.095, hx("a83a72"), hx("d978ae"), hx("f3e08a"), 22, -0.12, 0.11), bloom_p=0.16)
+YELLOW = dict(ICE, red=0.16, bloom=bloom(1, 0.02, 0.095, hx("dcc668"), hx("f0e6b0"), hx("e0b83a"), 22, -0.12, 0.11), bloom_p=0.12)
 
 cards.SPECIES = {
     "windcypress": [(puff, CYPRESS), (puff, CYPRESS), (spray, CYPRESS), (puff, dict(CYPRESS, shoots=34))],

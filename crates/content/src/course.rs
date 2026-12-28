@@ -614,11 +614,15 @@ impl Kind {
             Kind::WindCypress => b(15.0, 7.2, 4.0, 0.45, 0.9),
             Kind::CoastPine => b(22.0, 4.8, 9.5, 0.4, 0.8),
             Kind::CoastScrub => b(1.3, 1.5, 0.0, 0.0, 0.6),
-            Kind::IcePlant => b(0.5, 1.5, 0.0, 0.0, 0.05),
+            Kind::IcePlant => b(0.35, 1.5, 0.0, 0.0, 0.05),
         }
     }
     pub fn is_tree(self) -> bool {
         self.build().trunk > 0.0
+    }
+    /// A mat that lies on the slope.
+    pub fn is_mat(self) -> bool {
+        self == Kind::IcePlant
     }
     /// Model names start with this.
     pub fn file(self) -> &'static str {

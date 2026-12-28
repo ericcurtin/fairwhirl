@@ -16,7 +16,8 @@ use bevy::{
     render::render_resource::*,
     shader::{ShaderDefVal, ShaderRef},
 };
-use fairwhirl_content::{Kind, terrain::Plant};
+use fairwhirl_content::{HoleMap, Kind, terrain::Plant};
+use fairwhirl_core::Ground;
 use std::ops::Range;
 
 /// Where the card can choose the material by itself, all plants are drawn in one go.
@@ -179,15 +180,28 @@ impl Nursery {
         from + most < self.materials.len()
     }
 
-    pub fn plant(&self, commands: &mut Commands, parent: Entity, list: &[Plant], q: &Quality, near: bool, woods: &mut Woods) {
+    pub fn plant(
+        &self,
+        commands: &mut Commands,
+        parent: Entity,
+        (map, list): (&HoleMap, &[Plant]),
+        q: &Quality,
+        near: bool,
+        woods: &mut Woods,
+    ) {
         for p in list {
             let Some(models) = self.models.get(&p.kind) else { continue };
             let m = &models[p.variant as usize % models.len()];
             let b = p.kind.build();
             let size = (b.height * p.scale) as f32 / m.height;
+            let turn = Quat::from_rotation_y(p.turn as f32);
             let place = Transform {
                 translation: p.pos.as_vec3() - Vec3::Y * 0.05,
-                rotation: Quat::from_rotation_y(p.turn as f32),
+                rotation: if p.kind.is_mat() {
+                    Quat::from_rotation_arc(Vec3::Y, map.normal(p.pos.x, p.pos.z).as_vec3().normalize()) * turn
+                } else {
+                    turn
+                },
                 scale: Vec3::splat(size),
             };
             let swap = if p.kind.is_tree() { 48.0 } else { 26.0 } * q.trees * (b.height as f32 / 8.0).clamp(0.7, 1.4);

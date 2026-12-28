@@ -491,7 +491,7 @@ fn step_on(
             let list = if near { &map.plants } else { &l.made.far };
             // Most of those far away are only a card.
             let to = (from + if near { 6 } else { 30 }).min(list.len());
-            nursery.plant(&mut commands, root, &list[from..to], &q, near, &mut l.far);
+            nursery.plant(&mut commands, root, (&map, &list[from..to]), &q, near, &mut l.far);
             again = (to < list.len()).then_some(Step::Plants(near, to));
             if again.is_none() && !near {
                 let all: Vec<_> = std::mem::take(&mut l.far).sheets().map(|w| Step::Wood(Box::new(w))).collect();
