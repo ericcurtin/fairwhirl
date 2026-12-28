@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Models from the bundle and their parts.
 
+use crate::quality::{Quality, Tier};
 use bevy::{
     ecs::system::SystemParam,
     gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode},
@@ -16,6 +17,17 @@ pub struct Kit {
     pub models: HashMap<String, Handle<Gltf>>,
     /// Golfers and caddies come when they are asked for. The last ones stay.
     guests: Mutex<Vec<(String, Handle<Gltf>)>>,
+    /// Whether a phone shows whole models and not those with fewer faces.
+    full: bool,
+    /// Whether there is no memory left to have both for a moment.
+    pub stay: bool,
+}
+
+/// The assets once more. Models that are asked for this way have all of their faces, see `few.rs`.
+pub const FULL: &str = "full";
+
+fn file(name: &str, full: bool) -> String {
+    if full { format!("{FULL}://{name}.glb") } else { format!("{name}.glb") }
 }
 
 /// Two outfits for each of four players, and their caddies.
@@ -57,7 +69,7 @@ impl Kit {
         let model = self.models.get(&name).cloned().unwrap_or_else(|| {
             let mut g = self.guests.lock().unwrap_or_else(|e| e.into_inner());
             let known = g.iter().position(|(n, _)| *n == name).map(|i| g.remove(i));
-            let guest = known.unwrap_or_else(|| (name.clone(), server.load(format!("{name}.glb"))));
+            let guest = known.unwrap_or_else(|| (name.clone(), server.load(file(&name, self.full))));
             let h = guest.1.clone();
             g.insert(0, guest);
             g.truncate(guests());
@@ -69,6 +81,19 @@ impl Kit {
             _ => Person::Coming,
         }
     }
+    fn wants(q: &Quality) -> bool {
+        crate::bundle::phone() && q.tier >= Tier::Medium
+    }
+    /// Whether these are the models for this quality.
+    pub fn fits(&self, q: &Quality) -> bool {
+        self.full == Self::wants(q) || self.stay
+    }
+    /// Lets go of all models and takes other ones from now on.
+    pub fn follow(&mut self, q: &Quality) {
+        self.full = Self::wants(q);
+        self.models.clear();
+        self.dismiss();
+    }
     /// Lets go of the people who are not on the screen.
     pub fn dismiss(&mut self) {
         self.guests.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
@@ -76,8 +101,12 @@ impl Kit {
     pub fn load_crowd(&mut self, server: &AssetServer) {
         for f in spectators() {
             let name = f.trim_end_matches(".glb").to_string();
-            self.models.entry(name).or_insert_with(|| server.load(f));
+            let from = file(&name, self.full);
+            self.models.entry(name).or_insert_with(|| server.load(from));
         }
+    }
+    pub fn is_full(&self) -> bool {
+        self.full
     }
     /// Keeps exactly the models of `names` besides the people, and asks for those that are new.
     /// Returns whether anything changed.
@@ -87,7 +116,7 @@ impl Kit {
         let mut changed = self.models.len() != before;
         for n in names {
             if !self.models.contains_key(n) {
-                self.models.insert(n.clone(), server.load(format!("{n}.glb")));
+                self.models.insert(n.clone(), server.load(file(n, self.full)));
                 changed = true;
             }
         }

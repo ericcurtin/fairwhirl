@@ -3,12 +3,15 @@
 //! smaller and are packed in the way phone graphics chips read them, so that a hole fits in memory.
 
 use crate::{
-    Result, drawn, far, join, shaders,
+    Result, drawn, far,
+    fewer::{Shape, WAYS, Way},
+    join,
+    seen::{Album, Face},
+    shaders,
     util::{self, read, sha256, write},
 };
 use fairwhirl_content::course::file_name;
 use fairwhirl_texels::{Packed, halve, most};
-use meshopt::{SimplifyOptions, VertexDataAdapter, simplify};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -23,31 +26,61 @@ use std::{
 
 /// Tells the game that this is the bundle for phones.
 pub const MARK: &str = "phone.txt";
+/// Names of all files.
+const LIST: &str = "files.txt";
 /// Raise this when pictures of the same settings come out differently.
 const VERSION: u8 = 1;
 /// Side of the pictures that the ground is made of.
 const GROUND: u32 = 512;
 
-/// Buildings that are only seen from far away, and how close their corners may lie in metres.
+/// Buildings that are only seen from far away.
 const FAR: [&str; 5] = ["_lod1", "village_a", "village_b", "village_white", "town_"];
-const CELL: f32 = 0.25;
-/// The same for copies of buildings and boats that are shown from 40 m on, where a dot of the picture is 7 cm wide.
-const AWAY: f32 = 0.12;
 
-/// The share of triangles that a part of a model keeps, and how far its surface may move, as a share
-/// of its size. A golfer is no more than 250 pixels tall on a phone. Loose leaves cannot be made fewer.
-fn share(name: &str, part: &str) -> (f32, f32) {
+/// The share of triangles that a part of a model keeps where it is not worth more, see `simpler`.
+/// A golfer is no more than 250 pixels tall on the phones that get these.
+fn share(name: &str, part: &str) -> f32 {
     match name.split_once('/').map_or("", |n| n.0) {
-        "people" if name.contains("crowd") => (0.5, 0.01),
-        "people" if ["brows", "lashes", "eyes", "mouth", "moustache"].contains(&part) => (0.5, 0.02),
-        "people" if part == "skin" => (0.35, 0.004),
-        "people" => (0.25, 0.01),
-        "village" if FAR.iter().any(|f| name.contains(f)) => (0.3, 0.02),
-        "village" => (0.45, 0.006),
-        "props" if name.contains("_lod1") => (0.4, 0.02),
-        "props" => (0.5, 0.01),
-        _ => (1.0, 0.0),
+        "people" if ["brows", "lashes", "eyes", "mouth", "moustache"].contains(&part) => 0.5,
+        "people" if part == "skin" => 0.35,
+        "people" => 0.25,
+        "village" if FAR.iter().any(|f| name.contains(f)) => 0.4,
+        "village" => 0.7,
+        "props" if name.contains("_lod1") => 0.4,
+        _ => 1.0,
     }
+}
+
+/// How to make a model simpler.
+#[derive(Clone, Copy)]
+struct Care {
+    /// Side of the pictures it is judged by.
+    side: usize,
+    /// What a thousand corners more have to be worth, as a share of what one sees.
+    dear: f32,
+    /// Whether pieces that nobody can see may go.
+    hidden: bool,
+    /// Share of the corners that may stay. Pieces of which one sees least go first.
+    most: f32,
+    /// Whether slender pieces become bars, for copies that are only shown from far away.
+    bars: bool,
+    /// Whether each piece may be made simpler in its own way.
+    pieces: bool,
+}
+
+/// With `copy` the model was made here for far away, and nothing has to stay as it was.
+fn care(name: &str, copy: bool) -> Care {
+    let people = name.starts_with("people/");
+    // Dozens of spectators stand on a hole, but only one golfer.
+    let many = name.contains("/fan_") || name.contains("/guest_");
+    let most = match name.split_once('/').map_or("", |n| n.0) {
+        "village" if name.contains("clubhouse_lod1") => 0.5,
+        "village" if copy => 0.62,
+        "village" if FAR.iter().any(|f| name.contains(f)) => 0.7,
+        "props" if copy => 0.2,
+        _ => 1.0,
+    };
+    let dear = if many { 0.15 } else { 0.006 };
+    Care { side: if people { 220 } else { 400 }, dear, hidden: !people, most, bars: copy, pieces: many }
 }
 
 fn plain(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
@@ -115,6 +148,148 @@ pub struct Piece {
     pub painted: bool,
 }
 
+/// One list of triangles of a model.
+struct Part {
+    /// Its number, where its bytes begin, and how many each index has.
+    list: u64,
+    from: usize,
+    wide: usize,
+    share: f32,
+    both: bool,
+    /// The faces, all of them or after `simpler` those that stay.
+    index: Vec<u32>,
+    shape: Option<Shape>,
+}
+
+/// Where nothing else helps, a part keeps more triangles.
+const MORE: [f32; 4] = [1.0, 1.2, 1.45, 1.8];
+
+/// A piece that makes up more of what one sees stays in any case.
+const CLEAR: f32 = 0.004;
+
+fn corners(few: &[Vec<u32>]) -> f32 {
+    few.iter().flatten().collect::<BTreeSet<_>>().len() as f32
+}
+
+/// Leaves out triangles in the way that one sees least of.
+fn simpler(parts: &mut [Part], care: Care) {
+    if parts.iter().all(|p| p.share >= 1.0) {
+        return;
+    }
+    struct Made {
+        few: Vec<Vec<u32>>,
+        faces: Vec<Face>,
+    }
+    let place = |v: [f32; 3], _: bool| v;
+    let (mut first, mut firsts, mut all) = (0, vec![], vec![]);
+    for p in parts.iter() {
+        let Some(s) = &p.shape else { return };
+        let few = s.pieces();
+        firsts.push(first);
+        let faces = s.faces(first, &place, p.both, &few);
+        first += few.len();
+        all.push(Made { few, faces });
+    }
+    let whole = Album::new(care.side, all.iter().flat_map(|a| &a.faces));
+    if care.hidden {
+        let seen = whole.shows();
+        for (a, first) in all.iter_mut().zip(&firsts) {
+            (a.few.iter_mut().enumerate()).filter(|(k, _)| !seen.contains(&((first + k) as u16))).for_each(|(_, p)| p.clear());
+            a.faces.retain(|f| seen.contains(&f.part));
+        }
+    }
+    let made = |k: usize, way: &Way, more: f32| {
+        let (p, s) = (&parts[k], parts[k].shape.as_ref()?);
+        let few = s.fewer(&all[k].few, (p.share * more).min(1.0), way);
+        Some(Made { faces: s.faces(firsts[k], &place, p.both, &few), few })
+    };
+    // Everything the usual way first, then each part the best way.
+    let mut now: Vec<Option<Made>> = (0..parts.len()).map(|k| made(k, &WAYS[0], 1.0).filter(|_| parts[k].share < 1.0)).collect();
+    for k in 0..parts.len() {
+        let Some(usual) = now[k].take() else { continue };
+        let others =
+            whole.like((0..parts.len()).filter(|o| *o != k).flat_map(|o| now[o].as_ref().map_or(&all[o].faces, |n| &n.faces)));
+        let least = corners(&usual.few);
+        let (mut best, mut kept) = (f32::MAX, usual);
+        for (way, more) in WAYS.iter().flat_map(|w| MORE.map(|m| (w, m))) {
+            let Some(new) = made(k, way, more) else { continue };
+            // More corners than usual have to be worth it.
+            let off = whole.apart(&others, new.faces.iter()) + care.dear * (corners(&new.few) - least) / 1000.0;
+            if off < best {
+                (best, kept) = (off, new);
+            }
+        }
+        if care.pieces {
+            // Then each piece of its own: a leg needs other things than a head.
+            for n in 0..all[k].few.len() {
+                let (whole_piece, part) = (std::slice::from_ref(&all[k].few[n]), (firsts[k] + n) as u16);
+                if whole_piece[0].len() < 40 * 3 {
+                    continue;
+                }
+                let own = |f: &&Face| f.part != part;
+                let others = whole.like(
+                    ((0..parts.len()).filter(|o| *o != k).flat_map(|o| now[o].as_ref().map_or(&all[o].faces, |n| &n.faces)))
+                        .chain(kept.faces.iter().filter(own)),
+                );
+                let least = corners(&kept.few[n..=n]);
+                let mut best = whole.apart(&others, kept.faces.iter().filter(|f| f.part == part));
+                for (way, more) in WAYS.iter().flat_map(|w| MORE.map(|m| (w, m))) {
+                    let Some(s) = &parts[k].shape else { continue };
+                    let few = s.fewer(whole_piece, (parts[k].share * more).min(1.0), way);
+                    let faces = s.faces(part as usize, &place, parts[k].both, &few);
+                    let off = whole.apart(&others, faces.iter()) + care.dear * (corners(&few) - least) / 1000.0;
+                    if off < best {
+                        best = off;
+                        kept.faces.retain(|f| f.part != part);
+                        kept.faces.extend(faces);
+                        kept.few[n] = few.concat();
+                    }
+                }
+            }
+        }
+        now[k] = Some(kept);
+    }
+    let before: f32 = all.iter().map(|a| corners(&a.few)).sum();
+    for (k, n) in now.into_iter().enumerate() {
+        if let Some(n) = n {
+            all[k] = n;
+        }
+    }
+    let mut much = all.iter().map(|a| corners(&a.few)).sum::<f32>() - before * care.most;
+    if much > 0.0 {
+        let faces: Vec<Face> = all.iter_mut().flat_map(|a| std::mem::take(&mut a.faces)).collect();
+        let worth = whole.worth(&faces);
+        let clear = worth.values().sum::<f32>() * CLEAR;
+        let mut order: Vec<(f32, f32, usize, usize)> = vec![];
+        for (k, a) in all.iter().enumerate() {
+            for (n, p) in a.few.iter().enumerate().filter(|p| !p.1.is_empty()) {
+                let own = corners(std::slice::from_ref(p));
+                let sight = worth.get(&((firsts[k] + n) as u16)).copied().unwrap_or(0.0);
+                if sight < clear {
+                    order.push((sight / own, own, k, n));
+                }
+            }
+        }
+        order.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, own, k, n) in order {
+            if own < much + 40.0 {
+                much -= own;
+                all[k].few[n].clear();
+            }
+            if much <= 0.0 {
+                break;
+            }
+        }
+    }
+    for (k, p) in parts.iter_mut().enumerate() {
+        p.index = all[k].few.concat();
+        if p.index.is_empty() {
+            // A list without any faces is not allowed.
+            p.index = vec![0; 3];
+        }
+    }
+}
+
 pub struct Model {
     pub json: Value,
     pub bin: Vec<u8>,
@@ -148,6 +323,68 @@ impl Model {
         Ok(out)
     }
 
+    /// Bytes of the entry `n` of a list, and its kind of number.
+    fn list(&self, i: &Value) -> Option<(Vec<&[u8]>, u64)> {
+        let a = &self.json["accessors"][i.as_u64()? as usize];
+        let v = &self.json["bufferViews"][a["bufferView"].as_u64()? as usize];
+        let kind = a["componentType"].as_u64()?;
+        let one = [(5121, 1), (5123, 2), (5125, 4), (5126, 4)].iter().find(|k| k.0 == kind)?.1;
+        let many = ["SCALAR", "VEC2", "VEC3", "VEC4"].iter().position(|t| a["type"] == *t)? + 1;
+        let from = (v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0)) as usize;
+        let step = v["byteStride"].as_u64().map_or(one * many, |s| s as usize);
+        let all = (0..a["count"].as_u64()? as usize).map(|n| self.bin.get(from + n * step..from + n * step + one * many));
+        Some((all.collect::<Option<_>>()?, kind))
+    }
+
+    /// Puts a corner somewhere else.
+    fn put(&mut self, i: &Value, n: usize, to: [f32; 3]) {
+        let a = &self.json["accessors"][i.as_u64().unwrap_or(0) as usize];
+        let v = &self.json["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
+        let from = v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0);
+        let at = from as usize + n * v["byteStride"].as_u64().unwrap_or(12) as usize;
+        if let Some(b) = self.bin.get_mut(at..at + 12) {
+            b.chunks_exact_mut(4).zip(to).for_each(|(b, x)| b.copy_from_slice(&x.to_le_bytes()));
+        }
+    }
+
+    pub fn floats<const N: usize>(&self, i: &Value) -> Option<Vec<[f32; N]>> {
+        let (all, _) = self.list(i).filter(|l| l.1 == 5126)?;
+        let one = |b: &[u8]| -> Option<[f32; N]> {
+            let mut out = [0.0; N];
+            out.iter_mut().zip(b.chunks_exact(4)).for_each(|(o, b)| *o = f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            (b.len() == N * 4).then_some(out)
+        };
+        all.into_iter().map(one).collect()
+    }
+
+    /// Colours of corners, 0 to 1.
+    pub fn colours(&self, i: &Value) -> Option<Vec<[f32; 3]>> {
+        let (all, kind) = self.list(i)?;
+        let one = |b: &[u8]| -> [f32; 3] {
+            std::array::from_fn(|c| match kind {
+                5121 => b[c] as f32 / 255.0,
+                5123 => u16::from_le_bytes([b[c * 2], b[c * 2 + 1]]) as f32 / 65535.0,
+                _ => f32::from_le_bytes([b[c * 4], b[c * 4 + 1], b[c * 4 + 2], b[c * 4 + 3]]),
+            })
+        };
+        Some(all.into_iter().map(one).collect())
+    }
+
+    /// The name of the bone that each corner follows most.
+    pub fn bones(&self, attributes: &Value) -> Option<Vec<String>> {
+        let ((joints, kind), weights) = (self.list(&attributes["JOINTS_0"])?, self.floats::<4>(&attributes["WEIGHTS_0"])?);
+        let names: Vec<&str> = (self.json["skins"][0]["joints"].as_array()?.iter())
+            .map(|j| self.json["nodes"][j.as_u64().unwrap_or(0) as usize]["name"].as_str().unwrap_or(""))
+            .collect();
+        let wide = if kind == 5121 { 1 } else { 2 };
+        let most = |(b, w): (&[u8], &[f32; 4])| {
+            let k = (0..4).max_by(|a, b| w[*a].total_cmp(&w[*b])).unwrap_or(0) * wide;
+            let j = if wide == 1 { b[k] as usize } else { u16::from_le_bytes([b[k], b[k + 1]]) as usize };
+            names.get(j).unwrap_or(&"").to_string()
+        };
+        Some(joints.into_iter().zip(&weights).map(most).collect())
+    }
+
     /// Pictures of skin, which is seen from close by.
     fn skin(&self) -> BTreeSet<u64> {
         let j = &self.json;
@@ -158,8 +395,9 @@ impl Model {
             .collect()
     }
 
-    /// Leaves out triangles that hardly change the shape, and puts the others in a good order.
-    fn sort(&mut self, share: impl Fn(&str) -> (f32, f32)) {
+    /// Puts the faces in a good order. A copy for far away loses those that one hardly sees. In the other models
+    /// they stay, and a second list has the rest: `few` of `extras`, which the game takes on simple phones.
+    fn sort(&mut self, share: impl Fn(&str) -> f32, care: Care) {
         let place = |j: &Value, i: u64| -> Option<(usize, usize, u64)> {
             let a = &j["accessors"][i as usize];
             let v = &j["bufferViews"][a["bufferView"].as_u64().unwrap_or(0) as usize];
@@ -168,14 +406,15 @@ impl Model {
         };
         let j = &self.json;
         let parts = j["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array().into_iter().flatten());
-        let lists: BTreeMap<u64, (Option<u64>, String)> = parts
+        let lists: BTreeMap<u64, (Value, String)> = parts
             .filter(|p| p["mode"].as_u64().unwrap_or(4) == 4)
             .filter_map(|p| {
                 let paint = &j["materials"][p["material"].as_u64().unwrap_or(0) as usize]["name"];
-                Some((p["indices"].as_u64()?, (p["attributes"]["POSITION"].as_u64(), paint.as_str().unwrap_or("").to_string())))
+                Some((p["indices"].as_u64()?, (p.clone(), paint.as_str().unwrap_or("").to_string())))
             })
             .collect();
-        for (i, (at, paint)) in lists {
+        let mut parts = vec![];
+        for (i, (part, paint)) in lists {
             let Some((from, count, kind)) = place(&self.json, i) else { continue };
             let wide = match kind {
                 5123 => 2,
@@ -183,26 +422,57 @@ impl Model {
                 _ => continue,
             };
             let Some(bytes) = self.bin.get(from..from + count / 3 * 3 * wide) else { continue };
-            let mut index: Vec<u32> =
-                bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
-            let (keep, off) = share(&paint);
-            if keep < 1.0
-                && let Some((from, n, 5126)) = at.and_then(|a| place(&self.json, a))
-                && let Some(b) = self.bin.get(from..from + n * 12)
-                && let Ok(corners) = VertexDataAdapter::new(b, 12, 0)
+            let index: Vec<u32> = bytes.chunks_exact(wide).map(|b| b.iter().rev().fold(0, |n, b| n << 8 | *b as u32)).collect();
+            let both = part["material"].as_u64().is_some_and(|m| self.json["materials"][m as usize]["doubleSided"] == true);
+            let mut shape = Shape::of(self, &part, index.clone());
+            let mut index = index;
+            if care.bars
+                && !both
+                && let Some(s) = &mut shape
             {
-                let few =
-                    simplify(&index, &corners, (index.len() as f32 * keep) as usize / 3 * 3, off, SimplifyOptions::None, None);
-                if !few.is_empty() {
-                    index = few;
+                for (n, to) in s.bars() {
+                    self.put(&part["attributes"]["POSITION"], n, to);
                 }
+                index = s.index.clone();
             }
-            let index = order(&index);
-            for (b, n) in self.bin[from..].chunks_exact_mut(wide).zip(&index) {
-                b.copy_from_slice(&n.to_le_bytes()[..wide]);
-            }
-            self.json["accessors"][i as usize]["count"] = json!(index.len());
+            parts.push(Part { list: i, from, wide, share: share(&paint), both, shape, index });
         }
+        let whole: Vec<Vec<u32>> = parts.iter().map(|p| p.index.clone()).collect();
+        simpler(&mut parts, care);
+        for (p, whole) in parts.into_iter().zip(whole) {
+            let few = order(&p.index);
+            let all = if care.bars || few.len() >= whole.len() { few.clone() } else { order(&whole) };
+            for (b, n) in self.bin[p.from..].chunks_exact_mut(p.wide).zip(&all) {
+                b.copy_from_slice(&n.to_le_bytes()[..p.wide]);
+            }
+            self.json["accessors"][p.list as usize]["count"] = json!(all.len());
+            if all.len() > few.len() {
+                self.second(p.list, &few, p.wide);
+            }
+        }
+    }
+
+    /// Adds a list of faces beside one that is there.
+    fn second(&mut self, list: u64, few: &[u32], wide: usize) {
+        let kind = self.json["accessors"][list as usize]["componentType"].clone();
+        self.bin.resize(self.bin.len().next_multiple_of(4), 0);
+        let from = self.bin.len();
+        self.bin.extend(few.iter().flat_map(|n| n.to_le_bytes().into_iter().take(wide)));
+        let mut add = |what: &str, v: Value| {
+            let all = self.json[what].as_array_mut().map(|a| {
+                a.push(v);
+                a.len() - 1
+            });
+            json!(all)
+        };
+        let view = add("bufferViews", json!({ "buffer": 0, "byteOffset": from, "byteLength": few.len() * wide }));
+        let new = add("accessors", json!({ "bufferView": view, "componentType": kind, "count": few.len(), "type": "SCALAR" }));
+        for p in self.json["meshes"].as_array_mut().into_iter().flatten().flat_map(|m| m["primitives"].as_array_mut()).flatten() {
+            if p["indices"] == list {
+                p["extras"] = json!({ "few": [new, 0] });
+            }
+        }
+        self.json["buffers"] = json!([{ "byteLength": self.bin.len() }]);
     }
 
     /// Puts the corners in the order in which the faces ask for them and drops those that no face
@@ -212,7 +482,8 @@ impl Model {
         for p in self.json["meshes"].as_array().into_iter().flatten().flat_map(|m| m["primitives"].as_array()).flatten() {
             let more = p["targets"].as_array().into_iter().flatten();
             let lists = more.chain([&p["attributes"]]).filter_map(Value::as_object).flat_map(|o| o.values());
-            parts.push((p["indices"].as_u64(), lists.filter_map(Value::as_u64).collect::<BTreeSet<_>>()));
+            let faces: Vec<u64> = [&p["extras"]["few"][0], &p["indices"]].iter().filter_map(|i| i.as_u64()).collect();
+            parts.push((faces, lists.filter_map(Value::as_u64).collect::<BTreeSet<_>>()));
         }
         let mut users = BTreeMap::<u64, usize>::new();
         parts.iter().flat_map(|(i, lists)| i.iter().chain(lists)).for_each(|a| *users.entry(*a).or_default() += 1);
@@ -236,22 +507,29 @@ impl Model {
         let mut jobs = vec![];
         for (index, lists) in &parts {
             let alone = index.iter().chain(lists).all(|a| users[a] == 1);
-            let Some(index) = index.filter(|_| alone).and_then(list) else { continue };
+            // The short list comes first, and what it needs as well.
+            let faces = index.iter().map(|i| Some((*i, list(*i)?))).collect::<Option<Vec<_>>>();
+            let Some(faces) = faces.filter(|f| alone && !f.is_empty()) else { continue };
             let Some(places) = lists.iter().map(|a| list(*a)).collect::<Option<Vec<_>>>() else { continue };
-            jobs.push((index, lists.iter().copied().zip(places).collect::<Vec<_>>()));
+            jobs.push((faces, lists.iter().copied().zip(places).collect::<Vec<_>>()));
         }
-        for ([from, count, wide, step], lists) in jobs {
-            if step != wide {
+        for (faces, lists) in jobs {
+            if faces.iter().any(|(_, [.., wide, step])| step != wide) {
                 continue;
             }
             let (mut place, mut kept) = (BTreeMap::new(), vec![]);
-            for b in self.bin[from..from + count * wide].chunks_exact_mut(wide) {
-                let old = b.iter().rev().fold(0, |n, b| n << 8 | *b as usize);
-                let new = *place.entry(old).or_insert_with(|| {
-                    kept.push(old);
-                    kept.len() - 1
-                });
-                b.copy_from_slice(&(new as u32).to_le_bytes()[..wide]);
+            for (n, (_, [from, count, wide, _])) in faces.iter().enumerate() {
+                for b in self.bin[*from..from + count * wide].chunks_exact_mut(*wide) {
+                    let old = b.iter().rev().fold(0, |n, b| n << 8 | *b as usize);
+                    let new = *place.entry(old).or_insert_with(|| {
+                        kept.push(old);
+                        kept.len() - 1
+                    });
+                    b.copy_from_slice(&(new as u32).to_le_bytes()[..*wide]);
+                }
+                if n == 0 && faces.len() > 1 {
+                    self.corners_of(faces[0].0, kept.len());
+                }
             }
             for (a, [from, count, size, step]) in lists {
                 let old: Vec<u8> = (0..count).flat_map(|i| &self.bin[from + i * step..][..size]).copied().collect();
@@ -267,20 +545,13 @@ impl Model {
         }
     }
 
-    /// Joins corners that lie in the same cell and face the same way, and drops what that flattens.
-    /// Only for models without bones, once their pictures are out. With `colours` only those of one colour.
-    fn thin(&mut self, cell: f32, colours: bool) -> Result<()> {
-        self.rebuild(|p| {
-            let mut cells = BTreeMap::new();
-            let one: Vec<usize> = (p.at.iter().zip(&p.up).enumerate())
-                .map(|(i, (at, n))| {
-                    let (at, n) = (at.map(|x| (x / cell).round() as i32), n.map(|x| (x * 1.4).round() as i32));
-                    let c = p.colour.get(i).filter(|_| colours).map(|c| c.iter().map(|c| c >> 5).collect::<Vec<_>>());
-                    *cells.entry((at, n, c)).or_insert(i)
-                })
-                .collect();
-            p.index.iter().map(|i| one[*i]).collect()
-        })
+    /// Notes how many corners a short list needs.
+    fn corners_of(&mut self, list: u64, n: usize) {
+        for p in self.json["meshes"].as_array_mut().into_iter().flatten().flat_map(|m| m["primitives"].as_array_mut()).flatten() {
+            if p["extras"]["few"][0] == list {
+                p["extras"]["few"][1] = json!(n);
+            }
+        }
     }
 
     /// Makes every piece anew from the corners that `pick` wants for its faces, and drops the others.
@@ -343,8 +614,7 @@ impl Model {
                     index,
                     painted: self.json["materials"][p["material"].as_u64().unwrap_or(0) as usize]["pbrMetallicRoughness"]
                         .get("baseColorTexture")
-                        .is_some()
-                        && colour.is_none(),
+                        .is_some(),
                 };
                 let (mut place, mut kept, mut faces, mut seen) = (BTreeMap::new(), vec![], vec![], BTreeSet::new());
                 for t in pick(&piece).chunks_exact(3) {
@@ -561,16 +831,12 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
             }
         }
     }
-    if name.starts_with("village/") && FAR.iter().any(|f| name.contains(f)) {
-        m.thin(CELL, false)?;
-    }
     const SHINE: &str = "tex/shine.jpg";
     let mut all = vec![];
     let mut further = vec![];
     if far {
-        let mut copy = join::whole(&m, &paints, SHINE)?;
-        copy.thin(AWAY, true)?;
-        all.push((name.replace(".glb", "_lod1.glb"), copy));
+        let copy = join::whole(&m, &paints, SHINE)?;
+        all.push((name.replace(".glb", "_lod1.glb"), copy, true));
     }
     let mut plainer = vec![];
     if piece {
@@ -579,7 +845,7 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
         if !next && !winged {
             plainer = far::copies(&m, &paints, SHINE, far::FAR, true)?;
         }
-        if let Some((_, copy)) = all.first() {
+        if let Some((_, copy, _)) = all.first() {
             further = far::copies(copy, &paints, SHINE, far::FAR, false)?;
         }
     }
@@ -596,9 +862,9 @@ fn model(from: &Path, keep: &Path, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
         let (px, w, h) = join::shine();
         out.push((format!("{folder}/{SHINE}"), Packed::new(&px, w, h, true).ok_or("an odd size")?.write()));
     }
-    all.push((name.to_string(), m));
-    for (name, mut m) in all {
-        m.sort(|part| share(&name, part));
+    all.push((name.to_string(), m, false));
+    for (name, mut m, copy) in all {
+        m.sort(|part| share(&name, part), care(&name, copy));
         m.gather();
         far::put_all(&mut m, std::mem::take(if name.ends_with("_lod1.glb") && far { &mut further } else { &mut plainer }));
         out.push((name, m.write()?));
@@ -660,6 +926,9 @@ pub fn make(from: &Path, to: &Path, names: &[String]) -> Result<Vec<String>> {
     files.push(MARK.into());
     files.push(shaders::put(to)?);
     files.extend(drawn::put(to)?);
+    // An app cannot look into its folders.
+    files.push(LIST.into());
+    fs::write(to.join(LIST), files.join("\n"))?;
     Ok(files)
 }
 
@@ -734,25 +1003,50 @@ mod tests {
     }
 
     #[test]
-    fn close_corners_become_one() {
-        // A big square of two triangles whose shared corners lie a little apart, and a tiny triangle.
-        let at =
-            [[0.0f32, 0.0], [4.0, 0.0], [4.0, 4.0], [0.01, 0.0], [4.01, 4.0], [0.0, 4.0], [2.0, 2.0], [2.01, 2.0], [2.0, 2.01]];
-        let mut bin: Vec<u8> = at.iter().flat_map(|p| [p[0], 0.0, p[1]]).flat_map(f32::to_le_bytes).collect();
-        bin.extend(at.iter().flat_map(|_| [0.0f32, 1.0, 0.0]).flat_map(f32::to_le_bytes));
-        bin.extend((0..9u16).flat_map(u16::to_le_bytes));
-        let list = |v: usize, n: u32, t: &str| json!({ "bufferView": v, "componentType": n, "count": 9, "type": t });
+    fn a_short_list_comes_first_and_the_whole_model_stays() {
+        // A ball of 24 by 24 squares.
+        let n = 24usize;
+        let at = |i: usize, j: usize| {
+            let (a, b) = (i as f32 / n as f32 * std::f32::consts::TAU, j as f32 / n as f32 * std::f32::consts::PI);
+            [a.cos() * b.sin(), b.cos(), a.sin() * b.sin()]
+        };
+        let spots: Vec<[f32; 3]> = (0..=n).flat_map(|i| (0..=n).map(move |j| at(i, j))).collect();
+        let faces: Vec<u16> = (0..n * n)
+            .flat_map(|k| {
+                let a = (k / n * (n + 1) + k % n) as u16;
+                let b = a + n as u16 + 1;
+                [a, a + 1, b, a + 1, b + 1, b]
+            })
+            .collect();
+        let mut bin: Vec<u8> = spots.iter().flatten().flat_map(|f| f.to_le_bytes()).collect();
+        let long = bin.len();
+        // A ball faces the way its corners lie.
+        bin.extend_from_within(..);
+        bin.extend(faces.iter().flat_map(|i| i.to_le_bytes()));
+        let list = |v: usize, kind: u32, count: usize, t: &str| json!({ "bufferView": v, "componentType": kind, "count": count, "type": t });
+        let view = |from: usize, len: usize| json!({ "buffer": 0, "byteOffset": from, "byteLength": len });
         let json = json!({
-            "bufferViews": [{ "byteLength": 108 }, { "byteOffset": 108, "byteLength": 108 }, { "byteOffset": 216, "byteLength": 18 }],
-            "accessors": [list(0, 5126, "VEC3"), list(1, 5126, "VEC3"), list(2, 5123, "SCALAR")],
-            "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1 }, "indices": 2 }] }],
+            "bufferViews": [view(0, long), view(long, long), view(long * 2, faces.len() * 2)],
+            "accessors": [list(0, 5126, spots.len(), "VEC3"), list(1, 5126, spots.len(), "VEC3"), list(2, 5123, faces.len(), "SCALAR")],
+            "materials": [{ "name": "top" }],
+            "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0, "NORMAL": 1 }, "indices": 2, "material": 0 }] }],
         });
+        let shape = |m: &Model, list: &Value| {
+            let (at, faces) = (m.floats::<3>(&json!(0)).unwrap(), m.list(list).unwrap().0);
+            let faces: Vec<[f32; 3]> = faces.iter().map(|b| at[u16::from_le_bytes([b[0], b[1]]) as usize]).collect();
+            faces.chunks(3).map(|t| t.iter().map(|p| p.map(f32::to_bits)).collect::<BTreeSet<_>>()).collect::<BTreeSet<_>>()
+        };
         let mut m = Model { json, bin };
-        m.thin(0.25, false).unwrap();
+        let before = shape(&m, &json!(2));
+        m.sort(|part| share("people/somebody.glb", part), care("people/somebody.glb", false));
+        m.gather();
         let p = m.json["meshes"][0]["primitives"][0].clone();
-        let count = |i: &Value| m.json["accessors"][i.as_u64().unwrap() as usize]["count"].clone();
-        assert_eq!((count(&p["attributes"]["POSITION"]), count(&p["indices"])), (json!(4), json!(6)));
-        assert_eq!(m.bin.len(), 4 * 24 + 12);
+        assert_eq!(shape(&m, &p["indices"]), before);
+        let few = m.list(&p["extras"]["few"][0]).unwrap().0;
+        let most = few.iter().map(|b| u16::from_le_bytes([b[0], b[1]]) as u64).max().unwrap();
+        assert_eq!(p["extras"]["few"][1], most + 1);
+        assert!(few.len() * 2 < faces.len() && few.len() * 6 > faces.len(), "{} of {}", few.len(), faces.len());
+        assert!(most < spots.len() as u64 / 2);
     }
 
     #[test]

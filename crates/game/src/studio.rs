@@ -36,6 +36,7 @@ use crate::{
 };
 use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
+    asset::io::AssetSourceBuilder,
     camera::{ImageRenderTarget, RenderTarget},
     gltf::GltfPlugin,
     light::NotShadowCaster,
@@ -278,6 +279,8 @@ fn threads() -> TaskPoolPlugin {
 }
 
 pub fn engine(app: &mut App, args: &mut Args) {
+    let again = AssetSourceBuilder::platform_default(&crate::bundle::folder(), None);
+    app.register_asset_source(crate::world::kit::FULL, again);
     let assets = AssetPlugin { file_path: crate::bundle::folder(), ..default() };
     // The loader of `mips.rs` stands in for the one of the engine on purpose.
     let log = LogPlugin {

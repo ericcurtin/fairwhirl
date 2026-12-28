@@ -305,7 +305,8 @@ pub struct Crew {
     pub none: bool,
 }
 
-fn fetch(server: Res<AssetServer>, mut kit: ResMut<Kit>) {
+fn fetch(server: Res<AssetServer>, q: Res<Quality>, mut kit: ResMut<Kit>) {
+    kit.follow(&q);
     kit.load_crowd(&server);
 }
 

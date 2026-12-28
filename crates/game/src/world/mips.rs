@@ -210,7 +210,9 @@ pub struct MipsPlugin;
 impl Plugin for MipsPlugin {
     fn build(&self, app: &mut App) {
         let hooks = app.world().resource::<GltfExtensionHandlers>().0.clone();
-        hooks.write_blocking().push(Box::new(Inside::default()));
+        let mut hooks = hooks.write_blocking();
+        hooks.push(Box::new(Inside::default()));
+        hooks.push(Box::new(super::few::Few::default()));
     }
     fn finish(&self, app: &mut App) {
         let blocks = blocks(app.world().get_resource());

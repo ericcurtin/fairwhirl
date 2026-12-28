@@ -9,6 +9,7 @@ mod compare;
 mod country;
 mod drawn;
 mod far;
+mod fewer;
 mod folder;
 mod icon;
 #[path = "../../game/src/ui/ink.rs"]
@@ -20,6 +21,7 @@ mod notices;
 mod package;
 mod phone;
 mod property;
+mod seen;
 mod shaders;
 #[path = "../../game/src/short.rs"]
 mod short;

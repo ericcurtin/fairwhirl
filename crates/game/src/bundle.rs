@@ -70,11 +70,24 @@ pub fn list(dir: &str, ext: &str) -> Vec<String> {
         v.sort();
         return v;
     }
-    // Packed inside an app: the manifest knows what is there.
-    include_str!("../../../assets.toml")
-        .lines()
-        .filter_map(|l| l.strip_prefix("path = \"")?.strip_suffix('"'))
-        .filter(|p| p.strip_prefix(dir).is_some_and(|r| r.starts_with('/')) && p.ends_with(ext))
-        .map(String::from)
-        .collect()
+    // Packed inside an app. The list has what was made while packing too.
+    static FILES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let files = FILES.get_or_init(|| {
+        let list = read("files.txt").and_then(|f| String::from_utf8(f).ok());
+        list.map_or_else(|| manifest().map(String::from).collect(), |l| l.lines().map(String::from).collect())
+    });
+    let mut v: Vec<String> =
+        files.iter().filter(|p| p.strip_prefix(dir).is_some_and(|r| r.starts_with('/')) && p.ends_with(ext)).cloned().collect();
+    v.sort();
+    v
+}
+
+/// The files that the bundle for phones is made from.
+fn manifest() -> impl Iterator<Item = &'static str> {
+    include_str!("../../../assets.toml").lines().filter_map(|l| l.strip_prefix("path = \"")?.strip_suffix('"'))
+}
+
+/// Whether a file is not only made while packing for phones.
+pub fn shipped(file: &str) -> bool {
+    manifest().any(|f| f == file)
 }

@@ -181,6 +181,7 @@ fn thrift(time: Res<Time<Real>>, mut kit: ResMut<kit::Kit>, mut q: ResMut<Qualit
     if !std::mem::replace(&mut *told, true) {
         warn!("only {} MB of memory left", l / 1_000_000);
         kit.dismiss();
+        kit.stay = true;
         if q.tier > Tier::Lowest {
             *q = Quality::new(Tier::Lowest);
         }
@@ -200,6 +201,7 @@ fn give_back(w: &mut World) {
     let mut kit = w.resource_mut::<kit::Kit>();
     kit.models.clear();
     kit.dismiss();
+    kit.stay = false;
     w.insert_resource(land::GroundArt::default());
     w.resource_mut::<Ready>().0 = false;
     // A model holds its parts, and those hold theirs. The engine takes a frame for each step.

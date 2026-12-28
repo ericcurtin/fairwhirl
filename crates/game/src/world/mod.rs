@@ -5,6 +5,7 @@ mod cards_n1;
 mod cards_n2;
 mod cards_west;
 pub mod detail;
+mod few;
 pub mod grass;
 pub mod kit;
 pub mod land;
@@ -130,7 +131,7 @@ fn fetch(mut commands: Commands, server: Res<AssetServer>) {
 }
 
 /// Models that a course needs: its plants, its set pieces, and what every round uses.
-fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) -> BTreeSet<String> {
+fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course], full: bool) -> BTreeSet<String> {
     let sites = |c: &fairwhirl_content::Course| -> BTreeSet<String> {
         let packed = c.pack.iter().flat_map(|p| p.buildings.iter()).flat_map(|s| sites::models(s));
         c.holes.iter().flat_map(|h| h.sites.iter().flat_map(|s| sites::models(&s.0))).chain(packed).collect()
@@ -141,6 +142,10 @@ fn needs(course: &fairwhirl_content::Course, all: &[fairwhirl_content::Course]) 
     for folder in ["rocks", "village", "props"] {
         for f in crate::bundle::list(folder, ".glb") {
             let name = f.trim_end_matches(".glb");
+            // Whole models are shown as far away as on a computer.
+            if full && name.ends_with("_lod1") && !crate::bundle::shipped(&f) {
+                continue;
+            }
             let own = name.rsplit('/').next().unwrap_or(name).trim_end_matches("_lod1");
             // Small things of play are in the same folder as animals and boats.
             if here.contains(own) || (folder == "props" && !elsewhere.contains(own)) {
@@ -178,9 +183,16 @@ fn stock(
     mut kit: ResMut<kit::Kit>,
     mut art: ResMut<land::GroundArt>,
     mut ready: ResMut<Ready>,
+    q: Res<Quality>,
     mut now: Local<Option<usize>>,
     mut commands: Commands,
 ) {
+    // Who only asks must not touch it, or everything is learned again.
+    if !kit.fits(&q) {
+        kit.follow(&q);
+        kit.load_crowd(&server);
+        *now = None;
+    }
     let course = order.map(|o| o.course).or(soon.map(|s| s.0)).unwrap_or(0);
     // The pictures of the ground are gone after a rest in the background.
     if *now == Some(course) && art.asked() {
@@ -193,7 +205,8 @@ fn stock(
     let all = fairwhirl_content::courses();
     let Some(c) = all.get(course) else { return };
     art.want(&server, &look::Palette::new(c).ground, course > 0);
-    if kit.stock(&server, &needs(c, &all)) || !art.ready {
+    let names = needs(c, &all, kit.is_full());
+    if kit.stock(&server, &names) || !art.ready {
         ready.0 = false;
     }
 }
