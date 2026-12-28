@@ -483,3 +483,101 @@ author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_a.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_a_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_b.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_b_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_c.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_c_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_d.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_d_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_e.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/villa_e_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/garage_a.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/garage_a_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/garage_b.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"
+
+[[file]]
+path = "village/garage_b_lod1.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/build.sh"

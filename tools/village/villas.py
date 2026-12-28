@@ -190,7 +190,7 @@ def main():
     for n in P:
         if ONLY and n not in ONLY: continue
         for far in (False, True):
-            clear(); setup(TEXD, col, "" if far else "_s"); Geo.tiny = far; g = Geo(sum(map(ord, n)), far=far); g.clay = {"villa_a": "d6c4b4", "villa_b": "c8a894", "villa_d": "e2ccb8"}.get(n, "d0b8a4"); P[n](g); f = n + "_lod1" if far else n
+            clear(); setup(TEXD, col, "" if far else "_s"); Geo.tiny = far; g = Geo(sum(map(ord, n)), far=far); g.clay = {"villa_a": "b4a8a2", "villa_b": "a29088", "villa_d": "c2b4aa"}.get(n, "aa9c94"); P[n](g); f = n + "_lod1" if far else n
             ob = mesh("lod1" if far else n, distant(seen(g.p)) if far else seen(g.p, 90), ao=5 if far else 3, rays=32, ground=False, ao_floor=.3); Geo.tiny = False
             export(OUT + f + ".glb", [ob]); d = ob.dimensions; print("PIECE", f, tris(ob), [round(d[0], 1), round(d[2], 1), round(d[1], 1)], [m.name for m in ob.data.materials], flush=True)
 if __name__ == "__main__": main()
