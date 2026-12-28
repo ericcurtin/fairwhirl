@@ -884,6 +884,7 @@ fn float(
     mut q: ResMut<Queue>,
     mut sounds: MessageWriter<Play>,
     mut shown: Query<(Entity, &mut Floats, &mut UiTransform)>,
+    mut under: Local<f32>,
 ) {
     let Some(t) = theme else { return };
     let dt = time.delta_secs();
@@ -896,11 +897,15 @@ fn float(
     let numbers = t.tall
         && matches!(hud.stage, Stage::Rest | Stage::Aim)
         && hud.last.is_some_and(|l| l.measured.is_some() && l.club != Club::Putter);
-    // And so does the lesson, which is there to be read.
-    let quiet = numbers || t.tall && hud.lesson.is_some();
+    // And so does the lesson, which is there to be read. Nor is there room for both on a short screen while somebody
+    // speaks: it would lie over the flag and the golfer.
+    let quiet = numbers || t.tall && (hud.lesson.is_some() || t.high() < 900.0 && hud.speech.is_some());
     if quiet {
         q.next.retain(|(_, n)| !matches!(n, Note::Chat { .. }));
     }
+    // Upright what is said stands in the place of the chat, whichever of them came first.
+    let low = if t.tall && hud.speech.is_some() { 58.0 } else { 0.0 };
+    *under += (low - *under) * (1.0 - (-dt * 14.0).exp());
     for (e, mut f, mut u) in &mut shown {
         f.age += dt;
         let k = f.age / f.life;
@@ -914,7 +919,7 @@ fn float(
             Vec2::splat((if t.calm { 1.0 } else { 0.6 + 0.4 * smooth(pop) }) * if f.age < 0.0 { 0.0 } else { gone.max(0.01) });
         let x = if f.slip { -460.0 * (1.0 - smooth(f.age / 0.35)) } else { (f.age * 2.4 + f.sway * 9.0).sin() * 10.0 * f.sway };
         f.lift += (f.up - f.lift) * (1.0 - (-dt * 14.0).exp());
-        u.translation = Val2::px(x, -f.rise * k - f.lift);
+        u.translation = Val2::px(x, -f.rise * k - f.lift + if f.chat { *under } else { 0.0 });
         if f.slip {
             u.rotation = Rot2::degrees(-2.5);
         }
@@ -953,9 +958,7 @@ fn float(
                 }
                 let low = if t.small { 37 } else { 27 };
                 let place = if t.tall {
-                    // Lower while somebody speaks.
-                    let top = t.rim.top + if hud.speech.is_some() { 196.0 } else { 138.0 };
-                    Node { left: px(t.left()), bottom: px(t.high() - top - 2.0 * line), ..row(0.0) }
+                    Node { left: px(t.left()), bottom: px(t.high() - t.rim.top - 138.0 - 2.0 * line), ..row(0.0) }
                 } else {
                     Node { left: px(t.left() + 22.0), bottom: percent(low), ..row(0.0) }
                 };
@@ -967,11 +970,15 @@ fn float(
                 (f.up, f.lift) = (fresh * line, fresh * line);
                 fresh += 1.0;
                 commands.spawn((f, u, i, z, place)).with_children(|p| {
-                    p.spawn((
+                    let mut e = p.spawn((
                         Node { padding: UiRect::axes(px(14), px(7)), border_radius: round(18.0), ..row(8.0) },
                         BackgroundColor(if rude { fade(0x5A2330, 0.80) } else { fade(INK, 0.62) }),
-                    ))
-                    .with_children(|p| {
+                    ));
+                    if t.tall {
+                        // The tag of the flag gives way to it.
+                        e.insert(crate::ui::hud::Firm);
+                    }
+                    e.with_children(|p| {
                         text(p, &t, name, SMALL, Face::Heavy, hue(if rude { 0xFF9C94 } else { SUN }));
                         let e = text(p, &t, says, SMALL + 1.0, Face::Semi, Color::WHITE);
                         p.commands_mut().entity(e).insert(TextLayout::no_wrap());

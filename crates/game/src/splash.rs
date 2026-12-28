@@ -24,7 +24,7 @@ pub fn gone() -> bool {
 pub fn drawn(_: bool) {}
 
 #[cfg(target_os = "android")]
-pub use android::{done, drawn, gone};
+pub use android::{done, drawn, gone, size};
 
 #[cfg(target_os = "android")]
 mod android {
@@ -36,7 +36,7 @@ mod android {
         ptr::{null, null_mut},
         sync::{
             Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
-            atomic::{AtomicU8, Ordering},
+            atomic::{AtomicU8, AtomicU64, Ordering},
         },
         thread::JoinHandle,
         time::Duration,
@@ -158,8 +158,21 @@ mod android {
         }
     }
 
+    static SIZE: AtomicU64 = AtomicU64::new(0);
+
+    /// How large the window is, from the system itself. The window library says so only some pictures later.
+    pub fn size() -> Option<bevy::math::UVec2> {
+        let s = SIZE.load(Ordering::Relaxed);
+        (s > 0).then(|| bevy::math::UVec2::new((s >> 32) as u32, s as u32))
+    }
+
     /// Lays the picture over the window, in its shape of now.
     fn lay(window: *mut ANativeWindow) {
+        // SAFETY: the window is alive while Android tells about it.
+        let (w, h) = unsafe { (ANativeWindow_getWidth(window), ANativeWindow_getHeight(window)) };
+        if w > 0 && h > 0 {
+            SIZE.store((w as u64) << 32 | h as u64, Ordering::Relaxed);
+        }
         let mut s = state();
         if s.done {
             return;

@@ -39,7 +39,7 @@ impl Plugin for SmallerPlugin {
             return;
         }
         // At the start for a screen that has just turned, or one picture would be laid out for the wrong size.
-        app.init_schedule(AfterLast).add_systems(First, (shrink, touches).chain()).add_systems(AfterLast, shrink);
+        app.init_schedule(AfterLast).add_systems(First, (begin, shrink, touches).chain()).add_systems(AfterLast, shrink);
         // The engine puts the size of the screen back at the end of a frame, whenever the window has changed.
         app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, AfterLast);
     }
@@ -47,6 +47,35 @@ impl Plugin for SmallerPlugin {
 
 fn wanted(screen: UVec2, tier: Tier) -> f32 {
     if tier > Tier::Lowest { 1.0 } else { (LINES / screen.min_element().max(1) as f32).min(1.0) }
+}
+
+/// The first pictures would be as large as a window on a computer, and Android would squeeze them into the screen,
+/// with the picture that lies over the window.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn begin(windows: Query<(Entity, &mut Window), With<PrimaryWindow>>, news: MessageWriter<WindowResized>, mut known: Local<bool>) {
+    #[cfg(target_os = "android")]
+    let real = splash::size();
+    #[cfg(not(target_os = "android"))]
+    let real = None;
+    if !*known {
+        *known = real.is_some_and(|r| settle(r, windows, news));
+    }
+}
+
+/// Gives the window its real size, once it is there.
+fn settle(
+    real: UVec2,
+    mut windows: Query<(Entity, &mut Window), With<PrimaryWindow>>,
+    mut news: MessageWriter<WindowResized>,
+) -> bool {
+    let Ok((window, mut w)) = windows.single_mut() else { return false };
+    if w.physical_size() != real {
+        // Quietly, as below.
+        let w = w.bypass_change_detection();
+        w.resolution.set_physical_resolution(real.x, real.y);
+        news.write(WindowResized { window, width: w.width(), height: w.height() });
+    }
+    true
 }
 
 pub fn shrink(
