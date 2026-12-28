@@ -452,6 +452,57 @@ fn the_pause_page_shows_the_putting_rule() {
     }
 }
 
+/// A score stands under the number of its hole, and the line ends inside its card.
+#[test]
+fn a_score_stands_under_its_hole() {
+    for (x, y, scale) in
+        [(1920, 1080, 1.0), (1280, 720, 1.0), (1280, 800, 1.0), (2460, 1080, 2.6), (1080, 2460, 2.6)].into_iter().filter(held)
+    {
+        let size = UVec2::new(x, y);
+        let mut app = phone(size, scale, Insets::default());
+        for (screen, holes, text) in [
+            (Screen::Results, 3, 1.0),
+            (Screen::Results, 9, 1.0),
+            (Screen::Results, 18, 1.0),
+            (Screen::Results, 18, 1.3),
+            (Screen::Play, 18, 1.0),
+        ] {
+            app.world_mut().resource_mut::<Profile>().settings.text = text;
+            go(&mut app, screen);
+            round(&mut app, holes, 4, false, Mode::Stroke);
+            app.insert_resource(Hud { paused: true, ..hud(Stage::Aim, size.as_vec2() / scale, false, false) });
+            (0..6).for_each(|_| app.update());
+            let w = app.world_mut();
+            let mut all = w.query::<(&Children, &ComputedNode, &UiGlobalTransform)>();
+            let place = |w: &World, e: Entity| {
+                let (n, g) = (w.get::<ComputedNode>(e)?, w.get::<UiGlobalTransform>(e)?);
+                Some(Rect::from_center_size(g.translation, n.size))
+            };
+            // Name, holes, sum and how it stands to par: nothing else has so many parts beside each other.
+            // On small screens 18 holes are two halves, one below the other.
+            let whole = all.iter(w).any(|(c, ..)| c.len() == holes + 3);
+            let part = if whole { holes } else { holes.min(9) };
+            let lines: Vec<Vec<Rect>> = all
+                .iter(w)
+                .filter(|(c, ..)| c.len() == part + 3)
+                .map(|(c, n, g)| {
+                    let own = Rect::from_center_size(g.translation, n.size);
+                    let cells: Vec<_> = c.iter().filter_map(|e| place(w, e)).collect();
+                    assert!(cells.iter().all(|r| r.max.x <= own.max.x + 1.0), "{size} {screen:?} {holes}: a line is too long");
+                    cells
+                })
+                .collect();
+            assert!(lines.len() >= 6, "{size} {screen:?} {holes}: {} lines", lines.len());
+            for l in &lines {
+                for (a, b) in l.iter().zip(&lines[0]) {
+                    let off = (a.center().x - b.center().x).abs();
+                    assert!(off < 1.5, "{size} {screen:?} {holes} holes, letters {text}: {off:.0} dots beside its hole");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn nothing_to_read_or_press_is_under_the_camera_hole() {
     let wide = UVec2::new(2400, 1080);

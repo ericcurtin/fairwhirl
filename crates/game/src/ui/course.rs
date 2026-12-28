@@ -491,7 +491,14 @@ fn score(p: &mut Kids, t: &Theme, r: Option<&HoleResult>, s: f32) {
         _ => (fade(SKY, 0.45), INK, 5.0),
     };
     p.spawn((
-        Node { width: px(s), height: px(s), justify_content: JustifyContent::Center, border_radius: round(rad), ..row(0.0) },
+        Node {
+            width: px(s),
+            height: px(s),
+            flex_shrink: 0.0,
+            justify_content: JustifyContent::Center,
+            border_radius: round(rad),
+            ..row(0.0)
+        },
         BackgroundColor(back),
     ))
     .with_children(|p| {
@@ -605,7 +612,9 @@ fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: 
     let cell = match (t.tall, pars.len() > 9, t.small) {
         (true, ..) => 27.0,
         (_, true, true) => 27.0,
-        (_, true, false) => 32.0,
+        // All 18 and the name fit into the card of the results.
+        (_, true, false) => 29.0,
+        _ if pars.len() > 4 => 33.0,
         _ => 38.0,
     };
     let name_w = match (t.tall, t.small) {
@@ -618,6 +627,7 @@ fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: 
             }
         }
         (_, true) => 104.0,
+        _ if pars.len() > 9 => 132.0,
         _ => 146.0,
     };
     let cell = if t.small && players.first().is_some_and(|x| x.card.holes.len() > 9) { 27.0 } else { cell };
