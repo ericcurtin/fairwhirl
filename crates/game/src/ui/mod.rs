@@ -60,7 +60,7 @@ use draw::Icon;
 use fairwhirl_core::{
     bests::Size,
     names,
-    round::{Putting, Tees},
+    round::{PuttRule, Putting, Tees},
     swing::Assist,
     units::Units,
 };
@@ -202,8 +202,6 @@ pub struct Desk {
     pub hole: usize,
     /// Index into [`LENGTHS`].
     pub length: usize,
-    /// The putting rule from before a launch monitor was chosen.
-    pub putting: Option<Putting>,
     /// The new player a short and easy first round was chosen for.
     pub eased: Option<u64>,
     pub mode: Mode,
@@ -246,6 +244,14 @@ impl Desk {
 
 pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
 
+/// The putting rule that is on the page, and whether it is the one for real balls: of whose turn it is in a round, else
+/// of whoever is in play.
+fn ruled(round: Option<&Round>, me: &Profile, desk: &Desk, on: &Screen) -> (PuttRule, bool) {
+    // The page of the monitor is about real balls, whoever else plays.
+    let real = *on == Screen::Sensor || me.settings.hits_real(desk.line.len());
+    round.filter(|_| *on == Screen::Play).map_or((me.settings.rule_with(real), real), |r| (r.rule(), r.real()))
+}
+
 /// A first round is short and from the front, until the player picks something else.
 fn ease(desk: &mut Desk, me: &mut Profile) {
     if me.novice() {
@@ -268,7 +274,6 @@ impl Default for Desk {
             award: 0,
             hole: 0,
             length: 0,
-            putting: None,
             eased: None,
             mode: Mode::Stroke,
             line: vec![],
@@ -880,7 +885,6 @@ fn serve(
     (mut me, mut crew, mut line, folder): (ResMut<Profile>, ResMut<Roster>, ResMut<Line>, Res<Folder>),
     book: Res<Book>,
     round: Option<Res<Round>>,
-    monitor: Res<Monitor>,
     mut toasts: MessageWriter<Toast>,
     mut acts: MessageWriter<Act>,
     mut sounds: MessageWriter<Play>,
@@ -1061,6 +1065,7 @@ fn serve(
                             let mut p = Profile { name, colour: desk.colour, golfer: golfer.clone(), taught: true, ..default() };
                             p.settings.own(&me.settings);
                             p.settings.left_handed = false;
+                            p.settings.putting_real = Some(Putting::None);
                             p.settings.rule.tees = Tees::Front;
                             let who = crew.add(&me, p);
                             if desk.from == Screen::Who && desk.line.len() < 4 {
@@ -1177,14 +1182,13 @@ fn serve(
             }
             Tap::Mode(by) => desk.mode = step(&[Mode::Stroke, Mode::Practice, Mode::Range], desk.mode, by),
             Tap::Rule(by) => {
-                let real = monitor.kind != SensorKind::Off || me.settings.sensor != SensorKind::Off;
+                let (mut rule, real) = ruled(round.as_deref(), &me, &desk, screen.get());
                 let all: Vec<Putting> = Putting::CHOICES.into_iter().filter(|p| real || *p != Putting::Real).collect();
-                let mut rule = round.as_ref().filter(|_| *screen.get() == Screen::Play).map_or(me.settings.rule, |r| r.rule);
                 rule.putting = step(&all, rule.putting, by);
-                rule.tees = me.settings.rule.tees;
-                me.settings.rule = rule;
                 if *screen.get() == Screen::Play {
                     acts.write(Act::Rule(rule));
+                } else {
+                    me.settings.choose(rule, real);
                 }
             }
             Tap::Thumb(who) => {
@@ -1194,12 +1198,12 @@ fn serve(
             }
             Tap::Tees(by) => me.settings.rule.tees = step(&Tees::ALL, me.settings.rule.tees, by),
             Tap::Fringe => {
-                let mut rule = round.as_ref().filter(|_| *screen.get() == Screen::Play).map_or(me.settings.rule, |r| r.rule);
+                let (mut rule, real) = ruled(round.as_deref(), &me, &desk, screen.get());
                 rule.fringe = !rule.fringe;
-                rule.tees = me.settings.rule.tees;
-                me.settings.rule = rule;
                 if *screen.get() == Screen::Play {
                     acts.write(Act::Rule(rule));
+                } else {
+                    me.settings.choose(rule, real);
                 }
             }
             Tap::Start => {
@@ -1265,15 +1269,7 @@ fn serve(
                 set(&mut me, o, by);
             }
             Tap::Sensor(k) => {
-                let was = me.settings.sensor;
                 me.settings.sensor = k;
-                // With a real club the default is no putting; back on the screen it is what it was there.
-                if k != SensorKind::Off && was == SensorKind::Off {
-                    desk.putting = Some(me.settings.rule.putting);
-                    me.settings.rule.putting = Putting::None;
-                } else if k == SensorKind::Off && matches!(me.settings.rule.putting, Putting::Real | Putting::None) {
-                    me.settings.rule.putting = desk.putting.take().unwrap_or(Putting::OnScreen);
-                }
             }
             Tap::Fire => _ = fire.write(default()),
             Tap::Port(p) => me.settings.port = p,

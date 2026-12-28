@@ -256,8 +256,8 @@ fn ready(g: Option<&Game>, r: &Round) -> (bool, Club, bool) {
     let played = r.players[0].card.holes.len();
     let more = |now: usize| r.plan.mode.free() || played + now < r.plan.holes;
     let Some(g) = g else { return (more(0), Club::Driver, false) };
-    let real = r.rule.putting == Putting::Real;
     let at = |turn: usize, lie: Surface, club: Club| {
+        let real = r.players[turn].rule.putting == Putting::Real;
         // On the green only the putts on the screen are not hit with a real club, and in a group some never use one.
         let waits = r.players[turn].real && (real || lie != Surface::Green || club != Club::Putter);
         (waits, club, real && matches!(lie, Surface::Green | Surface::Fringe))

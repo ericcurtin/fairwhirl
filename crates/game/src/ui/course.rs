@@ -95,6 +95,7 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                 };
                 next_one(p, t, if practice { "1 hole" } else { name }, &note, Tap::Length(1));
             });
+            let rule = c.me.settings.rule_with(c.me.settings.hits_real(c.desk.line.len())).putting;
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
                 let tees = c.me.settings.rule.tees;
                 let long: f64 = c.g.lengths.iter().map(|y| y[tees as usize]).sum();
@@ -109,10 +110,9 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                     None => String::new(),
                 };
                 next_one(p, t, tees.label(), &note, Tap::Tees(1));
-                let rule = c.me.settings.rule.putting;
                 next_one(p, t, rule.label(), "Putting", Tap::Rule(1));
             });
-            let e = text(p, t, c.me.settings.rule.putting.rule(units), SMALL, Face::Regular, hue(MUTED));
+            let e = text(p, t, rule.rule(units), SMALL, Face::Regular, hue(MUTED));
             p.commands_mut().entity(e).insert(TextLayout::justify(Justify::Center));
             // Who plays.
             let alone = [Seat { who: c.me.id, golfer: c.me.golfer.clone() }];
@@ -383,7 +383,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                         };
                         pick(p, t, name, &note, Tap::Length(-1), Tap::Length(1));
                     }
-                    let rule = c.me.settings.rule.putting;
+                    let rule = c.me.settings.rule_with(c.me.settings.hits_real(c.desk.line.len())).putting;
                     pick(
                         p,
                         t,
@@ -765,7 +765,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     scorecard(p, c, &pars(c), &r.players);
                 }
                 if r.plan.mode != Mode::Lesson {
-                    let rule = r.rule.putting;
+                    let rule = r.rule().putting;
                     pick(
                         p,
                         t,
@@ -981,14 +981,14 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 });
             }
             if let Some(n) = o.given.filter(|_| r.players.len() == 1) {
-                let short = r.rule.short && r.rule.putting.given(0.0).is_none();
+                let short = r.rule().short && r.rule().putting.given(0.0).is_none();
                 let e = if short {
                     "The short putt was given, for one stroke".into()
                 } else {
                     format!(
                         "{n} putt{} added by the rule: {}",
                         if n == 1 { "" } else { "s" },
-                        r.rule.putting.label().to_lowercase()
+                        r.rule().putting.label().to_lowercase()
                     )
                 };
                 text(p, t, e, SMALL + 1.0, Face::Semi, hue(INK_SOFT));

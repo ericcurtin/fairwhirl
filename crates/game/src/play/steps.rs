@@ -36,7 +36,6 @@ pub fn begin(
         let mut players = k.people(&mut profile, &mut roster);
         let Some(first) = players.first().map(|p| p.who) else { return };
         roster.turn_to(&mut profile, first);
-        let mut rule = k.rule;
         let with_sensor = monitor.kind != SensorKind::Off && players.iter().any(|p| p.real);
         if with_sensor != k.sensor {
             // Only for those who play another way from here on.
@@ -47,8 +46,8 @@ pub fn begin(
                 _ => "Whoever began the other way sets no record with the total.",
             };
             toasts.write(Toast { kind: ToastKind::Note, title, text: text.into() });
-            if !with_sensor && rule.putting == Putting::Real {
-                rule.putting = Putting::OnScreen;
+            for p in players.iter_mut().filter(|p| !with_sensor && p.rule.putting == Putting::Real) {
+                p.rule.putting = Putting::OnScreen;
             }
         }
         if let Some(mut w) = waiting {
@@ -60,7 +59,6 @@ pub fn begin(
             players,
             turn: 0,
             hole: k.hole,
-            rule,
             with_sensor,
             shots: vec![],
             plan: plan.clone(),
@@ -74,6 +72,7 @@ pub fn begin(
         let Some(p) = roster.edit(&mut profile, seat.who) else { continue };
         p.rounds += 1;
         p.last = crate::app::now();
+        let real = !p.settings.thumb || plan.players.len() < 2;
         players.push(Player {
             who: p.id,
             name: p.called().to_string(),
@@ -92,23 +91,28 @@ pub fn begin(
             news: false,
             facts: vec![],
             view: p.settings.camera,
-            real: !p.settings.thumb || plan.players.len() < 2,
+            real,
+            rule: p.settings.rule_with(monitor.kind != SensorKind::Off && real),
         });
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
     roster.turn_to(&mut profile, first);
-    let mut rule = profile.settings.rule;
     let with_sensor = monitor.kind != SensorKind::Off && players.iter().any(|p| p.real);
-    rule.short = profile.settings.short.on(with_sensor);
-    if plan.mode == Mode::Lesson {
-        (rule.putting, rule.short) = (Putting::OnScreen, false);
+    // On the screen the first of them says how all of them putt.
+    let shared = players.iter().find(|p| !(with_sensor && p.real)).map(|p| p.rule);
+    for p in &mut players {
+        if let Some(rule) = shared.filter(|_| !(with_sensor && p.real)) {
+            p.rule = rule;
+        }
+        if plan.mode == Mode::Lesson {
+            (p.rule.putting, p.rule.short) = (Putting::OnScreen, false);
+        }
     }
     commands.insert_resource(Round {
         id: *count,
         players,
         turn: 0,
         hole: plan.first,
-        rule,
         with_sensor,
         shots: vec![],
         plan: plan.clone(),
@@ -635,16 +639,23 @@ pub fn acts(
                 let rule = if let Act::Rule(r) = a {
                     r
                 } else {
-                    fairwhirl_core::round::PuttRule { putting: round.rule.putting.next(), ..round.rule }
+                    let old = round.rule();
+                    let next = match old.putting.next() {
+                        Putting::Real if !round.real() => Putting::Real.next(),
+                        p => p,
+                    };
+                    fairwhirl_core::round::PuttRule { putting: next, ..old }
                 };
                 if a == Act::OtherRule {
                     let (title, text) = (rule.putting.label().to_string(), rule.putting.rule(profile.settings.units));
                     toasts.write(Toast { kind: ToastKind::Note, title, text });
                 }
-                round.rule = rule;
+                round.set_rule(rule);
                 let turn = round.turn;
-                if turn == 0 {
-                    profile.settings.rule = rule;
+                // Kept by whoever it belongs to.
+                let real = round.real();
+                if real || !(0..turn).any(|i| !round.hits_real(i)) {
+                    profile.settings.choose(rule, real);
                 }
                 if aiming && g.plays[turn].recheck(rule).is_some() {
                     g.live = None;
@@ -1075,7 +1086,7 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     g.launch(launch, contact, &strike, measured, turn);
     g.after = None;
     if round.with_sensor {
-        g.foresee(turn, round.rule);
+        g.foresee(turn, round.rule_of(turn));
     }
     if let Some(l) = &mut g.live {
         l.said = said;
@@ -1177,7 +1188,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     let before = g.plays[turn].to_pin();
     let stroke = g.plays[turn].strokes + 1;
     let practice = round.plan.mode != Mode::Stroke;
-    let rule = round.rule;
+    let rule = round.rule_of(turn);
     let outcome = g.plays[turn].apply(&l.sim, l.club, &l.launch, l.heading, &*map, rule);
     let play = &g.plays[turn];
     let left = if outcome == Outcome::Holed { 0.0 } else { play.to_pin() };
@@ -1249,7 +1260,7 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
     if g.booked[turn].is_some() {
         return Vec::new();
     }
-    let result = g.plays[turn].result(round.rule.putting);
+    let result = g.plays[turn].result(round.rule_of(turn).putting);
     let picked = g.plays[turn].finished == Some(Outcome::PickedUp);
     let (course, golfer) = (&desk.book.courses[round.plan.course], round.players[turn].golfer.clone());
     let (first, whole, count) = (round.plan.first, round.plan.holes, course.holes.len());
@@ -1447,7 +1458,7 @@ pub fn report(
     let st = bot::stance(&*g.map, play.ball, g.heading);
     h.slope = (st.up, st.side);
     h.putting = g.club == Club::Putter;
-    h.by_club = round.real() && (!h.putting || round.rule.putting == Putting::Real);
+    h.by_club = round.real() && (!h.putting || round.rule().putting == Putting::Real);
     h.above = g.view == 1;
     (h.kind, h.previews) = (g.kind.with(g.club), round.players[round.turn].previews);
     h.grid = g.grid && play.lie == Surface::Green;
@@ -1618,22 +1629,13 @@ pub mod tests {
             felt: default(),
             view: default(),
             real: true,
+            rule: me.settings.rule_with(false),
             previews: PREVIEWS,
             help: None,
             news: false,
             facts: vec![],
         };
-        let rule = me.settings.rule;
-        app.insert_resource(Round {
-            id: 1,
-            players: vec![player],
-            turn: 0,
-            hole: 0,
-            rule,
-            with_sensor: sensor,
-            shots: vec![],
-            plan,
-        });
+        app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, with_sensor: sensor, shots: vec![], plan });
         let map = Arc::new(HoleMap::new(&book.courses[0].holes[0], 3, 0));
         let bag = Bag::new(book.golfers[0].skill(1));
         let mut g = Game::new(map, vec![bag], &[Tees::Back], Air::default(), Rng::new(3));
@@ -1824,11 +1826,11 @@ pub mod tests {
     fn a_best_on_the_hole_is_celebrated_when_the_hole_ends() {
         let mut a = app(true, None);
         let id = a.world().resource::<Book>().courses[0].id.clone();
-        a.world_mut().resource_mut::<Round>().rule.putting = Putting::None;
-        let rule = rule_key(a.world().resource::<Round>().rule);
+        a.world_mut().resource_mut::<Round>().players[0].rule.putting = Putting::None;
+        let rule = rule_key(a.world().resource::<Round>().rule());
         let mut me = a.world_mut().resource_mut::<Profile>();
         me.progress.bests.sensor.courses.entry(id).or_default().holes.entry(0).or_default().score.insert(rule, 9);
-        // A short one from beside the green ends the hole under No putting.
+        // A short one from beside the green ends the hole under Auto-putt.
         let mut g = a.world_mut().resource_mut::<Game>();
         let pin = g.map.pin;
         g.plays[0].ball = DVec3::new(pin.x, g.map.height(pin.x, pin.y + 6.0), pin.y + 6.0);
@@ -2040,7 +2042,7 @@ pub mod tests {
     fn a_slow_low_ball_on_the_green_is_a_putt_without_being_told() {
         let play = |angle: f64| {
             let mut a = app(true, None);
-            a.world_mut().resource_mut::<Round>().rule.putting = Putting::Real;
+            a.world_mut().resource_mut::<Round>().players[0].rule.putting = Putting::Real;
             let mut g = a.world_mut().resource_mut::<Game>();
             let pin = g.map.pin;
             g.plays[0].ball = DVec3::new(pin.x, g.map.height(pin.x, pin.y + 5.0), pin.y + 5.0);

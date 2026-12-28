@@ -309,7 +309,7 @@ pub fn read(
     // With a launch monitor the real club swings, except for putts on screen.
     let real = monitor.kind != SensorKind::Off
         && round.real()
-        && !(g.club == Club::Putter && round.rule.putting != fairwhirl_core::round::Putting::Real);
+        && !(g.club == Club::Putter && round.rule().putting != fairwhirl_core::round::Putting::Real);
 
     // The button alone does not swing with a stick: the meter shows what does.
     g.nudge = (g.nudge - dt).max(0.0);

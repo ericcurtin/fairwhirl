@@ -191,7 +191,11 @@ pub struct Settings {
     pub reach: f32,
     pub meter: MeterSide,
     pub with: Scheme,
+    /// How they putt on the screen, and what counts for them everywhere.
     pub rule: PuttRule,
+    /// How they putt with a launch monitor. `None` in what was written before the two were kept apart.
+    #[serde(default)]
+    pub putting_real: Option<Putting>,
     pub short: Short,
     pub sensor: SensorKind,
     /// From where a shot with a launch monitor is seen.
@@ -243,11 +247,47 @@ impl Settings {
         g.worn(self.outfits.get(&g.id).map_or(0, |i| *i as usize))
     }
 
+    /// The rule they play by, with real balls or on the screen.
+    pub fn rule_with(&self, real: bool) -> PuttRule {
+        let putting = match self.rule.putting {
+            _ if real => self.putting_real.unwrap_or(Putting::None),
+            Putting::Real => Putting::OnScreen,
+            p => p,
+        };
+        PuttRule { putting, short: self.short.on(real), ..self.rule }
+    }
+
+    /// Keeps a rule that was chosen, for this way to play only.
+    pub fn choose(&mut self, rule: PuttRule, real: bool) {
+        if real {
+            self.putting_real = Some(rule.putting);
+        } else {
+            self.rule.putting = rule.putting;
+        }
+        self.rule.fringe = rule.fringe;
+    }
+
+    /// Whether they hit real balls in a round of so many.
+    pub fn hits_real(&self, players: usize) -> bool {
+        self.sensor != SensorKind::Off && !(self.thumb && players > 1)
+    }
+
+    /// There was one rule for both, and a launch monitor changed it.
+    pub fn part_putting(&mut self, sensor: SensorKind) {
+        if self.putting_real.is_none() {
+            let changed = sensor != SensorKind::Off && self.rule.putting == Putting::None;
+            if changed || self.rule.putting == Putting::Real {
+                self.rule.putting = Putting::OnScreen;
+            }
+            self.putting_real = Some(Putting::None);
+        }
+    }
+
     /// Takes over what belongs to a person. The rest belongs to the device.
     pub fn own(&mut self, o: &Settings) {
         (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
         (self.meter, self.with, self.short) = (o.meter, o.with, o.short);
-        (self.camera, self.thumb) = (o.camera, o.thumb);
+        (self.camera, self.thumb, self.putting_real) = (o.camera, o.thumb, o.putting_real);
         self.outfits = o.outfits.clone();
     }
 }
@@ -277,6 +317,7 @@ impl Default for Settings {
             meter: MeterSide::Hand,
             with: Scheme::Left,
             rule: PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() },
+            putting_real: Some(Putting::None),
             short: Short::Off,
             sensor: SensorKind::Off,
             camera: SensorView::Eyes,
@@ -432,6 +473,8 @@ pub struct Player {
     pub view: SensorView,
     /// They hit real balls, where there is a launch monitor.
     pub real: bool,
+    /// Whoever putts on the screen shares one, everybody with real balls has their own.
+    pub rule: PuttRule,
     /// How often the way of a putt may still be shown.
     pub previews: u8,
     /// The most swing help they had for a swing on screen in this round.
@@ -456,7 +499,6 @@ pub struct Round {
     pub turn: usize,
     /// Hole on the course, from 0.
     pub hole: usize,
-    pub rule: PuttRule,
     /// Somebody hits real balls.
     pub with_sensor: bool,
     /// The last one last.
@@ -470,11 +512,27 @@ impl Round {
     }
     /// Whose turn it is hits a real ball.
     pub fn real(&self) -> bool {
-        self.with_sensor && self.players.get(self.turn).is_some_and(|p| p.real)
+        self.hits_real(self.turn)
     }
-    /// What a player's scores are kept under: the rule of the round and their own tee.
+    pub fn hits_real(&self, player: usize) -> bool {
+        self.with_sensor && self.players.get(player).is_some_and(|p| p.real)
+    }
+    /// What a player's scores are kept under: how they putt and their own tee.
     pub fn rule_of(&self, player: usize) -> PuttRule {
-        PuttRule { tees: self.players[player].tees, ..self.rule }
+        PuttRule { tees: self.players[player].tees, ..self.players[player].rule }
+    }
+    /// The rule of whose turn it is.
+    pub fn rule(&self) -> PuttRule {
+        self.rule_of(self.turn)
+    }
+    /// Another rule for whose turn it is, and for those who share it.
+    pub fn set_rule(&mut self, rule: PuttRule) {
+        let real = self.real();
+        for i in 0..self.players.len() {
+            if i == self.turn || !real && !self.hits_real(i) {
+                self.players[i].rule = rule;
+            }
+        }
     }
 }
 

@@ -734,6 +734,7 @@ mod tests {
                 facts: vec![],
                 view: default(),
                 real: true,
+                rule: default(),
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {

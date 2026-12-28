@@ -397,7 +397,7 @@ fn records(p: &mut Kids, c: &Ctx) {
     let real = c.me.settings.sensor != crate::app::SensorKind::Off;
     let sensor = if empty(pr.bests.book(real)) { !real } else { real };
     let m = pr.bests.book(sensor);
-    let rule = rule_key(c.me.settings.rule);
+    let rule = rule_key(c.me.settings.rule_with(sensor));
     // The putting rule of now, or one there is something for.
     let within = |m: &Marks| {
         let all = || m.courses.values().flat_map(|c| c.holes.values()).flat_map(|h| h.score.keys());

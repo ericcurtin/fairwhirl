@@ -785,6 +785,10 @@ fn run(
                 Some("real") => Putting::Real,
                 _ => Putting::OnScreen,
             };
+            // Without a word about it real balls have what anybody gets.
+            if key("rule").is_some() {
+                profile.settings.putting_real = Some(rule);
+            }
             profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees, short: false };
             let players = seats(&mut profile, &mut roster, key("golfer").unwrap_or("juno"));
             for (i, s) in players.iter().enumerate() {
@@ -1204,7 +1208,6 @@ fn run(
             }
             if key("sensor") == Some("sim") {
                 s.sensor = crate::app::SensorKind::Simulated;
-                s.rule.putting = Putting::None;
             }
             if let Some(n) = knum("tees") {
                 s.rule.tees = fairwhirl_core::round::Tees::ALL[(n as usize).min(2)];

@@ -12,7 +12,7 @@ use crate::{
 };
 use bevy::prelude::Resource;
 use fairwhirl_content::Course;
-use fairwhirl_core::{names, progress::Day};
+use fairwhirl_core::{names, progress::Day, round::Putting};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -103,6 +103,7 @@ impl Roster {
         let colour = (self.all(me).count() % crate::app::CREW.len()) as u8;
         let mut p = Profile { name, colour, golfer: golfer.into(), guest: true, taught: true, ..Default::default() };
         p.settings.own(&me.settings);
+        p.settings.putting_real = Some(Putting::None);
         self.add(me, p)
     }
 
@@ -248,6 +249,10 @@ pub fn read(dir: &Path, today: Day) -> Found {
     };
     me.progress.move_records();
     all.iter_mut().for_each(|p| p.progress.move_records());
+    for p in all.iter_mut().chain([&mut me]) {
+        p.settings.part_putting(device.settings.sensor);
+    }
+    device.settings.part_putting(device.settings.sensor);
     let own = std::mem::replace(&mut me.settings, device.settings.clone());
     if pick.is_some() {
         me.settings.own(&own);
@@ -318,6 +323,7 @@ impl Roster {
         match save::read_only::<Profile>(path) {
             Loaded::Good(mut p) if !p.blank() => {
                 mend(&mut p, &fairwhirl_content::courses());
+                p.settings.part_putting(p.settings.sensor);
                 p.name = names::free(&p.name, self.names(me, 0));
                 (p.gone, p.guest) = (None, false);
                 let name = p.name.clone();
@@ -333,8 +339,8 @@ impl Roster {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::Past;
-    use fairwhirl_core::units::Units;
+    use crate::app::{Past, SensorKind};
+    use fairwhirl_core::{round::PuttRule, units::Units};
 
     fn dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("fairwhirl-roster-{name}-{}", std::process::id()));
@@ -519,5 +525,48 @@ mod tests {
         keep(&d, r.find(&me, g).unwrap()).unwrap();
         assert!(!d.join("players").exists());
         assert!(!r.list(&me).iter().any(|p| p.guest));
+    }
+
+    /// There was one putting rule for real balls and for the screen. With a monitor there everybody begins once with
+    /// putts that are added, and has the screen back as it was meant.
+    #[test]
+    fn one_putting_rule_becomes_two() {
+        let d = dir("two-rules");
+        let put = |id: u64, putting: Putting, sensor: SensorKind| {
+            let mut p = Profile { id, name: format!("P{id}"), taught: true, ..Default::default() };
+            p.settings.rule.putting = putting;
+            let mut v = serde_json::to_value(&p).unwrap();
+            v["settings"].as_object_mut().unwrap().remove("putting_real").expect("a line of its own");
+            save::store(&file(&d, id), &v).unwrap();
+            let mut v = serde_json::to_value(Device { last: 1, ..Default::default() }).unwrap();
+            v["settings"].as_object_mut().unwrap().remove("putting_real");
+            v["settings"]["sensor"] = serde_json::to_value(sensor).unwrap();
+            save::store(&d.join("device.json"), &v).unwrap();
+        };
+        let two = |found: &Found, id: u64| {
+            let s = &found.roster.find(&found.me, id).expect("there").settings;
+            (s.rule_with(true).putting, s.rule_with(false).putting)
+        };
+        let (auto, screen, gimme) = (Putting::None, Putting::OnScreen, Putting::Gimme(3.0));
+        for (sensor, was, want) in [
+            (SensorKind::OpenConnect, Putting::None, screen),
+            (SensorKind::OpenConnect, Putting::Real, screen),
+            (SensorKind::OpenConnect, screen, screen),
+            (SensorKind::OpenConnect, gimme, gimme),
+            // Without a monitor nobody but the player can have chosen it.
+            (SensorKind::Off, Putting::None, Putting::None),
+            (SensorKind::Off, screen, screen),
+        ] {
+            put(1, was, sensor);
+            put(2, was, sensor);
+            let mut found = read(&d, 100);
+            assert_eq!([two(&found, 1), two(&found, 2)], [(auto, want); 2], "{sensor:?} {was:?}");
+            // From then on it is theirs.
+            let rule = PuttRule { putting: Putting::Real, ..found.me.settings.rule_with(true) };
+            found.me.settings.choose(rule, true);
+            keep(&d, &found.me).unwrap();
+            assert_eq!(two(&read(&d, 100), 1), (Putting::Real, want), "{sensor:?} {was:?}");
+        }
+        std::fs::remove_dir_all(&d).ok();
     }
 }

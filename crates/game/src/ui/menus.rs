@@ -1061,7 +1061,7 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         MeterSide::Right => ("Right", "Your finger may go down anywhere."),
                     };
                     one("Swing meter", which, side, Opt::Meter);
-                    let rule = s.rule.putting;
+                    let rule = s.rule_with(s.hits_real(c.desk.line.len())).putting;
                     stepper(p, t, "Putting", &rule.rule(s.units), rule.label(), Tap::Rule(-1), Tap::Rule(1));
                     let short = match s.short {
                         Short::Off => "Off",
@@ -1297,7 +1297,7 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                         stepper(p, t, "Other computers", "Lets anyone on your network send shots.", yes(s.lan), Tap::Set(Opt::Lan, -1), Tap::Set(Opt::Lan, 1));
                     }
                     if s.sensor != SensorKind::Off {
-                        let r = s.rule.putting;
+                        let r = s.rule_with(true).putting;
                         stepper(p, t, "Putting", &r.rule(s.units), r.label(), Tap::Rule(-1), Tap::Rule(1));
                         stepper(p, t, "Fringe counts as green", "", yes(s.rule.fringe), Tap::Fringe, Tap::Fringe);
                         let d = s.tee_distance.map_or("As set".into(), |d| if s.units == Units::Yards { format!("{:.1} ft", d / 0.3048) } else { format!("{d:.1} m") });

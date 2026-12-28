@@ -38,7 +38,7 @@ impl Putting {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Putting::None => "No putting",
+            Putting::None => "Auto-putt",
             Putting::AlwaysOne => "Always one putt",
             Putting::AlwaysTwo => "Always two putts",
             Putting::Gimme(_) => "Gimmes",
@@ -774,7 +774,7 @@ mod tests {
     fn card_says_which_putting_was_used() {
         let r = |putting| HoleResult { par: 4, score: 4, putts: 2, penalties: 0, gir: true, fairway: Some(true), putting };
         let mut c = Card { holes: vec![r(Putting::None)] };
-        assert_eq!(c.putting_label(), "No putting");
+        assert_eq!(c.putting_label(), "Auto-putt");
         c.holes.push(r(Putting::OnScreen));
         assert_eq!(c.putting_label(), "Mixed putting");
         assert_eq!(c.stableford(), 4);

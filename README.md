@@ -43,7 +43,7 @@ More pictures are in the [progress album](https://github.com/ericcurtin/fairwhir
 - [x] Three golfers, two caddies, and crowds that know when to be quiet
 - [x] Swing with finger, mouse, keyboard or controller: power boost, draw and fade, spin in the air, five kinds of shot
 - [x] A lesson, stroke play, practice, and rounds for up to four players
-- [x] Six putting rules, from no putting at all to real putts
+- [x] Six putting rules, from auto-putt to real putts
 - [x] Rings, levels, weekly challenges and medals
 - [x] Personal bests for every hole, course and club, celebrated the moment they fall
 - [x] Launch monitors, directly or through a connector program, with all numbers on the screen

@@ -367,7 +367,7 @@ On the course page you choose:
 
 | Putting | What happens |
 | --- | --- |
-| No putting | On the green the hole is over. 1 putt inside 8 ft, 2 inside 59 ft, otherwise 3. |
+| Auto-putt | On the green the hole is over. 1 putt inside 8 ft, 2 inside 59 ft, otherwise 3. |
 | Always one putt | On the green the hole is over and 1 putt is added. |
 | Always two putts | On the green the hole is over and 2 putts are added. |
 | Gimmes | Inside 10 ft the putt is given, for 1 stroke. Longer putts are played. |
@@ -575,7 +575,7 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 | All of this on the screen | F1 |
 | Pause | Esc |
 
-**Putting** starts as **No putting**: reach the green, and fair putts are added. Every other rule is there too.
+**Putting** starts as **Auto-putt**: reach the green, and fair putts are added. Every other rule is there too. What you choose for real balls is kept apart from how you putt on the screen.
 
 **Warming up:** choose **Practice**. It is one hole, not a driving range, with the same numbers.
 

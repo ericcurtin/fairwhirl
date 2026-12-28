@@ -44,6 +44,7 @@ pub struct Kept {
     pub pin: usize,
     #[serde(default)]
     pub wind: [f32; 2],
+    /// Of the first player. Before groups could be mixed it was everybody's.
     pub rule: PuttRule,
     /// With real clubs.
     #[serde(default)]
@@ -86,6 +87,9 @@ pub struct Person {
     /// They hit real balls, where there is a launch monitor. Before groups could be mixed everybody did.
     #[serde(default = "yes")]
     real: bool,
+    /// How they putt.
+    #[serde(default)]
+    rule: Option<PuttRule>,
     /// Guests have no file of their own.
     #[serde(default)]
     guest: Option<Box<Profile>>,
@@ -138,6 +142,7 @@ impl Kept {
             news: p.news,
             facts: p.facts.clone(),
             real: p.real,
+            rule: Some(p.rule),
             guest: find(p.who).filter(|o| o.guest).map(Box::new),
             play: (!done).then(|| play.clone()),
             clean: done || *clean,
@@ -150,7 +155,7 @@ impl Kept {
             hole: order.hole,
             pin: order.pin,
             wind: order.wind.to_array(),
-            rule: round.rule,
+            rule: round.players.first().map(|p| p.rule).unwrap_or_default(),
             sensor: round.with_sensor,
             players: players.collect(),
             waiting: waiting.to_vec(),
@@ -207,6 +212,7 @@ impl Kept {
                 news: p.news,
                 facts: p.facts.clone(),
                 real: p.real,
+                rule: p.rule.unwrap_or(self.rule),
                 // As they want to see it now.
                 view: o.settings.camera,
             });
@@ -281,7 +287,7 @@ pub fn note_down(
     (book, me, roster): (Res<Book>, Res<Profile>, Res<Roster>),
     waiting: Option<Res<Waiting>>,
     mut left: ResMut<Unfinished>,
-    mut seen: Local<(u64, PuttRule)>,
+    mut seen: Local<(u64, Vec<PuttRule>)>,
 ) {
     let (Some(round), Some(g), Some(order)) = (round, game, order) else { return };
     let calm = matches!(g.stage, Stage::Aim | Stage::Rest | Stage::HoleOver);
@@ -291,7 +297,7 @@ pub fn note_down(
         return;
     }
     let waiting = waiting.as_ref().map_or(&[][..], |w| w.0.as_slice());
-    let now = (mark(&round, &g, waiting.len()), round.rule);
+    let now = (mark(&round, &g, waiting.len()), round.players.iter().map(|p| p.rule).collect());
     if *seen == now {
         return;
     }

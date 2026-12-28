@@ -595,9 +595,9 @@ fn keys_of_the_simulator() {
     assert_eq!(club(&app), Club::Putter);
     hand(&mut app, Keys, "key KeyU");
     assert_ne!(club(&app), Club::Putter);
-    let rule = app.world().resource::<Round>().rule.putting;
+    let rule = app.world().resource::<Round>().rule().putting;
     hand(&mut app, Keys, "key KeyU 0.1 shift");
-    assert_eq!(app.world().resource::<Round>().rule.putting, rule.next());
+    assert_eq!(app.world().resource::<Round>().rule().putting, rule.next());
     hand(&mut app, Keys, "key KeyJ");
     assert_eq!(app.world().resource::<Game>().view, 2);
     hand(&mut app, Keys, "key F3");
@@ -631,7 +631,7 @@ fn keys_of_the_simulator() {
     // The meter is only there for putts on the screen.
     app.world_mut().resource_mut::<Game>().club = Club::Putter;
     for (putting, want) in [(Putting::OnScreen, false), (Putting::Real, true)] {
-        app.world_mut().resource_mut::<Round>().rule.putting = putting;
+        app.world_mut().resource_mut::<Round>().players[0].rule.putting = putting;
         (0..2).for_each(|_| app.update());
         assert_eq!(app.world().resource::<Hud>().by_club, want, "{putting:?}");
     }
@@ -701,11 +701,11 @@ fn the_first_press_is_answered() {
 fn a_monitor_that_was_only_tried_leaves_the_putting() {
     use fairwhirl_core::round::Putting;
     let mut app = table(UVec2::new(1280, 720));
-    app.world_mut().resource_mut::<Desk>().putting = None;
     let mut press = |k: SensorKind| {
         app.world_mut().write_message(Tapped(Tap::Sensor(k)));
         (0..2).for_each(|_| app.update());
-        app.world().resource::<Profile>().settings.rule.putting
+        let s = &app.world().resource::<Profile>().settings;
+        s.rule_with(s.sensor != SensorKind::Off).putting
     };
     assert_eq!(press(SensorKind::OpenConnect), Putting::None);
     assert_eq!(press(SensorKind::Simulated), Putting::None);
@@ -983,7 +983,7 @@ fn a_round_with_real_balls_is_carried_on_with() {
         let dir = root.join(n.to_string());
         let mut app = begin(&dir, before);
         let mut me = Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), taught: true, ..default() };
-        me.settings.rule.putting = Putting::Real;
+        me.settings.putting_real = Some(Putting::Real);
         app.insert_resource(me.clone());
         let mut players = vec![Seat { who: 5, golfer: "juno".into() }];
         if people == 2 {
@@ -1033,7 +1033,9 @@ fn a_round_with_real_balls_is_carried_on_with() {
         // Only the total of whoever plays another way from here on is no record.
         let whole: Vec<_> = r.players.iter().map(|p| p.whole).collect();
         assert_eq!(whole, [before == after, true][..people], "{what}");
-        assert_eq!(r.rule.putting, if after == on { Putting::Real } else { Putting::OnScreen }, "{what}");
+        // It is putted as it was begun, but nobody can putt a real ball without a monitor.
+        let real = before == on && after == on;
+        assert_eq!(r.players[0].rule.putting, if real { Putting::Real } else { Putting::OnScreen }, "{what}");
         // Everybody goes on in their own way until both have hit once more.
         let mut hits = 0;
         for id in 10..10 + people as u64 * 2 {
@@ -1202,6 +1204,96 @@ fn a_round_survives_the_end_of_the_program_at_any_moment() {
         let again = started(&d);
         assert!(again.world().resource::<Unfinished>().0.is_none());
         assert_eq!(past(&again), all);
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// With real balls everybody starts with putts that are added, however the monitor came to be there, and what somebody
+/// chooses for them on purpose is kept apart from how they putt on the screen.
+#[test]
+fn whoever_hits_real_balls_has_auto_putt() {
+    let root = std::env::temp_dir().join(format!("fairwhirl-auto-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let begin = |dir: &str, kind: SensorKind| {
+        let mut app = started(&root.join(dir));
+        app.world_mut().resource_mut::<crate::app::Monitor>().kind = kind;
+        app
+    };
+    let rules = |app: &mut App, line: &[u64], mode: Mode| {
+        let players = line.iter().map(|who| Seat { who: *who, golfer: "juno".into() }).collect();
+        app.insert_resource(Plan { course: 0, first: 0, holes: 3, players, mode, seed: 7 });
+        go(app, Screen::Play);
+        (0..2).for_each(|_| app.update());
+        app.world().resource::<Round>().players.iter().map(|p| p.rule.putting).collect::<Vec<_>>()
+    };
+    let (auto, screen, on, off) = (Putting::None, Putting::OnScreen, SensorKind::Simulated, SensorKind::Off);
+
+    // Somebody new, on a device whose monitor has been there for long.
+    let mut app = begin("new", on);
+    let mut me = Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), taught: true, ..default() };
+    me.settings.sensor = on;
+    app.insert_resource(me.clone());
+    assert_eq!(rules(&mut app, &[5], Mode::Stroke), [auto]);
+    assert_eq!(rules(&mut app, &[5], Mode::Practice), [auto]);
+    assert_eq!(rules(&mut app, &[5], Mode::Lesson), [screen]);
+
+    // Chosen on purpose, on the page of the monitor: for real balls alone.
+    go(&mut app, Screen::Sensor);
+    let of = |app: &App, real: bool| app.world().resource::<Profile>().settings.rule_with(real).putting;
+    for _ in 0..Putting::CHOICES.len() - 1 {
+        app.world_mut().write_message(Tapped(Tap::Rule(1)));
+        (0..2).for_each(|_| app.update());
+    }
+    assert_eq!((of(&app, true), of(&app, false)), (Putting::Real, screen));
+    assert_eq!(rules(&mut app, &[5], Mode::Stroke), [Putting::Real]);
+
+    // Who comes in new does not have to know about that: a guest, and a second player who swings on the screen.
+    let (guest, thumb) = app.world_mut().resource_scope(|w, mut crew: Mut<Roster>| {
+        let mut me = w.resource::<Profile>().clone();
+        let (a, b) = (crew.guest(&me, "saige"), crew.guest(&me, "crappy"));
+        crew.edit(&mut me, b).expect("the guest").settings.thumb = true;
+        (a, b)
+    });
+    assert_eq!(rules(&mut app, &[5, guest], Mode::Stroke), [Putting::Real, auto]);
+    assert_eq!(rules(&mut app, &[thumb, guest, 5], Mode::Stroke), [screen, auto, Putting::Real]);
+    assert_eq!(rules(&mut app, &[guest, thumb], Mode::Stroke), [auto, screen]);
+    drop(app);
+
+    // On the green it is over for the one, and the other putts.
+    let mut app = begin("two", on);
+    app.insert_resource(me.clone());
+    let thumb = app.world_mut().resource_scope(|w, mut crew: Mut<Roster>| {
+        let mut me = w.resource::<Profile>().clone();
+        let b = crew.guest(&me, "crappy");
+        crew.edit(&mut me, b).expect("the guest").settings.thumb = true;
+        b
+    });
+    assert_eq!(rules(&mut app, &[5, thumb], Mode::Stroke), [auto, screen]);
+    wait(&mut app, Stage::Aim);
+    let r = app.world().resource::<Round>().clone();
+    let mut g = app.world_mut().resource_mut::<Game>();
+    let pin = g.map.pin;
+    for p in &mut g.plays {
+        (p.ball, p.lie, p.strokes) = (glam::DVec3::new(pin.x, p.facts.pin.y, pin.y + 5.0), Surface::Green, 2);
+    }
+    assert!(g.plays[0].clone().recheck(r.rule_of(0)).is_some() && g.plays[1].clone().recheck(r.rule_of(1)).is_none());
+    // Another rule in the middle is for whose turn it is.
+    app.world_mut().write_message(Act::OtherRule);
+    (0..2).for_each(|_| app.update());
+    let now: Vec<_> = app.world().resource::<Round>().players.iter().map(|p| p.rule.putting).collect();
+    assert_eq!(now, [auto.next(), screen]);
+    drop(app);
+
+    // The next day: the choice is still there, and without the monitor it is the screen again.
+    let me = Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), taught: true, last: 9, ..default() };
+    let mut chosen = me.clone();
+    chosen.settings.putting_real = Some(Putting::Gimme(3.0));
+    crate::roster::keep(&root.join("next"), &chosen).expect("written");
+    let device = crate::roster::Device { last: 5, ..default() };
+    crate::roster::keep_device(&root.join("next"), &device).expect("written");
+    for (kind, want) in [(on, Putting::Gimme(3.0)), (off, screen), (on, Putting::Gimme(3.0))] {
+        let mut app = begin("next", kind);
+        assert_eq!(rules(&mut app, &[5], Mode::Stroke), [want], "{kind:?}");
     }
     std::fs::remove_dir_all(&root).ok();
 }

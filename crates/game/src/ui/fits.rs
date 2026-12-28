@@ -143,12 +143,13 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
             facts: vec![],
             view: SensorView::Behind,
             real: true,
+            rule: me.settings.rule_with(sensor),
         })
         .collect();
     let seats = players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
     let plan = Plan { course: 0, first: 0, holes, players: seats, mode, seed: 7 };
     let id = w.get_resource::<Round>().map_or(1, |r| r.id + 1);
-    w.insert_resource(Round { id, players, turn: 0, hole: 0, rule: me.settings.rule, with_sensor: sensor, shots: vec![], plan });
+    w.insert_resource(Round { id, players, turn: 0, hole: 0, with_sensor: sensor, shots: vec![], plan });
 }
 
 pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
