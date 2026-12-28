@@ -56,10 +56,13 @@ def over(o, x, y, pitch):
     return o["h"] + o.get("pitch", pitch) * (dy if k == "gx" else dx if k == "gy" else min(dx, dy))
 
 def panes(g, L, h, ops, m):
-    """For the distance: a wall in one piece with its windows laid on it. Arcades and gates stay open."""
-    deep = [o for o in ops if o.get("kind") in ("loggia", "open")]; wall(g, L, 0, h, [dict(o, trim=None) for o in deep], m)
+    """For the distance: a wall in one piece with its windows laid on it. Arches are dark, only gates stay open."""
+    deep = [o for o in ops if o.get("kind") == "open"]; wall(g, L, 0, h, [dict(o, trim=None) for o in deep], m)
     for o in ops:
         if o in deep: continue
+        if o.get("arch"):
+            for e, y, m_ in ((.14, -.03, "paint:trim"), (0, -.07, "paint:dark")): g.poly([(x, y, z) for x, z in outline(dict(o, seg=4), e)], m_)
+            continue
         a, b, z0, z1 = o["x"] - o["w"] / 2, o["x"] + o["w"] / 2, o["z"], o["z"] + o["h"]; e = .16; g.quad((a - e, -.03, z0 - e), (b + e, -.03, z0 - e), (b + e, -.03, z1 + e), (a - e, -.03, z1 + e), o.get("trim") or "paint:trim"); g.quad((a, -.07, z0), (b, -.07, z0), (b, -.07, z1), (a, -.07, z1), o.get("pane", "paint:french" if o.get("kind") == "french" else "paint:win_white"))
         for q in (a - o["w"] / 2 - .05, b + .05) if o.get("sh") else (): g.quad((q, -.07, z0), (q + o["w"] / 2, -.07, z0), (q + o["w"] / 2, -.07, z1), (q, -.07, z1), "paint:shutter_" + o["sh"])
 
@@ -119,6 +122,7 @@ def pergola(g, x0, y0, x1, y1, z=2.7, green=True):
 
 def bushes(g, pts, r=.6, kinds=("bush", "hedge", "bush_red", "bush_pink")):
     for i, (x, y) in enumerate(pts):
+        if g.far and i % 3: continue
         if g.far: g.box(x - r, y - r * .8, -.3, x + r, y + r * .8, r * 1.1, "paint:" + kinds[i % len(kinds)], skip="db"); continue
         g.blob((x, y, r * .45), r * (.85 + .3 * ((i * 7) % 5) / 4), "paint:" + kinds[i % len(kinds)], 1, .3, .75, i + x)
 
@@ -131,7 +135,7 @@ def villa_a(g):
     """Cream walls, clay tiles: an L with a taller corner, a walled court in front of it. 26 x 18."""
     m = C("cream"); W = [dict(at=(-13, 1, 7, 9), h=3.3, own={"f": arcade(20, 5)[2:] + [dict(x=2.6, z=.12, w=1.5, h=2.25, kind="french", trim=TRIM), dict(x=6.0, z=.12, w=1.5, h=2.25, kind="french", trim=TRIM)]}), dict(at=(5, -9, 13, 9), h=3.3), dict(at=(3.4, 1.6, 9.6, 8.4), h=6.0, roof="hip")]
     villa(g, W, m, sh="brown"); stack(g, -8.5, 5.6, 6.3, mat=m); stack(g, 13.1, -3.5, 5.6, 1.0, 1.5, m)
-    yard(g, (-13, -8.6), (5, -8.6), mat=m, gate=10.5); yard(g, (-13, 1), (-13, -8.6), mat=m); terrace(g, -12.7, -8.4, 5, 1)
+    yard(g, (-12.97, -8.6), (5, -8.6), mat=m, gate=10.5); yard(g, (-13, 1), (-13, -8.57), mat=m); terrace(g, -12.7, -8.4, 5, 1)
     bushes(g, [(-11.6, -9.4), (-9.6, -9.5), (-6.8, -9.3), (3.4, -9.4), (6.6, -9.8), (9.2, -9.7), (11.6, -9.9)]); [pot(g, x, -.1, .1, .3, "lemon", .5, .5) for x in (-10.9, -5.2) if not g.far]
 @piece
 def villa_b(g):
@@ -178,7 +182,9 @@ def distant(polys):
             for k in range(2 if d > 2 else 1):          # two bands of boards on a slope
                 q = kit.clip(kit.clip(pl, 1, k, 1), 1, k + 1, -1)
                 if len(q) > 2: out += [(p_, uv_, "far*b0dcff", n_) for p_, uv_, _, n_ in kit.to_atlas([([v[0] for v in q], [(min(v[1][0] / max(b, 1e-6), 1), v[1][1] - k) for v in q], "paint:planks", None)])]
-        else: out += kit.to_atlas([(p, uv, m, nn)])
+        else:
+            k = {"stucco": .4, "roof": .6}.get(m.split(":")[0], .5 if m == "rubble" and max(q[0] for q in uv) - min(q[0] for q in uv) > 4 else 1)   # fewer cuts where the picture repeats
+            out += kit.to_atlas([(p, [(x * k, y * k) for x, y in uv] if k != 1 else uv, m, nn)])
     return out
 
 def main():
