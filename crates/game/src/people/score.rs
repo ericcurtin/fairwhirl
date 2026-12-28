@@ -613,6 +613,106 @@ static SIN_BIN: LazyLock<Score> = LazyLock::new(|| {
     Score { long: 5.46, faces: CAMERA, turns: (0.05, 0.5), keys, steps }
 });
 
+/// What somebody says with their hands about a ball in the air, by whether it comes down well.
+pub fn says(style: SwingStyle, good: bool) -> Option<&'static Score> {
+    match style {
+        SwingStyle::SlapShot => Some(if good { &GOAL } else { &PENALTY }),
+        _ => None,
+    }
+}
+
+/// He is the referee of his own shot. Two fingers, a whistle, and the arm says it: there, a goal!
+static GOAL: LazyLock<Score> = LazyLock::new(|| referee(true));
+/// Or straight up, and held: a penalty is coming, as soon as the ball is down.
+static PENALTY: LazyLock<Score> = LazyLock::new(|| referee(false));
+
+fn referee(good: bool) -> Score {
+    use Pace::*;
+    let key = |at, pace, pose| Key { at, pace, pose };
+    let base = hold_club().with(|p| {
+        p.look = v(0.0, 0.03, 1.0);
+        p.face = face(&[(BROWS, 0.5)]);
+    });
+    // Up on the toes with the air he takes for it.
+    let breath = base.with(|p| {
+        p.hips.y = 0.015;
+        p.chest = v(0.0, -8.0, 0.0);
+        p.hands[1] = Hand { curl: 0.7, ..hand_at(v(-0.20, 1.36, 0.36), v(0.5, 0.0, -0.8), v(0.4, 0.8, 0.0)) };
+        p.face = face(&[(BROWS, 1.0), (JAW, 0.35)]);
+    });
+    let whistles = base.with(|p| {
+        p.chest = v(0.0, 7.0, 0.0);
+        p.look = v(0.0, -0.02, 1.0);
+        p.hands[1] = Hand {
+            curl: 0.7,
+            point: 1.0,
+            chin: 1.0,
+            by: v(-0.075, -0.03, 0.125),
+            ..hand_at(v(-0.10, 1.50, 0.30), v(0.2, 0.1, -0.95), v(0.80, 0.55, 0.12))
+        };
+        p.face = face(&[(ANGRY, 0.5), (FROWN, 0.3), (0, 0.6), (1, 0.6)]);
+    });
+    let says = base.with(|p| {
+        if good {
+            // All of him turns to where the ball flies, and the arm goes there straight from the shoulder. The eyes stay with us.
+            p.root_yaw = 34.0;
+            p.chest = v(12.0, 3.0, 0.0);
+            p.look = v(-0.45, 0.02, 0.9);
+            p.hands[1] = Hand { curl: 1.0, point: 1.0, ..hand_at(v(-0.10, 1.42, 0.60), v(0.1, -1.0, 0.0), v(0.28, 0.06, 0.95)) };
+            p.face = face(&[(ANGRY, 0.5), (JAW, 0.7)]);
+        } else {
+            p.chest = v(-4.0, -4.0, 4.0);
+            p.hands[1] = Hand { curl: 0.1, ..hand_at(v(-0.36, 1.88, 0.16), v(0.75, 0.0, 0.6), v(-0.08, 1.0, 0.05)) };
+            p.face = face(&[(FROWN, 0.6), (BROWS, 0.4)]);
+        }
+    });
+    let holds = says.with(|p| {
+        p.hips.y = -0.01;
+        p.face = if good {
+            face(&[(SMIRK, 1.0), (SMILE, 0.6), (BROWS, 0.5)])
+        } else {
+            face(&[(SAD, 0.6), (FROWN, 0.5), (BROWS, 0.5)])
+        };
+        if !good {
+            // He looks up at his own arm. It stays there.
+            (p.look, p.tilt) = (v(-0.25, 0.42, 0.9), -5.0);
+        }
+    });
+    let keys = vec![
+        key(0.0, Flow, base),
+        key(0.22, Out, breath),
+        key(0.46, Flow, whistles),
+        key(0.86, Flow, whistles),
+        // The hand leaves the mouth to the front first, so that the elbow stays below it.
+        key(
+            1.00,
+            Flow,
+            between(&whistles, &says, 0.45).with(|p| {
+                p.hands[1] =
+                    Hand { curl: 0.8, point: 0.6, ..hand_at(v(-0.28, 1.46, 0.46), v(0.5, -0.3, -0.5), v(0.1, 0.85, 0.45)) };
+            }),
+        ),
+        key(1.22, Out, says),
+        key(1.44, Flow, says),
+        key(1.62, Flow, holds),
+        key(2.02, Flow, holds),
+        // Down past his front, not behind the shoulder.
+        key(
+            2.26,
+            Flow,
+            between(&holds, &base, 0.5).with(|p| {
+                p.hands[1] = Hand { curl: 0.3, ..hand_at(v(-0.34, 1.32, 0.40), v(0.6, -0.5, 0.1), v(0.1, 0.55, 0.8)) };
+            }),
+        ),
+        key(2.50, Flow, base),
+    ];
+    Score { long: 2.5, faces: CAMERA, turns: (0.0, 0.35), keys, steps: vec![] }
+}
+
+fn hand_at(at: Vec3, palm: Vec3, fingers: Vec3) -> Hand {
+    Hand { at, palm, fingers, ..default() }
+}
+
 /// What somebody does before number `n` of their shots, and what they do when nobody plays for a while.
 pub fn routine(style: SwingStyle, n: u32) -> Option<&'static Score> {
     match style {

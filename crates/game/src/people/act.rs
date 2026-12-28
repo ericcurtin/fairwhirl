@@ -553,6 +553,9 @@ pub fn scene(
     ball: Vec3,
     ground: impl Fn(Vec3) -> f32,
 ) -> Option<(&'static score::Score, f32, Option<Vec3>)> {
+    if let Some((s, u)) = cut::flight(style, g, round.turn, round.hole).filter(|_| !round.with_sensor) {
+        return Some((s, u, None));
+    }
     let rough = [v(0.4, 0.0, 0.1), v(-0.4, 0.0, 0.1), v(0.0, 0.0, 0.6), v(0.0, 0.0, -0.4)].map(|p| ground(p).abs());
     if g.stage != Stage::Aim || g.motion != Motion::Address || round.real() || rough.into_iter().any(|h| h > 0.09) {
         return None;

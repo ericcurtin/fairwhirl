@@ -906,6 +906,7 @@ fn act(
                 // Eyes on the ball once it is away.
                 if let (Motion::Through(s, _), Some(l)) = (motion, shot)
                     && s > 0.25
+                    && scene.is_none()
                 {
                     let p = if replay { crate::director::at_time(l, g.clock - 0.8) } else { l.pos() };
                     let to = turn.inverse() * (p - at - Vec3::Y * 1.5 * k);
