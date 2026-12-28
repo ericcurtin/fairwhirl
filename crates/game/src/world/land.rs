@@ -935,6 +935,8 @@ mod tests {
         let mut app = App::new();
         let files = AssetPlugin { file_path: empty.to_string_lossy().into_owned(), ..default() };
         app.add_plugins((MinimalPlugins, files, bevy::image::ImagePlugin::default())).init_resource::<GroundArt>();
+        let loader = bevy::image::ImageLoader::new(bevy::image::CompressedImageFormats::NONE);
+        app.register_asset_loader(loader);
         let names: Vec<String> = LAYERS.iter().map(|l| l.to_string()).collect();
         app.add_systems(Update, move |mut a: ResMut<GroundArt>, server: Res<AssetServer>, mut images: ResMut<Assets<Image>>| {
             if !a.asked() {
