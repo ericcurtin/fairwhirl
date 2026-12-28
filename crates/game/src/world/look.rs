@@ -21,6 +21,8 @@ pub struct Palette {
     /// How strongly the rock is layered.
     pub bands: f32,
     pub path: Vec3,
+    /// Walls of stacked turf, 0 to 1.
+    pub turf: f32,
     pub cover: Vec3,
     /// Metres from the fairway where the cover begins and where it is complete, how much of it, how patchy.
     pub reach: Vec4,
@@ -51,6 +53,7 @@ impl Palette {
         set(&mut p.cover, l.cover);
         set(&mut p.path, l.path);
         p.bands = l.bands.unwrap_or(p.bands);
+        p.turf = l.turf.unwrap_or(p.turf);
         p.mowing = l.mowing.unwrap_or(p.mowing);
         p.sea = l.sea.map_or(p.sea, |s| (v(s.0), v(s.1)));
         p.pond = l.pond.map_or(p.pond, |s| (v(s.0), v(s.1)));
@@ -105,6 +108,7 @@ impl Palette {
             rock: Vec3::ONE,
             bands: 1.0,
             path: Vec3::ONE,
+            turf: 0.0,
             cover: Vec3::ONE,
             reach: Vec4::new(14.0, 34.0, 0.45, 1.0),
             sea: (Vec3::new(0.03, 0.60, 0.62), Vec3::new(0.004, 0.13, 0.36)),

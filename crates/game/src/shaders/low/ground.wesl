@@ -31,7 +31,7 @@ struct Ground {
     rock: vec4<f32>,
     cover: vec4<f32>,
     reach: vec4<f32>,
-    // Corner of the picture of the wild land, 1 / its size
+    // Corner of the picture of the wild land, 1 / its size. Then: walls of stacked turf
     wild: vec4<f32>,
     path: vec4<f32>,
 }
@@ -178,7 +178,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     let cut = clamp(0.5 - min((fairway - 2.2 + frayed) * quick * 0.5, (tee - 1.4 + n2 * 1.8) * 0.8), 0.0, 1.0) * flat;
     let on_tee = clamp(0.5 - tee * quick, 0.0, 1.0);
     let fringe = clamp(0.5 - (green - 1.4) * quick, 0.0, 1.0);
-    let in_sand = clamp(0.5 - (bunker + frayed * 0.35) * quick, 0.0, 1.0);
+    let in_sand = clamp(0.5 - (bunker + frayed * 0.35 + g.wild.w * 0.6) * quick, 0.0, 1.0);
     let turf = max(max(cut, on_tee), fringe);
 
     share = 0.0;
@@ -272,10 +272,18 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     // Raked sand, darker under the lip, with a cut edge of turf round it.
     var lip = 1.0;
     if bunker < 0.6 {
-        lip = 1.0 - clamp(0.5 - (abs(bunker - 0.18) - 0.16) * quick, 0.0, 1.0) * (1.0 - in_sand) * 0.22;
+        lip = 1.0 - clamp(0.5 - (abs(bunker - 0.18) - 0.16) * quick, 0.0, 1.0) * (1.0 - in_sand) * (0.22 - g.wild.w * 0.22);
         if in_sand > 0.0 {
             put(select(SMOOTH, SAND, bunker < -0.7), g.sand.rgb * mix(0.97, 0.70, step_down(0.0, 0.55, -bunker)), xz * 0.36, fine - 1.47, in_sand);
         }
+    }
+    // Faces of pot bunkers and upright banks: sods laid on each other.
+    if g.wild.w > 0.0 && in.n.y < 0.88 && min(bunker, shore - 2.6) < 0.0 {
+        let q = p.y / 0.13 + n1 * 2.0 + n2 * 0.8;
+        let seen = clamp(1.3 - fwidth(p.y) * 12.0, 0.0, 1.0);
+        let light = mix(0.72, 0.36 + 0.66 * clamp(fract(q) * 2.4, 0.0, 1.0), seen);
+        put(ROUGH, vec3(1.45, 0.80, 0.98) * light, select(p.xy, p.zy, abs(in.n.x) > abs(in.n.z)) / 1.3, fine - 0.4, g.wild.w * step_down(0.80, 0.88, in.n.y));
+        lip = 1.0;
     }
 
     var colour = vec3(0.0);

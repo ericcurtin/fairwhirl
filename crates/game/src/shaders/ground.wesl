@@ -42,7 +42,7 @@ struct Ground {
     cover: vec4<f32>,
     // Where the cover past the rough begins and is complete, how much, how patchy
     reach: vec4<f32>,
-    // Corner of the picture of the wild land, 1 / its size
+    // Corner of the picture of the wild land, 1 / its size. Then: walls of stacked turf
     wild: vec4<f32>,
     // Then: how often the pictures from BEACH on lie side by side in their layer
     path: vec4<f32>,
@@ -194,6 +194,22 @@ fn rock_layer(p: vec3<f32>, n: vec3<f32>, macro_n: f32, away: f32) -> Layer {
     return o;
 }
 
+// Sods laid on each other, seen from the side. `n` is noise from broad to fine.
+fn turf_wall(p: vec3<f32>, normal: vec3<f32>, n: vec3<f32>) -> Layer {
+    let dpx = dpdx(p);
+    let dpy = dpdy(p);
+    let across = abs(normal.x) > abs(normal.z);
+    var o = layer(ROUGH, vec2(select(p.x, p.z, across), -p.y), 1.3, Slopes(vec2(select(dpx.x, dpx.z, across), -dpx.y), vec2(select(dpy.x, dpy.z, across), -dpy.y)));
+    let q = p.y / 0.13 + n.x * 2.0 + n.y * 0.8;
+    // From far the layers flow into one tone.
+    let seen = clamp(1.3 - (abs(dpx.y) + abs(dpy.y)) / 0.13 * 1.6, 0.0, 1.0);
+    let t = fract(q);
+    let dry = fract(sin(floor(q) * 12.99) * 43758.5) * 0.5 + n.z * 0.5;
+    o.colour = mix(o.colour, vec3(0.135, 0.108, 0.058), mix(0.50, 0.30 + 0.55 * dry, seen));
+    o.colour *= mix(0.72, mix(0.36, 1.02, smoothstep(0.02, 0.42, t)), seen);
+    return o;
+}
+
 // Shadows only need the depth. Many phones cannot leave out this step.
 @if(PREPASS_PIPELINE && !NORMAL_PREPASS)
 @fragment
@@ -271,7 +287,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let on_tee = edge(tee, soft);
     let fringe = edge(green - 1.4, soft);
     let on_green = edge(green, soft);
-    let in_sand = edge(bunker + frayed * 0.35, soft);
+    // Turf lies on top of a wall too.
+    let in_sand = edge(bunker + frayed * 0.35 + g.wild.w * 0.6, soft);
     let top = max(on_green, in_sand);
 
     var turf = Layer(vec3(0.0), vec2(0.0), 0.9, 1.0);
@@ -448,8 +465,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         s.colour *= mix(0.72, 1.0, smoothstep(0.0, 0.55, -bunker)) * 0.97;
         o = blend(o, s, in_sand);
     }
+    // Faces of pot bunkers and upright banks.
+    let sod = g.wild.w * (1.0 - smoothstep(0.80, 0.88, normal.y)) * max(edge(bunker - 0.1, 0.1), edge(shore - 2.6, 0.5));
+    if sod > 0.0 {
+        o = blend(o, turf_wall(p, normal, vec3(n1.x, n2.x, n4)), sod);
+    }
     // A bright cut edge of turf round the sand.
-    let lip = edge(abs(bunker - 0.18) - 0.16, soft) * (1.0 - in_sand);
+    let lip = edge(abs(bunker - 0.18) - 0.16, soft) * (1.0 - in_sand) * (1.0 - g.wild.w);
     o.colour *= 1.0 - lip * 0.22;
 
     // Slope grid for reading greens.
@@ -490,7 +512,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 @if(!PREPASS_PIPELINE) {
     out.color = apply_pbr_lighting(pbr);
     // Soft sheen of grass seen at a low angle against the light.
-    let grassy = (1.0 - in_sand) * (1.0 - steep);
+    let grassy = (1.0 - in_sand) * (1.0 - steep) * (1.0 - sod);
     let rim = pow(1.0 - clamp(dot(pbr.V, normal), 0.0, 1.0), 4.0);
     out.color = vec4(out.color.rgb * (1.0 + rim * 0.30 * grassy) + glow * out.color.g * 2.0 + glow * 0.2, out.color.a);
     out.color = main_pass_post_lighting_processing(pbr, out.color);

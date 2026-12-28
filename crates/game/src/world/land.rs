@@ -48,7 +48,7 @@ pub struct GroundLook {
     pub rock: Vec4,
     pub cover: Vec4,
     pub reach: Vec4,
-    /// Corner of the picture of the wild land, then 1 / its size.
+    /// Corner of the picture of the wild land, then 1 / its size, then how much steep faces are walls of turf.
     pub wild: Vec4,
     pub path: Vec4,
 }
@@ -879,7 +879,7 @@ pub fn fields(
         rock: palette.rock.extend(1.0),
         cover: palette.cover.extend(1.0),
         reach: palette.reach,
-        wild: parts.far_origin.extend(1.0 / parts.far_size.x).extend(0.0),
+        wild: parts.far_origin.extend(1.0 / parts.far_size.x).extend(palette.turf),
         path: palette.path.extend(if art.fine { 2.0 } else { 1.0 }),
     };
     let ground = grounds.add(ExtendedMaterial {

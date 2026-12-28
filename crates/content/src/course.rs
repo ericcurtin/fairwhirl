@@ -240,6 +240,8 @@ pub struct Look {
     pub path: Option<Tint>,
     /// How strongly the rock is layered, 1 is usual.
     pub bands: Option<f32>,
+    /// How much the steep faces of bunkers and the banks of ponds and streams are walls of stacked turf.
+    pub turf: Option<f32>,
     /// Colour of shallow and of deep water, sea first and then ponds. Linear light.
     pub sea: Option<(Tint, Tint)>,
     pub pond: Option<(Tint, Tint)>,
