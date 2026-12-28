@@ -15,21 +15,26 @@ use std::{
     time::Duration,
 };
 
+const MAIN: &str = "Contents/MacOS/fairwhirl";
+const PLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.ericcurtin.fairwhirl.test</string>
+<key>CFBundleExecutable</key><string>fairwhirl</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
+"#;
 const MARK: &str = "\nI am version ";
 /// Takes a while to fetch.
 const LONG: &str = "0.1.7";
 
 fn main() {
     let own = env::current_exe().unwrap();
-    let all = fs::read(&own).unwrap();
+    let mut all = fs::read(&own).unwrap();
+    // An app has its name beside the program, or its signature would break.
+    if let Ok(beside) = fs::read(own.with_file_name("../Resources/i-am.txt")) {
+        all = beside;
+    }
     if let Some((version, temper)) =
         std::str::from_utf8(&all[all.len() - 40..]).ok().and_then(|t| t.split_once(MARK)?.1.trim_end().split_once(' '))
     {
         game(version, temper, own);
-    }
-    if cfg!(target_os = "macos") {
-        // There a program with something at its end has a broken signature, and no update of its own yet.
-        return;
     }
     // Whatever goes wrong here must not hold up anybody for hours.
     thread::spawn(|| {
@@ -37,9 +42,10 @@ fn main() {
         eprintln!("nothing has moved for too long");
         exit(1);
     });
-    for kind in [Kind::Folder, Kind::File] {
-        // An AppImage changes over in a way that only works where programs that run can be replaced.
-        if kind == Kind::Folder || cfg!(unix) {
+    for kind in [Kind::Folder, Kind::File, Kind::App] {
+        // An AppImage and an app change over in a way that only works where programs that run can be
+        // replaced. On a Mac a program with something at its end has a broken signature.
+        if if cfg!(target_os = "macos") { kind == Kind::App } else { kind == Kind::Folder || cfg!(unix) } {
             updates(kind);
             println!("updates of a {kind:?}: ok");
         }
@@ -59,8 +65,12 @@ fn game(version: &str, temper: &str, own: PathBuf) {
         let mut f = fs::OpenOptions::new().append(true).create(true).open(get("T_LOG")).unwrap();
         writeln!(f, "{version} {s}").unwrap();
     };
-    let kind = if get("T_KIND") == "File" { Kind::File } else { Kind::Folder };
-    let home = Home { program: own, kind, work: get("T_WORK").into() };
+    let (program, kind) = match &*get("T_KIND") {
+        "File" => (own, Kind::File),
+        "App" => (own.ancestors().nth(3).unwrap().into(), Kind::App),
+        _ => (own, Kind::Folder),
+    };
+    let home = Home { program, kind, work: get("T_WORK").into() };
     let v: Version = version.parse().unwrap();
     if let Begin::Leave(code) = home.begin(v) {
         exit(code);
@@ -80,6 +90,7 @@ fn game(version: &str, temper: &str, own: PathBuf) {
         }
         "early" if !Path::new(&get("T_STAY")).exists() => {
             say("is left early");
+            home.left();
             exit(0)
         }
         _ => {}
@@ -116,11 +127,32 @@ impl Player {
     fn package(&self, version: &str, temper: &str) -> PathBuf {
         let d = folder(&format!("{:?}-{version}", self.kind));
         let mut all = fs::read(env::current_exe().unwrap()).unwrap();
-        if version == LONG {
-            all.extend(noise(3_000_000, 7));
-        }
+        let more = if version == LONG { noise(3_000_000, 7) } else { vec![] };
         // Always as long, so that it can be found.
-        all.extend(format!("{:>40}", format!("{MARK}{version} {temper}")).bytes());
+        let name = format!("{:>40}", format!("{MARK}{version} {temper}"));
+        if self.kind == Kind::App {
+            let inner = d.join("Fairwhirl.app/Contents");
+            for (path, b) in [
+                ("MacOS/fairwhirl", all),
+                ("Resources/i-am.txt", name.into_bytes()),
+                ("Resources/assets/more.bin", more),
+                ("Resources/assets/day.jpg", noise(500_000, 1)),
+                ("Info.plist", PLIST.into()),
+            ] {
+                fs::create_dir_all(inner.join(path).parent().unwrap()).unwrap();
+                fs::write(inner.join(path), b).unwrap();
+            }
+            let app = d.join("Fairwhirl.app");
+            #[cfg(unix)]
+            fs::set_permissions(app.join(MAIN), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            if cfg!(target_os = "macos") {
+                let done = Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app).status().unwrap();
+                assert!(done.success());
+            }
+            return app;
+        }
+        all.extend(more);
+        all.extend(name.bytes());
         fs::write(d.join("fairwhirl.exe"), &all).unwrap();
         if self.kind == Kind::File {
             return d.join("fairwhirl.exe");
@@ -136,7 +168,7 @@ impl Player {
     }
 
     fn command(&self) -> Command {
-        let mut c = Command::new(&self.program);
+        let mut c = Command::new(if self.kind == Kind::App { self.program.join(MAIN) } else { self.program.clone() });
         c.arg("--an-option").env("T_LOG", self.dir.join("log")).env("T_WORK", self.dir.join("work"));
         c.env("T_KIND", format!("{:?}", self.kind))
             .env("T_GO", self.dir.join("go"))
@@ -180,30 +212,43 @@ fn updates(kind: Kind) {
     let dir = folder(&format!("player-{kind:?}"));
     fs::write(dir.join("cert"), &server.cert).unwrap();
     // A name of the player's own.
-    let program = dir.join("game").join(if kind == Kind::File { "My golf (1).exe" } else { "fairwhirl.exe" });
+    let program = dir.join("game").join(match kind {
+        Kind::File => "My golf (1).exe",
+        Kind::App => "My golf.app",
+        _ => "fairwhirl.exe",
+    });
     let p = Player { server, dir, kind, program };
     p.publish("0.1.1", "good");
     let first = p.package("0.1.1", "good");
     if kind == Kind::File {
         fs::create_dir_all(p.dir.join("game")).unwrap();
         fs::copy(first, &p.program).unwrap();
+    } else if kind == Kind::App {
+        fs::create_dir_all(p.dir.join("game")).unwrap();
+        fs::rename(first, &p.program).unwrap();
     } else {
         fs::rename(first, p.dir.join("game")).unwrap();
     }
     #[cfg(unix)]
+    let main = if kind == Kind::App { p.program.join(MAIN) } else { p.program.clone() };
+    #[cfg(unix)]
     let rights = {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&p.program, PermissionsExt::from_mode(0o750)).unwrap();
-        || fs::metadata(&p.program).unwrap().permissions().mode() & 0o777
+        fs::set_permissions(&main, PermissionsExt::from_mode(0o750)).unwrap();
+        || fs::metadata(&main).unwrap().permissions().mode() & 0o777
     };
     let tidy = |v: &str| {
         let own = p.program.file_name().unwrap().to_str().unwrap();
-        let want: Vec<String> = if kind == Kind::File { vec![own.into()] } else { vec![own.into(), format!("v{v}")] };
+        let want: Vec<String> = if kind == Kind::Folder { vec![own.into(), format!("v{v}")] } else { vec![own.into()] };
         if cfg!(windows) && p.names() != want {
             // Something may still look at the old files. Then the next start takes them away.
             p.start();
         }
         assert_eq!(p.names(), want);
+        if cfg!(target_os = "macos") {
+            let whole = Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(&p.program).status().unwrap();
+            assert!(whole.success(), "the signature of {v} is broken");
+        }
         if kind == Kind::Folder {
             assert_eq!(fs::read_to_string(p.dir.join(format!("game/v{v}/assets/version.txt"))).unwrap(), v);
             assert_eq!(fs::read(p.dir.join(format!("game/v{v}/assets/sky/day.jpg"))).unwrap(), noise(500_000, 1));
@@ -222,7 +267,14 @@ fn updates(kind: Kind) {
     step("one that falls over");
     p.publish("0.1.3", "crash");
     assert_eq!(p.start(), ["0.1.2 shows the title", "0.1.2 has loaded 0.1.3"]);
-    assert_eq!(p.start(), ["0.1.3 crashes", "0.1.2 shows the title"]);
+    if kind == Kind::App {
+        // Nobody watches there: it goes back after the second time.
+        assert_eq!(p.start(), ["0.1.3 crashes"]);
+        assert_eq!(p.start(), ["0.1.3 crashes"]);
+        assert_eq!(p.start(), ["0.1.2 shows the title"]);
+    } else {
+        assert_eq!(p.start(), ["0.1.3 crashes", "0.1.2 shows the title"]);
+    }
     assert_eq!(p.start(), ["0.1.2 shows the title"]);
     tidy("0.1.2");
 

@@ -3,7 +3,7 @@
 
 mod server;
 
-use fairwhirl_update::{Control, Fault, Home, Sum, Want, home::Kind, keep};
+use fairwhirl_update::{Control, Fault, Home, Sum, Want, home::Kind, keep, make};
 use server::{Faults, Server, folder, noise};
 use std::{fs, path::Path, sync::atomic::Ordering::Relaxed};
 
@@ -237,6 +237,29 @@ fn hands_over_a_package() {
     assert_eq!(h.ready(), None);
     h.sweep();
     assert!(!h.work.join("blocks").exists());
+}
+
+/// Two packages with something in common, and something new in each.
+#[test]
+fn nobody_fetches_for_others() {
+    let (s, d) = (Server::new("two"), folder("two-packages"));
+    let make = |version: &str, n: u64, last: &str| {
+        for (name, own) in [("a", 10), ("b", 20)] {
+            let at = d.join(version).join(name);
+            put(&at, "fairwhirl", b"the program");
+            put(&at, "both.bin", &noise(1_000_000, 1 + n));
+            put(&at, "own.bin", &noise(1_000_000, own + n));
+        }
+        let read = |name: &str| make::Package::read(name, &d.join(version).join(name)).unwrap();
+        let last = make::last(&s.dir.join(last), &[&s.key.public()]).unwrap();
+        make::make(version.parse().unwrap(), &last, &[read("a"), read("b")], &s.key, &s.dir.join(version)).unwrap();
+    };
+    make("0.1.1", 0, "none");
+    make("0.1.2", 1, "0.1.1");
+    for l in make::last(&s.dir.join("0.1.2"), &[&s.key.public()]).unwrap() {
+        let bytes: u64 = l.blocks.iter().map(|b| b.unpacked()).sum();
+        assert_eq!(bytes, l.files.iter().map(|f| f.bytes).sum::<u64>(), "{}", l.package);
+    }
 }
 
 /// CI makes a very small disk for this, `FAIRWHIRL_SMALL_DISK` says where.

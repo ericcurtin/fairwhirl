@@ -19,14 +19,15 @@ The game is not signed with a paid certificate, so most systems warn you the fir
 
 ## Updates
 
-On Windows, Linux and Android the game updates itself. While you are in the menus it looks for a newer version, fetches only what is new (usually 15 to 30 MB) and says **New version ready**. The next start changes over. Nothing happens during a round. If the new version does not get as far as the title, the old one comes back by itself.
+On Windows, Linux, Mac and Android the game updates itself. While you are in the menus it looks for a newer version, fetches only what is new (usually 15 to 30 MB) and says **New version ready**. The next start changes over. Nothing happens during a round. If the new version does not get as far as the title, the old one comes back by itself.
 
 - **Settings > Comfort > Updates:** **Automatic**, **Ask me** or **Off**. The button below looks at once.
 - **What is sent:** nothing but the request for the file. There is no account, no number for you or your computer, and nobody counts. As with every download, GitHub sees your internet address.
 - **What is checked:** each version has a list signed with our own key, and every byte is compared with it before it is used. An older version is never taken.
 - **Your version has no such setting?** Then it is too old for this. Install the newest one once by hand.
 - **On Android** the new version comes when you leave the game with no round open. The first time you have to allow it: choose **Settings > Comfort > Install it now** in the game, then **Settings** in the question of the phone, switch on **Allow from this source** and go back. The game closes, open it again. From Android 12 on it should not ask again; older phones and some makers ask every time. **Only on Wi-Fi** is on at first. An older version cannot come back by itself there, because Android does not allow it.
-- On a Mac and on iPhone and iPad you install new versions by hand for now, as described below.
+- **On a Mac** the app has to be in **Applications** (or another folder of yours), not in the opened disk image or the Downloads folder. If a new version fails twice before the title, the old one comes back at the next start.
+- **On iPhone and iPad** the game only says that there is a new version, because Apple does not let an app replace itself. Install it as described [below](#iphone-and-ipad).
 
 ## Windows
 
@@ -53,11 +54,11 @@ A Mac with Apple silicon (M1 or later) and macOS 13 or later. Look at **Apple me
 2. Open Fairwhirl from Applications. macOS says it could not verify the app. Choose **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**. Confirm it. This is needed once for each version.
 
-- **Update:** download the newest file, drag it onto **Applications** again and choose **Replace**.
+- **Update:** by itself, see [above](#updates). Or download the newest file, drag it onto **Applications** again and choose **Replace**.
 - **Remove:** drag Fairwhirl from Applications to the Bin.
 - **Players and records:** `~/Library/Application Support/Fairwhirl`.
 
-*Tried:* the app is copied out of the file and started for its help text for every version. The warnings are described from [Apple's own page](https://support.apple.com/en-us/102445). Nobody has played the game on a Mac yet.
+*Tried:* the app is copied out of the file and started for its help text for every version. The warnings are described from [Apple's own page](https://support.apple.com/en-us/102445). Nobody has played the game on a Mac yet. The update by itself was tried with a small stand-in app on a real Mac, for every version, not with the game. The Mac may ask again whether Fairwhirl may use Bluetooth after an update.
 
 ## Linux
 

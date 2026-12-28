@@ -25,6 +25,9 @@ pub enum News {
     /// Ready, but the system of the phone wants to ask first.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Asks(String),
+    /// Out, but this device only takes it from elsewhere.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    Elsewhere(String),
     Trouble(String),
 }
 
@@ -46,6 +49,7 @@ impl News {
             Self::Ready(v) if cfg!(target_os = "android") => format!("Version {v} is ready and comes when you leave the game."),
             Self::Ready(v) => format!("Version {v} is ready and comes with the next start."),
             Self::Asks(v) => format!("Version {v} is ready. Your phone asks once if it may come."),
+            Self::Elsewhere(v) => format!("Version {v} is out. How to get it here is in the install guide."),
             Self::Trouble(s) => s.clone(),
         }
     }
@@ -54,7 +58,7 @@ impl News {
     pub fn button(&self) -> Option<&'static str> {
         match self {
             Self::None | Self::Off | Self::Looking | Self::Loading(..) => None,
-            Self::Quiet | Self::Newest | Self::Trouble(_) => Some("Check now"),
+            Self::Quiet | Self::Newest | Self::Elsewhere(_) | Self::Trouble(_) => Some("Check now"),
             Self::Found(..) => Some("Get it now"),
             Self::Asks(_) => Some("Install it now"),
             Self::Ready(_) if cfg!(target_os = "android") => Some("Install it now"),
@@ -92,7 +96,7 @@ mod work {
         app::{Profile, Screen, Toast, ToastKind},
         studio::Args,
     };
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     use fairwhirl_update::home::Kind;
     pub use fairwhirl_update::home::on_trial;
     use fairwhirl_update::{Begin, Control, Fault, Home, RELEASES, Updater, Version, Web, humble, known};
@@ -177,7 +181,10 @@ mod work {
         let work = crate::store::folder()?.join("updates");
         #[cfg(target_os = "android")]
         let home = Home { program: android::package()?, kind: Kind::System, work };
-        #[cfg(not(target_os = "android"))]
+        // Only to look: an app cannot change itself there.
+        #[cfg(target_os = "ios")]
+        let home = Home { program: work.clone(), kind: Kind::System, work };
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let home = Home::find(work)?;
         Some((home, own))
     }
@@ -305,6 +312,7 @@ mod work {
     pub fn leave() {
         if let Some(d) = DESK.get() {
             d.control.stop.store(true, Relaxed);
+            d.home.left();
             if d.again.load(Relaxed) {
                 d.home.again();
             }
@@ -368,6 +376,7 @@ mod work {
         let (title, text, v) = match &*news {
             News::Ready(v) => ("New version ready", news.line(default()), v),
             News::Asks(v) => ("New version ready", format!("{v} can be installed in the settings, under Comfort."), v),
+            News::Elsewhere(v) => ("New version", news.line(default()), v),
             News::Found(..) if me.settings.updates == Updates::Automatic => return,
             News::Found(v, mb) => ("New version", format!("{v}, {mb} MB. Get it in the settings, under Comfort."), v),
             _ => return,
@@ -530,6 +539,9 @@ mod work {
         fn turn(&self, get: bool) -> fairwhirl_update::Result<News> {
             self.control.step()?;
             let u = updater(self.own)?;
+            if cfg!(target_os = "ios") {
+                return Ok(u.newest()?.map_or(News::Newest, |h| News::Elsewhere(h.version.to_string())));
+            }
             let Some(n) = u.look(&self.home.bad())? else {
                 self.home.sweep();
                 return Ok(News::Newest);
@@ -557,6 +569,9 @@ mod work {
             Fault::Net(_) => "No connection. The game tries again later.".into(),
             Fault::Bad(_) => "What came is not what it should be, so it was thrown away.".into(),
             Fault::Room(b) => format!("The disk is too full. {} MB have to be free.", b.div_ceil(1_000_000)),
+            Fault::Place(_) if cfg!(target_os = "macos") => {
+                "The game cannot update itself here. Put Fairwhirl into your Applications folder.".into()
+            }
             Fault::Place(p) => format!("The game may not write to {}, so it cannot update itself.", p.display()),
             Fault::Busy => "Another copy of the game is fetching it.".into(),
             Fault::Disk(_) | Fault::Stopped => "It could not be written to the disk.".into(),

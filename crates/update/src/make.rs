@@ -202,27 +202,35 @@ pub fn make(version: Version, last: &[List], packages: &[Package], key: &Key, ou
             blocks.push(b.clone());
         }
     }
-    // The rest goes into new ones, each kind of thing into its own.
-    let mut seen = HashSet::new();
-    let mut open: Vec<(Kind, usize, Vec<Piece>)> = Vec::new();
-    for f in rest() {
-        let i = open.iter().position(|o| o.0 == f.kind).unwrap_or_else(|| {
-            open.push((f.kind, 0, Vec::new()));
-            open.len() - 1
-        });
-        let (kind, full, pieces) = &mut open[i];
-        for p in f.pieces.iter().filter(|p| !place.contains_key(&p.sum)) {
-            if seen.insert(p.sum) {
-                if *full + p.len as usize > BLOCK {
-                    groups.push(Group { kind: *kind, window: WINDOW, pieces: std::mem::take(pieces) });
-                    *full = 0;
-                }
-                *full += p.len as usize;
-                pieces.push(*p);
-            }
+    // The rest goes into new ones: each kind of thing into its own, and only together with what the
+    // same packages need, so that nobody fetches something for others.
+    let mut whose: HashMap<Sum, u64> = HashMap::new();
+    for (i, (_, files)) in made.iter().enumerate() {
+        for p in files.iter().flat_map(|f| &f.parts).filter(|f| !f.whole()).flat_map(|f| &f.pieces) {
+            *whose.entry(p.sum).or_default() |= 1 << i;
         }
     }
-    groups.extend(open.into_iter().filter(|o| !o.2.is_empty()).map(|(kind, _, pieces)| Group { kind, window: WINDOW, pieces }));
+    let mut seen = HashSet::new();
+    let mut open: Vec<(Kind, u64, usize, Vec<Piece>)> = Vec::new();
+    for f in rest() {
+        for p in f.pieces.iter().filter(|p| !place.contains_key(&p.sum)) {
+            if !seen.insert(p.sum) {
+                continue;
+            }
+            let i = open.iter().position(|o| (o.0, o.1) == (f.kind, whose[&p.sum])).unwrap_or_else(|| {
+                open.push((f.kind, whose[&p.sum], 0, Vec::new()));
+                open.len() - 1
+            });
+            let (kind, _, full, pieces) = &mut open[i];
+            if *full + p.len as usize > BLOCK {
+                groups.push(Group { kind: *kind, window: WINDOW, pieces: std::mem::take(pieces) });
+                *full = 0;
+            }
+            *full += p.len as usize;
+            pieces.push(*p);
+        }
+    }
+    groups.extend(open.into_iter().filter(|o| !o.3.is_empty()).map(|(kind, .., pieces)| Group { kind, window: WINDOW, pieces }));
     let mut store = fs::File::create(out.join(PIECES))?;
     let mut at = 0;
     for some in groups.chunks(thread::available_parallelism().map_or(4, |n| n.get())) {

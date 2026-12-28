@@ -41,6 +41,7 @@ fi
   android-arm64=fairwhirl-android.apk \
   linux-arm64=fairwhirl-linux-arm64.AppImage \
   linux-x86_64=fairwhirl-linux-x86_64.AppImage \
+  "macos-arm64=$trees/tree-macos-ios" \
   "windows-arm64=$trees/tree-windows-arm64" \
   "windows-x86_64=$trees/tree-windows-x86_64"
 unset FAIRWHIRL_UPDATE_KEY

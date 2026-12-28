@@ -172,12 +172,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
-      # The installer cannot be cut into pieces, so this is what it installs.
-      - if: env.FULL && startsWith(matrix.name, 'windows-')
+      # Installers and disk images cannot be cut into pieces, so this is what they install.
+      - if: env.FULL && (startsWith(matrix.name, 'windows-') || matrix.name == 'macos-ios')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tree-${{ matrix.name }}
-          path: out/fairwhirl-${{ matrix.name }}-setup/
+          path: ${{ matrix.name == 'macos-ios' && 'out/fairwhirl-macos-arm64/Fairwhirl.app/' || format('out/fairwhirl-{0}-setup/', matrix.name) }}
           if-no-files-found: error
           retention-days: 1
           compression-level: 1

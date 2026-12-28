@@ -390,7 +390,7 @@ impl Updater {
             w.write(f, &mut out, c)?;
             if f.program {
                 // Rights as before, such as "may be started".
-                out.set_permissions(fs::metadata(&home.program)?.permissions())?;
+                out.set_permissions(fs::metadata(home.main())?.permissions())?;
             }
             out.sync_all()?;
         }

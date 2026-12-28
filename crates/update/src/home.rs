@@ -6,7 +6,8 @@
 //! while another one is in place. An AppImage is one file; others lie hidden beside it.
 //!
 //! The first start of a new version is a trial: the program starts itself once more and watches.
-//! If that one ends badly before the title, the old version comes back.
+//! If that one ends badly before the title, the old version comes back. On a Mac, where two
+//! programs would show two pictures in the Dock, it comes back after two such starts.
 
 use crate::{Fault, File, List, Result, Sum, Version, system};
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// The program in an app.
+const APP: &str = "Contents/MacOS/fairwhirl";
 /// Tells the one that plays that it is on trial.
 const TRIAL: &str = "FAIRWHIRL_TRIAL";
 /// Starts without a title, after which a version counts as broken.
@@ -33,6 +36,9 @@ pub enum Kind {
     Folder,
     /// One file that is everything.
     File,
+    /// A folder that is everything, `Fairwhirl.app` of a Mac. Nothing in it may change by itself,
+    /// because it is signed as a whole.
+    App,
     /// One file that only the system can change, as on a phone. There is no way back to an older one.
     System,
 }
@@ -121,15 +127,34 @@ fn shared(f: &fs::File) -> bool {
     })
 }
 
+/// Each gets the name of the other in one step.
+#[cfg(target_os = "macos")]
+fn exchange(a: &Path, b: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let text = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).unwrap_or_default();
+    let (a, b) = (text(a), text(b));
+    // SAFETY: both end with a zero and live until it returns.
+    unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) == 0 }
+}
+#[cfg(not(target_os = "macos"))]
+fn exchange(_: &Path, _: &Path) -> bool {
+    false
+}
+
+fn remove(p: &Path) -> io::Result<()> {
+    let gone = if p.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) };
+    gone.or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+}
+
 /// `by` takes the place of `program`, which is kept as `aside`.
 fn replace(program: &Path, aside: &Path, by: &Path) -> io::Result<()> {
     if !by.exists() {
         return Err(io::ErrorKind::NotFound.into());
     }
     fs::create_dir_all(aside.parent().unwrap_or(aside))?;
-    match fs::remove_file(aside) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-        _ => {}
+    remove(aside)?;
+    if program.is_dir() && exchange(program, by) {
+        return fs::rename(by, aside);
     }
     // This way there is always a program. Windows does not let go of one that runs, but renames it.
     if cfg!(unix) && fs::hard_link(program, aside).is_ok() {
@@ -156,6 +181,10 @@ impl Home {
             (PathBuf::from(std::env::var_os("APPIMAGE")?).canonicalize().ok()?, Kind::File)
         } else if cfg!(windows) {
             (std::env::current_exe().ok()?, Kind::Folder)
+        } else if cfg!(target_os = "macos") {
+            let app = std::env::current_exe().ok()?.ancestors().nth(3)?.to_path_buf();
+            app.extension().filter(|e| *e == "app")?;
+            (app, Kind::App)
         } else {
             return None;
         };
@@ -170,6 +199,16 @@ impl Home {
         self.program.file_name().unwrap_or_default()
     }
 
+    /// What is started when `at` is the program, the app or another version of it.
+    fn inner(&self, at: PathBuf) -> PathBuf {
+        if self.kind == Kind::App { at.join(APP) } else { at }
+    }
+
+    /// The program itself, whose rights the next one gets.
+    pub fn main(&self) -> PathBuf {
+        self.inner(self.program.clone())
+    }
+
     /// Everything of a version but the program in place.
     fn folder(&self, v: Version) -> PathBuf {
         self.dir().join(format!("v{v}"))
@@ -179,7 +218,7 @@ impl Home {
     pub fn spare(&self, v: Version) -> PathBuf {
         match self.kind {
             Kind::Folder => self.folder(v).join(self.name()),
-            Kind::File => {
+            Kind::File | Kind::App => {
                 let mut n = OsString::from(".");
                 n.push(self.name());
                 n.push(format!(".{v}"));
@@ -191,11 +230,18 @@ impl Home {
 
     /// Where a file of a new version goes.
     pub fn place(&self, v: Version, f: &File) -> PathBuf {
-        if f.program { self.spare(v) } else { self.folder(v).join(&f.path) }
+        match self.kind {
+            Kind::App => self.spare(v).join(&f.path),
+            _ if f.program => self.spare(v),
+            _ => self.folder(v).join(&f.path),
+        }
     }
 
     /// The same file of the version that runs, if there is one.
     pub fn have(&self, own: Version, f: &File) -> Option<PathBuf> {
+        if self.kind == Kind::App {
+            return Some(self.program.join(&f.path)).filter(|p| p.is_file());
+        }
         if f.program {
             return Some(self.program.clone());
         }
@@ -270,7 +316,7 @@ impl Home {
         }
         match self.kind {
             Kind::Folder if self.folder(v).exists() => fs::remove_dir_all(self.folder(v))?,
-            Kind::File if self.spare(v).exists() => fs::remove_file(self.spare(v))?,
+            Kind::File | Kind::App => remove(&self.spare(v))?,
             _ => {}
         }
         Ok(())
@@ -292,7 +338,8 @@ impl Home {
                     return self.back(t);
                 }
                 s.trial = Some(Trial { starts: t.starts + 1, ..t });
-                return if self.save(&s).is_ok() { self.watch(t) } else { self.play() };
+                let noted = self.save(&s).is_ok();
+                return if noted && self.kind != Kind::App { self.watch(t) } else { self.play() };
             }
             // It was cut off before the change, or somebody has installed another version.
             s.trial = None;
@@ -300,11 +347,20 @@ impl Home {
             self.save(&s).ok();
         }
         match self.change(own) {
-            Ok(true) => return start(&self.program),
+            Ok(true) => return start(&self.main()),
             Ok(false) => {}
             Err(e) => eprintln!("cannot change over: {e}"),
         }
         self.play()
+    }
+
+    /// The player has left the game in the usual way. Before the title that says nothing about it.
+    pub fn left(&self) {
+        let mut s = self.state();
+        if let (Kind::App, Some(t)) = (self.kind, &mut s.trial) {
+            t.starts = t.starts.saturating_sub(1);
+            self.save(&s).ok();
+        }
     }
 
     /// Puts the version that is ready in place of this one. False: there is none.
@@ -332,7 +388,7 @@ impl Home {
     }
 
     fn watch(&self, t: Trial) -> Begin {
-        let end = command(&self.program).env(TRIAL, t.new.to_string()).spawn().and_then(|c| self.wait(c));
+        let end = command(&self.main()).env(TRIAL, t.new.to_string()).spawn().and_then(|c| self.wait(c));
         let code = |s: ExitStatus| s.code().unwrap_or(1);
         let mut s = self.state();
         match end {
@@ -372,7 +428,7 @@ impl Home {
         let done = replace(&self.program, &self.spare(t.new), &self.spare(t.old));
         self.save(&s).ok();
         match done {
-            Ok(()) => start(&self.program),
+            Ok(()) => start(&self.main()),
             Err(e) => {
                 eprintln!("cannot go back: {e}");
                 self.play()
@@ -416,10 +472,8 @@ impl Home {
                 if keep(v) {
                     // Its program is in place, so this may be all there was.
                     fs::remove_dir(e.path()).ok();
-                } else if self.kind == Kind::Folder {
-                    fs::remove_dir_all(e.path()).ok();
                 } else {
-                    fs::remove_file(e.path()).ok();
+                    remove(&e.path()).ok();
                 }
             }
             // What the installer brought is not needed any more.
@@ -436,13 +490,13 @@ impl Home {
     /// Starts the game again, which changes over if a new version is ready. Call it last.
     pub fn again(&self) {
         RUNNING.lock().map(|mut r| *r = None).ok();
-        start(&self.program);
+        start(&self.main());
     }
 
     /// Whether the new program starts at all here and is what it should be.
     pub fn test(&self, l: &List) -> Result {
         let bad = |s: String| Fault::Bad(format!("{} does not start: {s}", l.version));
-        let mut c = bare(&self.spare(l.version));
+        let mut c = bare(&self.inner(self.spare(l.version)));
         c.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
         // Another thread that starts something may hold the new file open for a moment.
         let mut child = (0..5)
