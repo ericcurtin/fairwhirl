@@ -109,7 +109,7 @@ def tables(rows, r, flat):
 
 def windcypress(v):
     r = R(700 + v)
-    look = dict(mix=(0, 1, 3), edge=(2,), edge_p=0.34, tilt=0.42, dome=0.22, depth=0.80, twigs=3, crook=0.32)
+    look = dict(mix=(0, 1, 3), edge=(2,), edge_p=0.34, tilt=0.42, dome=0.22, depth=0.80, twigs=2, crook=0.32)
     if v == 0:
         # leaning, three stems, storeys that stream away from the sea
         stems = [([[0, -0.4, 0], [0.5, 1.6, 0.1], [0.9, 4.0, -0.5], [2.6, 7.4, -0.3], [4.2, 11.6, -0.6]], 1.0),
@@ -118,7 +118,7 @@ def windcypress(v):
         plates = tables([(12, 14.2, 2.6, 5.8, 4.4, 1.80, 0.0), (9, 11.3, 4.0, 6.0, 5.0, 1.55, 0.45), (6, 8.3, 5.4, 4.8, 4.4, 1.30, 0.50), (3, 5.9, 6.6, 2.8, 2.8, 1.00, 0.6)], r, 0.27)
         dead = [([[-0.6, 4.6, -1.5], [-2.0, 6.2, -1.7], [-3.1, 6.8, -1.2], [-4.4, 8.2, -1.5]], 0.13), ([[0.1, 4.4, 1.7], [-1.4, 5.4, 2.4], [-2.5, 7.0, 2.6], [-3.6, 7.3, 3.2]], 0.12),
                 ([[0.8, 3.6, -0.4], [-0.6, 4.4, -0.2], [-2.0, 4.4, 0.3], [-3.0, 5.0, 0.2]], 0.09)]
-        grown("windcypress_a", "windcypress", "silver", stems, plates, 0.52, 830, 0.95, 250, dead=dead, k_ao=0.30, under=0.10, **look)
+        grown("windcypress_a", "windcypress", "silver", stems, plates, 0.52, 772, 0.98, 215, dead=dead, k_ao=0.30, under=0.10, **look)
     elif v == 1:
         # upright and dense, a broad dome with a flat top
         stems = [([[0, -0.4, 0], [0.2, 2.4, 0.1], [-0.3, 6.0, 0.4], [0.4, 10.5, 0.2], [0.8, 15.6, 0.0]], 1.0),
@@ -126,7 +126,7 @@ def windcypress(v):
                  ([[-0.2, -0.3, -0.1], [-0.7, 2.2, -0.6], [-1.7, 5.4, -1.5], [-2.6, 9.6, -2.4], [-3.4, 13.6, -3.2]], 0.70)]
         plates = tables([(12, 17.6, 1.0, 5.6, 5.0, 2.10, 0.0), (11, 14.2, 1.2, 7.4, 6.6, 1.85, 0.45), (8, 10.6, 1.8, 7.6, 6.6, 1.55, 0.60), (5, 7.3, 2.4, 6.4, 5.6, 1.20, 0.62)], r, 0.31)
         dead = [([[-1.2, 4.6, -1.2], [-3.0, 5.8, -1.0], [-4.4, 5.9, -1.8], [-5.8, 6.8, -1.6]], 0.12), ([[0.0, 4.4, 0.4], [-1.2, 5.2, 2.0], [-1.8, 5.5, 3.6], [-2.6, 6.4, 4.8]], 0.11)]
-        grown("windcypress_b", "windcypress", "silver", stems, plates, 0.60, 860, 1.10, 265, dead=dead, k_ao=0.26, under=0.14, **look)
+        grown("windcypress_b", "windcypress", "silver", stems, plates, 0.60, 750, 1.16, 228, dead=dead, k_ao=0.26, under=0.14, **look)
     else:
         # for the edge of cliffs: one heavy trunk thrown over by the wind, few torn tables, much bare wood
         stems = [([[0, -0.5, 0], [-0.25, 0.9, 0.1], [0.5, 2.3, 0.25], [1.5, 4.1, -0.1], [3.4, 6.2, 0.1], [4.6, 7.4, -0.2]], 1.0),
@@ -156,7 +156,7 @@ def coastpine(v):
         o = np.array([np.cos(g), 0, np.sin(g)])
         p = np.array([s[0] * 0.8, y, s[1] * 0.6])
         dead.append(([p, p + o * 0.9 + UP * 0.1, p + o * r.uniform(1.6, 2.8) - UP * r.uniform(0.0, 0.5)], 0.055))
-    grown(f"coastpine_{'ab'[v]}", "coastpine", "darkpine", [(trunk, 1.0)], plates, [0.42, 0.40][v], [820, 850][v], W * 0.200, 240, twigs=3, dead=dead, k_ao=0.27, bend=0.70, least=16, forks=(0.30, 0.97), vs=0.35,
+    grown(f"coastpine_{'ab'[v]}", "coastpine", "darkpine", [(trunk, 1.0)], plates, [0.42, 0.40][v], [805, 780][v], W * 0.203, 240, twigs=3, dead=dead, k_ao=0.27, bend=0.70, least=16, forks=(0.30, 0.97), vs=0.35,
           mix=(0, 1, 2, 3), edge=(2,), edge_p=0.46, tilt=0.55, dome=0.25, under=0.30, up=0.8, depth=0.78)
 
 
