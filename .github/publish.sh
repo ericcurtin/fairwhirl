@@ -44,6 +44,7 @@ fi
   "macos-arm64=$trees/tree-macos-ios" \
   "windows-arm64=$trees/tree-windows-arm64" \
   "windows-x86_64=$trees/tree-windows-x86_64"
+"$GITHUB_WORKSPACE/.github/courses.sh" "$updates"
 unset FAIRWHIRL_UPDATE_KEY
 # Every piece must be where the lists say. Nobody may delete a release that is still in use.
 xz -dc "$new"/fairwhirl-*.xz | jq -r '(.blocks[], .patches[]?) | "\(.release) \(.at + .bytes)"' |
