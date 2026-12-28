@@ -8,7 +8,7 @@ use fairwhirl_content::{Course, Golfer};
 use fairwhirl_core::{
     Club, Surface,
     ground::Lies,
-    progress::{Achievement, Day, Gain, Metric, Progress},
+    progress::{Achievement, Day, Fact, Gain, Metric, Progress, Stamp},
     round::{Card, PuttRule, Putting, Tees},
     swing::{Assist, Contact, ShotKind},
     units::Units,
@@ -406,6 +406,8 @@ pub struct Player {
     pub help: Option<Assist>,
     /// Something was earned on this hole, so a card comes at its end.
     pub news: bool,
+    /// What went into their book on this hole, for a game that ends before it is on the disk.
+    pub facts: Vec<(Stamp, Fact)>,
 }
 
 /// How often in a round.
@@ -653,14 +655,14 @@ pub enum Act {
 }
 
 /// A short notice at the side of the screen.
-#[derive(Message, Clone, Debug)]
+#[derive(Message, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Toast {
     pub kind: ToastKind,
     pub title: String,
     pub text: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ToastKind {
     Award,
     Level,

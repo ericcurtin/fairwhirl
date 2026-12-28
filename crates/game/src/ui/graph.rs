@@ -13,8 +13,12 @@ use crate::{
     world::{Loaded, Order, sky::Weather},
 };
 use bevy::app::AppExit;
-use fairwhirl_core::{Club, Ground, Surface, swing::ShotKind};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use fairwhirl_core::{Club, Ground, Surface, progress::Metric, swing::ShotKind};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    path::Path,
+    time::Duration,
+};
 
 /// A page with everything that answers to a controller.
 fn table(size: UVec2) -> App {
@@ -181,6 +185,8 @@ enum Page {
     One(u8),
     Pause,
     Over,
+    /// The first page with a round to carry on with.
+    Left,
 }
 
 /// Those that are the same whatever the size, and take as long as all others together.
@@ -192,7 +198,7 @@ fn all_pages() -> Vec<Page> {
     use Screen::*;
     let one = [Title, Home, Golfers, Who, Name, Players, Courses, Results, Sensor].map(|s| Page::Tab(s, 0));
     let tabs = (0..4).map(|t| Page::Tab(Progress, t)).chain((0..5).map(|t| Page::Tab(Settings, t)));
-    let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over]);
+    let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over, Page::Left]);
     one.into_iter().chain(tabs).chain(more).collect()
 }
 
@@ -202,7 +208,9 @@ fn open(app: &mut App, page: Page, size: UVec2) {
     (d.tab, d.look, d.keys, d.letters, d.typed) = (0, None, false, 0, String::new());
     // The one with the longest story.
     d.golfer = 1;
+    let left = matches!(page, Page::Left).then(|| crate::play::kept::tests::sample(1).into());
     let to = match page {
+        Page::Left => Screen::Home,
         Page::Tab(s, tab) => {
             d.tab = tab;
             s
@@ -222,6 +230,7 @@ fn open(app: &mut App, page: Page, size: UVec2) {
             Screen::Play
         }
     };
+    app.insert_resource(Unfinished(left));
     go(app, to);
 }
 
@@ -726,9 +735,15 @@ fn the_whole_game_with_a_controller() {
     order(&mut app, "east");
     order(&mut app, "east");
     assert_eq!(at(&app), Screen::Title);
-    app.world_mut().resource_mut::<Messages<AppExit>>().clear();
+    let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = gone.clone();
+    app.add_systems(Last, move |mut exit: MessageReader<AppExit>| {
+        if exit.read().next().is_some() {
+            seen.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
     order(&mut app, "go Quit");
-    assert!(app.should_exit().is_some() || !app.world().resource::<Messages<AppExit>>().is_empty());
+    assert!(gone.load(std::sync::atomic::Ordering::Relaxed));
 }
 
 /// The words of the lesson and of the meter are for what was used last, also right after the menus.
@@ -748,4 +763,154 @@ fn the_words_are_for_what_is_used() {
     order(&mut app, "down");
     let p = app.world().resource::<crate::pad::Pads>();
     assert_eq!((p.typed, p.used), (false, true));
+}
+
+/// The game as it starts with this folder, on its first page.
+fn started(dir: &Path) -> App {
+    let mut app = table(UVec2::new(1280, 720));
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 60.0)))
+        .add_systems(PostUpdate, land);
+    crate::play::round(&mut app);
+    app.world_mut().remove_resource::<Round>();
+    crate::store::open(&mut app, Some(dir.into()));
+    go(&mut app, Screen::Home);
+    (0..4).for_each(|_| app.update());
+    app
+}
+
+/// What a disk holds at this moment, whatever is being written.
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+    for e in std::fs::read_dir(from).expect("a folder").flatten() {
+        let (a, b) = (e.path(), to.join(e.file_name()));
+        if a.is_dir() {
+            copy(&a, &b);
+        } else {
+            // One that was renamed since the list was made has its new name in it as well.
+            std::fs::copy(&a, &b).ok();
+        }
+    }
+}
+
+/// Holes and strokes that count so far, for each player.
+fn tally(app: &App) -> Vec<(usize, u32)> {
+    let (r, g) = (app.world().resource::<Round>(), app.world().get_resource::<Game>());
+    let open = |i: usize| g.map(|g| &g.plays[i]).filter(|p| p.finished.is_none()).map_or(0, |p| p.score());
+    let all = r.players.iter().enumerate();
+    all.map(|(i, p)| (p.card.holes.len(), p.card.holes.iter().map(|h| h.score).sum::<u32>() + open(i))).collect()
+}
+
+/// Waits until the disk knows the round as it is.
+fn written(app: &App, dir: &Path) {
+    let want = app.world().resource::<Unfinished>().0.as_deref().map(|k| fairwhirl_core::save::pack(k).expect("text"));
+    for _ in 0..600 {
+        if std::fs::read_to_string(dir.join("round.json")).ok() == want {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the round was never written");
+}
+
+/// A phone ends the game whenever it likes. What it had on the disk is enough to go on.
+#[test]
+fn a_round_survives_the_end_of_the_program_at_any_moment() {
+    let root = std::env::temp_dir().join(format!("fairwhirl-ended-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let dir = |n: usize| root.join(n.to_string());
+    let (cuts, holes) = (9, 6);
+    let mut rng = fairwhirl_core::Rng::new(23);
+    let mut app = started(&dir(0));
+    app.insert_resource(Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), taught: true, ..default() });
+    let me = app.world().resource::<Profile>().clone();
+    let guest = app.world_mut().resource_mut::<Roster>().guest(&me, "saige");
+    let players = vec![Seat { who: 5, golfer: "juno".into() }, Seat { who: guest, golfer: "saige".into() }];
+    app.insert_resource(Plan { course: 0, first: 16, holes, players, mode: Mode::Stroke, seed: 7 });
+    go(&mut app, Screen::Play);
+    order(&mut app, "play");
+    let at = |app: &App| *app.world().resource::<State<Screen>>().get();
+    let value = |app: &App, m| app.world().resource::<Profile>().progress.value(m);
+    let mut seen = BTreeSet::new();
+    for n in 0..cuts {
+        let mut frames = 300 + rng.below(2600);
+        while frames > 0 || app.world().resource::<Unfinished>().open().is_none() {
+            app.update();
+            frames = frames.saturating_sub(1);
+            assert_eq!(at(&app), Screen::Play, "over before the program ended {cuts} times");
+        }
+        let calm = n % 2 == 0;
+        if calm {
+            written(&app, &dir(n));
+        }
+        copy(&dir(n), &dir(n + 1));
+        let (was, stage) = (tally(&app), app.world().get_resource::<Game>().map(|g| g.stage));
+        seen.insert(format!("{stage:?}"));
+        drop(app);
+
+        app = started(&dir(n + 1));
+        let k = app.world().resource::<Unfinished>().open().expect("the round is there").clone();
+        // Their own book has every hole that is on the card, and has it once.
+        assert_eq!(value(&app, Metric::Holes), k.players[0].card.holes.len() as f64, "{n}");
+        order(&mut app, "go Carry on");
+        assert_eq!(at(&app), Screen::Play);
+        while app.world().get_resource::<Game>().is_none() {
+            app.update();
+        }
+        let now = tally(&app);
+        println!("ended in {stage:?} with {was:?}, goes on on hole {} with {now:?}", k.hole + 1);
+        if calm {
+            assert_eq!(now, was, "{n}");
+        }
+        // A test plays faster than a disk writes, so some may be missing, but nothing is made up.
+        assert!(was.iter().zip(&now).all(|(a, b)| b.0 <= a.0 && b.1 <= a.1), "{n}: {was:?} became {now:?}");
+        let r = app.world().resource::<Round>();
+        assert_eq!((r.players[1].name.as_str(), r.players[1].who), ("Guest", guest));
+        while app.world().resource::<Game>().stage != Stage::Aim {
+            app.update();
+        }
+        let (g, turn) = (app.world().resource::<Game>(), app.world().resource::<Round>().turn);
+        let lie = g.plays[turn].lie;
+        assert!(lie != Surface::Green || g.club == Club::Putter, "{n}: {:?} on the green", g.club);
+        seen.insert(format!("from {lie:?}"));
+        order(&mut app, "play");
+    }
+    println!("{seen:?}");
+    assert!(seen.contains("from Green"));
+    // The last ball is in, and the program ends with the round on the disk but not what it earned.
+    let old = root.join("old");
+    copy(&dir(cuts), &old);
+    while !app.world().resource::<Unfinished>().0.as_ref().is_some_and(|k| k.over) {
+        app.update();
+    }
+    written(&app, &dir(cuts));
+    std::fs::copy(dir(cuts).join("round.json"), old.join("round.json")).expect("the round");
+    let late = started(&old);
+    let past = |app: &App| {
+        let me = app.world().resource::<Profile>();
+        (me.progress.xp, value(app, Metric::Holes), me.history.iter().map(|h| h.card.clone()).collect::<Vec<_>>())
+    };
+    assert!(late.world().resource::<Unfinished>().open().is_none());
+    // On to the results as usual: the same is in the book, and nothing is left to carry on with.
+    while at(&app) != Screen::Results {
+        app.update();
+    }
+    let card = app.world().resource::<Round>().players[0].card.clone();
+    let all = past(&app);
+    assert_eq!((all.1, &all.2), (holes as f64, &vec![card]));
+    assert_eq!(past(&late), all);
+    (0..4).for_each(|_| app.update());
+    written(&app, &dir(cuts));
+    assert!(!dir(cuts).join("round.json.bak").exists());
+    // They are dropped without a word, but their files are still being written.
+    drop((app, late));
+    std::thread::sleep(Duration::from_secs(3));
+    for d in [dir(cuts), old] {
+        let again = started(&d);
+        assert!(again.world().resource::<Unfinished>().0.is_none());
+        assert_eq!(past(&again), all);
+    }
+    std::fs::remove_dir_all(&root).ok();
 }

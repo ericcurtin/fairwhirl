@@ -3,6 +3,7 @@
 
 pub mod binds;
 pub mod input;
+pub mod kept;
 pub mod lesson;
 pub mod pointer;
 mod steps;
@@ -448,6 +449,7 @@ impl Plugin for PlayPlugin {
             .init_resource::<Monitor>()
             .init_resource::<input::Keys>()
             .init_resource::<lesson::Lesson>()
+            .init_resource::<kept::Unfinished>()
             .add_systems(Startup, pointer::start)
             .add_systems(Update, steps::give_up);
         round(app);
@@ -458,7 +460,17 @@ impl Plugin for PlayPlugin {
 pub fn round(app: &mut App) {
     app.add_systems(OnEnter(Screen::Play), steps::begin).add_systems(OnExit(Screen::Play), steps::leave).add_systems(
         Update,
-        (steps::open_hole, input::read, steps::acts, lesson::teach, steps::think, steps::advance, steps::fly, steps::report)
+        (
+            steps::open_hole,
+            input::read,
+            steps::acts,
+            lesson::teach,
+            steps::think,
+            steps::advance,
+            kept::note_down,
+            steps::fly,
+            steps::report,
+        )
             .chain()
             .run_if(in_state(Screen::Play)),
     );
@@ -494,7 +506,11 @@ impl Ledger<'_> {
         }
         let round = self.player.number;
         let n = self.profile.progress.next_fact(round);
-        let gain = self.profile.progress.apply(Stamp { round, n, day }, fact, &self.book.awards);
+        let at = Stamp { round, n, day };
+        let gain = self.profile.progress.apply(at, fact, &self.book.awards);
+        // After a mulligan the numbers begin again where the shot was.
+        self.player.facts.retain(|f| f.0.n < n);
+        self.player.facts.push((at, fact.clone()));
         announce(&gain, self.book, self.group.then_some(self.player.name.as_str()), toasts);
         self.player.gain.merge(gain.clone());
         self.player.news |= gain.tells();
@@ -667,6 +683,7 @@ mod tests {
                 previews: 0,
                 help: None,
                 news: false,
+                facts: vec![],
             };
             let mut players = [seat(5, "Eric"), seat(sam, "Sam")];
             let hole = |score| Fact::Hole {

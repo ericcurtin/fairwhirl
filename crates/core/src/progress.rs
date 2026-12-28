@@ -304,7 +304,8 @@ pub struct Progress {
 }
 
 /// What just happened, for toasts and the results screen.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Gain {
     pub xp: u64,
     pub level_up: Option<u32>,

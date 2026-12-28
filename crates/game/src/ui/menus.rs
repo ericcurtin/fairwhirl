@@ -4,6 +4,7 @@
 use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::Icon, kit::*};
 use crate::{
     app::{Colours, MeterSide, Scheme, Screen, SensorKind, Short, Updates, today},
+    play::kept::Kept,
     sensor, splash,
     turn::{Hold, OPEN},
     update::News,
@@ -391,6 +392,9 @@ fn new(c: &Ctx) -> bool {
 
 fn play_golf(p: &mut Kids, c: &Ctx, high: f32) {
     let t = c.t;
+    if let Some(k) = c.open {
+        return carry_on(p, c, k, high);
+    }
     let big = Node { min_height: px(high), padding: UiRect::axes(px(24), px(12)), border_radius: round(24.0), ..row(18.0) };
     let (tap, i, title, below) = if new(c) {
         (Tap::Lesson, Icon::Lesson, "Learn", format!("{} short steps", crate::play::lesson::STEPS))
@@ -405,6 +409,38 @@ fn play_golf(p: &mut Kids, c: &Ctx, high: f32) {
         });
     });
     p.commands_mut().entity(e).insert(Begin);
+}
+
+/// A round that is not over comes first, and beside it the way out of it.
+fn carry_on(p: &mut Kids, c: &Ctx, k: &Kept, high: f32) {
+    let t = c.t;
+    let sure = c.desk.sure == Some(super::ROUND);
+    p.spawn(Node { align_items: AlignItems::Stretch, ..row(if t.small { 8.0 } else { 10.0 }) }).with_children(|p| {
+        let node = |x: f32, grow: f32| Node {
+            min_height: px(high),
+            padding: UiRect::axes(px(x), px(10)),
+            border_radius: round(24.0),
+            flex_grow: grow,
+            ..row(12.0)
+        };
+        let e = pad(p, Style::Main, node(20.0, 1.0), Tap::CarryOn, |p| {
+            if t.tall {
+                icon(p, t, Icon::Play, 44.0, Color::WHITE);
+            }
+            p.spawn(col(2.0)).with_children(|p| {
+                for (words, size, face) in [("Carry on".into(), 32.0, Face::Slant), (k.words(), BODY, Face::Semi)] {
+                    let e = text(p, t, words, size, face, Color::WHITE);
+                    p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+                }
+            });
+        });
+        p.commands_mut().entity(e).insert(Begin);
+        let n = Node { justify_content: JustifyContent::Center, ..node(12.0, 0.0) };
+        pad(p, Style::Light, n, Tap::LeaveIt, |p| {
+            let e = text(p, t, if sure { "Sure?" } else { "Leave it" }, BODY, Face::Bold, hue(if sure { CORAL } else { INK }));
+            p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+        });
+    });
 }
 
 /// Everything else, two in a row. `pair` puts the last two beside each other as well.
@@ -439,7 +475,7 @@ fn ways(p: &mut Kids, c: &Ctx, high: f32, pair: bool) {
         });
     };
     p.spawn(row(gap)).with_children(|p| {
-        if new(c) {
+        if new(c) || c.open.is_some() {
             item(p, Icon::Flag, "Play golf", Tap::Go(Screen::Who));
         } else {
             item(p, Icon::Lesson, if c.me.taught { "Lesson" } else { "Learn" }, Tap::Lesson);

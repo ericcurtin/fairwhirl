@@ -31,7 +31,11 @@ use crate::{
     director::{across, upright},
     insets::Insets,
     pad::{self, Pads},
-    play::{Game, input::Busy},
+    play::{
+        Game,
+        input::Busy,
+        kept::{Kept, Resume, Unfinished},
+    },
     quality::Tier,
     roster::Roster,
     store::{Folder, Line},
@@ -114,6 +118,9 @@ pub enum Tap {
     Fringe,
     Tees(i32),
     Start,
+    /// The round that was not over, or no more of it.
+    CarryOn,
+    LeaveIt,
     Lesson,
     Again,
     /// Clear the numbers of each club, or keep them.
@@ -283,10 +290,19 @@ pub struct Ctx<'a> {
     pub monitor: &'a Monitor,
     pub g: &'a Gallery,
     pub news: &'a News,
+    /// The round to carry on with.
+    pub open: Option<&'a Kept>,
 }
 
 #[derive(Component)]
 pub struct Page;
+
+/// Notices that nobody has seen yet.
+#[derive(Resource, Default)]
+pub struct Waiting(pub Vec<Toast>);
+
+/// In the place of a player who is asked about: the round to carry on with.
+pub const ROUND: u64 = u64::MAX;
 
 #[derive(Resource, Default)]
 struct Finger {
@@ -314,6 +330,7 @@ impl Plugin for UiPlugin {
             .init_resource::<Focus>()
             .init_resource::<Finger>()
             .init_resource::<Places>()
+            .init_resource::<Waiting>()
             .init_resource::<Busy>()
             .init_resource::<Gallery>()
             .insert_resource(ClearColor(hue(INK)))
@@ -753,7 +770,7 @@ fn pages(
     screen: Res<State<Screen>>,
     (t, book, me, crew, desk): (Res<Theme>, Res<Book>, Res<Profile>, Res<Roster>, Res<Desk>),
     (hud, monitor, g): (Res<Hud>, Res<Monitor>, Res<Gallery>),
-    (round, versions): (Option<Res<Round>>, Res<News>),
+    (round, versions, left): (Option<Res<Round>>, Res<News>, Res<Unfinished>),
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
     mut last: Local<(Option<Screen>, bool, u8)>,
@@ -771,6 +788,7 @@ fn pages(
         || g.is_changed()
         || live
         || (matches!(s, Screen::Title | Screen::Settings) && versions.is_changed())
+        || (s == Screen::Home && left.is_changed())
         || round_new)
     {
         return;
@@ -795,6 +813,7 @@ fn pages(
         monitor: &monitor,
         g: &g,
         news: &versions,
+        open: left.open().map(|k| &**k),
     };
     let build: fn(&mut Kids, &Ctx) = match s {
         Screen::Loading => menus::loading,
@@ -852,11 +871,14 @@ fn serve(
     mut sounds: MessageWriter<Play>,
     mut exit: MessageWriter<AppExit>,
     mut fire: MessageWriter<crate::sensor::Fire>,
-    (mut focus, pads, news): (ResMut<Focus>, Res<Pads>, Res<News>),
+    (mut focus, pads, news, mut left): (ResMut<Focus>, Res<Pads>, Res<News>, ResMut<Unfinished>),
     (time, mut came): (Res<Time<Real>>, Local<f32>),
 ) {
     if screen.is_changed() {
         *came = time.elapsed_secs();
+        if desk.sure == Some(ROUND) {
+            desk.sure = None;
+        }
     }
     for Tapped(tap) in taps.read().copied() {
         // It stands where the last card had its button: a second press there must not skip the results.
@@ -1163,6 +1185,25 @@ fn serve(
                 });
                 go(Screen::Play);
             }
+            Tap::CarryOn => {
+                sound = "ui_go";
+                if let Some(k) = left.open().cloned()
+                    && let Some(plan) = k.plan(&book)
+                {
+                    commands.insert_resource(plan);
+                    commands.insert_resource(Resume(k));
+                    go(Screen::Play);
+                }
+            }
+            Tap::LeaveIt => {
+                sound = "ui_back";
+                // Asked once more, for it does not come back.
+                if desk.sure == Some(ROUND) {
+                    (desk.sure, left.0, focus.tap) = (None, None, Some(Tap::Go(Screen::Who)));
+                } else {
+                    desk.sure = Some(ROUND);
+                }
+            }
             Tap::Lesson => {
                 sound = "ui_go";
                 commands.insert_resource(Plan {
@@ -1349,10 +1390,11 @@ fn toasts(
     mut notes: Query<(Entity, &mut Note, &mut UiTransform)>,
     time: Res<Time<Real>>,
     mut sounds: MessageWriter<Play>,
-    mut queue: Local<Vec<Toast>>,
+    mut waiting: ResMut<Waiting>,
     (game, hud): (Option<Res<Game>>, Res<Hud>),
 ) {
-    news.read().for_each(|n| add_toast(&mut queue, n.clone()));
+    let queue = &mut waiting.0;
+    news.read().for_each(|n| add_toast(queue, n.clone()));
     let play = *screen.get() == Screen::Play;
     let over = play && game.as_ref().is_some_and(|g| g.stage == Stage::HoleOver);
     // The card of a hole goes with it, and nothing stands over the picture between two holes.

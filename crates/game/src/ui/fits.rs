@@ -39,7 +39,7 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     app.add_plugins(
         plugins
             .set(AssetPlugin { file_path: crate::bundle::folder(), ..default() })
-            .set(WindowPlugin { primary_window: None, ..default() })
+            .set(WindowPlugin { primary_window: None, exit_condition: bevy::window::ExitCondition::DontExit, ..default() })
             .set(RenderPlugin { render_creation: none.into(), ..default() })
             .disable::<LogPlugin>(),
     )
@@ -54,6 +54,8 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     .init_resource::<Roster>()
     .init_resource::<Pads>()
     .init_resource::<crate::update::News>()
+    .init_resource::<Waiting>()
+    .init_resource::<crate::play::kept::Unfinished>()
     .init_resource::<Finger>()
     .init_resource::<Focus>()
     .init_resource::<Busy>()
@@ -131,6 +133,7 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
             previews: 3,
             help: None,
             news: false,
+            facts: vec![],
         })
         .collect();
     let seats = players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
@@ -317,6 +320,16 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
             outside(&mut app, size, &format!("{s:?} {tab}"), &mut bad);
         }
     }
+    for (n, sure) in [(1, false), (4, false), (4, true)] {
+        go(&mut app, Loading);
+        (0..2).for_each(|_| app.update());
+        app.insert_resource(Unfinished(Some(crate::play::kept::tests::sample(n).into())));
+        go(&mut app, Home);
+        (0..2).for_each(|_| app.update());
+        app.world_mut().resource_mut::<Desk>().sure = sure.then_some(ROUND);
+        outside(&mut app, size, &format!("Home with a round of {n}, {sure}"), &mut bad);
+    }
+    app.insert_resource(Unfinished::default());
     (1..app.world().resource::<Book>().golfers.len()).for_each(|i| {
         go(&mut app, Golfers);
         app.world_mut().resource_mut::<Desk>().golfer = i;

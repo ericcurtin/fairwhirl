@@ -130,7 +130,7 @@ impl PuttRule {
 }
 
 /// The facts of one hole that the rules need.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HoleFacts {
     pub par: u32,
     pub tee: DVec3,
@@ -152,7 +152,7 @@ pub enum Outcome {
 }
 
 /// One hole in progress.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HolePlay {
     pub facts: HoleFacts,
     pub ball: DVec3,
@@ -172,7 +172,7 @@ pub struct HolePlay {
 }
 
 /// A second place to drop, for the same stroke.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DropZone {
     pub at: DVec3,
     /// This one is past the water.

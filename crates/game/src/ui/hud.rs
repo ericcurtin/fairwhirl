@@ -2279,6 +2279,7 @@ fn over(
         monitor: &monitor,
         g: &g,
         news: &crate::update::News::None,
+        open: None,
     };
     commands.spawn((OverRoot, Top, GlobalZIndex(4), t.area())).with_children(|p| super::course::hole_over(p, &c));
 }

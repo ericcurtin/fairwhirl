@@ -4,6 +4,7 @@
 use crate::{
     app::{Book, Profile, Toast, ToastKind},
     platform::here,
+    play::kept::{self, Kept, Unfinished},
     roster::{self, Device, Roster},
 };
 use bevy::{app::AppExit, platform::collections::HashMap, prelude::*};
@@ -11,7 +12,7 @@ use fairwhirl_content::course::Source;
 use std::{
     path::PathBuf,
     sync::{
-        Mutex,
+        Arc, Mutex,
         mpsc::{Receiver, Sender, channel},
     },
     thread::JoinHandle,
@@ -83,47 +84,57 @@ pub struct StorePlugin {
 
 impl Plugin for StorePlugin {
     fn build(&self, app: &mut App) {
-        let mut dir = if self.keep { folder() } else { None };
-        let today = crate::app::today();
-        let mut found = match &dir {
-            Some(d) => roster::read(d, today),
-            None => roster::read(std::path::Path::new("/nowhere"), today),
-        };
-        if !found.keep {
-            dir = None;
+        open(app, if self.keep { folder() } else { None });
+    }
+}
+
+/// Reads everything there is in the folder and keeps it up to date from now on.
+pub fn open(app: &mut App, mut dir: Option<PathBuf>) {
+    let today = crate::app::today();
+    let mut found = match &dir {
+        Some(d) => roster::read(d, today),
+        None => roster::read(std::path::Path::new("/nowhere"), today),
+    };
+    if !found.keep {
+        dir = None;
+    }
+    shelve(dir.as_deref());
+    let book = Book {
+        courses: fairwhirl_content::courses(),
+        golfers: fairwhirl_content::golfers(),
+        awards: fairwhirl_content::awards::achievements(),
+    };
+    // What a shot earned may have reached the round and not the player.
+    let left = dir.as_ref().and_then(|d| kept::read(d, &book, &mut found.notes));
+    for p in std::iter::once(&mut found.me).chain(&mut found.roster.others) {
+        if !book.golfers.iter().any(|g| g.id == p.golfer) {
+            p.golfer = book.golfers[0].id.clone();
         }
-        shelve(dir.as_deref());
-        let book = Book {
-            courses: fairwhirl_content::courses(),
-            golfers: fairwhirl_content::golfers(),
-            awards: fairwhirl_content::awards::achievements(),
-        };
-        for p in std::iter::once(&mut found.me).chain(&mut found.roster.others) {
-            if !book.golfers.iter().any(|g| g.id == p.golfer) {
-                p.golfer = book.golfers[0].id.clone();
+        if let Some(k) = &left {
+            kept::redo(p, k, &book.awards);
+        }
+        p.progress.roll_over(today);
+        roster::mend(p, &book.courses);
+    }
+    if let Some(d) = dir.clone() {
+        let (tx, rx) = channel();
+        let hand = std::thread::Builder::new().name("saves".into()).spawn(move || write(&d, &rx)).ok();
+        app.insert_resource(Pen { tx: Mutex::new(Some(tx)), hand: Mutex::new(hand) });
+    }
+    app.insert_resource(book)
+        .insert_resource(found.me)
+        .insert_resource(found.roster)
+        .insert_resource(Line(found.line, found.course))
+        .insert_resource(Folder(dir))
+        .insert_resource(Unfinished(left.filter(|k| !k.over).map(Arc::new)))
+        .add_systems(Last, keep);
+    let notes = found.notes;
+    if !notes.is_empty() {
+        app.add_systems(Startup, move |mut t: MessageWriter<Toast>| {
+            for text in &notes {
+                t.write(Toast { kind: ToastKind::Note, title: "Save".into(), text: text.clone() });
             }
-            p.progress.roll_over(today);
-            roster::mend(p, &book.courses);
-        }
-        if let Some(d) = dir.clone() {
-            let (tx, rx) = channel();
-            let hand = std::thread::Builder::new().name("saves".into()).spawn(move || write(&d, &rx)).ok();
-            app.insert_resource(Pen { tx: Mutex::new(Some(tx)), hand: Mutex::new(hand) });
-        }
-        app.insert_resource(book)
-            .insert_resource(found.me)
-            .insert_resource(found.roster)
-            .insert_resource(Line(found.line, found.course))
-            .insert_resource(Folder(dir))
-            .add_systems(Last, keep);
-        let notes = found.notes;
-        if !notes.is_empty() {
-            app.add_systems(Startup, move |mut t: MessageWriter<Toast>| {
-                for text in &notes {
-                    t.write(Toast { kind: ToastKind::Note, title: "Save".into(), text: text.clone() });
-                }
-            });
-        }
+        });
     }
 }
 
@@ -148,6 +159,7 @@ fn shelve(saves: Option<&std::path::Path>) {
 enum Page {
     Player(Box<Profile>),
     Device(Box<Device>),
+    Round(Option<Arc<Kept>>),
 }
 
 /// Files are written on a thread of their own, because waiting for a disk would be seen.
@@ -160,12 +172,17 @@ struct Pen {
 fn write(dir: &std::path::Path, rx: &Receiver<Page>) {
     while let Ok(first) = rx.recv() {
         // Only the newest state of each is worth writing.
-        let (mut people, mut device) = (HashMap::<u64, Box<Profile>>::default(), None);
+        let (mut people, mut device, mut round) = (HashMap::<u64, Box<Profile>>::default(), None, None);
         for page in std::iter::once(first).chain(rx.try_iter()) {
             match page {
                 Page::Player(p) => _ = people.insert(p.id, p),
                 Page::Device(d) => device = Some(d),
+                Page::Round(r) => round = Some(r),
             }
+        }
+        // The round before the players it carries facts for, and gone only when they have them.
+        if let Some(Err(e)) = round.as_ref().and_then(Option::as_deref).map(|k| kept::write(dir, k)) {
+            error!("could not save the round: {e}");
         }
         for p in people.values() {
             if let Err(e) = roster::keep(dir, p) {
@@ -175,6 +192,9 @@ fn write(dir: &std::path::Path, rx: &Receiver<Page>) {
         if let Some(Err(e)) = device.map(|d| roster::keep_device(dir, &d)) {
             error!("could not save the settings: {e}");
         }
+        if matches!(round, Some(None)) {
+            kept::remove(dir);
+        }
     }
 }
 
@@ -182,7 +202,7 @@ fn write(dir: &std::path::Path, rx: &Receiver<Page>) {
 fn keep(
     me: Res<Profile>,
     others: Res<Roster>,
-    line: Res<Line>,
+    (line, left): (Res<Line>, Res<Unfinished>),
     pen: Option<Res<Pen>>,
     time: Res<Time<Real>>,
     mut exit: MessageReader<AppExit>,
@@ -191,7 +211,7 @@ fn keep(
     mut device: Local<Option<Device>>,
 ) {
     let Some(pen) = pen else { return };
-    if due.is_none() && (me.is_changed() || others.is_changed() || line.is_changed()) {
+    if due.is_none() && (me.is_changed() || others.is_changed() || line.is_changed() || left.is_changed()) {
         // The next frame: what was earned survives whatever happens next.
         *due = Some(0.0);
     }
@@ -202,6 +222,9 @@ fn keep(
             *due = None;
             let Ok(tx) = pen.tx.lock() else { return };
             let send = |p| _ = tx.as_ref().map(|t| t.send(p));
+            if left.is_changed() || leaving {
+                send(Page::Round(left.0.clone()));
+            }
             for p in others.all(&me).filter(|p| !p.guest) {
                 if last.get(&p.id) != Some(p) {
                     last.insert(p.id, p.clone());

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+use super::kept::{Resume, Unfinished};
 use super::*;
 use crate::app::{Conditions, Here, PREVIEWS, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
@@ -24,10 +25,36 @@ pub fn begin(
     mut profile: ResMut<Profile>,
     mut roster: ResMut<Roster>,
     monitor: Res<Monitor>,
+    resume: Option<Res<Resume>>,
+    waiting: Option<ResMut<crate::ui::Waiting>>,
+    mut toasts: MessageWriter<Toast>,
     mut count: Local<u64>,
 ) {
     let Some(plan) = plan else { return };
     *count += 1;
+    if let Some(k) = resume.map(|r| r.0.clone()) {
+        let mut players = k.people(&mut profile, &mut roster);
+        let Some(first) = players.first().map(|p| p.who) else { return };
+        roster.turn_to(&mut profile, first);
+        let (with_sensor, mut rule) = (monitor.kind != SensorKind::Off, k.rule);
+        if with_sensor != k.sensor {
+            players.iter_mut().for_each(|p| p.whole = false);
+            let title = if with_sensor { "Real balls from here on" } else { "On screen from here on" }.into();
+            let text = "The round began the other way, so its total is no record.".into();
+            toasts.write(Toast { kind: ToastKind::Note, title, text });
+            if !with_sensor && rule.putting == Putting::Real {
+                rule.putting = Putting::OnScreen;
+            }
+        }
+        if let Some(mut w) = waiting {
+            w.0.extend(k.waiting.iter().cloned());
+        }
+        commands.insert_resource(k.order(plan.course));
+        commands.insert_resource(Round { id: *count, players, turn: 0, hole: k.hole, rule, with_sensor, plan: plan.clone() });
+        commands.remove_resource::<Game>();
+        commands.insert_resource(Hud::default());
+        return;
+    }
     let mut players = Vec::new();
     for seat in &plan.players {
         let Some(p) = roster.edit(&mut profile, seat.who) else { continue };
@@ -49,6 +76,7 @@ pub fn begin(
             previews: PREVIEWS,
             help: None,
             news: false,
+            facts: vec![],
         });
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
@@ -65,7 +93,21 @@ pub fn begin(
     commands.insert_resource(Hud::default());
 }
 
-pub fn leave(mut commands: Commands, round: Option<Res<Round>>, mut profile: ResMut<Profile>, mut roster: ResMut<Roster>) {
+pub fn leave(
+    mut commands: Commands,
+    round: Option<Res<Round>>,
+    mut profile: ResMut<Profile>,
+    mut roster: ResMut<Roster>,
+    mut left: ResMut<Unfinished>,
+) {
+    // The first page tells what was earned, so carrying on does not tell it again.
+    if left.0.as_ref().is_some_and(|k| k.over) {
+        left.0 = None;
+    }
+    if let Some(k) = left.0.as_ref().filter(|k| !k.waiting.is_empty()) {
+        left.0 = Some(Arc::new(super::kept::Kept { waiting: vec![], ..(**k).clone() }));
+    }
+    commands.remove_resource::<Resume>();
     // The menus belong to the first who is not a guest.
     let named = |id: &u64| roster.find(&profile, *id).is_some_and(|p| !p.guest);
     if let Some(id) = round.and_then(|r| r.players.iter().map(|p| p.who).find(named)) {
@@ -75,7 +117,7 @@ pub fn leave(mut commands: Commands, round: Option<Res<Round>>, mut profile: Res
     commands.insert_resource(Hud::default());
 }
 
-fn order(plan: &Plan, hole: usize) -> Order {
+pub fn order(plan: &Plan, hole: usize) -> Order {
     let mut r = Rng::new(plan.seed).fork(hole as u64 + 100);
     let pin = r.below(4);
     let wind = if plan.mode == Mode::Lesson { Vec2::new(0.5, 0.0) } else { wind_for(plan.course, hole, plan.seed) };
@@ -93,6 +135,7 @@ pub fn open_hole(
     book: Res<Book>,
     (profile, roster): (Res<Profile>, Res<Roster>),
     mut hud: ResMut<Hud>,
+    (resume, mut toasts): (Option<Res<Resume>>, MessageWriter<Toast>),
     (mut calm, mut making): (Local<u32>, Local<Option<(Entity, Task<Game>)>>),
 ) {
     let (Some(round), Some(loaded), Some(want)) = (round, loaded, want) else { return };
@@ -113,7 +156,14 @@ pub fn open_hole(
     }
     // How far every club goes takes a phone two frames, so it is worked out while people still come.
     if making.as_ref().is_none_or(|m| m.0 != loaded.root) {
-        *making = Some((loaded.root, make_game(&round, &loaded, &book, &profile, &roster)));
+        let balls = resume.as_ref().and_then(|r| r.0.balls(round.hole, &loaded.map));
+        if balls.as_ref().is_some_and(|b| b.1) {
+            let title = "This hole has changed".into();
+            let text = "The game is a newer one than when you began it. You start this hole again.".into();
+            toasts.write(Toast { kind: ToastKind::Note, title, text });
+        }
+        let balls = balls.map(|b| b.0);
+        *making = Some((loaded.root, make_game(&round, &loaded, &book, &profile, &roster, balls)));
     }
     if *calm < 6 {
         return;
@@ -121,6 +171,7 @@ pub fn open_hole(
     let Some(game) = making.as_mut().and_then(|m| block_on(poll_once(&mut m.1))) else { return };
     (*calm, *making) = (0, None);
     commands.insert_resource(game);
+    commands.remove_resource::<Resume>();
 }
 
 /// So long may a hole take before nobody believes in it any more, in seconds. Without a graphics driver it takes minutes.
@@ -153,7 +204,14 @@ pub fn give_up(
     }
 }
 
-fn make_game(round: &Round, loaded: &Loaded, book: &Book, profile: &Profile, roster: &Roster) -> Task<Game> {
+fn make_game(
+    round: &Round,
+    loaded: &Loaded,
+    book: &Book,
+    profile: &Profile,
+    roster: &Roster,
+    balls: Option<Vec<(HolePlay, bool)>>,
+) -> Task<Game> {
     let map = loaded.map.clone();
     let course = &book.courses[round.plan.course];
     // For the caddie's advice only, from the player's own shots: a real shot is never changed.
@@ -164,7 +222,8 @@ fn make_game(round: &Round, loaded: &Loaded, book: &Book, profile: &Profile, ros
     let skills: Vec<_> =
         owners.map(|(p, who)| book.golfer(&p.golfer).skill(who.map_or(1, |o| o.progress.golfer_level(&p.golfer)))).collect();
     let wind = DVec2::new(loaded.order.wind.x as f64, loaded.order.wind.y as f64);
-    let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5);
+    let hit: u32 = balls.iter().flatten().map(|b| b.0.strokes).sum();
+    let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5 + hit as u64 * 100_003);
     let tees: Vec<_> = round.players.iter().map(|p| p.tees).collect();
     let air = Air::at(course.altitude, course.celsius, wind);
     let conditions = round.with_sensor.then_some(profile.settings.conditions);
@@ -174,6 +233,9 @@ fn make_game(round: &Round, loaded: &Loaded, book: &Book, profile: &Profile, ros
             None => Bag::new(skill),
         });
         let mut game = Game::new(map, bags.collect(), &tees, air, rng);
+        if let Some(balls) = balls {
+            game.go_on(balls);
+        }
         match conditions {
             Some(c) => game.prepare(&c, wind),
             None => game.plan_ahead(),
@@ -240,6 +302,13 @@ impl Game {
         }
     }
 
+    /// A hole that was begun before the game ended. Nobody flies over it again.
+    fn go_on(&mut self, balls: Vec<(HolePlay, bool)>) {
+        self.booked = balls.iter().map(|b| b.0.finished.map(|_| Gain::default())).collect();
+        (self.plays, self.clean) = balls.into_iter().unzip();
+        self.clock = 99.0;
+    }
+
     /// Power that should reach the target with the chosen club.
     pub fn guide(&self, turn: usize) -> f64 {
         guide(self, self.play(turn), turn)
@@ -264,6 +333,10 @@ impl Game {
     fn plan_ahead(&mut self) {
         let Some(turn) = self.up_next() else { return };
         let play = &self.plays[turn];
+        // A round that goes on may do so with a putt, and that needs no plan.
+        if play.lie == Surface::Green {
+            return;
+        }
         let p = bot::plan(&self.map, play.ball, play.lie, self.bag(turn), self.air, false);
         (self.club, self.heading) = (p.club, p.heading);
         self.advice = Some(p);
@@ -1144,7 +1217,7 @@ fn hole_over(g: &mut Game, round: &Round, moments: &mut MessageWriter<Moment>) {
 }
 
 fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, book: &Book, next: &mut NextState<Screen>) {
-    round.players.iter_mut().for_each(|p| p.news = false);
+    round.players.iter_mut().for_each(|p| (p.news, p.facts) = (false, vec![]));
     let course = &book.courses[round.plan.course];
     let played = round.players[0].card.holes.len();
     if played < round.plan.holes {
@@ -1433,6 +1506,7 @@ mod tests {
             previews: PREVIEWS,
             help: None,
             news: false,
+            facts: vec![],
         };
         let rule = me.settings.rule;
         app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, rule, with_sensor: sensor, plan });
