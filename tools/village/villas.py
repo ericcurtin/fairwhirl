@@ -84,7 +84,8 @@ def villa(g, wings, mat, shakes=False, sh="green", base="rubble", pitch=.40, oe=
                         if not tall and sh: o["sh"] = sh
                         ops.append(o)
             with g.push(M):
-                (panes if g.far else lambda g, L, h, o, m: wall(g, L, 0, h, o, m))(g, L, h, [dict(o) for o in ops], m); g.quad((0, -.05, -4), (L, -.05, -4), (L, -.05, .1), (0, -.05, .1), base); g.quad((0, -.05, .1), (L, -.05, .1), (L, 0, .14), (0, 0, .14), base)
+                (panes if g.far else lambda g, L, h, o, m: wall(g, L, 0, h, o, m))(g, L, h, [dict(o) for o in ops], m); g.quad((0, -.05, -4), (L, -.05, -4), (L, -.05, .1), (0, -.05, .1), base)
+                if not g.far: g.quad((0, -.05, .1), (L, -.05, .1), (L, 0, .14), (0, 0, .14), base)
         w["top"] = cover(g, x0, y0, x1, y1, h, w.get("roof", "hip"), w.get("pitch", pitch), oe, shakes, m)
 
 def stack(g, x, y, top, w=1.3, d=.9, mat="rubble", z0=0):
@@ -176,6 +177,7 @@ def distant(polys):
     """The atlas of far houses has no shakes: boards in grey stand for them."""
     out = []
     for p, uv, m, nn in polys:
+        if Geo.normal(p).z < -.7: continue              # undersides
         if m == "shakes":
             u = [q[0] for q in uv]; v = [q[1] for q in uv]; a, b = min(u), max(u) - min(u); c, d = min(v), max(v) - min(v)
             pl = [(P, (x - a, (y - c) * (2 if d > 2 else 1) / max(d, 1e-6)), nn and nn[i]) for i, (P, (x, y)) in enumerate(zip(p, uv))]
