@@ -21,6 +21,8 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Juno has moves of her own.** She proves where the ball lies, needs a bigger error bar, does sums in the air and reads a green with her putter as a spirit level. Crappy blows the whistle over his own long shots.
 
+**Auto-putt with a launch monitor.** Whoever hits real balls now starts with auto-putt: the hole ends on the green and the putts are added by the distance to the hole. On the screen everybody still putts. Both can be changed for each player and stay as chosen.
+
 **Rounds are kept.** If the game is closed in the middle of a round, also by the phone, the first page offers to carry on, ball for ball.
 
 **Real putts roll differently.** With a launch monitor a putt now slides before it rolls, as measured putts do, so most of them stop shorter than before: the old way was too kind. The length no longer jumps with a small change of spin. Putts on screen are as before.
