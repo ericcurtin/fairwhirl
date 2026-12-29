@@ -109,13 +109,7 @@ fn struck(club: Club, i: usize) -> crate::app::Struck {
         ball_speed: 74.0,
         launch: 12.0,
         spin: 2800.0,
-        axis: 4.0,
-        direction: 20.0,
-        descent: Some(40.0),
         club_speed: Some(50.0),
-        path: None,
-        face: None,
-        apex: 30.0,
         measured: None,
         all: default(),
     };

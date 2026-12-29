@@ -1291,13 +1291,7 @@ fn run(
                             ball_speed: 55.0,
                             launch: 16.0,
                             spin: 5000.0,
-                            axis: 0.0,
-                            direction: 0.0,
-                            descent: Some(45.0),
                             club_speed: None,
-                            path: None,
-                            face: None,
-                            apex: 27.0,
                             measured: None,
                             all: default(),
                         };
