@@ -66,6 +66,8 @@ impl Kit {
 }
 
 fn manifest(version: &str) -> String {
+    // What the game asks for comes a moment later: a phone that is held upright would turn its picture and back.
+    let held = if util::upright() { "unspecified" } else { "sensorLandscape" };
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{ID}"
@@ -85,7 +87,7 @@ fn manifest(version: &str) -> String {
     <!-- Lets the tools of a developer see where the time goes. -->
     <profileable android:shell="true" />
     <activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask"
-        android:screenOrientation="sensorLandscape" android:resizeableActivity="false"
+        android:screenOrientation="{held}" android:resizeableActivity="false"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|locale|mcc|mnc|touchscreen|colorMode|fontWeightAdjustment">
       <meta-data android:name="android.app.lib_name" android:value="fairwhirl" />
       <!-- Keeps the picture of the system until the game has drawn its own, see splash.rs. -->
@@ -179,6 +181,9 @@ fn library(kit: &Kit, profile: &str) -> Result<PathBuf> {
     c.env(format!("CARGO_TARGET_{up}_LINKER"), &kit.clang);
     c.env(format!("CC_{}", TARGET.replace('-', "_")), &kit.clang).env(format!("AR_{}", TARGET.replace('-', "_")), &kit.ar);
     c.args(["build", "--locked", "-p", "fairwhirl", "--example", "fairwhirl", "--features", "android"]);
+    if util::upright() {
+        c.args(["--features", "upright"]);
+    }
     run(c.args(["--target", TARGET, "--profile", profile]))?;
     let dir = util::target_dir()?.join(TARGET).join(if profile == "dev" { "debug" } else { profile });
     Ok(dir.join("examples/libfairwhirl.so"))

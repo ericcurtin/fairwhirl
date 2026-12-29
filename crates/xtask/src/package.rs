@@ -128,7 +128,8 @@ fn plist(os: Os, version: &str) -> String {
         t += &raw("LSRequiresIPhoneOS", "<true/>");
         t += &raw("UIDeviceFamily", "<array><integer>1</integer><integer>2</integer></array>");
         t += &raw("UIRequiredDeviceCapabilities", "<array><string>arm64</string><string>metal</string></array>");
-        t += &raw("UISupportedInterfaceOrientations", &format!("<array>{wide}</array>"));
+        let tall = if util::upright() { "<string>UIInterfaceOrientationPortrait</string>" } else { "" };
+        t += &raw("UISupportedInterfaceOrientations", &format!("<array>{tall}{wide}</array>"));
         t += &raw("UIRequiresFullScreen", "<true/>");
         t += &raw("UIStatusBarHidden", "<true/>");
         t += &raw("UILaunchScreen", "<dict/>");

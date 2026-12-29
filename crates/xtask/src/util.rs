@@ -106,3 +106,11 @@ pub fn zipped(name: &str, bytes: &[u8]) -> SimpleFileOptions {
         o.compression_method(CompressionMethod::Deflated).compression_level(Some(9))
     }
 }
+
+/// Whether phones are held upright in the game that is packed: the feature `upright` of the game, as it is set there or,
+/// to try it, with FAIRWHIRL_UPRIGHT.
+pub fn upright() -> bool {
+    let own = std::fs::read_to_string(root().join("crates/game/Cargo.toml")).unwrap_or_default();
+    let usual = own.split("\ndefault = [").nth(1).and_then(|s| s.split(']').next()).is_some_and(|s| s.contains("\"upright\""));
+    usual || std::env::var_os("FAIRWHIRL_UPRIGHT").is_some_and(|v| !v.is_empty())
+}
