@@ -5,7 +5,7 @@ from common import OUT
 from sources import HERE, OWN, credit
 
 # Bark scans from Poly Haven, by the name of the picture.
-BARK = {"silver": "bark_willow", "darkpine": "pine_bark"}
+BARK = {"silver": "bark_willow", "darkpine": "pine_bark", "greyplate": "pine_bark", "peel": "japanese_camphor_bark", "boot": "palm_tree_bark", "blackbark": "jolcham_oak_bark_01"}
 
 
 def main():
@@ -13,7 +13,7 @@ def main():
     files = {f"plants/{n}.glb": ("west_plants.py", []) for n in J}
     files |= {f"plants/tex/{i['species']}_leaves.png": ("west_cards.py", []) for i in J.values()}
     files |= {f"plants/tex/{b}_bark_{k}.jpg": ("west_plants.py", [f"ph:{s}"]) for b, s in BARK.items() for k in "cn"}
-    files |= {f"plants/impostors_west{k}.png": ("west_impostors.py", []) for k in ("", "_n")}
+    files |= {f"plants/impostors_{s}{k}.png": ("west_impostors.py", []) for s in ("west", "dry") for k in ("", "_n")}
     o = ["# SPDX-License-Identifier: Apache-2.0", "# Written by tools/nature/west_sources.py. Everything here is CC0-1.0."]
     for p, (by, refs) in sorted(files.items()):
         assert os.path.exists(f"{OUT}/{p}"), p

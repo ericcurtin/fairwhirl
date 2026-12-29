@@ -2,7 +2,7 @@
 //! Trees far away: one mesh of cards that turn to the camera, with pictures
 //! of every tree from two sides. Close trees are real models.
 
-use super::{cards_n1, cards_n1b, cards_n2, cards_west, plants::unseen_early};
+use super::{cards_dry, cards_n1, cards_n1b, cards_n2, cards_west, plants::unseen_early};
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::NoAutoAabb},
@@ -86,12 +86,13 @@ const CARDS: [(&str, f32, f32); 30] = [
 ];
 
 /// Picture files, each with its list of plants.
-const SHEETS: [(&str, &[(&str, f32, f32)]); 5] = [
+const SHEETS: [(&str, &[(&str, f32, f32)]); 6] = [
     ("impostors", &CARDS),
     ("impostors_n1", &cards_n1::CARDS),
     ("impostors_n2", &cards_n2::CARDS),
     ("impostors_west", &cards_west::CARDS),
     ("impostors_n1b", &cards_n1b::CARDS),
+    ("impostors_dry", &cards_dry::CARDS),
 ];
 
 /// A picture and the size of what it shows.
@@ -314,7 +315,20 @@ mod tests {
         assert_eq!(card("bush_b").unwrap().cell, 58);
         assert_eq!(card("reeds_a"), None);
         // Without one a tree is a model as far as one can see: 287 alders cost a phone 265 thousand corners.
-        for n in ["alder_a", "beech_a", "thorn_a", "scotspine_a", "windcypress_a", "coastpine_a", "aspen_a", "maplered_a"] {
+        for n in [
+            "alder_a",
+            "beech_a",
+            "thorn_a",
+            "scotspine_a",
+            "windcypress_a",
+            "coastpine_a",
+            "aspen_a",
+            "maplered_a",
+            "mesquite_a",
+            "greypine_a",
+            "eucalyptus_a",
+            "cabbagepalm_a",
+        ] {
             assert!(card(n).is_some(), "{n}");
         }
         let mut w = Sheet::default();

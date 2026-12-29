@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Everything you see of a hole: land, water, sky, plants and props.
 
+mod cards_dry;
 mod cards_n1;
 mod cards_n1b;
 mod cards_n2;

@@ -471,6 +471,13 @@ pub enum Kind {
     CoastPine,
     CoastScrub,
     IcePlant,
+    /// Tall straight palm with a round head, for warm lowlands and pools in the desert.
+    CabbagePalm,
+    /// Crooked, open pine of dry cliffs.
+    GreyPine,
+    Eucalyptus,
+    Creosote,
+    Mesquite,
 }
 
 /// The parts of a plant the ball can hit, metres at scale 1.
@@ -493,7 +500,7 @@ impl Build {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 61] = [
+    pub const ALL: [Kind; 66] = [
         Kind::Pine,
         Kind::Cypress,
         Kind::Olive,
@@ -555,6 +562,11 @@ impl Kind {
         Kind::CoastPine,
         Kind::CoastScrub,
         Kind::IcePlant,
+        Kind::CabbagePalm,
+        Kind::GreyPine,
+        Kind::Eucalyptus,
+        Kind::Creosote,
+        Kind::Mesquite,
     ];
     pub fn build(self) -> Build {
         let b = |height, crown, base, trunk, leaves| Build { height, crown, base, trunk, leaves };
@@ -620,6 +632,11 @@ impl Kind {
             Kind::CoastPine => b(22.0, 4.8, 9.5, 0.4, 0.8),
             Kind::CoastScrub => b(1.3, 1.5, 0.0, 0.0, 0.6),
             Kind::IcePlant => b(0.35, 1.5, 0.0, 0.0, 0.05),
+            Kind::CabbagePalm => b(11.0, 2.4, 8.2, 0.2, 0.5),
+            Kind::GreyPine => b(11.0, 5.4, 4.2, 0.32, 0.6),
+            Kind::Eucalyptus => b(28.0, 6.0, 11.0, 0.55, 0.5),
+            Kind::Creosote => b(1.5, 1.2, 0.0, 0.0, 0.3),
+            Kind::Mesquite => b(6.3, 4.4, 1.3, 0.24, 0.6),
         }
     }
     pub fn is_tree(self) -> bool {
@@ -693,6 +710,11 @@ impl Kind {
             Kind::CoastPine => "coastpine",
             Kind::CoastScrub => "coastscrub",
             Kind::IcePlant => "iceplant",
+            Kind::CabbagePalm => "cabbagepalm",
+            Kind::GreyPine => "greypine",
+            Kind::Eucalyptus => "eucalyptus",
+            Kind::Creosote => "creosote",
+            Kind::Mesquite => "mesquite",
         }
     }
     /// The kind that a course calls by this name, and its shape where a letter asks for one: `oak`, `oak_b`.
