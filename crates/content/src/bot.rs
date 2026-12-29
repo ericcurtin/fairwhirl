@@ -5,10 +5,10 @@ use crate::{shape::sq, terrain::HoleMap};
 use alloc::{vec, vec::Vec};
 use fairwhirl_core::{
     Air, Club, Ground, Launch, Phase, Rng, Sim, Surface,
-    flight::yardage,
+    flight::{Turf, yardage},
     ground::Lies,
     round::{HolePlay, HoleResult, PuttRule},
-    swing::{Assist, Intent, ShotKind, Situation, Skill, Stance, Strike, resolve},
+    swing::{Assist, Contact, Intent, LONG_PUTT, ShotKind, Situation, Skill, Stance, Strike, putt_power, putt_speed, resolve},
 };
 use glam::{DVec2, DVec3};
 
@@ -209,6 +209,47 @@ pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air, full:
     best.1
 }
 
+/// The line and the power of a putt that would go in, or as near as can be: rolled a few times and put right each time.
+/// It is meant to go a little past.
+pub fn putt(map: &HoleMap, ball: DVec3, turf: Turf) -> Plan {
+    let at = DVec2::new(ball.x, ball.z);
+    let left = at.distance(map.pin);
+    let straight = heading(ball, map.pin);
+    let past = 0.25 + left * 0.02;
+    let (mut turn, mut far) = (0.0f64, left + past);
+    let mut best = (f64::MAX, Plan { club: Club::Putter, power: putt_power(far), heading: straight, target: ball });
+    for _ in 0..9 {
+        let power = putt_power(far).clamp(0.02, 1.0);
+        let l = Launch { speed: putt_speed(power * power * LONG_PUTT), ..Default::default() };
+        let mut sim = Sim::new(ball, l, straight + turn, Air { wind: DVec2::ZERO, ..Air::default() }, Some(map.pin));
+        sim.turf = turf;
+        // Where it passes the hole, seen along the straight line, or how short it stays.
+        let (on, side) =
+            (DVec2::new(libm::sin(straight), -libm::cos(straight)), DVec2::new(libm::cos(straight), libm::sin(straight)));
+        let mut miss = None;
+        while !sim.ball.phase.done() {
+            sim.step(map, &mut |_| {});
+            let p = DVec2::new(sim.ball.pos.x, sim.ball.pos.z) - at;
+            if miss.is_none() && p.dot(on) >= left {
+                miss = Some(p.dot(side));
+            }
+        }
+        let end = DVec2::new(sim.ball.pos.x, sim.ball.pos.z);
+        let plan = Plan { club: Club::Putter, power, heading: straight + turn, target: sim.ball.pos };
+        if sim.ball.phase == Phase::Holed {
+            return plan;
+        }
+        let off = end.distance(map.pin);
+        if off < best.0 {
+            best = (off, plan);
+        }
+        let along = (end - at).dot(on);
+        turn -= libm::atan2(miss.unwrap_or((end - at).dot(side)), left.max(0.3)) * 0.9;
+        far = (far + (left + past - along) * 0.8).clamp(0.1, LONG_PUTT * 1.2);
+    }
+    best.1
+}
+
 /// The launch of a clean swing with no luck involved.
 pub fn expected(club: Club, power: f64, lie: Surface, skill: Skill, stance: Stance) -> Launch {
     let steady = Skill { control: 1.0, ..skill };
@@ -267,21 +308,41 @@ fn spin(sim: &mut Sim, map: &HoleMap, hands: Hands, rng: &mut Rng) {
     sim.turn(push);
 }
 
-pub fn play_with(
+/// One shot of a computer player: what was meant, and what became of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Swing {
+    pub plan: Plan,
+    pub strike: Strike,
+    pub launch: Launch,
+    pub contact: Contact,
+}
+
+/// The next shot from where the ball lies. `form` is 0 for a hacker and 1 for a tour player; below 0, down to -2, for
+/// somebody who has only begun.
+#[allow(clippy::too_many_arguments)]
+pub fn swing(
     map: &HoleMap,
-    tee: usize,
+    play: &HolePlay,
     bag: &Bag,
     (form, hands): (f64, Hands),
     air: Air,
+    turf: Turf,
     rule: PuttRule,
     rng: &mut Rng,
-) -> HoleResult {
-    let mut play = HolePlay::new(map.facts_from(tee));
-    let loose = 1.0 - form.clamp(0.0, 1.0);
-    while play.finished.is_none() {
-        let p = plan(map, play.ball, play.lie, bag, air, false);
+) -> Swing {
+    let loose = 1.0 - form.clamp(-2.0, 1.0);
+    let putts = play.lie == Surface::Green && rule.putting.played_by_hand();
+    let mut p = if putts { putt(map, play.ball, turf) } else { plan(map, play.ball, play.lie, bag, air, false) };
+    let strike = if putts {
+        // The slope is seen, but not all of it, and the pace is a feeling.
+        let straight = heading(play.ball, map.pin);
+        let bends = p.heading - straight;
+        p.heading = straight + bends * (1.0 + rng.normal() * 0.14 * loose) + rng.normal() * f64::to_radians(0.25 + 0.75 * loose);
+        let far = p.power * p.power * (1.0 + rng.normal() * (0.035 + 0.075 * loose));
+        Strike { power: libm::sqrt(far.max(0.0004)).min(1.0), tempo: 0.0, line: 0.0, bend: 0.0, boost: 0.0 }
+    } else {
         let off = p.power * (1.0 + rng.normal() * (0.012 + 0.05 * loose));
-        let strike = Strike {
+        Strike {
             // Going on to the end is easy, stopping before it is not.
             power: if p.power > 0.99 { 1.0 } else { off.clamp(0.02, 1.0) },
             tempo: rng.normal() * 0.6 * loose,
@@ -292,24 +353,130 @@ pub fn play_with(
                 Hands::Boost if p.club == Club::Driver => 1.0,
                 _ => 0.0,
             },
-        };
-        let sit = Situation {
-            club: p.club,
-            lie: play.lie,
-            stance: stance(map, play.ball, p.heading),
-            skill: bag.skill,
-            intent: Intent::default(),
-            assist: Assist::Standard,
-            kind: ShotKind::Full,
-        };
-        let (l, _) = resolve(&strike, &sit, rng);
-        let mut sim = Sim::new(play.ball, l, p.heading, air, Some(map.pin));
-        if p.club != Club::Putter {
-            sim.twist = strike.spare();
+        }
+    };
+    let sit = Situation {
+        club: p.club,
+        lie: play.lie,
+        stance: stance(map, play.ball, p.heading),
+        skill: bag.skill,
+        intent: Intent::default(),
+        assist: Assist::Standard,
+        kind: ShotKind::Full,
+    };
+    let (launch, contact) = resolve(&strike, &sit, rng);
+    Swing { plan: p, strike, launch, contact }
+}
+
+pub fn play_with(
+    map: &HoleMap,
+    tee: usize,
+    bag: &Bag,
+    (form, hands): (f64, Hands),
+    air: Air,
+    rule: PuttRule,
+    rng: &mut Rng,
+) -> HoleResult {
+    let mut play = HolePlay::new(map.facts_from(tee));
+    while play.finished.is_none() {
+        let s = swing(map, &play, bag, (form, hands), air, Turf::default(), rule, rng);
+        let mut sim = Sim::new(play.ball, s.launch, s.plan.heading, air, Some(map.pin));
+        if s.plan.club != Club::Putter {
+            sim.twist = s.strike.spare();
             spin(&mut sim, map, hands, rng);
         }
         sim.finish(map);
-        play.apply(&sim, p.club, &l, p.heading, map, rule);
+        play.apply(&sim, s.plan.club, &s.launch, s.plan.heading, map, rule);
     }
     play.result(rule.putting)
+}
+
+#[cfg(all(test, feature = "std"))]
+mod strength {
+    use super::*;
+
+    /// How a computer golfer scores at each form. For whoever plans a rival.
+    #[test]
+    #[ignore = "prints a table"]
+    fn scores_by_form() {
+        let c = &crate::courses()[0];
+        let maps: Vec<_> = (0..18).map(|i| HoleMap::new(&c.holes[i], crate::hole_seed(c, i), 1)).collect();
+        let jobs: Vec<_> =
+            crate::golfers().into_iter().flat_map(|g| [1, 10, 20].map(|l| (g.id.clone(), l, g.skill(l)))).collect();
+        std::thread::scope(|s| {
+            for (id, level, skill) in jobs {
+                let maps = &maps;
+                s.spawn(move || {
+                    let bag = Bag::new(skill);
+                    let mut line = std::format!("FORM {id:8} level {level:2}:");
+                    for form in [-2.0, -1.0, 0.0, 0.5, 1.0] {
+                        let (n, mut all, mut worst) = (4, std::vec![], 0);
+                        let t = std::time::Instant::now();
+                        for r in 0..n {
+                            let mut sum = 0;
+                            for (i, m) in maps.iter().enumerate() {
+                                let mut rng = Rng::new(r * 977 + i as u64 * 31 + 5);
+                                let rule = PuttRule { putting: fairwhirl_core::round::Putting::OnScreen, ..Default::default() };
+                                let h = play_from(m, 0, &bag, form, Air::default(), rule, &mut rng);
+                                sum += h.score as i32 - h.par as i32;
+                                worst = worst.max(h.score);
+                            }
+                            all.push(sum as f64);
+                        }
+                        let mean = all.iter().sum::<f64>() / n as f64;
+                        let sd = (all.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n as f64).sqrt();
+                        line += &std::format!(
+                            "  {form:.2}: {mean:+5.1} +-{sd:3.1} ({:.2} s a hole)",
+                            t.elapsed().as_secs_f64() / (n as f64 * 18.0)
+                        );
+                    }
+                    std::println!("{line}");
+                });
+            }
+        });
+    }
+
+    /// Of forty putts from each distance, how many go in, and how many it takes.
+    #[test]
+    fn he_putts_like_a_person() {
+        let c = &crate::courses()[0];
+        let maps: Vec<_> = [0usize, 4, 8, 13].iter().map(|i| HoleMap::new(&c.holes[*i], crate::hole_seed(c, *i), 1)).collect();
+        let bag = Bag::new(crate::golfers()[0].skill(10));
+        let rule = PuttRule { putting: fairwhirl_core::round::Putting::OnScreen, ..Default::default() };
+        let mut table = vec![];
+        for form in [1.0, 0.0, -2.0] {
+            let mut line = vec![];
+            for far in [1.0f64, 2.0, 4.0, 8.0, 14.0] {
+                let (mut one, mut all, mut n) = (0, 0, 0);
+                for k in 0..40u64 {
+                    let map = &maps[k as usize % maps.len()];
+                    let at = map.pin + DVec2::from_angle(k as f64 * 2.4) * far;
+                    if map.surface(at.x, at.y) != Surface::Green {
+                        continue;
+                    }
+                    let mut play = HolePlay::new(map.facts());
+                    (play.ball, play.lie) = (DVec3::new(at.x, map.height(at.x, at.y), at.y), Surface::Green);
+                    let mut rng = Rng::new(k * 31 + 7);
+                    while play.finished.is_none() {
+                        let s = swing(map, &play, &bag, (form, Hands::Calm), Air::default(), Turf::default(), rule, &mut rng);
+                        let mut sim = Sim::new(play.ball, s.launch, s.plan.heading, Air::default(), Some(map.pin));
+                        sim.finish(map);
+                        play.apply(&sim, s.plan.club, &s.launch, s.plan.heading, map, rule);
+                    }
+                    n += 1;
+                    one += (play.strokes == 1) as u32;
+                    all += play.strokes;
+                }
+                line.push((one as f64 / n as f64, all as f64 / n as f64));
+            }
+            std::println!(
+                "PUTTS form {form:4.1}: {}",
+                line.iter().map(|l| std::format!("{:3.0} % {:.2}   ", l.0 * 100.0, l.1)).collect::<std::string::String>()
+            );
+            table.push(line);
+        }
+        assert!(table[0][0].0 > 0.85 && table[0][4].1 < 2.3, "a tour player putts like that: {:?}", table[0]);
+        assert!(table.windows(2).all(|w| w[0][2].1 < w[1][2].1), "better form, fewer putts");
+        assert!(table[2][4].1 < 4.5, "nobody putts for ever: {:?}", table[2]);
+    }
 }
