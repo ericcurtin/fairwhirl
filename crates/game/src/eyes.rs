@@ -9,7 +9,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use fairwhirl_content::HoleMap;
-use fairwhirl_core::{Ground, bests::Size};
+use fairwhirl_core::{Club, Ground, bests::Size};
 use std::{sync::Mutex, time::Instant};
 
 /// Eyes of somebody who stands, metres above the ground, and how far behind the ball: a real shot, and a putt.
@@ -437,7 +437,9 @@ pub fn comes(g: &Game, round: &Round) -> bool {
 /// How long the picture stays with a ball that has stopped, and with the golfer after it.
 pub fn stay(g: &Game, round: &Round) -> f32 {
     let strong = matches!(g.feeling, Feeling::Thrilled | Feeling::Furious);
-    if strong && g.play(round.turn).finished.is_none() { LOOK + 2.6 } else { 1.6 }
+    // Time to read the numbers from where the ball was hit. The next ball cuts it short.
+    let read: f32 = if g.live.as_ref().is_some_and(|l| l.measured.is_some() && l.club != Club::Putter) { 4.5 } else { 1.6 };
+    if strong && g.play(round.turn).finished.is_none() { read.max(LOOK + 2.6) } else { read }
 }
 
 /// When a script sent a shot, to tell how long it takes until something moves.
@@ -480,7 +482,7 @@ mod tests {
     use super::*;
     use crate::play::Live;
     use fairwhirl_content::{courses, hole_seed};
-    use fairwhirl_core::{Air, Club, Rng, Sim};
+    use fairwhirl_core::{Air, Rng, Sim};
 
     const WIDE: f32 = 16.0 / 9.0;
 

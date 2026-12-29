@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What you see during a round. Built once, then every part follows [`Hud`].
 
-use super::{Ctx, Desk, Style, Tap, Tapped, Theme, draw::Icon, gallery::Gallery, kit::*};
+use super::{
+    Ctx, Desk, Style, Tap, Tapped, Theme,
+    draw::Icon,
+    gallery::Gallery,
+    kit::*,
+    numbers::{ABOUT, MISSING, bare, label, say, sided},
+};
 use crate::{
     app::{Act, Book, CREW, Hud, MeterSide, Mode, Monitor, Profile, Round, Scheme, Screen, SensorKind, Stage},
     insets::Insets,
@@ -10,7 +16,7 @@ use crate::{
 };
 use bevy::prelude::{State, *};
 use fairwhirl_core::{
-    Club, Surface,
+    Club, Shown, Surface, Value,
     bests::Size,
     round::{Outcome, par_text},
     swing::{Contact, ShotKind},
@@ -1605,7 +1611,7 @@ fn result_tall(p: &mut Kids, t: &Theme, low: f32, cells: impl Fn(&mut Kids, &[Nu
             .with_children(|p| cells(p, &NUMBERS[..4], wide * 0.25, 38.0 * own, 15.0 * own));
         p.spawn((col(5.0), When(|s| s.h.stage == Stage::Rest))).with_children(|p| {
             cells(p, &NUMBERS[4..8], wide * 0.25, 30.0 * own, 14.0 * own);
-            cells(p, &NUMBERS[8..12], wide * 0.25, 30.0 * own, 14.0 * own);
+            cells(p, &NUMBERS[8..], wide * 0.25, 30.0 * own, 14.0 * own);
         });
     });
 }
@@ -1620,6 +1626,7 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             Node { padding: UiRect::axes(px(6), px(3)), border_radius: round(20.0), ..row(0.0) },
             BackgroundColor(fade(INK, 0.80)),
             Firm,
+            When(part[0].2),
         ))
         .with_children(|p| {
             for (label, words, on) in part {
@@ -1645,6 +1652,11 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         let node = Node { right: px(right), bottom: px(bottom), align_items: AlignItems::End, ..col(4.0) };
         p.spawn((pinned(node), When(on))).with_children(|p| {
             let wide = if t.small { 140.0 } else { 222.0 } * k;
+            // Before the next ball the smaller ones stand above, for the row below is the ball's.
+            for few in [&NUMBERS[4..8], &NUMBERS[8..]] {
+                p.spawn((row(0.0), When(|s| s.h.stage == Stage::Aim)))
+                    .with_children(|p| cells(p, few, wide * 0.5, size(19.0, 30.0), size(11.5, 14.2)));
+            }
             for two in [&NUMBERS[..2], &NUMBERS[2..4]] {
                 cells(p, two, wide, size(50.0, 80.0), size(16.0, 24.0));
             }
@@ -1655,7 +1667,7 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     // Not over the shoes and the club of a golfer who comes into the picture.
     let alone: fn(&See) -> bool = |s| s.h.stage == Stage::Rest && told(s) && s.r.bare() && s.h.golfer.is_none();
     p.spawn((pinned(Node { width: percent(100), bottom: px(low), align_items: AlignItems::Center, ..col(0.0) }), When(alone)))
-        .with_children(|p| cells(p, &NUMBERS[4..], if t.small { 78.0 } else { 126.0 } * k, size(22.0, 33.0), 14.2 / t.text));
+        .with_children(|p| cells(p, &NUMBERS[4..], if t.small { 84.0 } else { 140.0 } * k, size(22.0, 33.0), 14.2 / t.text));
     let left =
         Node { left: px(edge), bottom: px(low + if t.small { 56.0 } else { 72.0 }), align_items: AlignItems::Start, ..col(6.0) };
     p.spawn((pinned(left), When(after))).with_children(|p| {
@@ -1688,8 +1700,8 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
         let tight = left > 0.0 && t.small;
         let wide = match (tight, t.small) {
             (true, _) => 90.0,
-            (_, true) => 100.0,
-            _ => 112.0,
+            (_, true) => 114.0,
+            _ => 130.0,
         };
         // Past the hole and score on the left, and short of the wind on a small screen.
         let node = Node {
@@ -1701,11 +1713,12 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
             ..col(5.0 * k)
         };
         p.spawn((pinned(node), When(on))).with_children(|p| {
-            for part in [&NUMBERS[..if tight { 6 } else { 7 }], &NUMBERS[7..]].into_iter().take(if tight { 1 } else { 2 }) {
+            for part in [&NUMBERS[..6], &NUMBERS[6..]].into_iter().take(if tight { 1 } else { 2 }) {
                 p.spawn((
                     Node { padding: UiRect::axes(px(6), px(5.0 * k)), border_radius: round(20.0), ..row(0.0) },
                     BackgroundColor(fade(INK, 0.80)),
                     Firm,
+                    When(part[0].2),
                 ))
                 .with_children(|p| {
                     for (name, value, on) in part {
@@ -1738,9 +1751,9 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
 fn numbers_tall(p: &mut Kids, t: &Theme, low: f32) {
     let own = 1.0 / t.text;
     let wide = (t.size.x - 2.0 * t.edge - 12.0) * 0.25;
-    let line = |p: &mut Kids, part: &[Number], on: fn(&See) -> bool| {
+    let line = |p: &mut Kids, part: &[Number]| {
         let n = Node { padding: UiRect::axes(px(6), px(4)), border_radius: round(18.0), ..row(0.0) };
-        p.spawn((n, BackgroundColor(fade(INK, 0.80)), Firm, When(on))).with_children(|p| {
+        p.spawn((n, BackgroundColor(fade(INK, 0.80)), Firm, When(part[0].2))).with_children(|p| {
             for (name, value, on) in part {
                 let n = Node { width: px(wide), align_items: AlignItems::Center, ..col(0.0) };
                 p.spawn((n, When(*on))).with_children(|p| {
@@ -1758,9 +1771,9 @@ fn numbers_tall(p: &mut Kids, t: &Theme, low: f32) {
         told(s) && !s.r.bare() && !feast(s) && (s.h.stage == Stage::Rest || again)
     };
     p.spawn((Told, pinned(place), When(on))).with_children(|p| {
-        line(p, &NUMBERS[..4], |_| true);
-        line(p, &NUMBERS[4..8], |_| true);
-        line(p, &NUMBERS[8..12], |s| s.h.stage == Stage::Rest);
+        line(p, &NUMBERS[..4]);
+        line(p, &NUMBERS[4..8]);
+        p.spawn((row(0.0), When(|s| s.h.stage == Stage::Rest))).with_children(|p| line(p, &NUMBERS[8..]));
         estimated(p, t);
     });
     // The club is put right in the lower part, before the next shot where the meter is otherwise.
@@ -1774,15 +1787,27 @@ fn numbers_tall(p: &mut Kids, t: &Theme, low: f32) {
     }
 }
 
+/// What the two signs among the numbers mean, when they are there.
 fn estimated(p: &mut Kids, t: &Theme) {
+    fn any(s: &See, guess: bool) -> bool {
+        let Some(l) = s.h.last.filter(|l| l.measured.is_some()) else { return false };
+        s.me.settings.numbers.iter().any(|v| match l.all.get(*v) {
+            Some(x) => guess && x.1,
+            None => !guess,
+        })
+    }
     p.spawn((
         Node { padding: UiRect::axes(px(10), px(2)), border_radius: round(12.0), ..row(0.0) },
         BackgroundColor(fade(INK, 0.80)),
         Firm,
-        When(|s| s.h.last.and_then(|l| l.measured).is_some_and(|m| m.iter().any(|x| *x))),
+        When(|s| any(s, true) || any(s, false)),
     ))
     .with_children(|p| {
-        super::kit::over(p, t, "\u{2248} estimated, not measured", SMALL, Face::Semi, Color::WHITE);
+        live(p, t, SMALL, Face::Semi, Color::WHITE, |s| match (any(s, true), any(s, false)) {
+            (true, true) => format!("{ABOUT} estimated   {MISSING} not measured"),
+            (true, _) => format!("{ABOUT} estimated, not measured"),
+            _ => format!("{MISSING} not measured"),
+        });
     });
 }
 
@@ -1833,68 +1858,43 @@ fn told(s: &See) -> bool {
     s.real() && !s.h.putting && s.h.last.is_some_and(|l| l.measured.is_some() && l.club != Club::Putter)
 }
 
+/// A place for a number: its name with the unit, the value, and whether something stands there.
 type Number = (fn(&See) -> String, fn(&See) -> String, fn(&See) -> bool);
 
-fn sided(v: f64, digits: usize) -> String {
-    let r = format!("{:.digits$}", v.abs());
-    if r.trim_matches(['0', '.']).is_empty() { "0".into() } else { format!("{r} {}", if v > 0.0 { "R" } else { "L" }) }
+const fn place<const I: usize>() -> Number {
+    (
+        |s| chosen(s, I).map_or(String::new(), |v| label(v, s.u(), s.t.small || s.t.tall)),
+        |s| match (chosen(s, I), s.h.last) {
+            (Some(v), Some(l)) => say(&l.all, v, |v, x| bare(v, x, s.u())),
+            _ => String::new(),
+        },
+        |s| chosen(s, I).is_some(),
+    )
 }
 
-fn shot(s: &See, f: impl Fn(&crate::app::LastShot) -> f64) -> f64 {
-    s.h.last.as_ref().map_or(0.0, f)
+fn chosen(s: &See, i: usize) -> Option<Value> {
+    s.me.settings.numbers.get(i).copied()
 }
 
-fn yards(s: &See, name: &str) -> String {
-    format!("{name}, {}", s.u().short())
-}
+/// Filled with what the player wants to see, the most important first.
+const NUMBERS: [Number; Shown::MOST] = [
+    place::<0>(),
+    place::<1>(),
+    place::<2>(),
+    place::<3>(),
+    place::<4>(),
+    place::<5>(),
+    place::<6>(),
+    place::<7>(),
+    place::<8>(),
+    place::<9>(),
+    place::<10>(),
+    place::<11>(),
+];
 
 fn pace(s: &See, v: f64) -> String {
     s.u().speed(v).split(' ').next().unwrap_or_default().to_string()
 }
-
-/// The name of a number. Where there is little room, its unit says the rest.
-fn short(s: &See, name: &str) -> String {
-    if s.t.small || s.t.tall { name.split(' ').next().unwrap_or_default().into() } else { name.into() }
-}
-
-fn pace_unit(s: &See, name: &str) -> String {
-    let all = s.u().speed(1.0);
-    format!("{}, {}", short(s, name), all.split(' ').nth(1).unwrap_or_default())
-}
-
-/// Name with unit, value, and when it is there.
-const NUMBERS: [Number; 14] = [
-    (|s| yards(s, "Carry"), |s| format!("{:.0}", s.u().distance(shot(s, |l| l.carry))), |_| true),
-    (|s| yards(s, "Total"), |s| format!("{:.0}", s.u().distance(shot(s, |l| l.total))), |_| true),
-    (|s| yards(s, "Offline"), |s| sided(s.u().distance(shot(s, |l| l.offline)), 0), |_| true),
-    (|s| pace_unit(s, "Ball speed"), |s| pace(s, shot(s, |l| l.ball_speed)), |_| true),
-    (|s| short(s, "Launch angle"), |s| format!("{}{:.1}\u{b0}", tilde(s, 0), shot(s, |l| l.launch)), |_| true),
-    (|_| "Direction".into(), |s| format!("{}{}", tilde(s, 4), sided(shot(s, |l| l.direction), 1)), |_| true),
-    (
-        |s| if s.u() == Units::Yards { "Apex, ft".into() } else { "Apex, m".into() },
-        |s| format!("{:.0}", shot(s, |l| l.apex) / if s.u() == Units::Yards { 0.3048 } else { 1.0 }),
-        |_| true,
-    ),
-    (|_| "Spin, rpm".into(), |s| format!("{}{:.0}", tilde(s, 1), shot(s, |l| l.spin)), |_| true),
-    (|_| "Spin axis".into(), |s| format!("{}{}", tilde(s, 2), sided(shot(s, |l| l.axis), 1)), |_| true),
-    (
-        |s| short(s, "Landing angle"),
-        |s| s.h.last.and_then(|l| l.descent).map_or("\u{2013}".into(), |d| format!("{d:.0}\u{b0}")),
-        |_| true,
-    ),
-    (
-        |s| pace_unit(s, "Club speed"),
-        |s| format!("{}{}", tilde(s, 3), pace(s, shot(s, |l| l.club_speed.unwrap_or(0.0)))),
-        |s| s.h.last.is_some_and(|l| l.club_speed.is_some()),
-    ),
-    (
-        |_| "Smash".into(),
-        |s| format!("{}{:.2}", tilde(s, 3), shot(s, |l| l.ball_speed / l.club_speed.unwrap_or(1.0).max(1.0))),
-        |s| s.h.last.is_some_and(|l| l.club_speed.is_some()),
-    ),
-    (|_| "Club path".into(), |s| sided(shot(s, |l| l.path.unwrap_or(0.0)), 1), |s| s.h.last.is_some_and(|l| l.path.is_some())),
-    (|_| "Club face".into(), |s| sided(shot(s, |l| l.face.unwrap_or(0.0)), 1), |s| s.h.last.is_some_and(|l| l.face.is_some())),
-];
 
 fn tilde(s: &See, i: usize) -> &'static str {
     if s.h.last.and_then(|l| l.measured).is_some_and(|m| m[i]) { "\u{2248}" } else { "" }

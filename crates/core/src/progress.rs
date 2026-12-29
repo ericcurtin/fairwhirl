@@ -7,8 +7,8 @@
 
 use crate::bests::{self, Bests, Feat, Hit, Scene};
 use crate::{
-    Air, Club, Rng, Surface, flight::yardage, likely::USUAL_PACE, round::Card, round::HoleResult, round::ShotRecord,
-    swing::Contact,
+    Air, Club, Measured, Rng, Surface, Value, flight::yardage, likely::USUAL_PACE, round::Card, round::HoleResult,
+    round::ShotRecord, swing::Contact,
 };
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -180,6 +180,9 @@ pub enum Fact {
         pin: bool,
         before: f64,
         at: Scene,
+        /// All numbers of a real one.
+        #[serde(default, skip_serializing_if = "Measured::is_empty")]
+        all: Measured,
     },
     Hole {
         result: HoleResult,
@@ -234,11 +237,22 @@ pub struct ClubShot {
     /// Hit with a real club and measured.
     #[serde(default)]
     pub real: bool,
+    /// The other numbers of a real shot, as far as they are known.
+    #[serde(default, skip_serializing_if = "Measured::is_empty")]
+    pub all: Measured,
 }
 
 impl ClubShot {
-    pub fn of(s: &ShotRecord, contact: Contact, real: bool, day: Day) -> Self {
-        Self { day, carry: s.carry as f32, offline: s.offline as f32, good: contact.is_good(), real }
+    pub fn of(s: &ShotRecord, contact: Contact, real: bool, all: &Measured, day: Day) -> Self {
+        let (carry, offline) = (s.carry as f32, s.offline as f32);
+        Self { day, carry, offline, good: contact.is_good(), real, all: all.slim() }
+    }
+    pub fn get(&self, v: Value) -> Option<(f64, bool)> {
+        match v {
+            Value::Carry => Some((self.carry as f64, false)),
+            Value::Offline => Some((self.offline as f64, false)),
+            v => self.all.get(v),
+        }
     }
 }
 
@@ -672,7 +686,7 @@ impl Progress {
                 }
             }
             Fact::Struck { club, speed, at: scene } => gain.feats = self.bests.struck(scene, *club, *speed),
-            Fact::Shot { shot, sure, contact, range, par, stroke, pin, before, at: scene } => {
+            Fact::Shot { shot, sure, contact, range, par, stroke, pin, before, at: scene, all } => {
                 let putt = shot.club == Club::Putter;
                 day.swings += 1;
                 day.good += contact.is_good() as u32;
@@ -704,7 +718,7 @@ impl Progress {
                     self.best(Metric::ClubsUsed, self.clubs.len() as f64);
                 }
                 if !putt {
-                    self.write_down(club, ClubShot::of(shot, *contact, scene.sensor, at.day));
+                    self.write_down(club, ClubShot::of(shot, *contact, scene.sensor, all, at.day));
                 }
                 let holed = shot.outcome == crate::round::Outcome::Holed;
                 if holed && putt {
@@ -916,7 +930,8 @@ mod tests {
             outcome: Outcome::InPlay,
         };
         let at = scene();
-        Fact::Shot { shot, sure: true, contact: Contact::Great, range: false, par: 4, stroke: 1, pin: false, before: 370.0, at }
+        let (contact, all) = (Contact::Great, Measured::default());
+        Fact::Shot { shot, sure: true, contact, range: false, par: 4, stroke: 1, pin: false, before: 370.0, at, all }
     }
     fn scene() -> Scene {
         Scene { course: "c".into(), hole: 0, rule: Default::default(), sensor: false, counts: true, help: None }

@@ -130,6 +130,16 @@ fn file(dir: &Path, id: u64) -> PathBuf {
     dir.join("players").join(format!("{id:016x}.json"))
 }
 
+/// The book of their real shots.
+pub fn book(dir: &Path, id: u64) -> PathBuf {
+    file(dir, id).with_extension("shots")
+}
+
+/// Where it goes beside an exported player.
+pub fn book_beside(player: &Path) -> PathBuf {
+    player.with_extension(format!("{EXPORT}-shots"))
+}
+
 fn write(dir: &Path, p: &Profile) -> std::io::Result<()> {
     save::store(&file(dir, p.id), p)
 }
@@ -237,6 +247,7 @@ pub fn read(dir: &Path, today: Day) -> Found {
                 for end in ["", ".bak"] {
                     std::fs::remove_file(format!("{}{end}", file(dir, p.id).display())).ok();
                 }
+                std::fs::remove_file(book(dir, p.id)).ok();
             }
             !over
         });
@@ -315,7 +326,7 @@ pub fn mend(p: &mut Profile, courses: &[Course]) {
 
 impl Roster {
     /// Adds the player in a file as somebody new, so nobody here is written over.
-    pub fn import(&mut self, me: &Profile, path: &Path) -> Result<String, &'static str> {
+    pub fn import(&mut self, me: &Profile, path: &Path) -> Result<(String, u64), &'static str> {
         const BAD: &str = "That file is not a Fairwhirl player.";
         if path.metadata().map_err(|_| "That file could not be opened.")?.len() > 40_000_000 {
             return Err(BAD);
@@ -327,8 +338,8 @@ impl Roster {
                 p.name = names::free(&p.name, self.names(me, 0));
                 (p.gone, p.guest) = (None, false);
                 let name = p.name.clone();
-                self.add(me, p);
-                Ok(name)
+                let id = self.add(me, p);
+                Ok((name, id))
             }
             Loaded::Newer => Err("That player is from a newer version of the game."),
             _ => Err(BAD),
@@ -506,7 +517,7 @@ mod tests {
         assert_eq!(exports(std::slice::from_ref(&d)), std::slice::from_ref(&path));
         let me = Profile { id: 5, ..person("ZO\u{cb} / ..", 3) };
         let mut r = Roster::default();
-        assert_eq!(r.import(&me, &path).unwrap(), "Zo\u{eb} / .. 2");
+        assert_eq!(r.import(&me, &path).unwrap().0, "Zo\u{eb} / .. 2");
         assert_eq!((r.others[0].progress.xp, r.others[0].history.len()), (640, 1));
         std::fs::write(d.join("x.fairwhirl"), "hello").unwrap();
         assert!(r.import(&me, &d.join("x.fairwhirl")).is_err() && r.import(&me, &d.join("none")).is_err());

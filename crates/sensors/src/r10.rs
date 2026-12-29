@@ -3,13 +3,16 @@
 //! This module keeps the link alive and turns its events into ours.
 use crate::link::{Hint, Link, State};
 use crate::shot::{Measurements, Reject};
-use fairwhirl_core::units::YARD;
+use fairwhirl_core::{Value, units::YARD};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
-use tenover::{Client, DeviceError, DeviceState, Environment, ErrorCode, ErrorSeverity, Event, ShotData, Transport};
+use tenover::{
+    Client, DeviceError, DeviceState, Environment, ErrorCode, ErrorSeverity, Event, ShotData, ShotKind, SpinCalcType, SwingData,
+    Transport,
+};
 
 const NAME: &str = "Approach R10";
 
@@ -189,7 +192,10 @@ fn session<R: Radio>(link: &Link, radio: &R, transport: R::Link, pace: &Pace) ->
                     Event::EnvironmentResult { .. } => (answers, asked) = (true, None),
                     Event::Shot(s) => {
                         let m = measurements(&s);
-                        if s.ball.is_none() && m.club_speed.is_none() {
+                        if s.kind == ShotKind::Warmup && m.club_speed.or(m.ball_speed).is_some() {
+                            // Whatever the radar took for a ball.
+                            link.reject(Reject::PracticeSwing);
+                        } else if s.ball.is_none() && m.club_speed.is_none() {
                             link.reject(Reject::NoBallData);
                         } else {
                             link.shot(NAME, s.shot_id.into(), m);
@@ -275,19 +281,31 @@ fn measurements(s: &ShotData) -> Measurements {
         if b.total_spin > 0.0 {
             (m.spin, m.axis) = (Some(b.total_spin.into()), Some(b.spin_axis.into()));
             // With an unmarked ball the R10 works the spin out itself.
-            m.spin_estimated = b.spin_calc_type == tenover::SpinCalcType::Estimated;
+            m.spin_estimated = b.spin_calc_type == SpinCalcType::Estimated;
         }
+        // Only the marks of a ball let it see the spin itself. `tenover` does not hand on what the R10 says of a plain one.
+        m.more.set(Value::Marked, (b.spin_calc_type == SpinCalcType::Measured).then_some(1.0));
     }
     if let Some(c) = &s.club {
         m.club_speed = Some(f64::from(c.club_head_speed)).filter(|v| *v > 0.0);
-        // All zero means that the club was not tracked.
-        if (c.face_angle, c.path_angle, c.attack_angle) != (0.0, 0.0, 0.0) {
-            m.face = Some(c.face_angle.into());
-            m.path = Some(c.path_angle.into());
-            m.attack = Some(c.attack_angle.into());
+        (m.face, m.path, m.attack) = (Some(c.face_angle.into()), Some(c.path_angle.into()), Some(c.attack_angle.into()));
+    }
+    if let Some(t) = &s.swing {
+        for (v, x) in times(t) {
+            m.more.set(v, x);
         }
     }
     m
+}
+
+/// How long the parts of the swing took, seconds. A moment that was not seen is zero.
+fn times(t: &SwingData) -> [(Value, Option<f64>); 3] {
+    let span = |from: u32, to: u32| (from > 0 && to > from).then(|| f64::from(to - from) / 1000.0);
+    [
+        (Value::Backswing, span(t.backswing_start, t.downswing_start)),
+        (Value::Downswing, span(t.downswing_start, t.impact)),
+        (Value::FollowThrough, span(t.impact, t.follow_through_end)),
+    ]
 }
 
 /// The wake command as it crosses the air: `tenover` sends it by itself but
@@ -715,6 +733,62 @@ mod tests {
         let channel = [&[0x1a, note.len() as u8][..], &note].concat();
         d.say(&[&[0xf2, 0x01, channel.len() as u8][..], &channel].concat());
         assert_eq!(rejected(&mut s), Reject::PracticeSwing);
+    }
+
+    /// A whole message as it crosses the air: number 42, `kind`, ball, club and the times 1000, 1500, 1800 and 2200 ms.
+    fn whole(kind: u8, impact: [u8; 2]) -> Vec<u8> {
+        #[rustfmt::skip]
+        let mut b = vec![
+            0xf2, 0x01, 0x53, 0x1a, 0x51, 0x08, 0x08, 0xca, 0x3e, 0x4c, 0x12, 0x4a, 0x08, 0x2a, 0x10, kind,
+            0x1a, 0x1d, 0x0d, 0x00, 0x00, 0x48, 0x41, 0x15, 0x9a, 0x99, 0x99, 0xbf, 0x1d, 0x00, 0x00, 0x86,
+            0x42, 0x25, 0x00, 0x00, 0xa0, 0x40, 0x2d, 0x00, 0x00, 0x2f, 0x45, 0x30, 0x00, 0x38, 0x01, 0x22,
+            0x14, 0x0d, 0x00, 0x00, 0x30, 0x42, 0x15, 0x00, 0x00, 0xc0, 0x3f, 0x1d, 0x00, 0x00, 0x00, 0xc0,
+            0x25, 0x00, 0x00, 0x60, 0xc0, 0x2a, 0x0f, 0x08, 0xe8, 0x07, 0x10, 0xdc, 0x0b, 0x18,
+        ];
+        b.extend(impact);
+        b.extend([0x20, 0x98, 0x11, 0x28, 0xc4, 0x13]);
+        b
+    }
+
+    #[test]
+    fn every_value_of_the_r10_arrives() {
+        let d = Device::default();
+        let mut s = d.sensor("r10 values");
+        state(&mut s, State::Ready);
+        d.say(&whole(1, [0x88, 0x0e]));
+        let n = shot(&mut s).numbers();
+        for (v, want) in [
+            (Value::Attack, -3.5),
+            (Value::FaceToPath, 3.5),
+            (Value::Backswing, 0.5),
+            (Value::Downswing, 0.3),
+            (Value::Tempo, 5.0 / 3.0),
+            (Value::FollowThrough, 0.4),
+        ] {
+            assert!((n.sure(v).unwrap() - want).abs() < 1e-4, "{v:?} {n:?}");
+        }
+        // The R10 worked the spin out itself, so its parts are no better. A plain ball is not handed on yet.
+        assert!(n.get(Value::BackSpin).is_some_and(|x| x.1) && n.get(Value::Marked).is_none());
+        // The moment of the impact was not seen.
+        d.say(&t::state_envelope(2));
+        let mut blind = whole(1, [0x80, 0x00]);
+        blind[13] = 0x2b;
+        d.say(&blind);
+        let n = shot(&mut s).numbers();
+        assert_eq!((n.get(Value::Downswing), n.get(Value::Tempo), n.get(Value::FollowThrough)), (None, None, None));
+        assert_eq!(n.sure(Value::Backswing), Some(0.5));
+    }
+
+    /// Even when the radar took something for a ball.
+    #[test]
+    fn a_warm_up_swing_never_counts() {
+        let d = Device::default();
+        let mut s = d.sensor("r10 warm-up");
+        state(&mut s, State::Ready);
+        d.say(&whole(0, [0x88, 0x0e]));
+        assert_eq!(rejected(&mut s), Reject::PracticeSwing);
+        d.say(&t::shot_envelope(43, 2800.0, 1.0));
+        shot(&mut s);
     }
 
     #[test]

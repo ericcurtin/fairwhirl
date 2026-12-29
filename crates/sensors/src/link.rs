@@ -74,7 +74,7 @@ pub struct Status {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Status(Status),
-    Shot(Shot),
+    Shot(Box<Shot>),
     /// A reading that was not used, and why.
     Rejected(Reject),
 }
@@ -317,14 +317,14 @@ impl Link {
             match m.check(setup.putting) {
                 Err(why) => Event::Rejected(why),
                 Ok(_) if !setup.armed => Event::Rejected(Reject::NotArmed),
-                Ok((ball_speed, measured)) => Event::Shot(Shot {
+                Ok((ball_speed, measured)) => Event::Shot(Box::new(Shot {
                     id,
                     source: self.source,
                     device: device.to_owned(),
                     putt: rolls(&measured, ball_speed, setup.putting),
                     ball_speed,
                     measured,
-                }),
+                })),
             }
         };
         let _ = self.tx.send(event);
@@ -362,7 +362,7 @@ pub(crate) mod testing {
         s.status().clone()
     }
     pub fn shot(s: &mut Sensor) -> Shot {
-        until(s, |e| if let Event::Shot(x) = e { Some(x.clone()) } else { None })
+        until(s, |e| if let Event::Shot(x) = e { Some((**x).clone()) } else { None })
     }
     pub fn rejected(s: &mut Sensor) -> Reject {
         until(s, |e| match e {

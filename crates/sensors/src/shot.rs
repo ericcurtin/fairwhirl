@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use fairwhirl_core::{
-    Club, Launch,
+    Club, Launch, Measured, Value,
     likely::{Clues, Likely, Numbers, is_putt},
 };
 use std::fmt;
@@ -25,6 +25,8 @@ pub struct Measurements {
     pub carry: Option<f64>,
     /// The monitor worked the spin out from other values.
     pub spin_estimated: bool,
+    /// What does not change how the ball flies: the club and the swing. [`Shot::numbers`] adds the rest.
+    pub more: Measured,
 }
 
 /// One real shot, yielded once.
@@ -95,6 +97,26 @@ const PUTT_SPIN: f64 = 0.0;
 /// The same on the green, where a real putt is waited for.
 const MIN_PUTT: f64 = 0.2;
 
+/// What the other numbers can be at all. A tour player is at the ball a second after the first move, a slow beginner in two.
+const SENSE: [(Value, f64, f64); 16] = [
+    (Value::Marked, 0.0, 1.0),
+    (Value::Loft, -10.0, 80.0),
+    (Value::Lie, -45.0, 45.0),
+    (Value::SpinLoft, -10.0, 90.0),
+    (Value::ImpactSpeed, 0.1, 75.0),
+    (Value::AfterSpeed, 0.1, 75.0),
+    (Value::Closure, -10_000.0, 10_000.0),
+    (Value::ImpactAcross, -80.0, 80.0),
+    (Value::ImpactHigh, -80.0, 80.0),
+    (Value::LowPoint, -1.0, 1.0),
+    (Value::Plane, 0.0, 90.0),
+    (Value::PlaneSide, -60.0, 60.0),
+    (Value::Smash, 0.4, 1.75),
+    (Value::Backswing, 0.2, 4.0),
+    (Value::Downswing, 0.08, 1.5),
+    (Value::FollowThrough, 0.02, 4.0),
+];
+
 fn within(v: Option<f64>, lo: f64, hi: f64) -> Option<f64> {
     v.filter(|v| v.is_finite() && *v >= lo && *v <= hi)
 }
@@ -134,11 +156,20 @@ impl Measurements {
         }
         // Without spin its axis means nothing.
         self.axis = self.axis.filter(|_| self.spin.is_some_and(|s| s > 0.0));
+        // All of them exactly level means that the club was not seen.
+        if [self.path, self.face, self.attack].iter().flatten().all(|v| *v == 0.0) {
+            (self.path, self.face, self.attack) = (None, None, None);
+        }
         self.path = within(self.path, -45.0, 45.0);
         self.face = within(self.face, -60.0, 60.0);
         self.attack = within(self.attack, -30.0, 30.0);
         self.carry = within(self.carry, 0.0, 450.0);
         self.club_speed = self.club_speed.filter(|c| (0.4..=1.75).contains(&(speed / c)));
+        let mut more = Measured::default();
+        for (v, lo, hi) in SENSE {
+            more.set(v, within(self.more.sure(v), lo, hi));
+        }
+        self.more = more;
         Ok((speed, self))
     }
 }
@@ -155,6 +186,29 @@ impl Shot {
         let m = &self.measured;
         let spin = m.spin.filter(|_| !m.spin_estimated);
         Numbers { speed: self.ball_speed, angle: m.angle, spin, club_speed: m.club_speed }.likely(clues)
+    }
+
+    /// All that is known before the ball has flown. A value the monitor left out is here only where the flight needs one,
+    /// and then it is a guess.
+    pub fn numbers(&self) -> Measured {
+        let (m, r) = (&self.measured, self.reading());
+        let mut all = m.more;
+        let mut put = |v: Value, x: f64, o: Origin| if o == Origin::Measured { all.set(v, x) } else { all.guess(v, x) };
+        put(Value::BallSpeed, self.ball_speed, Origin::Measured);
+        put(Value::Launch, r.launch.angle, r.angle);
+        put(Value::Direction, r.launch.direction, r.direction);
+        put(Value::Spin, r.launch.spin, r.spin);
+        put(Value::Axis, r.launch.axis, r.axis);
+        put(Value::ClubSpeed, r.club_speed, r.club);
+        for (v, x) in [(Value::Attack, m.attack), (Value::Path, m.path), (Value::Face, m.face), (Value::OwnCarry, m.carry)] {
+            all.set(v, x);
+        }
+        // Parts of a spin that was itself worked out are no better than it.
+        if !m.spin_estimated {
+            all.set(Value::BackSpin, m.backspin);
+            all.set(Value::SideSpin, m.sidespin.filter(|_| m.backspin.is_some()));
+        }
+        all
     }
 
     /// The launch, with anything the monitor left out estimated from what it did
@@ -233,7 +287,8 @@ impl Hash {
             m.attack,
             m.carry,
         ]
-        .iter()
+        .into_iter()
+        .chain(Value::ALL.iter().map(|v| m.more.sure(*v)))
         .fold(self, |h, v| h.num(v.map_or(u64::MAX, f64::to_bits)))
     }
 }
@@ -339,6 +394,28 @@ mod tests {
     }
 
     #[test]
+    fn every_number_says_where_it_is_from() {
+        let mut m = Measurements { attack: Some(-3.5), face: Some(1.5), path: Some(-2.0), ..ball(60.0) };
+        for (v, x) in [(Value::Backswing, 0.75), (Value::Downswing, 0.25), (Value::Loft, 900.0)] {
+            m.more.set(v, x);
+        }
+        let n = shot(m).numbers();
+        for (v, want) in [(Value::Attack, -3.5), (Value::FaceToPath, 3.5), (Value::Tempo, 3.0), (Value::BallSpeed, 60.0)] {
+            assert_eq!(n.sure(v), Some(want), "{v:?}");
+        }
+        // Not sent, or nonsense: missing. Needed for the flight: a guess, and so is what follows from it.
+        assert_eq!((n.get(Value::Loft), n.get(Value::Closure), n.get(Value::OwnCarry)), (None, None, None));
+        for v in [Value::Launch, Value::Spin, Value::BackSpin, Value::ClubSpeed, Value::Smash] {
+            assert!(n.get(v).is_some_and(|x| x.1), "{v:?}");
+        }
+        let seen = Measurements { spin: Some(2800.0), axis: Some(-5.0), club_speed: Some(44.0), ..m };
+        let n = shot(seen).numbers();
+        assert!((n.sure(Value::SideSpin).unwrap() + 244.0).abs() < 0.1 && n.sure(Value::Smash).is_some());
+        let n = shot(Measurements { spin_estimated: true, backspin: Some(2790.0), ..seen }).numbers();
+        assert!(n.sure(Value::Spin).is_none() && n.sure(Value::BackSpin).is_none() && n.get(Value::BackSpin).is_some());
+    }
+
+    #[test]
     fn unseen_spin_and_club_are_estimated_not_fatal() {
         let m = Measurements { spin: Some(0.0), axis: Some(3.0), club_speed: Some(10.0), ..ball(60.0) };
         let s = shot(m);
@@ -404,10 +481,17 @@ mod tests {
                 attack: v(),
                 carry: v(),
                 spin_estimated: false,
+                more: {
+                    let mut all = Measured::default();
+                    Value::ALL.iter().for_each(|x| all.set(*x, v()));
+                    all
+                },
             };
             if m.check(false).is_ok() {
                 let r = shot(m).reading();
                 assert!(r.launch.plausible() && r.club_speed.is_finite(), "{m:?} {r:?}");
+                let all = shot(m).numbers();
+                assert!(Value::ALL.iter().filter_map(|v| all.get(*v)).all(|x| x.0.is_finite()), "{all:?}");
             }
         }
     }

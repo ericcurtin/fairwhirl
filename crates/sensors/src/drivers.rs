@@ -3,12 +3,12 @@
 //! speak the device protocols; this only hosts them.
 use crate::link::{Hand, Hint, Link, Setup, State};
 use crate::shot::{Hash, Measurements, Reject};
-use fairwhirl_core::Club;
+use fairwhirl_core::{Club, Measured, Value};
 use flightrelay::driver::{
     Activity, Backoff, ConnectCtx, ConnectHost, DeviceEvent, DeviceStatus, DriverConfig, Events, FrpDriver, FrpSession,
     HostFlags, IDLE, Level, SessionEnd, Stop, TurnHints,
 };
-use flightrelay::{ClubData, FrpBody, Handedness, Launch, Mode, blockers};
+use flightrelay::{ClubData, FaceImpact, FrpBody, Handedness, Launch, Mode, blockers};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -87,13 +87,16 @@ impl ConnectHost for Waiting<'_> {
     }
 }
 
+/// What came of one shot so far. The last is the carry.
+type Seen = (Launch, ClubData, FaceImpact, Option<f64>);
+
 /// Collects what a driver says and passes it on.
 struct Ear<'a> {
     link: &'a Link,
     device: &'static str,
     up: bool,
     status: DeviceStatus,
-    shots: HashMap<String, (Launch, ClubData, Option<f64>)>,
+    shots: HashMap<String, Seen>,
 }
 
 impl Ear<'_> {
@@ -110,17 +113,18 @@ impl Ear<'_> {
             DeviceEvent::ShotDiscarded => self.link.reject(Reject::Misread),
             DeviceEvent::Frp(FrpBody::ShotLaunch(l)) => self.shots.entry(l.key.shot_id).or_default().0 = l.launch,
             DeviceEvent::Frp(FrpBody::ShotClub(c)) => self.shots.entry(c.key.shot_id).or_default().1 = c.club,
+            DeviceEvent::Frp(FrpBody::ShotImpact(i)) => self.shots.entry(i.key.shot_id).or_default().2 = i.impact,
             DeviceEvent::Frp(FrpBody::ShotFlight(f)) => {
-                self.shots.entry(f.key.shot_id).or_default().2 = f.flight.carry_distance.map(|d| d.as_meters());
+                self.shots.entry(f.key.shot_id).or_default().3 = f.flight.carry_distance.map(|d| d.as_meters());
             }
             DeviceEvent::Frp(FrpBody::ShotFinished(f)) => {
                 // Started but never read.
-                let Some((launch, club, carry)) = self.shots.remove(&f.key.shot_id) else {
+                let Some((launch, club, face, carry)) = self.shots.remove(&f.key.shot_id) else {
                     return self.link.reject(Reject::Misread);
                 };
                 self.shots.clear();
                 let key = Hash::new().text(&f.key.shot_id).0;
-                self.link.shot(self.device, key, measurements(&launch, &club, carry));
+                self.link.shot(self.device, key, measurements(&launch, &club, &face, carry));
             }
             DeviceEvent::Frp(FrpBody::BusAlert(a)) if self.up => {
                 self.link.update(|s| s.hint = Some(Hint::Other(a.message)));
@@ -152,7 +156,23 @@ impl Ear<'_> {
     }
 }
 
-fn measurements(l: &Launch, c: &ClubData, carry: Option<f64>) -> Measurements {
+fn measurements(l: &Launch, c: &ClubData, face: &FaceImpact, carry: Option<f64>) -> Measurements {
+    let mut more = Measured::default();
+    let long = |d: Option<flightrelay::Distance>, unit: f64| d.map(|d| d.as_meters() * unit);
+    for (v, x) in [
+        (Value::Loft, c.dynamic_loft),
+        (Value::SpinLoft, c.spin_loft),
+        (Value::Smash, c.smash_factor),
+        (Value::AfterSpeed, c.club_speed_post.map(|v| v.as_mps())),
+        (Value::Plane, c.swing_plane_vertical),
+        (Value::PlaneSide, c.swing_plane_horizontal),
+        (Value::LowPoint, long(c.low_point_distance, 1.0)),
+        (Value::ImpactAcross, long(face.lateral.or(c.club_offset), 1000.0)),
+        (Value::ImpactHigh, long(face.vertical.or(c.club_height), 1000.0)),
+    ] {
+        // An exact zero is a field that was not filled in.
+        more.set(v, x.filter(|x| *x != 0.0));
+    }
     Measurements {
         ball_speed: l.launch_speed.map(|v| v.as_mps()),
         angle: l.launch_elevation,
@@ -167,6 +187,7 @@ fn measurements(l: &Launch, c: &ClubData, carry: Option<f64>) -> Measurements {
         attack: c.attack_angle,
         carry,
         spin_estimated: false,
+        more,
     }
 }
 
@@ -378,6 +399,11 @@ mod tests {
         assert!((l.direction + 8.14).abs() < 0.1 && (l.spin - 7150.0).abs() < 50.0 && l.axis > 3.0, "{l:?}");
         assert!((m.path.unwrap() + 11.4).abs() < 0.1 && (m.face.unwrap() + 6.5).abs() < 0.1, "{m:?}");
         assert!(x.measured.carry.is_some() && x.measured.club_speed.is_some(), "{x:?}");
+        let n = x.numbers();
+        for v in [Value::Attack, Value::Loft, Value::Smash, Value::AfterSpeed, Value::Plane, Value::PlaneSide, Value::ImpactHigh]
+        {
+            assert!(n.sure(v).is_some(), "{v:?} {n:?}");
+        }
         assert!(s.status().device.as_deref().unwrap().contains("Xi"));
     }
 

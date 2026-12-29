@@ -16,7 +16,7 @@ use bevy::{
     time::TimeUpdateStrategy,
 };
 use fairwhirl_core::{
-    Club, Surface,
+    Club, Measured, Surface, Value,
     progress::Gain,
     round::{Card, HoleResult, Outcome},
 };
@@ -150,7 +150,17 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
     let seats = players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
     let plan = Plan { course: 0, first: 0, holes, players: seats, mode, seed: 7, ..default() };
     let id = w.get_resource::<Round>().map_or(1, |r| r.id + 1);
-    w.insert_resource(Round { id, players, turn: 0, hole: 0, with_sensor: sensor, shots: vec![], ended: None, plan });
+    w.insert_resource(Round {
+        id,
+        players,
+        turn: 0,
+        hole: 0,
+        with_sensor: sensor,
+        shots: vec![],
+        log: default(),
+        ended: None,
+        plan,
+    });
 }
 
 pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
@@ -188,14 +198,29 @@ pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
             ball_speed: 70.0,
             launch: 12.1,
             spin: 2600.0,
-            axis: -4.0,
-            direction: 1.5,
-            descent: Some(38.0),
             club_speed: Some(47.0),
-            path: Some(1.0),
-            face: Some(-1.0),
-            apex: 31.0,
             measured: sensor.then_some([true; 5]),
+            all: {
+                // As wide as they get, some of them guessed and one missing.
+                let mut all = Measured::default();
+                for v in Value::ALL.iter().filter(|v| **v != Value::Attack) {
+                    let x = match v {
+                        Value::Carry | Value::Total | Value::OwnCarry => 251.0,
+                        Value::Offline => -112.0,
+                        Value::BallSpeed | Value::ClubSpeed => 70.0,
+                        Value::Spin | Value::BackSpin => 10_600.0,
+                        Value::SideSpin => -2_600.0,
+                        Value::Launch | Value::Landing => 44.4,
+                        Value::Backswing | Value::Downswing | Value::FollowThrough | Value::Smash => 1.05,
+                        Value::Tempo => 3.1,
+                        _ => -14.4,
+                    };
+                    // Nobody guesses how far it flew here.
+                    let sure = matches!(v, Value::Carry | Value::Total | Value::Offline | Value::BallSpeed | Value::Tempo);
+                    if sure { all.set(*v, x) } else { all.guess(*v, x) }
+                }
+                all
+            },
         }),
         // Things in the world may be right at the edge.
         flag: Some(Vec2::new(4.0, size.y * 0.4)),

@@ -159,9 +159,9 @@ fn poll(mut run: ResMut<Running>, mut monitor: ResMut<Monitor>, round: Option<Re
                 run.seen = Some(shot.id);
                 monitor.refused = None;
                 if round.is_some() {
-                    monitor.waiting.push_back(shot.clone());
+                    monitor.waiting.push_back((*shot).clone());
                 }
-                monitor.last = Some(shot);
+                monitor.last = Some(*shot);
             }
         }
     }
@@ -306,11 +306,7 @@ pub fn convert(shot: &Shot, guess: &Guess) -> (Strike, Reading) {
     let power = (shot.ball_speed / (guess.club.spec().speed * MPH * full)).clamp(0.15, 1.05);
     let guess = |o: Origin| o == Origin::Estimated;
     let guessed = [guess(r.angle), guess(r.spin), guess(r.axis), guess(r.club), guess(r.direction)];
-    let m = &shot.measured;
-    (
-        Strike { power, ..default() },
-        Reading { launch: r.launch, club_speed: Some(r.club_speed), path: m.path, face: m.face, guessed },
-    )
+    (Strike { power, ..default() }, Reading { launch: r.launch, club_speed: Some(r.club_speed), guessed, all: shot.numbers() })
 }
 
 #[cfg(test)]

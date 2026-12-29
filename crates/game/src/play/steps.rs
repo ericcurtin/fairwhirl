@@ -11,11 +11,12 @@ use crate::roster::Roster;
 use crate::world::{Loaded, Missing, Whole};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use fairwhirl_core::{
-    Ground, STEP,
+    Ground, STEP, Value,
     bests::{Feat, Scene, Size, rule_key},
     likely::{Clues, Numbers, USUAL_PACE},
     progress::ClubShot,
     round::{Card, HolePlay, Putting, Tees, score_name},
+    shots::{Known, RealShot, round as cents},
     swing::{FULL, LONG_PUTT, Situation, putt_power, putt_speed, resolve, word},
     units::MPH,
 };
@@ -66,6 +67,7 @@ pub fn begin(
             with_sensor,
             shots: vec![],
             ended: k.ended.clone(),
+            log: default(),
             plan: plan.clone(),
         });
         commands.remove_resource::<Game>();
@@ -127,6 +129,7 @@ pub fn begin(
         with_sensor,
         shots: vec![],
         ended: None,
+        log: default(),
         plan: plan.clone(),
     });
     commands.remove_resource::<Game>();
@@ -686,6 +689,8 @@ pub fn acts(
                 };
                 q.club = q.club.step(by);
                 q.told = true;
+                let club = q.club;
+                round.log.change(who, |s| (s.club, s.known) = (club, Known::Told));
                 if let Some(s) = round.shots.last_mut() {
                     s.club = q.club;
                 }
@@ -779,6 +784,10 @@ pub fn acts(
                 roster.turn_to(&mut profile, round.players[turn].who);
                 let practice = round.plan.mode.free();
                 round.shots.pop();
+                if g.tape.as_ref().is_some_and(|t| t.live.measured.is_some()) {
+                    let who = round.players[turn].who;
+                    round.log.change(who, |s| s.again = true);
+                }
                 let me = &mut round.players[turn];
                 // Whatever the shot earned goes with it, records too.
                 if profile.id == me.who {
@@ -1366,15 +1375,55 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         let sure = guess.is_none_or(|q| q.told || q.clear);
         let marks = desk.profile.progress.bests.book(true).carry.get(&l.club).copied();
         let mark = (at.counts && !matches!(outcome, Outcome::Water | Outcome::OutOfBounds)).then_some((shot.carry, at.hole + 1));
-        let fact = Fact::Shot { shot, sure, contact: l.said, range: practice, par, stroke, pin, before, at };
+        let all = if l.measured.is_some() { last_shot(&l, shot.offline).all } else { default() };
+        let fact = Fact::Shot { shot, sure, contact: l.said, range: practice, par, stroke, pin, before, at, all };
         feats = desk.add(round, &fact).feats;
         if let Some(q) = g.guess.as_mut().filter(|_| guess.is_some() && l.club != Club::Putter) {
             q.filed = Some(Filed {
                 club: sure.then_some(l.club),
-                shot: ClubShot::of(&shot, l.contact, true, crate::app::today()),
+                shot: ClubShot::of(&shot, l.contact, true, &all, crate::app::today()),
                 before: marks,
                 mark,
             });
+        }
+        if l.measured.is_some() && !desk.profile.guest {
+            let known = match guess {
+                Some(q) if q.told => Known::Told,
+                Some(q) if q.clear || l.club == Club::Putter => Known::Clear,
+                _ => Known::Guess,
+            };
+            let flag = map.pin - DVec2::new(l.before.x, l.before.z);
+            let (along, right) = (DVec2::new(l.heading.sin(), -l.heading.cos()), DVec2::new(l.heading.cos(), l.heading.sin()));
+            let wind = g.air.wind;
+            round.log.add(
+                round.players[turn].who,
+                RealShot {
+                    at: crate::app::now(),
+                    round: round.plan.seed,
+                    course: desk.book.courses[round.plan.course].id.clone(),
+                    hole: round.hole as u32 + 1,
+                    par,
+                    stroke: g.plays[turn].shots.len() as u32,
+                    practice,
+                    club: l.club,
+                    known,
+                    left_handed: desk.profile.settings.left_handed,
+                    from: shot.from,
+                    end: shot.end,
+                    outcome: shot.outcome,
+                    pin: cents(before),
+                    left: cents(shot.left),
+                    rise: cents(map.height(map.pin.x, map.pin.y) - l.before.y),
+                    aim: cents(-flag.dot(right).atan2(flag.dot(along)).to_degrees()),
+                    wind: [cents(wind.dot(along)), cents(wind.dot(right))],
+                    air: cents(g.air.density),
+                    lie_keeps: cents(g.lies.keeps(shot.from).0),
+                    monitor: crate::ui::kind_name(desk.profile.settings.sensor).into(),
+                    again: false,
+                    out: false,
+                    all,
+                },
+            );
         }
         let seconds = (g.clock + 14.0).min(60.0) as u32;
         desk.add(round, &Fact::Active { seconds });
@@ -1595,6 +1644,14 @@ impl Game {
 fn last_shot(l: &Live, offline: f64) -> LastShot {
     // As measured, before the lie took its share.
     let seen = l.measured.map_or(l.launch, |m| m.launch);
+    let mut all = l.measured.map_or(default(), |m| m.all);
+    for (v, x) in
+        [(Value::Carry, l.sim.carry()), (Value::Total, l.sim.total()), (Value::Offline, offline), (Value::Apex, l.sim.apex)]
+    {
+        all.set(v, x);
+    }
+    // None if it never left the ground.
+    all.set(Value::Landing, (l.sim.descent > 0.0).then_some(l.sim.descent));
     LastShot {
         club: l.club,
         carry: l.sim.carry(),
@@ -1603,14 +1660,9 @@ fn last_shot(l: &Live, offline: f64) -> LastShot {
         ball_speed: seen.speed,
         launch: l.launch.angle,
         spin: seen.spin,
-        axis: l.launch.axis,
-        direction: l.launch.direction,
-        descent: (l.sim.descent > 0.0).then_some(l.sim.descent),
         club_speed: l.measured.and_then(|m| m.club_speed),
-        path: l.measured.and_then(|m| m.path),
-        face: l.measured.and_then(|m| m.face),
-        apex: l.sim.apex,
         measured: l.measured.map(|m| m.guessed),
+        all,
     }
 }
 
@@ -1875,6 +1927,7 @@ pub mod tests {
             with_sensor: sensor,
             shots: vec![],
             ended: None,
+            log: default(),
             plan,
         });
         let map = Arc::new(HoleMap::new(&book.courses[0].holes[0], 3, 0));
@@ -1888,10 +1941,7 @@ pub mod tests {
 
     fn shot(speed: f64) -> (Strike, Option<Reading>) {
         let launch = Launch { speed, angle: 12.0, direction: 0.0, spin: 2600.0, axis: 0.0 };
-        (
-            Strike { power: 0.9, ..default() },
-            Some(Reading { launch, club_speed: None, path: None, face: None, guessed: [false; 5] }),
-        )
+        (Strike { power: 0.9, ..default() }, Some(Reading { launch, club_speed: None, guessed: [false; 5], all: default() }))
     }
 
     fn hit(app: &mut App, speed: f64) {
@@ -2081,9 +2131,8 @@ pub mod tests {
         let r = Reading {
             launch: Launch { speed: 5.0, angle: 40.0, direction: 0.0, spin: 3000.0, axis: 0.0 },
             club_speed: None,
-            path: None,
-            face: None,
             guessed: [false; 5],
+            all: default(),
         };
         g.commit(Strike { power: 0.2, ..default() }, Some(r), SwingStyle::Smooth);
         let (_, now) = to_rest(&mut a);
@@ -2108,7 +2157,7 @@ pub mod tests {
             g.intent = Intent { shape: (seed % 3) as f64 - 1.0, spin: 1.0 };
             g.plays[0].lie = lie;
             let launch = Launch { speed: 58.3, angle: 14.2, direction: -1.7, spin: 4321.0, axis: 6.5 };
-            let r = Reading { launch, club_speed: Some(41.0), path: None, face: None, guessed: [false; 5] };
+            let r = Reading { launch, club_speed: Some(41.0), guessed: [false; 5], all: default() };
             g.commit(Strike { power: 0.8, ..default() }, Some(r), book[golfer].style);
             to_rest(&mut a);
             let l = a.world().resource::<Game>().tape.clone().unwrap().live;
@@ -2151,7 +2200,7 @@ pub mod tests {
             let mut g = a.world_mut().resource_mut::<Game>();
             g.club = Club::Putter;
             let l = Launch { speed: 2.0, ..default() };
-            let r = sensor.then_some(Reading { launch: l, club_speed: None, path: None, face: None, guessed: [false; 5] });
+            let r = sensor.then_some(Reading { launch: l, club_speed: None, guessed: [false; 5], all: default() });
             g.launch(l, Contact::Good, &Strike::default(), r, 0);
             let sim = &g.live.as_ref().unwrap().sim;
             sim.ball.spin.length()
@@ -2261,6 +2310,39 @@ pub mod tests {
         assert!(me.progress.bests.sensor.carry.contains_key(&club));
         let g = a.world().resource::<Game>();
         assert!(g.guess.unwrap().told && g.chosen.is_none());
+        // The book of shots has it as it was hit, and once more with the right club.
+        let log = &a.world().resource::<Round>().log.due;
+        let [(who, first), (_, second)] = &log[..] else { panic!("{log:?}") };
+        assert_eq!((*who, first.club, first.known, first.hole, first.stroke), (me.id, q.club, Known::Guess, 1, 1));
+        assert_eq!(*second, RealShot { club, known: Known::Told, ..first.clone() });
+        assert_eq!(
+            (first.from, first.all.sure(Value::BallSpeed).map(f64::round)),
+            (Surface::Fairway, Some((92.0 * MPH).round()))
+        );
+        assert!(
+            first.all.sure(Value::Carry).is_some_and(|c| c > 60.0) && first.pin > first.left && first.left > 0.0,
+            "{first:?}"
+        );
+        assert!(first.all.get(Value::Attack).is_none(), "{first:?}");
+        a.world_mut().write_message(Act::Mulligan);
+        a.update();
+        let log = &a.world().resource::<Round>().log.due;
+        assert_eq!((log.len(), log[2].1.at, log[2].1.again), (3, log[0].1.at, true));
+    }
+
+    /// The line aimed at and the wind in the book of shots: right of the flag and from the left are positive.
+    #[test]
+    fn a_shot_is_written_down_beside_the_line_it_was_aimed_at() {
+        let mut a = app(true, None);
+        let mut g = a.world_mut().resource_mut::<Game>();
+        let ball = g.plays[0].ball;
+        g.heading = bot::heading(ball, g.map.pin) + 10f64.to_radians();
+        let h = g.heading;
+        g.air.wind = DVec2::new(h.cos(), h.sin()) * 4.0;
+        real(&mut a, numbers(92.0, 21.0, 6300.0, 71.0));
+        to_rest(&mut a);
+        let s = a.world().resource::<Round>().log.due[0].1.clone();
+        assert_eq!((s.aim, s.wind), (10.0, [0.0, 4.0]), "{s:?}");
     }
 
     #[test]

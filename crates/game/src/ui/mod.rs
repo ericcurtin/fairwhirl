@@ -16,6 +16,8 @@ pub mod kit;
 #[cfg(test)]
 mod manual;
 mod menus;
+pub use menus::kind_name;
+pub mod numbers;
 mod players;
 mod progress;
 mod shelf;
@@ -41,7 +43,7 @@ use crate::{
     quality::Tier,
     roster::Roster,
     shop::{Shop, Wish},
-    store::{Folder, Line},
+    store::{Folder, Line, Pen},
     turn::{Hold, Turn},
     update::News,
 };
@@ -59,6 +61,7 @@ use bevy::{
 };
 use draw::Icon;
 use fairwhirl_core::{
+    Value,
     bests::Size,
     names,
     round::{PuttRule, Putting, Tees},
@@ -140,6 +143,10 @@ pub enum Tap {
     Clubs(bool),
     Set(Opt, i32),
     Sensor(SensorKind),
+    /// This number after a real shot, or no longer. None: the usual ones.
+    Number(Option<Value>),
+    /// Another number for each club.
+    Trend(i32),
     Fire,
     Port(u16),
     Spin,
@@ -227,6 +234,8 @@ pub struct Desk {
     pub versus: Option<u64>,
     pub sure: Option<u64>,
     pub rule: u8,
+    /// The number that is shown for each club.
+    pub trend: Value,
     /// Exported players found on this device.
     pub files: Vec<std::path::PathBuf>,
     pub from: Screen,
@@ -320,6 +329,7 @@ impl Default for Desk {
             versus: None,
             sure: None,
             rule: 0,
+            trend: Value::Carry,
             files: vec![],
             from: Screen::Home,
         }
@@ -715,19 +725,30 @@ fn typing(
     }
 }
 
+/// Adds the player in a file, with the book of their shots if it lies beside it. What to say about it.
+fn bring(crew: &mut Roster, me: &Profile, file: &std::path::Path, folder: &Folder, pen: Option<&Pen>) -> (String, String) {
+    match crew.import(me, file) {
+        Ok((name, id)) => {
+            if let (Some(pen), Some(dir)) = (pen, &folder.0) {
+                pen.copy(crate::roster::book_beside(file), crate::roster::book(dir, id));
+            }
+            (name, "Everything came along.".into())
+        }
+        Err(e) => ("Not added".into(), e.into()),
+    }
+}
+
 /// A player's file dropped on the window.
 fn dropped(
     mut drops: MessageReader<FileDragAndDrop>,
     me: Res<Profile>,
     mut crew: ResMut<Roster>,
+    (folder, pen): (Res<Folder>, Option<Res<Pen>>),
     mut toasts: MessageWriter<Toast>,
 ) {
     for d in drops.read() {
         if let FileDragAndDrop::DroppedFile { path_buf, .. } = d {
-            let (title, text) = match crew.import(&me, path_buf) {
-                Ok(n) => (n, "Everything came along.".to_string()),
-                Err(e) => ("Not added".into(), e.into()),
-            };
+            let (title, text) = bring(&mut crew, &me, path_buf, &folder, pen.as_deref());
             toasts.write(Toast { kind: ToastKind::Note, title, text });
         }
     }
@@ -914,7 +935,7 @@ fn serve(
     screen: Res<State<Screen>>,
     mut next: ResMut<NextState<Screen>>,
     mut desk: ResMut<Desk>,
-    (mut me, mut crew, mut line, folder): (ResMut<Profile>, ResMut<Roster>, ResMut<Line>, Res<Folder>),
+    (mut me, mut crew, mut line, folder, pen): (ResMut<Profile>, ResMut<Roster>, ResMut<Line>, Res<Folder>, Option<Res<Pen>>),
     book: Res<Book>,
     round: Option<Res<Round>>,
     mut toasts: MessageWriter<Toast>,
@@ -1152,6 +1173,9 @@ fn serve(
                 if let Some(p) = crew.find(&me, id) {
                     let dirs = crate::roster::folders(folder.0.as_deref());
                     let done = dirs.iter().find_map(|d| crate::roster::export(d, p).ok());
+                    if let (Some(to), Some(pen), Some(dir)) = (&done, &pen, &folder.0) {
+                        pen.copy(crate::roster::book(dir, id), crate::roster::book_beside(to));
+                    }
                     let text = done.map_or("No folder could be written to.".into(), |f| format!("Saved as {}", f.display()));
                     toasts.write(Toast { kind: ToastKind::Note, title: p.called().into(), text });
                 }
@@ -1170,10 +1194,7 @@ fn serve(
             }
             Tap::Import(i) => {
                 if let Some(f) = desk.files.get(i) {
-                    let (title, text) = match crew.import(&me, f) {
-                        Ok(n) => (n, "Everything came along.".to_string()),
-                        Err(e) => ("Not added".into(), e.into()),
-                    };
+                    let (title, text) = bring(&mut crew, &me, f, &folder, pen.as_deref());
                     toasts.write(Toast { kind: ToastKind::Note, title, text });
                 }
             }
@@ -1317,6 +1338,14 @@ fn serve(
             }
             Tap::Sensor(k) => {
                 me.settings.sensor = k;
+            }
+            Tap::Number(v) => match v {
+                Some(v) => me.settings.numbers.turn(v),
+                None => me.settings.numbers = default(),
+            },
+            Tap::Trend(by) => {
+                let all = progress::trends(&me.progress);
+                desk.trend = step(&all, desk.trend, by);
             }
             Tap::Fire => _ = fire.write(default()),
             Tap::Port(p) => me.settings.port = p,

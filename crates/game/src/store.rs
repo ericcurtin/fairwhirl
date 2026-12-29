@@ -2,13 +2,15 @@
 //! Reads the players when the game starts and writes them when they change.
 
 use crate::{
-    app::{Book, Profile, Toast, ToastKind},
+    app::{Book, Profile, Round, Toast, ToastKind},
     platform::here,
     play::kept::{self, Kept, Unfinished},
     roster::{self, Device, Roster},
+    shots::Shelf,
 };
 use bevy::{app::AppExit, platform::collections::HashMap, prelude::*};
 use fairwhirl_content::course::Source;
+use fairwhirl_core::shots::RealShot;
 use std::{
     path::PathBuf,
     sync::{
@@ -160,16 +162,29 @@ enum Page {
     Player(Box<Profile>),
     Device(Box<Device>),
     Round(Option<Arc<Kept>>),
+    Shot(u64, Box<RealShot>),
+    /// A book of shots that goes with a player to another place.
+    Book(PathBuf, PathBuf),
 }
 
 /// Files are written on a thread of their own, because waiting for a disk would be seen.
 #[derive(Resource)]
-struct Pen {
+pub struct Pen {
     tx: Mutex<Option<Sender<Page>>>,
     hand: Mutex<Option<JoinHandle<()>>>,
 }
 
+impl Pen {
+    /// The shots of a player go along, behind whatever is still to be written.
+    pub fn copy(&self, from: PathBuf, to: PathBuf) {
+        if let Ok(Some(tx)) = self.tx.lock().as_deref() {
+            _ = tx.send(Page::Book(from, to));
+        }
+    }
+}
+
 fn write(dir: &std::path::Path, rx: &Receiver<Page>) {
+    let mut shelf = Shelf::default();
     while let Ok(first) = rx.recv() {
         // Only the newest state of each is worth writing.
         let (mut people, mut device, mut round) = (HashMap::<u64, Box<Profile>>::default(), None, None);
@@ -178,6 +193,12 @@ fn write(dir: &std::path::Path, rx: &Receiver<Page>) {
                 Page::Player(p) => _ = people.insert(p.id, p),
                 Page::Device(d) => device = Some(d),
                 Page::Round(r) => round = Some(r),
+                Page::Shot(who, s) => {
+                    if let Err(e) = shelf.add(&roster::book(dir, who), &s) {
+                        error!("could not save a shot: {e}");
+                    }
+                }
+                Page::Book(from, to) => shelf.copy(&from, &to),
             }
         }
         // The round before the players it carries facts for, and gone only when they have them.
@@ -203,6 +224,7 @@ fn keep(
     me: Res<Profile>,
     others: Res<Roster>,
     (line, left): (Res<Line>, Res<Unfinished>),
+    round: Option<ResMut<Round>>,
     pen: Option<Res<Pen>>,
     time: Res<Time<Real>>,
     mut exit: MessageReader<AppExit>,
@@ -211,6 +233,13 @@ fn keep(
     mut device: Local<Option<Device>>,
 ) {
     let Some(pen) = pen else { return };
+    if let Some(mut r) = round.filter(|r| !r.log.due.is_empty())
+        && let Ok(Some(tx)) = pen.tx.lock().as_deref()
+    {
+        for (who, s) in r.log.due.drain(..) {
+            _ = tx.send(Page::Shot(who, Box::new(s)));
+        }
+    }
     if due.is_none() && (me.is_changed() || others.is_changed() || line.is_changed() || left.is_changed()) {
         // The next frame: what was earned survives whatever happens next.
         *due = Some(0.0);

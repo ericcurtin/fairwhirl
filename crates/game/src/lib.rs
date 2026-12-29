@@ -40,6 +40,7 @@ mod save;
 mod sensor;
 mod shop;
 mod short;
+mod shots;
 mod smaller;
 #[cfg(feature = "desktop")]
 mod speaker;

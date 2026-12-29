@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Title, home, golfers, settings and launch monitor.
 
-use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::Icon, kit::*};
+use super::{Begin, Ctx, Enter, Opt, Scroll, Style, Tap, course::scroller, draw::Icon, kit::*, numbers};
 use crate::{
     app::{Colours, MeterSide, Scheme, Screen, SensorKind, SensorView, Short, Updates, today},
     play::kept::Kept,
@@ -12,12 +12,12 @@ use crate::{
 use bevy::prelude::*;
 use fairwhirl_content::golfers::{Golfer, MAX_LEVEL};
 use fairwhirl_core::{
+    Shown, Value,
     progress::weekday,
     round::SHORT_PUTT,
     swing::{Assist, Skill},
     units::Units,
 };
-use fairwhirl_sensors::Origin;
 
 /// Whole screen with free edges.
 fn full(p: &mut Kids, t: &Theme, n: Node, fill: impl FnOnce(&mut Kids)) {
@@ -1288,6 +1288,18 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                             });
                         }
                     }
+                    if let Some((why, _)) = &m.refused {
+                        p.spawn((Node { padding: UiRect::axes(px(14), px(9)), border_radius: round(12.0), flex_shrink: 0.0, ..row(10.0) }, BackgroundColor(fade(SUN, 0.35)))).with_children(|p| {
+                            text(p, t, why.clone(), SMALL + 1.0, Face::Semi, hue(INK));
+                        });
+                    }
+                    if s.sensor == SensorKind::Simulated {
+                        button(p, t, Style::Main, Some(Icon::Swing), "Send a shot", Tap::Fire);
+                    }
+                    if let Some(shot) = m.last.as_ref().filter(|_| s.sensor != SensorKind::Off) {
+                        last_shot(p, t, c, shot);
+                        section(p, t, "Settings");
+                    }
                     if let Some(port) = m.status.free_port {
                         button(p, t, Style::Gold, None, &format!("Use port {port}"), Tap::Port(port));
                     }
@@ -1308,19 +1320,9 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                         let camera = if s.camera == SensorView::Eyes { "First person" } else { "Behind the golfer" };
                         stepper(p, t, "Camera with sensor", "What you would see at the ball, then the ball. From the next round on.", camera, Tap::Set(Opt::Camera, -1), Tap::Set(Opt::Camera, 1));
                     }
-                    if s.sensor == SensorKind::Simulated {
-                        button(p, t, Style::Main, Some(Icon::Swing), "Send a shot", Tap::Fire);
-                    }
                     if s.sensor != SensorKind::Off {
+                        choice(p, t, c);
                         conditions(p, t, s);
-                    }
-                    if let Some(shot) = m.last.as_ref().filter(|_| s.sensor != SensorKind::Off) {
-                        last_shot(p, t, c, shot);
-                    }
-                    if let Some((why, _)) = &m.refused {
-                        p.spawn((Node { padding: UiRect::axes(px(14), px(9)), border_radius: round(12.0), flex_shrink: 0.0, ..row(10.0) }, BackgroundColor(fade(SUN, 0.35)))).with_children(|p| {
-                            text(p, t, why.clone(), SMALL + 1.0, Face::Semi, hue(INK));
-                        });
                     }
                     if s.sensor == SensorKind::R10 {
                         text(p, t, "Worked with a real R10 on Windows, how exact it is was not checked. Close the phone app, switch the R10 on, then wait for Ready.", SMALL + 1.0, Face::Regular, hue(MUTED));
@@ -1364,8 +1366,44 @@ fn conditions(p: &mut Kids, t: &Theme, s: &crate::app::Settings) {
     button(p, t, Style::Light, Some(Icon::Replay), "Standard day", Tap::Set(Opt::StandardDay, 1));
 }
 
+/// Which numbers stand on the screen after a shot, in the order they were chosen.
+fn choice(p: &mut Kids, t: &Theme, c: &Ctx) {
+    let s = &c.me.settings;
+    section(p, t, "Numbers after a shot");
+    let note = format!("Up to {}, in the order you choose them. The first four stand large.", Shown::MOST);
+    text(p, t, note, SMALL + 1.0, Face::Regular, hue(MUTED));
+    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(8), flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+        let last = c.monitor.last.as_ref().map(|x| x.numbers());
+        for v in Value::ALL {
+            let at = s.numbers.iter().position(|x| x == v);
+            let there = last.is_some_and(|l| l.get(*v).is_some());
+            if at.is_none() && !there && !numbers::sent(s.sensor, *v) {
+                continue;
+            }
+            let n = Node {
+                padding: UiRect::axes(px(14), px(6)),
+                min_height: px(t.touch(44.0)),
+                border_radius: round(14.0),
+                flex_shrink: 0.0,
+                ..row(7.0)
+            };
+            let style = if at.is_some() { Style::On } else { Style::Off };
+            pad(p, style, n, Tap::Number(Some(*v)), |p| {
+                if let Some(i) = at {
+                    text(p, t, (i + 1).to_string(), SMALL, Face::Heavy, hue(SUN));
+                }
+                text(p, t, numbers::name(*v).0, SMALL + 1.0, Face::Bold, hue(if at.is_some() { WHITE } else { INK }));
+            });
+        }
+    });
+    if s.numbers != Shown::default() {
+        button(p, t, Style::Light, Some(Icon::Replay), "Usual numbers", Tap::Number(None));
+    }
+}
+
+/// Everything the monitor said about it.
 fn last_shot(p: &mut Kids, t: &Theme, c: &Ctx, shot: &fairwhirl_sensors::Shot) {
-    let r = shot.reading();
+    let all = shot.numbers();
     let u = c.me.settings.units;
     section(p, t, "Last shot");
     p.spawn((
@@ -1380,22 +1418,18 @@ fn last_shot(p: &mut Kids, t: &Theme, c: &Ctx, shot: &fairwhirl_sensors::Shot) {
         BackgroundColor(hue(WHITE)),
     ))
     .with_children(|p| {
-        let mut cell = |name: &str, v: String, o: Origin| {
+        // What only the flight can tell is not known here.
+        let flown = [Value::Carry, Value::Total, Value::Offline, Value::Apex, Value::Landing];
+        for v in Value::ALL.iter().filter(|v| !flown.contains(v)) {
+            if all.get(*v).is_none() && !numbers::sent(c.me.settings.sensor, *v) {
+                continue;
+            }
             p.spawn(Node { min_width: px(128), align_items: AlignItems::Center, ..col(1.0) }).with_children(|p| {
-                let mark = if o == Origin::Estimated { "\u{2248} " } else { "" };
-                text(p, t, format!("{mark}{v}"), LEAD + 1.0, Face::Slant, hue(INK));
-                text(p, t, name, SMALL, Face::Semi, hue(MUTED));
+                text(p, t, numbers::say(&all, *v, |v, x| numbers::whole(v, x, u)), LEAD + 1.0, Face::Slant, hue(INK));
+                text(p, t, numbers::name(*v).0, SMALL, Face::Semi, hue(MUTED));
             });
-        };
-        let side = |d: f64| {
-            if d.abs() < 0.05 { "0.0\u{b0}".into() } else { format!("{:.1}\u{b0} {}", d.abs(), if d > 0.0 { "R" } else { "L" }) }
-        };
-        cell("Ball speed", u.speed(r.launch.speed), Origin::Measured);
-        cell("Launch", format!("{:.1}\u{b0}", r.launch.angle), r.angle);
-        cell("Direction", side(r.launch.direction), r.direction);
-        cell("Spin", format!("{:.0} rpm", r.launch.spin), r.spin);
-        cell("Spin axis", side(r.launch.axis), r.axis);
-        cell("Club speed", u.speed(r.club_speed), r.club);
+        }
     });
-    text(p, t, "\u{2248} was worked out, not measured.", SMALL, Face::Regular, hue(MUTED));
+    let note = format!("{} was worked out, not measured. {} was not sent.", numbers::ABOUT, numbers::MISSING);
+    text(p, t, note, SMALL, Face::Regular, hue(MUTED));
 }

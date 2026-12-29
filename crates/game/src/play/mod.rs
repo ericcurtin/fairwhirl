@@ -26,7 +26,7 @@ use fairwhirl_content::{
     golfers::SwingStyle,
 };
 use fairwhirl_core::{
-    Air, BallEvent, Club, Ground, Launch, Rng, Sim, Surface,
+    Air, BallEvent, Club, Ground, Launch, Measured, Rng, Sim, Surface,
     bests::{Kind, Size, What},
     flight::Turf,
     ground::Lies,
@@ -414,10 +414,10 @@ pub struct Reach {
 pub struct Reading {
     pub launch: Launch,
     pub club_speed: Option<f64>,
-    pub path: Option<f64>,
-    pub face: Option<f64>,
     /// Launch, spin, axis, club speed, direction.
     pub guessed: [bool; 5],
+    /// Everything the monitor said.
+    pub all: Measured,
 }
 
 impl Game {

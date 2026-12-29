@@ -6,14 +6,15 @@ use super::{
     draw::{Icon, metric_icon},
     kit::*,
     menus::{challenge, face, margins, ring_list, section, shade, sheet, tabs, top},
+    numbers,
     players::{cell_width, hole_line},
 };
 use crate::app::{Past, today};
 use bevy::prelude::*;
 use fairwhirl_core::{
-    Club,
+    Club, Value,
     bests::{Marks, Run, What, rule_key, rule_name},
-    progress::{Achievement, Metric, WEEK_DAYS, week_of, weekday},
+    progress::{Achievement, ClubShot, Metric, Progress, WEEK_DAYS, week_of, weekday},
     round::par_text,
     units::Units,
 };
@@ -483,30 +484,46 @@ fn records(p: &mut Kids, c: &Ctx) {
     });
 }
 
+/// The numbers there is something of, for the lines of the clubs.
+pub fn trends(pr: &Progress) -> Vec<Value> {
+    let all = || pr.trends.values().flatten().chain(&pr.loose);
+    let there = |v: &Value| *v == Value::Carry || *v != Value::Marked && all().any(|s| s.all.get(*v).is_some());
+    Value::ALL.iter().copied().filter(there).collect()
+}
+
 fn clubs(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let pr = &c.me.progress;
     let u = c.me.settings.units;
     sheet(p, t, "clubs", 1000.0, |p| {
-        let most = pr.trends.values().flatten().chain(&pr.loose).map(|s| s.carry).fold(50.0f32, f32::max);
         if pr.trends.values().all(|v| v.is_empty()) && pr.loose.is_empty() {
             text(p, t, "Hit some shots and every club gets its own line here.", BODY, Face::Regular, hue(MUTED));
         }
+        let offered = trends(pr);
+        let value = if offered.contains(&c.desk.trend) { c.desk.trend } else { Value::Carry };
+        if offered.len() > 1 {
+            let note = "Of your real shots, the last ones at the right.";
+            stepper(p, t, "Show", note, numbers::name(value).0, Tap::Trend(-1), Tap::Trend(1));
+        }
+        let of = |v: &[ClubShot]| -> Vec<(f64, bool, bool)> {
+            v.iter().filter_map(|s| s.get(value).map(|(x, guess)| (x, guess, s.good))).collect()
+        };
+        let every = pr.trends.values().flatten().chain(&pr.loose).filter_map(|s| s.get(value));
+        let most = every.map(|x| x.0.abs()).fold(if value == Value::Carry { 50.0 } else { 0.01 }, f64::max);
         let sure = Club::ALL.into_iter().filter(|c| *c != Club::Putter).filter_map(|c| Some((c.name(), pr.trends.get(&c)?)));
         // Measured shots whose club nobody confirmed.
         for (name, v) in sure.chain([("Any club", &pr.loose)]).filter(|x| !x.1.is_empty()) {
-            let n = v.len() as f32;
-            let mean = v.iter().map(|s| s.carry).sum::<f32>() / n;
-            let off = v.iter().map(|s| s.offline.abs()).sum::<f32>() / n;
-            let good = v.iter().filter(|s| s.good).count() as f32 / n;
+            let seen = of(v);
             // Upright the numbers go below.
             let lines = Node { flex_wrap: if t.tall { FlexWrap::Wrap } else { FlexWrap::NoWrap }, row_gap: px(6), ..row(16.0) };
             p.spawn(card(Node { padding: UiRect::axes(px(16), px(10)), ..lines })).with_children(|p| {
                 p.spawn(Node { width: px(150.0 * t.text), ..col(0.0) }).with_children(|p| {
                     text(p, t, name, BODY, Face::Heavy, hue(INK));
-                    text(p, t, format!("{} shot{}", v.len(), if v.len() == 1 { "" } else { "s" }), SMALL, Face::Semi, hue(MUTED));
+                    let n = seen.len();
+                    let of = if n < v.len() { format!("{n} of {}", v.len()) } else { n.to_string() };
+                    text(p, t, format!("{of} shot{}", if v.len() == 1 { "" } else { "s" }), SMALL, Face::Semi, hue(MUTED));
                 });
-                // Last shots as bars, oldest first.
+                // Last shots as bars, oldest first. To the left or down below the middle.
                 p.spawn(Node {
                     flex_grow: 1.0,
                     flex_basis: if t.tall { percent(45) } else { auto() },
@@ -515,9 +532,16 @@ fn clubs(p: &mut Kids, c: &Ctx) {
                     ..row(3.0)
                 })
                 .with_children(|p| {
-                    let last = &v[v.len().saturating_sub(24)..];
-                    for s in last {
-                        let h = (s.carry / most).clamp(0.05, 1.0) * 100.0;
+                    for (x, _, good) in &seen[seen.len().saturating_sub(24)..] {
+                        let h = ((x.abs() / most) as f32).clamp(0.05, 1.0) * 100.0;
+                        let ink = if *good { hue(TEAL) } else { hue(0xC2CAD8) };
+                        if value.sided() {
+                            let place = Node { flex_grow: 1.0, max_width: px(14), height: percent(100), ..default() };
+                            let (top, bottom) = if *x < 0.0 { (percent(50), auto()) } else { (auto(), percent(50)) };
+                            let bar = Node { top, bottom, width: percent(100), height: percent(h * 0.5), ..default() };
+                            p.spawn(place).with_children(|p| _ = p.spawn((pinned(bar), BackgroundColor(ink))));
+                            continue;
+                        }
                         p.spawn((
                             Node {
                                 flex_grow: 1.0,
@@ -526,7 +550,7 @@ fn clubs(p: &mut Kids, c: &Ctx) {
                                 border_radius: BorderRadius::top(px(4)),
                                 ..default()
                             },
-                            BackgroundColor(if s.good { hue(TEAL) } else { hue(0xC2CAD8) }),
+                            BackgroundColor(ink),
                         ));
                     }
                 });
@@ -541,9 +565,25 @@ fn clubs(p: &mut Kids, c: &Ctx) {
                         text(p, t, b, SMALL, Face::Semi, hue(MUTED));
                     });
                 };
-                cell(p, format!("{:.0} {}", u.distance(mean as f64), u.short()), "carry");
-                cell(p, format!("{:.0} {}", u.distance(off as f64), u.short()), "off line");
-                cell(p, format!("{:.0}%", good * 100.0), "good");
+                let mean = |f: &dyn Fn(f64) -> f64| seen.iter().map(|x| f(x.0)).sum::<f64>() / seen.len() as f64;
+                let good = v.iter().filter(|s| s.good).count() as f32 / v.len() as f32;
+                if value == Value::Carry {
+                    let off = v.iter().map(|s| s.offline.abs()).sum::<f32>() / v.len() as f32;
+                    cell(p, numbers::whole(value, mean(&|x| x), u), "carry");
+                    cell(p, format!("{:.0} {}", u.distance(off as f64), u.short()), "off line");
+                    cell(p, format!("{:.0}%", good * 100.0), "good");
+                } else if seen.is_empty() {
+                    cell(p, numbers::MISSING.into(), "not measured");
+                } else {
+                    let about = if seen.iter().any(|x| x.1) { numbers::ABOUT } else { "" };
+                    let middle = mean(&|x| x);
+                    let most = seen.iter().map(|x| x.0).fold(f64::MIN, f64::max);
+                    let least = seen.iter().map(|x| x.0).fold(f64::MAX, f64::min);
+                    let short = |x: f64| numbers::bare(value, x, u);
+                    cell(p, format!("{about}{}", short(middle)), "usual");
+                    cell(p, short(least), "from");
+                    cell(p, short(most), "to");
+                }
             });
         }
     });

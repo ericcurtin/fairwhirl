@@ -3,7 +3,7 @@
 use crate::link::{Hand, Link, Setup, State};
 use crate::shot::Measurements;
 use fairwhirl_core::{
-    Club,
+    Club, Measured, Value as Number,
     units::{MPH, YARD},
 };
 use serde_json::{Value, json};
@@ -304,9 +304,18 @@ fn read_shot(msg: &Value, flag: &dyn Fn(&str) -> Option<bool>) -> Option<Measure
         (None | Some(0.0), Some(b), Some(s)) if s != 0.0 => Some(s.atan2(b.abs()).to_degrees()),
         _ => axis,
     };
-    let angles = ["Path", "FaceToTarget", "AngleOfAttack"].map(|k| read(club, k));
-    let tracked = angles.iter().flatten().any(|v| *v != 0.0);
-    let [path, face, attack] = angles.map(|v| v.filter(|_| tracked));
+    let [path, face, attack] = ["Path", "FaceToTarget", "AngleOfAttack"].map(|k| read(club, k));
+    let mut more = Measured::default();
+    for (v, key, unit) in [
+        (Number::Loft, "Loft", 1.0),
+        (Number::Lie, "Lie", 1.0),
+        (Number::ImpactSpeed, "SpeedAtImpact", MPH),
+        (Number::ImpactAcross, "HorizontalFaceImpact", 1.0),
+        (Number::ImpactHigh, "VerticalFaceImpact", 1.0),
+        (Number::Closure, "ClosureRate", 1.0),
+    ] {
+        more.set(v, set(club, key).map(|x| x * unit));
+    }
     Some(Measurements {
         ball_speed: read(ball, "Speed").map(|v| v * MPH),
         angle: read(ball, "VLA").filter(|v| *v != 0.0),
@@ -321,6 +330,7 @@ fn read_shot(msg: &Value, flag: &dyn Fn(&str) -> Option<bool>) -> Option<Measure
         attack,
         carry: set(ball, "CarryDistance").map(|v| if metres { v } else { v * YARD }),
         spin_estimated: false,
+        more,
     })
 }
 
@@ -423,6 +433,35 @@ mod tests {
         assert!((x.measured.carry.unwrap() - 200.0 * YARD).abs() < 1e-9);
         drop(p);
         state(&mut s, State::Searching);
+    }
+
+    /// All of the protocol's club data, and nothing where there is only the zero of a field nobody filled in.
+    #[test]
+    fn every_club_value_arrives() {
+        let read = |club: Value| {
+            let m = read_shot(&json!({"BallData": {"Speed": 100.0}, "ClubData": club}), &|_| None).unwrap();
+            let (ball_speed, measured) = m.check(false).unwrap();
+            crate::Shot { id: 1, source: "t", device: "t".into(), putt: false, ball_speed, measured }.numbers()
+        };
+        let n = read(json!({"Speed": 80.0, "AngleOfAttack": -4.0, "FaceToTarget": 2.0, "Lie": 1.5, "Loft": 21.0, "Path": -1.0,
+            "SpeedAtImpact": 79.0, "VerticalFaceImpact": -3.0, "HorizontalFaceImpact": 6.0, "ClosureRate": 2100.0}));
+        for (v, want) in [
+            (Number::Attack, -4.0),
+            (Number::FaceToPath, 3.0),
+            (Number::Lie, 1.5),
+            (Number::Loft, 21.0),
+            (Number::ImpactSpeed, 79.0 * MPH),
+            (Number::ImpactHigh, -3.0),
+            (Number::ImpactAcross, 6.0),
+            (Number::Closure, 2100.0),
+        ] {
+            assert!((n.sure(v).unwrap() - want).abs() < 1e-3, "{v:?} {n:?}");
+        }
+        let n = read(json!({"Speed": 80.0, "AngleOfAttack": 0.0, "FaceToTarget": 0.0, "Lie": 0.0, "Loft": 0.0, "Path": 0.0,
+            "SpeedAtImpact": 0.0, "VerticalFaceImpact": 0.0, "HorizontalFaceImpact": 0.0, "ClosureRate": 0.0}));
+        let there = |v: &Number| n.sure(*v).is_some();
+        let all: Vec<_> = Number::ALL.iter().copied().filter(there).collect();
+        assert_eq!(all, [Number::BallSpeed, Number::ClubSpeed, Number::Smash]);
     }
 
     #[test]

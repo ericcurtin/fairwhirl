@@ -6,10 +6,11 @@ use crate::{platform::here, quality::Tier};
 use bevy::prelude::*;
 use fairwhirl_content::{Course, Golfer};
 use fairwhirl_core::{
-    Club, Surface,
+    Club, Measured, Shown, Surface,
     ground::Lies,
     progress::{Achievement, Day, Fact, Gain, Metric, Progress, Stamp},
     round::{Card, PuttRule, Putting, Tees},
+    shots::RealShot,
     swing::{Assist, Contact, ShotKind},
     units::Units,
 };
@@ -211,6 +212,8 @@ pub struct Settings {
     /// Metres above the sea where you play, for a monitor that wants it.
     pub altitude: f64,
     pub conditions: Conditions,
+    /// What stands on the screen after a real shot.
+    pub numbers: Shown,
     pub updates: Updates,
     /// Phones fetch new versions only where it costs nothing.
     pub wifi_only: bool,
@@ -329,6 +332,7 @@ impl Default for Settings {
             tee_distance: None,
             altitude: 0.0,
             conditions: Conditions::default(),
+            numbers: default(),
             updates: default(),
             wifi_only: true,
             outfits: default(),
@@ -520,6 +524,32 @@ pub struct Round {
     pub shots: Vec<LastShot>,
     /// How the match in it ended, once it has.
     pub ended: Option<crate::play::rival::Ended>,
+    pub log: Log,
+}
+
+/// Real shots on their way to the players' books.
+#[derive(Clone, Debug, Default)]
+pub struct Log {
+    /// Whose the last one is.
+    last: Option<(u64, RealShot)>,
+    /// Not handed over yet.
+    pub due: Vec<(u64, RealShot)>,
+}
+
+impl Log {
+    pub fn add(&mut self, who: u64, mut shot: RealShot) {
+        // Its time is its name, so no two have the same.
+        shot.at = shot.at.max(self.last.as_ref().map_or(0, |l| l.1.at + 1));
+        self.due.push((who, shot.clone()));
+        self.last = Some((who, shot));
+    }
+    /// The last one of this player was not quite like that.
+    pub fn change(&mut self, who: u64, how: impl FnOnce(&mut RealShot)) {
+        if let Some((_, s)) = self.last.as_mut().filter(|l| l.0 == who) {
+            how(s);
+            self.due.push((who, s.clone()));
+        }
+    }
 }
 
 impl Round {
@@ -704,17 +734,12 @@ pub struct LastShot {
     pub ball_speed: f64,
     pub launch: f64,
     pub spin: f64,
-    pub axis: f64,
-    pub direction: f64,
-    /// Degrees below level where it came down. `None` if it never left the ground.
-    pub descent: Option<f64>,
     pub club_speed: Option<f64>,
-    pub path: Option<f64>,
-    pub face: Option<f64>,
-    pub apex: f64,
     /// These came from a launch monitor. `true` in a slot marks an estimate:
     /// launch, spin, axis, club speed.
     pub measured: Option<[bool; 5]>,
+    /// All of it once more, with what else the monitor sent.
+    pub all: Measured,
 }
 
 #[derive(Clone, Debug)]

@@ -854,9 +854,13 @@ fn run(
             let seed = knum("seed").map_or(1, |s| s as u64);
             reel.monkey = Some((num(1).unwrap_or(20.0) as f32, 0.0, fairwhirl_core::Rng::new(seed)));
         }
-        // A shot from the simulated monitor. With numbers: ball mph, angle, direction, spin, axis, club mph.
+        // A shot from the simulated monitor. With numbers: ball mph, angle, direction, spin, axis, club mph, attack, path,
+        // face, and the seconds of backswing and downswing.
         "fire" => {
             let mph = |i| num(i).map(|v| v * fairwhirl_core::units::MPH);
+            let mut more = fairwhirl_core::Measured::default();
+            more.set(fairwhirl_core::Value::Backswing, num(10));
+            more.set(fairwhirl_core::Value::Downswing, num(11));
             let shot = mph(1).map(|v| fairwhirl_sensors::Measurements {
                 ball_speed: Some(v),
                 angle: num(2),
@@ -864,6 +868,10 @@ fn run(
                 spin: num(4),
                 axis: num(5),
                 club_speed: mph(6),
+                attack: num(7),
+                path: num(8),
+                face: num(9),
+                more,
                 ..default()
             });
             commands.queue(move |w: &mut World| _ = w.write_message(crate::sensor::Fire(shot)));
@@ -878,7 +886,7 @@ fn run(
                 return;
             }
             let message = format!(
-                r#"{{"DeviceID":"Script","Units":"Yards","ShotNumber":{},"APIversion":"1","BallData":{{"Speed":{},"VLA":{},"HLA":{},"TotalSpin":{},"SpinAxis":{}}},"ClubData":{{"Speed":{}}},"ShotDataOptions":{{"ContainsBallData":true,"ContainsClubData":true,"LaunchMonitorIsReady":true,"LaunchMonitorBallDetected":true,"IsHeartBeat":false}}}}"#,
+                r#"{{"DeviceID":"Script","Units":"Yards","ShotNumber":{},"APIversion":"1","BallData":{{"Speed":{},"VLA":{},"HLA":{},"TotalSpin":{},"SpinAxis":{}}},"ClubData":{{"Speed":{},"AngleOfAttack":{},"Path":{},"FaceToTarget":{}}},"ShotDataOptions":{{"ContainsBallData":true,"ContainsClubData":true,"LaunchMonitorIsReady":true,"LaunchMonitorBallDetected":true,"IsHeartBeat":false}}}}"#,
                 reel.wired + 1,
                 n(1, 150.0),
                 n(2, 12.0),
@@ -886,6 +894,9 @@ fn run(
                 n(4, 2600.0),
                 n(5, 0.0),
                 n(6, 105.0),
+                n(7, 0.0),
+                n(8, 0.0),
+                n(9, 0.0),
             );
             reel.wired += 1;
             wire(port, message);
@@ -1146,7 +1157,14 @@ fn run(
                 let p = &mut profile.progress;
                 p.counts.insert(fairwhirl_core::progress::Metric::SensorSwings, 34.0);
                 p.bests.sensor.carry.insert(fairwhirl_core::Club::Iron6, 100.0);
-                let shot = fairwhirl_core::progress::ClubShot { day: 0, carry: 128.0, offline: 0.0, good: true, real: true };
+                let shot = fairwhirl_core::progress::ClubShot {
+                    day: 0,
+                    carry: 128.0,
+                    offline: 0.0,
+                    good: true,
+                    real: true,
+                    all: default(),
+                };
                 p.loose.extend([shot; 10]);
             }
             let s = &mut profile.settings;
@@ -1296,6 +1314,9 @@ fn run(
                     let i = w.resource::<crate::app::Book>().golfers.iter().position(|x| x.id == g);
                     w.resource_mut::<crate::ui::Desk>().golfer = i.unwrap_or(0);
                 });
+            }
+            if let Some(v) = key("trend").and_then(fairwhirl_core::Value::of) {
+                commands.queue(move |w: &mut World| w.resource_mut::<crate::ui::Desk>().trend = v);
             }
             commands.queue(move |w: &mut World| desk(w, v, typed));
             reel.settle = 3;
@@ -1542,6 +1563,7 @@ pub fn crew(w: &mut World, n: usize) {
                             pin: false,
                             before: 100.0,
                             at: at.clone(),
+                            all: default(),
                         },
                     );
                 }

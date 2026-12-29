@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::link::{Link, State};
 use crate::shot::Measurements;
-use fairwhirl_core::{Club, Rng};
+use fairwhirl_core::{Club, Measured, Rng, Value};
 use std::time::{Duration, Instant};
 
 /// A made-up monitor. Shot `n` depends only on the seed, `n` and the club.
@@ -49,6 +49,17 @@ pub fn simulate(rng: &mut Rng, club: Club, strength: f64) -> Measurements {
     let angle = (usual.angle + n(1.4)).max(4.0);
     let axis = ((face - path) * if club.is_wedge() { 1.4 } else { 2.6 }).clamp(-35.0, 35.0);
     let spin = usual.spin * (1.0 + n(0.07));
+    let mut more = Measured::default();
+    // Three to one or a little less, as with most who play well.
+    let down = 0.27 + n(0.02);
+    for (v, x) in [
+        (Value::Backswing, down * (2.9 + n(0.25))),
+        (Value::Downswing, down),
+        (Value::FollowThrough, 0.4 + n(0.04)),
+        (Value::Marked, 1.0),
+    ] {
+        more.set(v, x);
+    }
     Measurements {
         ball_speed: Some(club_speed * club.smash() * contact),
         angle: Some(angle),
@@ -59,6 +70,7 @@ pub fn simulate(rng: &mut Rng, club: Club, strength: f64) -> Measurements {
         path: Some(path),
         face: Some(face),
         attack: Some(attack),
+        more,
         ..Default::default()
     }
 }
