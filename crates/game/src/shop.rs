@@ -5,10 +5,9 @@
 use crate::app::Book;
 use bevy::prelude::*;
 
-/// Whether players see the page and the game asks for courses. Off until there is a release `courses`. Builds
-/// for tests, which know another place, have it on.
-#[cfg(feature = "desktop")]
-pub const OPEN: bool = option_env!("FAIRWHIRL_TEST_RELEASES").is_some();
+/// Whether players see the page and the game asks for courses. Builds for tests, which know another place,
+/// have it on.
+pub const OPEN: bool = cfg!(feature = "desktop") && (crate::store::MOVED || option_env!("FAIRWHIRL_TEST_RELEASES").is_some());
 
 /// How it stands with a course.
 #[derive(Clone, Debug, PartialEq)]
@@ -114,7 +113,15 @@ mod work {
 #[cfg(feature = "desktop")]
 mod work {
     use super::*;
-    use crate::{app::Screen, bundle::phone, store, ui::Desk, update as from, world::Order};
+    use crate::{
+        app::Screen,
+        bundle::phone,
+        play::kept::{self, Unfinished},
+        store,
+        ui::Desk,
+        update as from,
+        world::Order,
+    };
     use fairwhirl_content::{course, pack::FORMAT};
     use fairwhirl_update::{
         Control, Fault,
@@ -365,7 +372,7 @@ mod work {
 
     /// Passes on what the thread says. Nothing is fetched while somebody plays.
     fn follow(
-        (mut book, mut shop, mut desk): (ResMut<Book>, ResMut<Shop>, ResMut<Desk>),
+        (mut book, mut shop, mut desk, mut left): (ResMut<Book>, ResMut<Shop>, ResMut<Desk>, ResMut<Unfinished>),
         (screen, order): (Res<bevy::prelude::State<Screen>>, Option<Res<Order>>),
         mut commands: Commands,
     ) {
@@ -397,6 +404,12 @@ mod work {
             // The places of the courses may have changed. The menus show the first one again.
             if order.is_some_and(|o| o.course > 0) {
                 commands.remove_resource::<Order>();
+            }
+            // A round may have waited for this course.
+            if left.0.is_none()
+                && let Some(dir) = c.dir.parent()
+            {
+                left.0 = kept::read(dir, &book, &mut vec![]).filter(|k| !k.over).map(Arc::new);
             }
         } else if *screen.get() != Screen::Shelf && shop.open && !book.is_changed() {
             return;

@@ -3,7 +3,7 @@
 Large flat pieces of walls and roofs stay as faces. Windows, doors, frames, benches and stones are painted on them, as they
 look from straight in front. Loose things that stand out, a chimney pot or a column, become boxes.
 Usage: blender -b -P far.py -- <bundle folder of the models> <out folder> [_lod1|_lod2] [names...]
-Open things do not suit it: bridges, piers, frames, thatch, towers with a gallery. They have no far version."""
+Open things do not suit it: bridges, piers, frames, thatch. Towers with a gallery or a cross only get a _lod2, for phones and from 600 m on."""
 import json, math, os, struct, sys
 import bpy
 import numpy as np
@@ -367,7 +367,7 @@ ROUND = dict(round_=True)
 OWN = dict(lighthouse=ROUND, watchtower=ROUND, church=dict(ROUND, least=.3, tall=.3, most=40), cottages_a=dict(plain=True), cottages_b=dict(plain=True),
            clubhouse_manor=dict(most=36, least=1.2, away=35), clubhouse_links=dict(most=12, least=1.2, away=35))
 FAR = "cottages_a cottages_b barn_red covered_bridge gatehouse halt walled_garden mill fountain house_01 house_02 house_03 house_05 house_06 house_07 house_08 house_09 house_10 house_11 house_12 house_13".split()
-PLAINEST = ["clubhouse_manor", "clubhouse_links"]       # these have a finer far version, and phones want a plainer one
+PLAINEST = ["clubhouse_manor", "clubhouse_links", "clubhouse", "church", "lighthouse"]  # these have a finer far version, and phones want a plainer one
 def make(src, out, name, end="_lod1", least=.8, off=.12, most=24, tall=.45, side=SIDE, round_=False, away=0, plain=False):
     b = Building(f"{src}/{name}.glb"); T = [tuple(p) for p in b.P.tolist()]; solid = [t for t, l in zip(b.F.tolist(), b.leaf) if not l]; use = outside(b, BVHTree.FromPolygons(T, solid))
     tops, gone = domes(b, use); use &= ~gone; f, own, done = flats(b, use, least, off); 

@@ -95,6 +95,12 @@ fn needed(file: &Path, id: &str, from: &Path) -> Result<BTreeSet<String>> {
     Ok(out)
 }
 
+/// The files that a course needs, out of a bundle that has them all.
+pub fn wants(file: &Path, bundle: &Path) -> Result<BTreeSet<String>> {
+    let c = course::on_shelf(Source::File(file.into()))?;
+    needed(file, &c.id, &bundle.canonicalize()?)
+}
+
 /// The file for computers and the one for phones. `small` is the bundle for phones that the app has.
 pub fn make(file: &Path, small: &Path) -> Result<[Vec<u8>; 2]> {
     let from = all()?;
@@ -111,12 +117,19 @@ pub fn make(file: &Path, small: &Path) -> Result<[Vec<u8>; 2]> {
         let all: Vec<_> = files.into_iter().map(|(n, b)| (n.clone(), s.spawn(move || lightest(&n, b)))).collect();
         all.into_iter().map(|(n, t)| Ok((n, t.join().map_err(|_| "a thread stopped")?))).collect::<Result<_>>()
     })?;
-    let computer = Luggage { files, phone: false, leans: leans.clone() };
+    let computer = Luggage { files, phone: false, leans: leans.clone(), made: vec![] };
     let there: BTreeSet<String> = util::files(small)?.into_iter().collect();
     // How pictures out of models are called changes with the way of packing, so a course brings all of its own.
-    let files = phone::some(&from, &own)?;
+    let mut small = own.clone();
+    for name in own.iter().map(|n| phone::far_name(n)).filter(|n| n.ends_with(".glb") && from.join(n).exists()) {
+        small.extend(beside(&name, &read(&from.join(&name))?)?.into_iter().filter(|n| !own.contains(n) && !there.contains(n)));
+    }
+    small.sort();
+    small.dedup();
+    let files = phone::some(&from, &small)?;
     let leans = leans.into_iter().filter(|n| there.contains(n)).collect();
-    let phone = Luggage { files, phone: true, leans };
+    let made = files.keys().filter(|n| n.ends_with(".glb") && !own.contains(n)).cloned().collect();
+    let phone = Luggage { files, phone: true, leans, made };
     for l in [&computer, &phone] {
         let bytes: usize = l.files.values().map(Vec::len).sum();
         println!(

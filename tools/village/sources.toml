@@ -1127,3 +1127,66 @@ author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/church_lod2.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/tex/painted_church_c.jpg"
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Amal Kumar (Poly Haven); Dimitrios Savva (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/terracotta_floor_tiles"]
+made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/tex/painted_church_r.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/lighthouse_lod2.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/tex/painted_lighthouse_c.jpg"
+author = "Fairwhirl project (model or synthesis); Rob Tuytel (Poly Haven); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://polyhaven.com/a/sandstone_blocks_05", "https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A"]
+made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/tex/painted_lighthouse_r.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/clubhouse_lod2.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/tex/painted_clubhouse_c.jpg"
+author = "Fairwhirl project (model or synthesis); Lennart Demes (ambientCG); Dario Barresi, Charlotte Baglioni (Poly Haven); Amal Kumar (Poly Haven); Dimitrios Savva (Poly Haven); Rob Tuytel (Poly Haven)"
+licence = "CC0-1.0"
+source = ["https://ambientcg.com/a/Plaster001", "https://ambientcg.com/a/PaintedPlaster017", "https://polyhaven.com/a/stone_wall", "https://polyhaven.com/a/clay_roof_tiles_02", "https://ambientcg.com/a/RoofingTiles014A", "https://polyhaven.com/a/terracotta_floor_tiles", "https://polyhaven.com/a/sandstone_blocks_05"]
+made_by = "tools/village/far.py"
+
+[[file]]
+path = "village/tex/painted_clubhouse_r.jpg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/village/far.py"

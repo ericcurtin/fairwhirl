@@ -5,7 +5,7 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::{NoFrustumCulling, RenderLayers},
     image::ImageSampler,
-    light::{CascadeShadowConfigBuilder, NotShadowCaster, NotShadowReceiver},
+    light::{CascadeShadowConfigBuilder, Cascades, NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
@@ -218,6 +218,12 @@ pub fn follow(cam: Query<&GlobalTransform, With<crate::camera::Eye>>, mut dome: 
     if let (Ok(c), Ok(mut d)) = (cam.single(), dome.single_mut()) {
         d.translation = c.translation();
     }
+}
+
+/// The engine works out shadows for every camera, also for the flat one of the interface: a box a thousand metres
+/// wide, for which it looks at each thing of the course in every frame.
+pub fn flat(solid: Query<(), With<Camera3d>>, mut all: Query<&mut Cascades>) {
+    all.iter_mut().for_each(|mut c| c.cascades.retain(|view, _| solid.contains(*view)));
 }
 
 /// Works out the light of the sky for the cameras.

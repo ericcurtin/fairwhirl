@@ -359,7 +359,12 @@ pub fn read(dir: &Path, book: &Book, notes: &mut Vec<String>) -> Option<Kept> {
     }
     match save::load::<Kept>(&now) {
         Loaded::Good(k) | Loaded::Restored(k) if k.place(book).is_some() => Some(k),
-        Loaded::Good(_) | Loaded::Restored(_) => wait("is on a course that is not here now. It waits for it.", notes),
+        Loaded::Good(k) | Loaded::Restored(k) => {
+            let name = book.called(&k.course);
+            let way =
+                if crate::shop::OPEN { " Get it on the page of courses, and the round goes on." } else { " It waits for it." };
+            wait(&format!("is on {name}, which is not on this device now.{way}"), notes)
+        }
         Loaded::Newer => wait("is from a newer version of the game. It waits for that version.", notes),
         Loaded::Damaged => {
             remove(dir);
@@ -457,7 +462,7 @@ pub mod tests {
         let mut none = book();
         none.courses[0].id = "another".into();
         assert!(read(&d, &none, &mut notes).is_none());
-        assert!(notes[0].contains("not here"), "{notes:?}");
+        assert!(notes[0].contains("not on this device now"), "{notes:?}");
         // The course is back.
         assert!(read(&d, &book(), &mut notes).is_some());
 

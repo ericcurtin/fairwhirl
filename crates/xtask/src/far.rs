@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 /// How far the surface of a copy may move in millimetres. The coarser ones are one piece altogether.
 pub const NEAR: &[u32] = &[3, 10];
-pub const FAR: &[u32] = &[30, 80, 160];
+pub const FAR: &[u32] = &[30, 80, 160, 320, 640];
 
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|k| a[k] - b[k])

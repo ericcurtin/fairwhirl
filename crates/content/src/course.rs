@@ -855,6 +855,25 @@ pub fn add(file: Source) -> Result<String, String> {
     Ok(id)
 }
 
+/// Puts a packed course first and takes away those that are only part of the program.
+#[cfg(feature = "std")]
+pub fn settle(first: &str) -> bool {
+    let mut all = shelf().write().unwrap_or_else(|e| e.into_inner());
+    if !all.iter().any(|c| c.id == first && c.pack.is_some()) {
+        return false;
+    }
+    all.retain(|c| c.pack.is_some());
+    all.sort_by_key(|c| c.id != first);
+    true
+}
+
+/// The courses that are part of the program, also when they are not played here.
+#[cfg(feature = "std")]
+pub fn own() -> &'static [Course] {
+    static OWN: std::sync::OnceLock<Vec<Course>> = std::sync::OnceLock::new();
+    OWN.get_or_init(|| COURSES.iter().filter_map(|t| load(t).ok()).collect())
+}
+
 /// Takes a course away again. Not while a round is played: those behind it move up.
 #[cfg(feature = "std")]
 pub fn remove(id: &str) {

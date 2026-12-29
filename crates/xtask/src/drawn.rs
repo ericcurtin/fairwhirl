@@ -37,7 +37,12 @@ pub fn plans(course: &Course) -> Result<Vec<u8>> {
 pub fn put(bundle: &Path) -> Result<Vec<String>> {
     let course = &fairwhirl_content::courses()[0];
     let mut out = vec![];
-    for (file, all) in [("drawn/first.bin", ink::first()), ("drawn/later.bin", ink::later(course))] {
+    let mut later = ink::later(course);
+    // A packed course brings its plans.
+    if bundle.join("courses").is_dir() {
+        later.retain(|p| !matches!(p, Piece::Plan(_)));
+    }
+    for (file, all) in [("drawn/first.bin", ink::first()), ("drawn/later.bin", later)] {
         write(&bundle.join(file), draw(course, &all)?)?;
         out.push(file.to_string());
     }

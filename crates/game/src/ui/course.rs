@@ -140,8 +140,18 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                     text(p, t, format!("{} players", line.len()), BODY, Face::Heavy, hue(INK));
                 }
             });
+            thanks(p, c);
         });
     });
+}
+
+/// Whose open data a course is made from. Their licences ask for it.
+fn thanks(p: &mut Kids, c: &Ctx) {
+    let Some(from) = c.book.courses[c.desk.course].pack.as_ref().map(|p| &p.thanks).filter(|t| !t.is_empty()) else { return };
+    let from: Vec<String> =
+        from.iter().map(|w| if w.starts_with("OpenStreetMap") { format!("\u{a9} {w}") } else { w.clone() }).collect();
+    let said = format!("Made from open data: {}. Not connected with any golf club.", from.join(", "));
+    text(p, c.t, said, SMALL - 2.0, Face::Regular, hue(MUTED));
 }
 
 /// The way to the other courses.
@@ -322,6 +332,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                                     });
                                 }
                             });
+                            thanks(p, c);
                         });
                     },
                 );

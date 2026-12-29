@@ -417,6 +417,10 @@ pub struct Packed {
     pub phone: bool,
     /// What it takes from the game.
     pub leans: Arc<[String]>,
+    /// Files that were only made while packing for phones.
+    pub made: Arc<[String]>,
+    /// Whose open data it is made from. They have to be named where the course is shown.
+    pub thanks: Arc<[String]>,
 }
 
 /// Where the models and pictures lie in the file.
@@ -425,18 +429,27 @@ pub const FILES: &str = "files/";
 pub const FORM: &str = "form.txt";
 /// The names of the files that a course takes from the game, one a line.
 pub const LEANS: &str = "leans.txt";
+/// Those of the files that computers do not have.
+pub const MADE: &str = "made.txt";
+/// The sources of a course, one a line: what, who, licence, date and address with tabs between them.
+pub const CREDITS: &str = "credits.txt";
 
 #[derive(Clone)]
 pub enum Source {
     Bytes(Arc<[u8]>),
     #[cfg(feature = "std")]
     File(Arc<std::path::Path>),
+    /// How long it is, and who reads so many bytes from a place on: a file inside an app.
+    Ask(usize, Asked),
 }
+
+pub type Asked = Arc<dyn Fn(usize, usize) -> Option<Vec<u8>> + Send + Sync>;
 
 impl Source {
     fn len(&self) -> Result<usize, String> {
         match self {
             Self::Bytes(b) => Ok(b.len()),
+            Self::Ask(n, _) => Ok(*n),
             #[cfg(feature = "std")]
             Self::File(f) => std::fs::metadata(f).map(|m| m.len() as usize).map_err(|e| format!("{}: {e}", f.display())),
         }
@@ -445,6 +458,10 @@ impl Source {
     fn part(&self, from: usize, len: usize) -> Result<Arc<[u8]>, String> {
         match self {
             Self::Bytes(b) => from.checked_add(len).and_then(|to| b.get(from..to)).map(Into::into).ok_or_else(|| BROKEN.into()),
+            Self::Ask(n, read) => {
+                let there = from.checked_add(len).is_some_and(|to| to <= *n);
+                there.then(|| read(from, len)).flatten().filter(|b| b.len() == len).map(Into::into).ok_or_else(|| BROKEN.into())
+            }
             #[cfg(feature = "std")]
             Self::File(f) => {
                 use std::io::{Read, Seek, SeekFrom};
@@ -468,6 +485,7 @@ impl Source {
         match (self, o) {
             (Self::Bytes(a), Self::Bytes(b)) => Arc::ptr_eq(a, b),
             (Self::File(a), Self::File(b)) => a == b,
+            (Self::Ask(_, a), Self::Ask(_, b)) => core::ptr::addr_eq(Arc::as_ptr(a), Arc::as_ptr(b)),
             _ => false,
         }
     }
@@ -484,7 +502,7 @@ impl Packed {
     pub fn look(file: Source) -> Result<(Course, Self), String> {
         let mut files = directory(&file)?;
         let mut all = BTreeMap::new();
-        for n in ["format.txt", "course.ron", "plants.bin", "buildings.bin", FORM, LEANS] {
+        for n in ["format.txt", "course.ron", "plants.bin", "buildings.bin", FORM, LEANS, MADE, CREDITS] {
             if let Some(e) = files.get(n) {
                 all.insert(n.into(), entry(&file, e)?);
             }
@@ -492,11 +510,18 @@ impl Packed {
         let course = course(&all)?;
         files = files.into_iter().filter_map(|(n, e)| Some((n.strip_prefix(FILES)?.into(), e))).collect();
         let text = |n: &str| all.get(n).map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_default();
-        let leans = text(LEANS).lines().map(String::from).collect();
+        let lines = |n: &str| text(n).lines().map(String::from).collect();
+        let mut thanks: Vec<String> = vec![];
+        for who in text(CREDITS).lines().filter_map(|l| l.split('\t').nth(1)) {
+            if who != "Fairwhirl" && !thanks.iter().any(|t| t == who) {
+                thanks.push(who.into());
+            }
+        }
+        let (leans, made) = (lines(LEANS), lines(MADE));
         let phone = text(FORM).trim() == "phone";
         let names = |n: &str| Some(things(&unpack(all.get(n)?, MOST)?)?.0.into());
         let (plants, buildings) = (names("plants.bin").ok_or(BROKEN)?, names("buildings.bin").ok_or(BROKEN)?);
-        Ok((course, Self { file, plants, buildings, files: files.into(), phone, leans }))
+        Ok((course, Self { file, plants, buildings, files: files.into(), phone, leans, made, thanks: thanks.into() }))
     }
 
     /// Something of the folder `art/` in the file.

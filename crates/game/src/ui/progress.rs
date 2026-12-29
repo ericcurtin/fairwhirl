@@ -309,12 +309,17 @@ type Tile = (Icon, String, String);
 fn rounds_played(c: &Ctx, m: &Marks, rule: &String) -> Vec<Tile> {
     let none = || "\u{2013}".to_string();
     let mut cells = Vec::new();
-    for course in &c.book.courses {
+    // With one course nobody has to be told which.
+    let many = c.book.known().filter(|k| m.courses.contains_key(&k.id)).count() > 1;
+    for course in c.book.known() {
         let Some(x) = m.courses.get(&course.id) else { continue };
         let par: u32 = course.holes.iter().map(|h| h.par).sum();
         let s = |v: Option<&u32>| v.map_or(none(), |v| v.to_string());
         let whole = x.round.get(rule).map_or(none(), |v| format!("{v} ({})", par_text(*v as i32 - par as i32)));
-        let name = |s: &str, what| x.helped(what, 0, rule).map_or(s.to_string(), |h| format!("{s}, {}", h.label()));
+        let name = |s: &str, what| {
+            let of = if many { format!("{}, {}", course.name, s.to_lowercase()) } else { s.to_string() };
+            x.helped(what, 0, rule).map_or(of.clone(), |h| format!("{of}, {}", h.label()))
+        };
         cells.push((Icon::Trophy, name("Course record", What::Course), whole));
         cells.push((Icon::Trophy, name("Front nine", What::Front), s(x.front.get(rule))));
         cells.push((Icon::Trophy, name("Back nine", What::Back), s(x.back.get(rule))));
@@ -363,7 +368,7 @@ fn tiles(p: &mut Kids, t: &Theme, cells: Vec<Tile>) {
 fn holes_played(p: &mut Kids, c: &Ctx, m: &Marks, rule: &String) {
     let (t, u) = (c.t, c.me.settings.units);
     let none = || "\u{2013}".to_string();
-    for course in &c.book.courses {
+    for course in c.book.known() {
         let Some(x) = m.courses.get(&course.id) else { continue };
         section(p, t, &format!("{}, hole by hole", course.name));
         let drives = x.holes.values().any(|h| h.drive.is_some());
@@ -458,7 +463,7 @@ fn records(p: &mut Kids, c: &Ctx) {
             .with_children(|p| {
                 face(p, c, golfer, 42.0);
                 p.spawn(Node { flex_grow: 1.0, ..col(0.0) }).with_children(|p| {
-                    let name = c.book.courses.iter().find(|x| x.id == *course).map_or(course.as_str(), |x| x.name.as_str());
+                    let name = c.book.called(course);
                     text(
                         p,
                         t,

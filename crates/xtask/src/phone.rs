@@ -886,7 +886,7 @@ fn model(from: &Path, keep: &Kept, name: &str, bytes: &[u8]) -> Result<Vec<(Stri
         .map(|f| read(&from.join(folder).join(f)))
         .collect::<Result<_>>()?;
     // A plainer shape beside it may become a part of it.
-    let plainer = fs::read(from.join(name.replace("_lod1", "_lod2"))).unwrap_or_default();
+    let plainer = fs::read(from.join(far_name(name))).unwrap_or_default();
     let next = from.join(name.replace(".glb", "_lod1.glb")).exists();
     let how = [next as u8, far_copy(from, name, &m) as u8, VERSION];
     let mut parts: Vec<&[u8]> = vec![name.as_bytes(), bytes, &how];
@@ -933,6 +933,22 @@ const CODE: [&str; 6] = [
     include_str!("join.rs"),
     include_str!("strong.rs"),
 ];
+
+/// The plainest shape of a building, where there is a file with one, and how far it is off in millimetres.
+fn plainest(from: &Path, name: &str) -> Result<Option<(u32, Model)>> {
+    let file = from.join(far_name(name));
+    if !file.exists() {
+        return Ok(None);
+    }
+    let mut copy = Model::read(&read(&file)?)?;
+    let off = copy.json["nodes"][0]["extras"]["off"].as_u64().map_or(PLAINEST, |o| o as u32);
+    copy.gather();
+    Ok(Some((off, copy)))
+}
+
+pub fn far_name(name: &str) -> String {
+    name.replace("_lod1", "").replace(".glb", "_lod2.glb")
+}
 
 fn models(from: &Path, keep: &Kept, name: &str, mut m: Model) -> Result<Vec<(String, Vec<u8>)>> {
     let skin = m.skin();
@@ -982,6 +998,10 @@ fn models(from: &Path, keep: &Kept, name: &str, mut m: Model) -> Result<Vec<(Str
         }
         if let Some((_, copy, _)) = all.first() {
             further = far::copies(copy, &paints, SHINE, far::FAR, false)?;
+            if let Some(last) = plainest(from, name)? {
+                further.retain(|p| p.0 < last.0);
+                further.push(last);
+            }
         }
     }
     if (name.starts_with("village/") || name.starts_with("props/")) && join::colours(&mut m, SHINE)? {
@@ -997,15 +1017,13 @@ fn models(from: &Path, keep: &Kept, name: &str, mut m: Model) -> Result<Vec<(Str
         let (px, w, h) = join::shine();
         out.push((format!("{folder}/{SHINE}"), Packed::new(&px, w, h, true).ok_or("an odd size")?.write()));
     }
-    let plainest = from.join(name.replace("_lod1", "_lod2"));
-    if name.contains("_lod1") && plainest.exists() {
-        let mut copy = Model::read(&read(&plainest)?)?;
-        let off = copy.json["nodes"][0]["extras"]["off"].as_u64().map_or(PLAINEST, |o| o as u32);
+    if name.contains("_lod1")
+        && let Some((off, mut copy)) = plainest(from, name)?
+    {
         if light(name) {
             // Both have the one picture of all far houses.
             copy.json["images"] = m.json["images"].clone();
         }
-        copy.gather();
         plainer.retain(|p| p.0 < off);
         plainer.push((off, copy));
     }

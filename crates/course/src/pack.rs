@@ -5,7 +5,7 @@ use crate::{Folder, files::What, guess::line, heights::Grid, svg::Shape};
 use fairwhirl_content::{
     Course, Kind as Plants,
     course::{Green, Hole, Place},
-    pack::{FILES, FORM, FORMAT, Field, LEANS, Outline, Pack, Packed, SIDE, Source, guess},
+    pack::{CREDITS, FILES, FORM, FORMAT, Field, LEANS, MADE, Outline, Pack, Packed, SIDE, Source, guess},
 };
 use fairwhirl_pack::{Kind, WINDOW};
 use glam::DVec2;
@@ -264,13 +264,16 @@ pub struct Luggage {
     pub phone: bool,
     /// The files that it takes from the game.
     pub leans: Vec<String>,
+    /// Those of its own that computers do not have.
+    pub made: Vec<String>,
 }
 
 /// The same file with all that the game does not have: what players fetch.
 pub fn whole(file: Vec<u8>, l: &Luggage) -> Result<Vec<u8>, String> {
     let mut zip = ZipWriter::new_append(std::io::Cursor::new(file)).map_err(|e| e.to_string())?;
     let form = if l.phone { "phone\n" } else { "computer\n" };
-    let texts = [(FORM, form.to_string()), (LEANS, l.leans.join("\n"))].map(|(n, t)| (n.to_string(), t.into_bytes()));
+    let texts = [(FORM, form.to_string()), (LEANS, l.leans.join("\n")), (MADE, l.made.join("\n"))]
+        .map(|(n, t)| (n.to_string(), t.into_bytes()));
     // Each by itself on a thread of its own: packing takes long, and the game fetches them one by one.
     let names: Vec<_> = l.files.iter().collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -304,6 +307,13 @@ fn plain() -> SimpleFileOptions {
     SimpleFileOptions::default().compression_method(CompressionMethod::Stored).last_modified_time(zip::DateTime::default())
 }
 
+fn credits(all: &[crate::files::Source]) -> String {
+    let line = |s: &crate::files::Source| {
+        [&s.what, &s.author, &s.licence, &s.date, &s.address].map(|t| t.replace(['\t', '\n'], " ")).join("\t") + "\n"
+    };
+    all.iter().map(line).collect()
+}
+
 /// The packed file. It is opened once to see that it can be.
 pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
     let of = |all: &'static [What]| Near::new(f.drawing.shapes.iter().filter(move |s| all.contains(&s.what)));
@@ -315,6 +325,7 @@ pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
     let mut entries: Vec<(String, Vec<u8>, bool)> = vec![
         ("format.txt".into(), format!("{FORMAT}\n").into_bytes(), false),
         ("course.ron".into(), ron::to_string(&course(f)?).map_err(|e| e.to_string())?.into_bytes(), true),
+        (CREDITS.into(), credits(&f.about.sources).into_bytes(), false),
         ("inner.tiles".into(), tiles(inner), false),
         ("near-height.tiles".into(), tiles(&near(&|p| f.land.height(p)).coarser(0.02)), false),
         ("near-shore.tiles".into(), tiles(&near(&|p| water.distance(p)).coarser(0.1)), false),

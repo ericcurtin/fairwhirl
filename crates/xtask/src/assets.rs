@@ -297,6 +297,12 @@ fn describe(dir: &Path) -> Result {
             code += &inner_text(&read(&dir.join(p))?);
         }
     }
+    // What a course in the bundle needs.
+    let mut brought = BTreeSet::new();
+    for p in all.iter().filter(|p| p.ends_with(".fwcourse")) {
+        brought.insert(p.clone());
+        brought.extend(crate::whole::wants(&dir.join(p), dir)?);
+    }
     let (mut list, mut bare, mut unnamed) = (Vec::new(), Vec::new(), Vec::new());
     for p in all {
         if skipped(&p) {
@@ -314,10 +320,11 @@ fn describe(dir: &Path) -> Result {
             bare.push(p.clone());
             f.author = "unknown".into();
             f.licence = "unknown".into();
-        } else if f.licence != "CC0-1.0" {
+        } else if f.licence != "CC0-1.0" && !(p.starts_with("courses/") && f.licence == "ODbL-1.0") {
+            // A course may be made from an open map. The game names whose it is on the page of the course.
             return Err(format!("{p}: licence {} is not allowed", f.licence).into());
         }
-        if !named(&code, &p) {
+        if !named(&code, &p) && !brought.contains(&p) {
             unnamed.push(p.clone());
         }
         (f.path, f.sha256, f.bytes) = (p, sha256(&bytes), bytes.len() as u64);

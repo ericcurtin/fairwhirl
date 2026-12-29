@@ -28,6 +28,7 @@ use crate::{
 };
 use bevy::{
     ecs::system::SystemParam,
+    light::SimulationLightSystems,
     pbr::{DistanceFog, FogFalloff},
     prelude::*,
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
@@ -118,7 +119,13 @@ impl Plugin for WorldPlugin {
         .add_systems(Update, (life::live, moving::turn, land::refine))
         // What was made for the hole is marked for its trial first.
         .add_systems(Update, detail::choose.after(trial::begin))
-        .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate));
+        .add_systems(PostUpdate, sky::follow.after(TransformSystems::Propagate))
+        .add_systems(
+            PostUpdate,
+            sky::flat
+                .after(SimulationLightSystems::UpdateDirectionalLightCascades)
+                .before(SimulationLightSystems::UpdateLightFrusta),
+        );
     }
 }
 

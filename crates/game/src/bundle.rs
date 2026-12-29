@@ -5,7 +5,7 @@ use crate::handheld;
 use bevy::asset::io::{
     AssetReader, AssetReaderError, AssetSource, AssetSourceBuilder, ErasedAssetReader, PathStream, Reader, VecReader,
 };
-use fairwhirl_content::pack::Packed;
+use fairwhirl_content::pack::{Packed, Source};
 use std::{
     path::{Path, PathBuf},
     sync::{PoisonError, RwLock},
@@ -123,6 +123,26 @@ pub fn read(name: &str) -> Option<Vec<u8>> {
     std::fs::read(PathBuf::from(folder()).join(name)).ok()
 }
 
+/// A packed course in the bundle. It stays where it is: inside an app too only what is needed is read.
+pub fn course(name: &str) -> Option<Source> {
+    #[cfg(target_os = "android")]
+    {
+        use std::io::{Read, Seek, SeekFrom};
+        let name = std::ffi::CString::new(name).ok()?;
+        let open = move || bevy::android::ANDROID_APP.get()?.asset_manager().open(&name);
+        let len = open()?.length();
+        let read = move |from: usize, n: usize| {
+            let (mut file, mut out) = (open()?, vec![0; n]);
+            file.seek(SeekFrom::Start(from as u64)).ok()?;
+            file.read_exact(&mut out).ok()?;
+            Some(out)
+        };
+        Some(Source::Ask(len, std::sync::Arc::new(read)))
+    }
+    #[cfg(not(target_os = "android"))]
+    Some(Source::File(PathBuf::from(folder()).join(name).into()))
+}
+
 /// Whether the bundle has a file.
 fn there(name: &str) -> bool {
     PathBuf::from(folder()).join(name).exists() || files().is_some_and(|f| f.binary_search_by(|x| x.as_str().cmp(name)).is_ok())
@@ -176,5 +196,5 @@ fn manifest() -> impl Iterator<Item = &'static str> {
 
 /// Whether a file is not only made while packing for phones.
 pub fn shipped(file: &str) -> bool {
-    manifest().any(|f| f == file) || open().as_ref().is_some_and(|c| c.has(file))
+    manifest().any(|f| f == file) || open().as_ref().is_some_and(|c| c.has(file) && !c.made.iter().any(|m| m == file))
 }

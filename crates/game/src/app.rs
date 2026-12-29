@@ -57,6 +57,21 @@ impl Book {
     pub fn golfer(&self, id: &str) -> &Golfer {
         self.golfers.iter().find(|g| g.id == id).unwrap_or(&self.golfers[0])
     }
+
+    /// The courses here, then those of which the program knows the holes. Records may be from any of them.
+    pub fn known(&self) -> impl Iterator<Item = &Course> {
+        let here = |id: &str| self.courses.iter().any(|c| c.id == id);
+        self.courses.iter().chain(fairwhirl_content::course::own().iter().filter(move |c| !here(&c.id)))
+    }
+
+    /// What a course is called, also when it is not here.
+    pub fn called(&self, id: &str) -> String {
+        let name = self.known().find(|c| c.id == id).map(|c| c.name.clone());
+        name.unwrap_or_else(|| {
+            let word = |w: &str| w[..1].to_uppercase() + &w[1..];
+            id.split('-').filter(|w| w.is_ascii() && !w.is_empty()).map(word).collect::<Vec<_>>().join(" ")
+        })
+    }
 }
 
 /// One person: everything that is theirs. The one in play is a resource, the

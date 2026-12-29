@@ -98,7 +98,7 @@ pub fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 /// How a file goes into a zip. Pictures and sounds are packed already, but not those for the graphics
 /// chips of phones, whatever they are called.
 pub fn zipped(name: &str, bytes: &[u8]) -> SimpleFileOptions {
-    let done = [".jpg", ".png", ".ogg", ".otf"].iter().any(|e| name.ends_with(e)) && !bytes.starts_with(b"FWTX");
+    let done = [".jpg", ".png", ".ogg", ".otf", ".fwcourse"].iter().any(|e| name.ends_with(e)) && !bytes.starts_with(b"FWTX");
     let o = SimpleFileOptions::default();
     if done {
         o.compression_method(CompressionMethod::Stored)

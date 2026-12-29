@@ -142,11 +142,7 @@ pub fn open(app: &mut App, mut dir: Option<PathBuf>) {
 
 /// Packed courses: those in the bundle, then those the player has fetched.
 fn shelve(saves: Option<&std::path::Path>) {
-    let own = crate::bundle::list("courses", ".fwcourse").into_iter().filter_map(|f| {
-        let there = PathBuf::from(crate::bundle::folder()).join(&f);
-        // Inside an app there are no files.
-        if there.exists() { Some(Source::File(there.into())) } else { Some(Source::Bytes(crate::bundle::read(&f)?.into())) }
-    });
+    let own = crate::bundle::list("courses", ".fwcourse").into_iter().filter_map(|f| crate::bundle::course(&f));
     let mut fetched: Vec<PathBuf> = saves.and_then(|d| std::fs::read_dir(d.join("courses")).ok()).map_or(vec![], |all| {
         all.flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e == "fwcourse")).collect()
     });
@@ -156,7 +152,15 @@ fn shelve(saves: Option<&std::path::Path>) {
             error!("a course could not be read: {e}");
         }
     }
+    if MOVED && !fairwhirl_content::course::settle(FIRST) {
+        error!("{FIRST} is not in the bundle");
+    }
 }
+
+/// Whether [`FIRST`] is the course in the app. The one that is part of the program is then fetched like all
+/// others, from the page that this opens.
+pub const MOVED: bool = false;
+const FIRST: &str = "pebbly-beach";
 
 enum Page {
     Player(Box<Profile>),

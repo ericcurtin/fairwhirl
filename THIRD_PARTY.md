@@ -27,7 +27,9 @@ Launch monitor support:
 
 ## Assets
 
-Assets are not in this repository. Each one is listed with its source, author, licence and sha256 in `assets.toml`. Only CC0 or self-made files are used.
+Assets are not in this repository. Each one is listed with its source, author, licence and sha256 in `assets.toml`. Only CC0 or self-made files are used, with one exception: packed courses (`courses/*.fwcourse`).
+
+A packed course may be made from data of OpenStreetMap contributors, which is under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). Such a file is under the ODbL too. Every course file has a list of its sources with author, licence and address (`credits.txt`), and the game names them on the page of the course: © OpenStreetMap contributors.
 
 <!-- crates: written by `cargo xtask notices` -->
 

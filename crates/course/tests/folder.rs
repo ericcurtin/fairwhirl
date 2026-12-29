@@ -221,19 +221,28 @@ fn a_packed_course_is_the_same_land() {
 fn a_whole_course_brings_its_files_along() {
     let mut f = plain();
     guess::fill(&mut f);
+    let source = |who: &str| fairwhirl_course::files::Source { author: who.into(), licence: "x".into(), ..Default::default() };
+    f.about.sources = ["OpenStreetMap contributors", "Fairwhirl", "A survey", "A survey"].map(source).into();
     let land = pack::pack(&f).unwrap();
     let noise: Vec<u8> = (0..70_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
     let files = [("village/hut.glb", noise.clone()), ("ground/clay_c.jpg", b"red".to_vec())].map(|(n, b)| (n.to_string(), b));
-    let luggage =
-        pack::Luggage { files: files.clone().into(), phone: true, leans: vec!["props/ball.glb".into(), "sky/day.jpg".into()] };
+    let luggage = pack::Luggage {
+        files: files.clone().into(),
+        phone: true,
+        leans: vec!["props/ball.glb".into(), "sky/day.jpg".into()],
+        made: vec!["village/hut.glb".into()],
+    };
     let bytes = pack::whole(land.clone(), &luggage).unwrap();
     let path = std::env::temp_dir().join(format!("fairwhirl-whole-{}.fwcourse", std::process::id()));
     std::fs::write(&path, &bytes).unwrap();
-    // From memory and from the disk.
-    for from in [Source::Bytes(bytes.as_slice().into()), Source::File(path.as_path().into())] {
+    // From memory, from the disk and piece by piece out of an app.
+    let all = bytes.clone();
+    let ask = Source::Ask(bytes.len(), std::sync::Arc::new(move |from, n| Some(all.get(from..from + n)?.to_vec())));
+    for from in [Source::Bytes(bytes.as_slice().into()), Source::File(path.as_path().into()), ask] {
         let (_, p) = Packed::look(from).unwrap();
         assert!(p.phone && p.leans.iter().eq(["props/ball.glb", "sky/day.jpg"]));
-        assert!(p.files().eq(["ground/clay_c.jpg", "village/hut.glb"]));
+        assert!(p.files().eq(["ground/clay_c.jpg", "village/hut.glb"]) && p.made.iter().eq(["village/hut.glb"]));
+        assert!(p.thanks.iter().eq(["OpenStreetMap contributors", "A survey"]), "each once, and not us");
         files.iter().for_each(|(n, b)| assert_eq!(p.bring(n).unwrap().as_ref(), Ok(b)));
         assert!(p.bring("village/villa.glb").is_none() && !p.has("village/villa.glb"));
         p.land().unwrap();
