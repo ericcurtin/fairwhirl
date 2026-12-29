@@ -163,6 +163,7 @@ pub enum Opt {
     Units,
     Hand,
     Camera,
+    Tips,
     Assist,
     Quality,
     Window,
@@ -1388,6 +1389,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
             let all = [Short::Off, Short::Screen, Short::Always];
             s.short = step(&all[..2 + real as usize], s.short, by);
         }
+        Opt::Tips => s.tips = !s.tips,
         Opt::Camera => s.camera = step(&[SensorView::Eyes, SensorView::Behind], s.camera, by),
         Opt::Assist => s.assist = step(&[Assist::Relaxed, Assist::Standard, Assist::Expert], s.assist, by),
         Opt::Quality => {

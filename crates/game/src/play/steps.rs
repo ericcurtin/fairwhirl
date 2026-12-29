@@ -18,6 +18,7 @@ use fairwhirl_core::{
     round::{Card, HolePlay, Putting, Tees, score_name},
     shots::{Known, RealShot, round as cents},
     swing::{FULL, LONG_PUTT, Situation, putt_power, putt_speed, resolve, word},
+    tips::{self, Swing},
     units::MPH,
 };
 
@@ -349,6 +350,7 @@ impl Game {
             eased: None,
             preview: None,
             advice: None,
+            tip: None,
             thinking: None,
             gesture: Gesture::default(),
             pending: None,
@@ -497,6 +499,7 @@ impl Game {
         self.last = None;
         self.line = None;
         self.cheer = None;
+        self.tip = None;
         self.pending = None;
         (self.fixed, self.hurry) = (None, false);
         self.gesture.cancel();
@@ -791,6 +794,7 @@ pub fn acts(
                 if g.tape.as_ref().is_some_and(|t| t.live.measured.is_some()) {
                     let who = round.players[turn].who;
                     round.log.change(who, |s| s.again = true);
+                    round.log.coaches.entry(who).or_default().undo(old.coach);
                 }
                 let me = &mut round.players[turn];
                 // Whatever the shot earned goes with it, records too.
@@ -1096,6 +1100,8 @@ pub fn advance(
             };
             // Time to read what the lesson says about the ball.
             let wait = if round.plan.mode == Mode::Lesson { wait.max(3.6) } else { wait };
+            // Time to read a tip from where the ball was hit. The next real shot cuts it short.
+            let wait = if g.tip.is_some() { wait.max(6.5) } else { wait };
             // Time to enjoy a record. Any press, or the next real shot, cuts it short.
             let wait = wait.max(g.cheer.map_or(0.0, crate::party::length));
             if g.clock > wait {
@@ -1219,6 +1225,7 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         progress: desk.profile.progress.clone(),
         gain: me.gain.clone(),
         level: me.level,
+        coach: round.log.coaches.get(&me.who).cloned().unwrap_or_default(),
     });
     let sit = g.situation(round, desk.profile);
     let (launch, contact, measured) = match reading {
@@ -1389,6 +1396,17 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
                 before: marks,
                 mark,
             });
+        }
+        g.tip = None;
+        if let Some(q) = guess.filter(|_| l.club != Club::Putter && desk.profile.settings.tips)
+            && tips::full(q.speed, q.share, q.pace.unwrap_or(USUAL_PACE))
+        {
+            // On the green or close enough to it for what was left.
+            let well = shot.end == Surface::Green || outcome == Outcome::Holed || shot.left < before * 0.12;
+            let club = (q.told || q.clear).then_some(l.club);
+            let (left_handed, teed) = (desk.profile.settings.left_handed, shot.from == Surface::Tee);
+            let coach = round.log.coaches.entry(round.players[turn].who).or_default();
+            g.tip = coach.look(&Swing { all: &all, club, left_handed, teed, well }).map(Arc::new);
         }
         if l.measured.is_some() && !desk.profile.guest {
             let known = match guess {
@@ -1769,6 +1787,7 @@ pub fn report(
             h.flown = l.sim.total();
             h.apex = l.sim.apex;
             h.ball_speed = l.launch.speed;
+            h.tip.clone_from(&g.tip);
             if l.sim.ball.phase.done() && matches!(g.stage, Stage::Rest | Stage::HoleOver) {
                 h.last = Some(last_shot(l, play.shots.last().map_or(0.0, |s| s.offline)));
             }
@@ -1881,7 +1900,12 @@ pub mod tests {
     use super::*;
     use crate::{app::Seat, party};
     use bevy::time::TimeUpdateStrategy;
-    use fairwhirl_core::{Launch, bests::What, units::Units};
+    use fairwhirl_core::{
+        Launch,
+        bests::What,
+        tips::{Cause, Fault},
+        units::Units,
+    };
 
     const FRAME: f32 = 1.0 / 60.0;
 
@@ -2344,6 +2368,56 @@ pub mod tests {
         a.update();
         let log = &a.world().resource::<Round>().log.due;
         assert_eq!((log.len(), log[2].1.at, log[2].1.again), (3, log[0].1.at, true));
+    }
+
+    /// One tip after a full real shot that went wrong, none after a good one or a putt, and none when they are not wanted.
+    #[test]
+    fn a_real_shot_that_goes_wrong_gets_a_tip() {
+        let hit = |a: &mut App, m: fairwhirl_sensors::Measurements| {
+            while stage(a) != Stage::Aim {
+                a.update();
+            }
+            real(a, m);
+            to_rest(a);
+            a.world().resource::<Game>().tip.clone()
+        };
+        let slice = fairwhirl_sensors::Measurements {
+            direction: Some(3.0),
+            axis: Some(22.0),
+            face: Some(4.0),
+            path: Some(-1.0),
+            ..numbers(140.0, 12.0, 2900.0, 97.0)
+        };
+        let good = fairwhirl_sensors::Measurements { direction: Some(0.5), axis: Some(1.0), ..slice };
+        let mut a = app(true, None);
+        let t = hit(&mut a, slice).unwrap();
+        assert_eq!((t.fault, t.cause), (Fault::Slice, Cause::Face(5)), "{t:?}");
+        assert!(t.cure.is_some());
+        // Long enough to be read.
+        let mut time = 0.0;
+        while stage(&a) == Stage::Rest {
+            a.update();
+            time += FRAME;
+        }
+        assert!(time > 6.0, "{time}");
+        // Taken back at once: nothing is remembered.
+        a.world_mut().write_message(Act::Mulligan);
+        a.update();
+        assert!(a.world().resource::<Game>().tip.is_none());
+        assert_eq!(hit(&mut a, good), None);
+        // The next ball is given up: the tip for the one before does not come back.
+        let mut a = app(true, None);
+        assert!(hit(&mut a, slice).is_some());
+        while stage(&a) != Stage::Aim {
+            a.update();
+        }
+        a.world_mut().write_message(Act::PickUp);
+        a.update();
+        assert_eq!((stage(&a), a.world().resource::<Game>().tip.is_none()), (Stage::Rest, true));
+        assert_eq!(hit(&mut app(true, None), numbers(6.0, 2.0, 60.0, 4.0)), None, "a putt");
+        let mut a = app(true, None);
+        a.world_mut().resource_mut::<Profile>().settings.tips = false;
+        assert_eq!(hit(&mut a, slice), None);
     }
 
     /// The line aimed at and the wind in the book of shots: right of the flag and from the left are positive.

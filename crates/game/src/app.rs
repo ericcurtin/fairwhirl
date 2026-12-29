@@ -13,11 +13,12 @@ use fairwhirl_core::{
     round::{Card, PuttRule, Putting, Tees},
     shots::RealShot,
     swing::{Assist, Contact, ShotKind},
+    tips::{Coach, Tip},
     units::Units,
 };
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 #[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Screen {
@@ -231,6 +232,8 @@ pub struct Settings {
     pub conditions: Conditions,
     /// What stands on the screen after a real shot.
     pub numbers: Shown,
+    /// A word about the swing after one that did not go well.
+    pub tips: bool,
     pub updates: Updates,
     /// Phones fetch new versions only where it costs nothing.
     pub wifi_only: bool,
@@ -310,6 +313,7 @@ impl Settings {
         (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
         (self.meter, self.with, self.short) = (o.meter, o.with, o.short);
         (self.camera, self.thumb, self.putting_real) = (o.camera, o.thumb, o.putting_real);
+        self.tips = o.tips;
         self.outfits = o.outfits.clone();
     }
 }
@@ -350,6 +354,7 @@ impl Default for Settings {
             altitude: 0.0,
             conditions: Conditions::default(),
             numbers: default(),
+            tips: true,
             updates: default(),
             wifi_only: true,
             outfits: default(),
@@ -551,6 +556,8 @@ pub struct Log {
     last: Option<(u64, RealShot)>,
     /// Not handed over yet.
     pub due: Vec<(u64, RealShot)>,
+    /// Who has been told what about their swing in this round.
+    pub coaches: BTreeMap<u64, Coach>,
 }
 
 impl Log {
@@ -701,6 +708,7 @@ pub struct Hud {
     pub apex: f64,
     pub ball_speed: f64,
     pub last: Option<LastShot>,
+    pub tip: Option<Arc<Tip>>,
     /// Where the landing mark is on screen, logical pixels, and its distance.
     pub mark: Option<(Vec2, f64)>,
     /// Where the flag is on screen.

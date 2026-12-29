@@ -23,6 +23,8 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Every number of your launch monitor.** Angle of attack, face to path, back and side spin, the times and the tempo of your swing, and what other monitors send of the club: after the shot, on the monitor page and over time for each club. You choose which numbers stand on the screen. "≈" is estimated, "-" was not measured. From now on every real shot is kept with all its values.
 
+**Shot tips.** After a full shot with a real club that did not go well, the game says what happened, why, and one thing to try. It uses only what your monitor measured, stays with one fault until it is gone, and keeps quiet after good shots. "Shot tips" in the settings turns it off. Tried with made-up shots only, not with a real monitor yet.
+
 **On the practice range the balls stay.** The last ten show how they flew, all show where they came down, an oval shows how far apart those of one club lie, and beside it stand its averages.
 
 **Auto-putt with a launch monitor.** Whoever hits real balls now starts with auto-putt: the hole ends on the green and the putts are added by the distance to the hole. On the screen everybody still putts. Both can be changed for each player and stay as chosen.

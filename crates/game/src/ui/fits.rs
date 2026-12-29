@@ -19,8 +19,9 @@ use fairwhirl_core::{
     Club, Measured, Surface, Value,
     progress::Gain,
     round::{Card, HoleResult, Outcome},
+    tips::{Cause, Fault, Tip},
 };
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 const STAGES: [Stage; 8] =
     [Stage::Loading, Stage::Flyover, Stage::Aim, Stage::Swing, Stage::Flight, Stage::Rest, Stage::HoleOver, Stage::Replay];
@@ -250,6 +251,16 @@ pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
         again: true,
         drop: Some(true),
         advice: sensor,
+        // The longest there is.
+        tip: (sensor && !putting && stage == Stage::Rest).then(|| {
+            Arc::new(Tip {
+                fault: Fault::Slice,
+                cause: Cause::Path(12),
+                what: "Off to the right, and then still more right.".into(),
+                why: Some("Your club moved 12 degrees to the left through the ball.".into()),
+                cure: Some("Swing a little easier and look for the middle of the face."),
+            })
+        }),
         settled: true,
         guess: sensor.then_some((Club::Pitching, false)),
         ..default()
@@ -1064,6 +1075,26 @@ fn a_name_can_be_typed_and_kept_above_the_keyboard_of_a_phone() {
     }
 }
 
+/// Things on the display that lie on each other.
+fn clash(app: &mut App) -> Vec<String> {
+    let w = app.world_mut();
+    let mut all = w.query_filtered::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<hud::Firm>>();
+    let all: Vec<_> = all.iter(w).filter(|a| a.2.get() && a.0.size.min_element() > 1.0).collect();
+    let all: Vec<_> = all.into_iter().map(|(n, g, _)| Rect::from_center_size(g.translation, n.size)).collect();
+    let mut out = vec![];
+    for (i, a) in all.iter().enumerate() {
+        for b in &all[i + 1..] {
+            let on = a.intersect(*b);
+            // One within the other belongs to it.
+            let own = |r: &Rect| (on.size() - r.size()).abs().max_element() < 2.0;
+            if on.size().min_element() > 3.0 && !own(a) && !own(b) {
+                out.push(format!("{a:?} on {b:?}"));
+            }
+        }
+    }
+    out
+}
+
 /// First person: the ball leaves through the middle of the picture, flies there and lies there. Nothing stands over it.
 #[test]
 fn the_middle_is_free_for_a_real_ball() {
@@ -1126,6 +1157,26 @@ fn the_middle_is_free_for_a_real_ball() {
                             bad.push(format!("{size} text {text:?} {stage:?} {club:?}: {:?} {:?}", over.size(), r));
                         }
                     }
+                    if x > y {
+                        // Without the meter of somebody who swings on the screen.
+                        app.world_mut().resource_mut::<Hud>().by_club = true;
+                        (0..3).for_each(|_| app.update());
+                        bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} text {text} {stage:?} {club:?}: {c}")));
+                    }
+                }
+            }
+            if x > y {
+                // The list of the range is there as well.
+                round(&mut app, 1, 1, true, Mode::Range);
+                sees(&mut app, SensorView::Eyes);
+                app.world_mut().resource_mut::<Round>().shots = (0..9).map(|i| struck(Club::Hybrid4, i)).collect();
+                for stage in [Stage::Aim, Stage::Rest] {
+                    let mut h = hud(stage, logical, false, true);
+                    (h.club, h.golfer, h.flag, h.mark, h.best_line, h.pole) = (Some(Club::Hybrid4), None, None, None, None, None);
+                    h.by_club = true;
+                    app.insert_resource(h);
+                    (0..6).for_each(|_| app.update());
+                    bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} text {text} {stage:?} on the range: {c}")));
                 }
             }
         }

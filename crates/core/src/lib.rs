@@ -23,6 +23,7 @@ pub mod round;
 pub mod save;
 pub mod shots;
 pub mod swing;
+pub mod tips;
 pub mod units;
 
 pub use club::Club;

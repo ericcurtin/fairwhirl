@@ -570,6 +570,7 @@ You stand at the ball and see what your own eyes would see there, along your lin
 - The numbers stay until the next shot. **≈** means worked out, not measured.
 - The game guesses which club you used. The arrows beside it, or up and down, put it right, and the tick says yes. Shots with an uncertain club are filed under **Any club**.
 - **Mulligan** (or M) takes a shot back.
+- After a full shot that did not go well, a **shot tip** says what happened, why, and one thing to try. More below.
 - After a ball in the water, **Drop past the water** (or X) puts you across. Press again to come back.
 - The game goes on by itself. If you are quicker, just hit, even while the last ball still flies. That one is finished at once, and nothing is lost.
 - Practice swings do not count, nor does a shot the monitor could not read. The game says so: hit again.
@@ -607,6 +608,20 @@ You stand at the ball and see what your own eyes would see there, along your lin
 
 **Warming up:** choose **Practice range** on the course page. 9 and 0 change the hole.
 
+### Shot tips
+
+*It started right and curved further right. The clubface was 5 degrees open to your swing. Feel the clubface close a little earlier.*
+
+- A tip judges how the ball left, beside the line you aimed along. Wind, slope and lie have no part in it.
+- It uses measured numbers only, never one with **≈**. If your monitor does not send the clubface and the path, you read what happened, without a reason and without advice.
+- About height and strike it speaks only when the club is certain. The tick beside the club helps.
+- One fault keeps one piece of advice until it is gone, so that you can work on one thing.
+- Good shots, half shots, putts and shots that ended close to the hole get none.
+- It stays about six seconds. Hit again, and it is gone at once.
+- **Shot tips** on the monitor page or in the settings turns them off, for each player.
+
+They are rules of thumb from the numbers of one shot. They do not replace a teacher, and if something hurts, stop.
+
 ### The monitor page
 
 | | |
@@ -617,6 +632,7 @@ You stand at the ball and see what your own eyes would see there, along your lin
 | Height above the sea | Where you really are, for the monitor |
 | Hand | Right or left |
 | Camera with sensor | **First person** shows what you would see at the ball, then the ball. **Behind the golfer** is the view of play on screen. Counts from the next round on, for each player |
+| Shot tips | On from the start. For each player |
 | Wind | As on the course, none, or your own |
 | Temperature | Warm air lets the ball fly further |
 | Altitude | Of the course you want to feel like |

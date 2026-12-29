@@ -1070,6 +1070,9 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                     };
                     let how = format!("Inside {}, for one stroke. Records count the same.", s.units.putt(SHORT_PUTT));
                     stepper(p, t, "Short putts given", &how, short, Tap::Set(Opt::Short, -1), Tap::Set(Opt::Short, 1));
+                    if s.sensor != SensorKind::Off {
+                        stepper(p, t, "Shot tips", TIPS, yes(s.tips), Tap::Set(Opt::Tips, -1), Tap::Set(Opt::Tips, 1));
+                    }
                 }
                 1 => {
                     one(
@@ -1155,6 +1158,8 @@ const KINDS: [(SensorKind, &str); 7] = [
     (SensorKind::ExPutt, "Putting mat on your Wi-Fi."),
     (SensorKind::Simulated, "Made-up shots, to try things out."),
 ];
+
+const TIPS: &str = "One thing to try after a real shot that did not go well.";
 
 /// How the monitor is doing.
 fn link(p: &mut Kids, c: &Ctx) {
@@ -1319,6 +1324,7 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                         stepper(p, t, "Hand", "", if s.left_handed { "Left" } else { "Right" }, Tap::Set(Opt::Hand, -1), Tap::Set(Opt::Hand, 1));
                         let camera = if s.camera == SensorView::Eyes { "First person" } else { "Behind the golfer" };
                         stepper(p, t, "Camera with sensor", "What you would see at the ball, then the ball. From the next round on.", camera, Tap::Set(Opt::Camera, -1), Tap::Set(Opt::Camera, 1));
+                        stepper(p, t, "Shot tips", TIPS, yes(s.tips), Tap::Set(Opt::Tips, -1), Tap::Set(Opt::Tips, 1));
                     }
                     if s.sensor != SensorKind::Off {
                         choice(p, t, c);

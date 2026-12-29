@@ -33,6 +33,7 @@ use fairwhirl_core::{
     progress::{Fact, Filed, Gain, Stamp},
     round::{HolePlay, Outcome},
     swing::{Contact, Gesture, Intent, ShotKind, Strike},
+    tips::{Coach, Tip},
 };
 use glam::{DVec2, DVec3};
 use std::sync::Arc;
@@ -305,6 +306,8 @@ pub struct Game {
     /// The way of the putt as it would roll, and for how long it has been shown.
     pub preview: Option<(Vec<Vec3>, f32)>,
     pub advice: Option<bot::Plan>,
+    /// About the shot before.
+    pub tip: Option<Arc<Tip>>,
     /// Advice, and the clubs again if the player hits further or shorter than was thought.
     pub thinking: Option<Task<(bot::Plan, Option<Bag>)>>,
     pub gesture: Gesture,
@@ -401,6 +404,7 @@ struct Undo {
     progress: fairwhirl_core::progress::Progress,
     gain: Gain,
     level: (u32, u64, u64),
+    coach: Coach,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -581,7 +581,7 @@ fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
 }
 
 fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
-    let top = low + if t.small { 112.0 } else { 150.0 };
+    let top = low + if t.small { 112.0 } else { 150.0 } + (t.text - 1.0).max(0.0) * 45.0;
     let place = if t.tall {
         // Above the ball for the curve, where a thumb gets to.
         Node { right: px(edge), bottom: px(low + 166.0), align_items: AlignItems::End, ..col(8.0) }
@@ -1610,6 +1610,7 @@ fn result_tall(p: &mut Kids, t: &Theme, low: f32, cells: impl Fn(&mut Kids, &[Nu
         p.spawn((row(0.0), When(|s| s.h.stage == Stage::Aim)))
             .with_children(|p| cells(p, &NUMBERS[..4], wide * 0.25, 38.0 * own, 15.0 * own));
         p.spawn((col(5.0), When(|s| s.h.stage == Stage::Rest))).with_children(|p| {
+            tip(p, t, wide, 23.0 * own);
             cells(p, &NUMBERS[4..8], wide * 0.25, 30.0 * own, 14.0 * own);
             cells(p, &NUMBERS[8..], wide * 0.25, 30.0 * own, 14.0 * own);
         });
@@ -1672,6 +1673,10 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let left =
         Node { left: px(edge), bottom: px(low + if t.small { 56.0 } else { 72.0 }), align_items: AlignItems::Start, ..col(6.0) };
     p.spawn((pinned(left), When(after))).with_children(|p| {
+        // Up to where the ball lies in the middle.
+        // On a phone held sideways the score stands right above.
+        let letters = if t.size.y < 500.0 { size(19.0, 38.0) } else { size(23.0, 38.0) };
+        tip(p, t, t.size.x * 0.44 - edge, letters);
         drops(p, t, Stage::Rest);
         p.spawn((row(0.0), When(|s| s.h.again)))
             .with_children(|p| _ = button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan)));
@@ -1696,6 +1701,10 @@ fn numbers(p: &mut Kids, t: &Theme, low: f32) {
             s.h.stage == Stage::Aim && s.h.settled && told(s) && !s.r.bare()
         }),
     ];
+    // Beside the golfer, under the hole and the score.
+    let beside = Node { left: px(t.edge), top: px(low + if t.small { 122.0 } else { 160.0 }), ..row(0.0) };
+    p.spawn((pinned(beside), When(|s| told(s) && !s.r.bare())))
+        .with_children(|p| tip(p, t, t.size.x * if t.small { 0.32 } else { 0.30 }, if t.small { 20.0 } else { 27.0 } * own));
     for (top, bottom, left, on) in places {
         let aim = top != auto();
         let tight = left > 0.0 && t.small;
@@ -1772,6 +1781,7 @@ fn numbers_tall(p: &mut Kids, t: &Theme, low: f32) {
         told(s) && !s.r.bare() && !feast(s) && (s.h.stage == Stage::Rest || again)
     };
     p.spawn((Told, pinned(place), When(on))).with_children(|p| {
+        tip(p, t, t.size.x - 2.0 * t.edge, 21.0 * own);
         line(p, &NUMBERS[..4]);
         line(p, &NUMBERS[4..8]);
         p.spawn((row(0.0), When(|s| s.h.stage == Stage::Rest))).with_children(|p| line(p, &NUMBERS[8..]));
@@ -1786,6 +1796,30 @@ fn numbers_tall(p: &mut Kids, t: &Theme, low: f32) {
         };
         p.spawn((pinned(Node { right: px(t.edge), bottom: px(bottom), ..row(0.0) }), When(on))).with_children(|p| hit_with(p, t));
     }
+}
+
+/// What happened and one thing to try, to be read from where the ball was hit.
+fn tip(p: &mut Kids, t: &Theme, wide: f32, letters: f32) {
+    p.spawn((
+        Node {
+            max_width: px(wide),
+            padding: UiRect::axes(px(letters * 0.6), px(letters * 0.35)),
+            border_radius: round(letters * 0.7),
+            align_items: AlignItems::Start,
+            ..col(letters * 0.1)
+        },
+        BackgroundColor(fade(INK, 0.86)),
+        Firm,
+        When(|s| s.h.stage == Stage::Rest && s.h.tip.is_some()),
+    ))
+    .with_children(|p| {
+        live(p, t, letters * 0.82, Face::Semi, Color::WHITE, |s| {
+            let Some(t) = &s.h.tip else { return String::new() };
+            t.why.iter().fold(t.what.clone(), |all, w| all + " " + w)
+        });
+        let e = live(p, t, letters, Face::Heavy, hue(SUN), |s| s.h.tip.as_ref().and_then(|t| t.cure).unwrap_or_default().into());
+        p.commands_mut().entity(e).insert(When(|s| s.h.tip.as_ref().is_some_and(|t| t.cure.is_some())));
+    });
 }
 
 /// What the two signs among the numbers mean, when they are there.
@@ -2077,7 +2111,11 @@ fn range(p: &mut Kids, t: &Theme) {
     p.spawn((
         Node { padding: UiRect::axes(px(14), px(9)), border_radius: super::kit::round(18.0), ..col(5.0) },
         glass(),
-        When(|s| s.r.plan.mode == Mode::Range && !s.r.shots.is_empty() && matches!(s.h.stage, Stage::Aim | Stage::Rest)),
+        When(|s| {
+            // The tip has this place first, except where there is room for both.
+            let tip = s.h.stage == Stage::Rest && s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare());
+            s.r.plan.mode == Mode::Range && !s.r.shots.is_empty() && matches!(s.h.stage, Stage::Aim | Stage::Rest) && !tip
+        }),
     ))
     .with_children(|p| {
         p.spawn(row(14.0)).with_children(|p| {
@@ -2120,7 +2158,10 @@ fn range(p: &mut Kids, t: &Theme) {
             };
             format!("{on}, \u{b1} {off:.0}")
         });
-        p.commands_mut().entity(e).insert(When(|s| lying(s).is_some_and(|c| s.r.struck(c).nth(1).is_some())));
+        p.commands_mut().entity(e).insert(When(|s| {
+            let room = s.t.size.y >= 500.0 || s.t.text <= 1.15;
+            room && lying(s).is_some_and(|c| s.r.struck(c).nth(1).is_some())
+        }));
     });
 }
 
@@ -2131,7 +2172,20 @@ fn lying(s: &See) -> Option<Club> {
 
 /// One line for each of the last balls.
 fn listed(s: &See, word: fn(&See, &crate::app::LastShot) -> String) -> String {
-    let n = if s.t.small { 4 } else { 8 };
+    let n = match s.t.small {
+        // On a phone held sideways the distance stands right below.
+        true if s.t.size.y < 500.0 => {
+            if s.t.text > 1.15 {
+                1
+            } else {
+                2
+            }
+        }
+        true => 4,
+        // The tip stands below.
+        _ if s.h.stage == Stage::Rest && s.h.tip.is_some() => 4,
+        _ => 8,
+    };
     s.r.shots.iter().rev().take(n).map(|l| word(s, &l.shot)).collect::<Vec<_>>().join("\n")
 }
 
@@ -2168,7 +2222,7 @@ pub fn from_afar(s: Link) -> &'static str {
 /// The launch monitor is always in view when it is used.
 fn sensor(p: &mut Kids, t: &Theme, low: f32) {
     // In first person the flag stands in the middle, up to the upper edge: there it is between the middle and the wind.
-    let wind = if t.small { 190.0 } else { 240.0 };
+    let wind = if t.small { 190.0 } else { 240.0 } + (t.text - 1.0).max(0.0) * 90.0;
     let usual = (t.size.x - if t.small { 530.0 } else { 560.0 }).max(300.0);
     let beside = (t.size.x * 0.5 - wind - t.edge - 30.0).max(150.0);
     if t.tall {
