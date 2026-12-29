@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Mac machines are scarce, and a job that got none ends the run as failed. Such a job has no steps
-# and is tried again, up to five times. A job that ran and failed is never repeated.
+# and is tried again, up to five times. A job that ran and failed is never repeated. Nor is a run after
+# which there was another push: that one has all of it, and both would take the same version.
 name: again
 on:
   workflow_run:
@@ -18,6 +19,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1" --jq '.workflow_runs[0].id')
+          [ "$newest" = "$RUN" ] || { echo "::notice::Run $newest is newer"; exit 0; }
           bad=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --jq '.jobs[] | select(.conclusion | IN("failure", "cancelled", "timed_out")) | "\(.steps | length) \(.name)"')
           echo "$bad"
           if [ -n "$bad" ] && ! grep -qv '^0 ' <<<"$bad"; then

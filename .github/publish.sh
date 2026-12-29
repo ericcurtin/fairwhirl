@@ -20,7 +20,11 @@ diff <(echo "$want") <(LC_ALL=C ls) || { echo "::error::The set of packages is n
 
 # A rerun never makes a second release and never puts an old commit in front of a newer one.
 case $(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true) in
-  false) echo "::notice::$tag is published already"; exit 0 ;;
+  false)
+    [ "$(gh api "repos/$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::$tag is another commit"; exit 1; }
+    echo "::notice::$tag is published already"
+    exit 0
+    ;;
   true) gh release delete "$tag" --yes ;;
 esac
 last=
