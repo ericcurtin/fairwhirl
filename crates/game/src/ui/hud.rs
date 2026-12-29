@@ -1656,7 +1656,7 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             // Before the next ball the smaller ones stand above, for the row below is the ball's.
             for few in [&NUMBERS[4..8], &NUMBERS[8..]] {
                 p.spawn((row(0.0), When(|s| s.h.stage == Stage::Aim)))
-                    .with_children(|p| cells(p, few, wide * 0.5, size(19.0, 30.0), size(11.5, 14.2)));
+                    .with_children(|p| cells(p, few, wide * 0.5, size(19.0, 30.0), size(13.4, 14.2)));
             }
             for two in [&NUMBERS[..2], &NUMBERS[2..4]] {
                 cells(p, two, wide, size(50.0, 80.0), size(16.0, 24.0));

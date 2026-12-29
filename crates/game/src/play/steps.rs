@@ -2019,13 +2019,13 @@ pub mod tests {
         assert!(now[0].lines.iter().any(|l| l.title == "Longest drive on hole 1" && l.old.starts_with("was 131")), "{now:?}");
         let g = a.world().resource::<Game>();
         assert!(g.cheer == Some(Size::Big) && matches!(g.motion, Motion::Feel(Feeling::Record, _)));
-        // It gets its time, then the game goes on by itself.
+        // It gets its time, and the numbers of a real shot theirs, then the game goes on by itself.
         let mut t = 0.0;
         while stage(&a) == Stage::Rest {
             a.update();
             t += FRAME;
         }
-        assert!((t - party::length(Size::Big)).abs() < 0.1, "{t}");
+        assert!((t - party::length(Size::Big).max(4.5)).abs() < 0.1, "{t}");
     }
 
     #[test]
