@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Mac machines are scarce, and a job that got none ends the run as failed. Such a job has no steps
-# and is tried again, up to five times. A job that ran and failed is never repeated. Nor is a run after
+# and is tried again, up to 23 times, which is about six hours. A job that ran and failed is never repeated. Nor is a run after
 # which there was another push: that one has all of it, and both would take the same version.
 name: again
 on:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   again:
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 6
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 24
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
