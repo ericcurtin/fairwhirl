@@ -21,6 +21,10 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Juno has moves of her own.** She proves where the ball lies, needs a bigger error bar, does sums in the air and reads a green with her putter as a spirit level. Crappy blows the whistle over his own long shots.
 
+**Every number of your launch monitor.** Angle of attack, face to path, back and side spin, the times and the tempo of your swing, and what other monitors send of the club: after the shot, on the monitor page and over time for each club. You choose which numbers stand on the screen. "≈" is estimated, "-" was not measured. From now on every real shot is kept with all its values.
+
+**On the practice range the balls stay.** The last ten show how they flew, all show where they came down, an oval shows how far apart those of one club lie, and beside it stand its averages.
+
 **Auto-putt with a launch monitor.** Whoever hits real balls now starts with auto-putt: the hole ends on the green and the putts are added by the distance to the hole. On the screen everybody still putts. Both can be changed for each player and stay as chosen.
 
 **Somebody to beat.** On the course page "Against nobody" changes to one of the other golfers: hole against hole, by your rules, about as strong as you are, with a few words between the two of you. Two players on one device can play against each other as well. It has not been measured on a phone yet.
