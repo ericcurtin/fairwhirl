@@ -17,6 +17,7 @@ pub mod likely;
 pub mod measured;
 pub mod names;
 pub mod progress;
+pub mod range;
 pub mod rng;
 pub mod round;
 pub mod save;

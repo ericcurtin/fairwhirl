@@ -232,7 +232,10 @@ fn guess(shot: &Shot, g: &Game, turn: usize, pace: Option<f64>) -> Guess {
         Club::Putter => shot.putt,
         c => !shot.putt && likely.chances[*c as usize] > 0.02,
     });
-    let club = told.unwrap_or(if shot.putt && green { Club::Putter } else { likely.club().0 });
+    // On the range the same club is hit again and again: it is only another one if that is clearly more likely.
+    let most = likely.chances.iter().copied().fold(0.0, f64::max);
+    let same = g.same.filter(|c| !shot.putt && likely.chances[*c as usize] > most * 0.35);
+    let club = told.or(same).unwrap_or(if shot.putt && green { Club::Putter } else { likely.club().0 });
     let share = match told {
         Some(c) => shot.ball_speed / (c.spec().speed * MPH),
         // How fast they swing must not follow from how fast they are thought to swing.

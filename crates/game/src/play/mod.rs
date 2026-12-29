@@ -362,6 +362,8 @@ pub struct Game {
     undo: Option<Undo>,
     /// The club picked by hand for this shot. Without one the club is a suggestion.
     pub chosen: Option<Club>,
+    /// The club of the ball before, on the range.
+    pub same: Option<Club>,
     /// What the last measured shot was hit with, as far as anybody knows.
     pub guess: Option<Guess>,
 }

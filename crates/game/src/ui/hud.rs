@@ -1651,7 +1651,8 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     for (bottom, on) in places {
         let node = Node { right: px(right), bottom: px(bottom), align_items: AlignItems::End, ..col(4.0) };
         p.spawn((pinned(node), When(on))).with_children(|p| {
-            let wide = if t.small { 140.0 } else { 222.0 } * k;
+            // Three digits and the side fit in.
+            let wide = if t.small { 156.0 } else { 236.0 } * k;
             // Before the next ball the smaller ones stand above, for the row below is the ball's.
             for few in [&NUMBERS[4..8], &NUMBERS[8..]] {
                 p.spawn((row(0.0), When(|s| s.h.stage == Stage::Aim)))
@@ -2094,23 +2095,44 @@ fn range(p: &mut Kids, t: &Theme) {
                 });
             }
         });
-        live(p, t, SMALL, Face::Semi, hue(SUN), |s| {
-            let Some(club) = s.r.shots.last().map(|l| l.club) else { return String::new() };
-            let all: Vec<f64> = s.r.shots.iter().filter(|l| l.club == club).map(|l| s.u().distance(l.carry)).collect();
-            let mean = all.iter().sum::<f64>() / all.len() as f64;
-            let off = (all.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / all.len() as f64).sqrt();
-            match all.len() {
-                1 => format!("{}, 1 ball", club.name()),
-                n => format!("{}, {n} balls: {mean:.0} \u{b1} {off:.0} {}", club.name(), s.u().short()),
-            }
+        // The colour its balls have on the ground.
+        p.spawn(row(8.0)).with_children(|p| {
+            p.spawn((
+                Node { width: px(12), height: px(12), border_radius: super::kit::round(6.0), flex_shrink: 0.0, ..default() },
+                BackgroundColor(Color::WHITE),
+                Tint(|s| lying(s).map_or(Color::NONE, crate::app::club_ink)),
+            ));
+            live(p, t, SMALL, Face::Semi, hue(SUN), |s| {
+                let Some(club) = lying(s) else { return String::new() };
+                let (l, d) = (s.r.pattern(club), |m: f64| s.u().distance(m));
+                match l.balls {
+                    0 | 1 => format!("{}, {} ball", club.name(), l.balls.max(1)),
+                    n => format!("{}, {n} balls: {:.0} \u{b1} {:.0} {}", club.name(), d(l.carry), d(l.carry_off), s.u().short()),
+                }
+            });
         });
+        let e = live(p, t, SMALL, Face::Semi, fade(WHITE, 0.9), |s| {
+            let Some(l) = lying(s).map(|c| s.r.pattern(c)).filter(|l| l.balls > 1) else { return String::new() };
+            let (side, off) = (s.u().distance(l.offline), s.u().distance(l.offline_off));
+            let on = match side.round() {
+                0.0 => "On line on average".into(),
+                v => format!("{:.0} {} {} on average", v.abs(), s.u().short(), if v > 0.0 { "right" } else { "left" }),
+            };
+            format!("{on}, \u{b1} {off:.0}")
+        });
+        p.commands_mut().entity(e).insert(When(|s| lying(s).is_some_and(|c| s.r.struck(c).nth(1).is_some())));
     });
+}
+
+/// The club whose balls are told about: the one in the hand if it has hit any here, else the last one.
+fn lying(s: &See) -> Option<Club> {
+    s.h.club.filter(|c| s.r.struck(*c).next().is_some()).or(s.r.shots.last().map(|l| l.shot.club))
 }
 
 /// One line for each of the last balls.
 fn listed(s: &See, word: fn(&See, &crate::app::LastShot) -> String) -> String {
     let n = if s.t.small { 4 } else { 8 };
-    s.r.shots.iter().rev().take(n).map(|l| word(s, l)).collect::<Vec<_>>().join("\n")
+    s.r.shots.iter().rev().take(n).map(|l| word(s, &l.shot)).collect::<Vec<_>>().join("\n")
 }
 
 /// What the monitor does, short enough to read on the way to the ball.

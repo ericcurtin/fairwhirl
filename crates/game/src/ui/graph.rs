@@ -517,7 +517,12 @@ fn the_range_goes_on_and_on() {
         wait(&mut app, Stage::Aim);
         (0..60).for_each(|_| app.update());
         assert_eq!(see(&app), first, "ball {n}");
-        assert_eq!(app.world().resource::<Round>().shots.len(), n);
+        let r = app.world().resource::<Round>();
+        assert_eq!((r.shots.len(), r.pattern(first.0).balls), (n, n));
+        // A trail from the tee to where the ball came down, as far as the numbers say.
+        let s = &r.shots[n - 1];
+        let far = s.path[0].xz().distance(s.land().expect("it flew").xz()) as f64;
+        assert!(s.path.len() == 20 && (far - s.shot.carry).abs() < 3.0, "{far} {:?}", s.shot);
     }
 }
 

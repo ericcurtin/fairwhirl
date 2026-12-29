@@ -27,7 +27,7 @@ impl Plugin for FxPlugin {
         app.init_resource::<Bits>()
             .add_systems(Startup, setup)
             .add_systems(Update, (furnish, burst).run_if(in_state(Screen::Play)))
-            .add_systems(PostUpdate, (ball, trace, marks, best_line, bits).before(TransformSystems::Propagate))
+            .add_systems(PostUpdate, (ball, trace, field, marks, best_line, bits).before(TransformSystems::Propagate))
             .add_systems(PostUpdate, flag.after(director::direct).before(TransformSystems::Propagate));
     }
 }
@@ -38,6 +38,9 @@ struct BallModel;
 struct Peg;
 #[derive(Component)]
 struct Tracer;
+/// What lies on the range from the balls before.
+#[derive(Component)]
+struct Field;
 #[derive(Component)]
 struct Marks;
 /// The line across the fairway at the longest drive.
@@ -126,6 +129,8 @@ fn setup(
     let common =
         || (Ours, NotShadowCaster, NotShadowReceiver, NoFrustumCulling, RenderLayers::layer(MAIN_ONLY), Visibility::Hidden);
     commands.spawn((Tracer, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 0.0))), common()));
+    let of = glow(AlphaMode::Blend, Some(soft.clone()), 40.0);
+    commands.spawn((Field, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(of)), common()));
     commands.spawn((Marks, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 60.0))), common()));
     commands.spawn((
         BestLine,
@@ -360,6 +365,117 @@ fn trace(
     if let Some(mut m) = meshes.get_mut(&mesh.0) {
         s.fill(&mut m);
     }
+}
+
+/// So many balls have a trail in the air, and so many a dot where they came down. The list and the averages know them all.
+const TRAILS: usize = 10;
+const DOTS: usize = 200;
+/// Points of the ellipse.
+const RING: usize = 48;
+
+/// What was drawn last on the range, and from where.
+struct Lying {
+    eye: Vec3,
+    key: [usize; 4],
+    /// Middle of the ellipse, its longer half axis and its edge, on the ground.
+    ring: Option<(Vec3, f32, Vec<Vec3>)>,
+}
+
+/// On the range the balls before stay in sight: how the last ones flew, where all came down, and around those of one club
+/// an ellipse. All of it in one mesh, made anew only when a ball or a club changes or the camera has moved.
+fn field(
+    game: Option<Res<Game>>,
+    round: Option<Res<crate::app::Round>>,
+    eye: Query<&Transform, With<Eye>>,
+    mut q: Query<(&Mesh3d, &mut Visibility), With<Field>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut made: Local<Option<Lying>>,
+) {
+    let Ok((mesh, mut vis)) = q.single_mut() else { return };
+    let show = game.zip(round).filter(|(g, r)| {
+        let on = matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight | Stage::Rest);
+        on && r.plan.mode == crate::app::Mode::Range && r.shots.iter().any(|s| s.hole == r.hole)
+    });
+    let (Some((g, r)), Ok(eye)) = (show, eye.single()) else {
+        vis.set_if_neq(Visibility::Hidden);
+        *made = None;
+        return;
+    };
+    vis.set_if_neq(Visibility::Visible);
+    let eye = eye.translation;
+    let club = if r.struck(g.club).next().is_some() { g.club } else { r.shots.last().map_or(g.club, |s| s.shot.club) };
+    // A ball filed under another club changes the sum.
+    let clubs = r.shots.iter().enumerate().map(|(i, s)| (i + 1) * (s.shot.club as usize + 1)).fold(0usize, usize::wrapping_add);
+    let key = [r.hole, r.shots.len(), clubs, club as usize];
+    if made.as_ref().is_some_and(|m| m.key == key && m.eye.distance(eye) < 0.1) {
+        return;
+    }
+    // The ground is asked only when there is a new ball, not whenever the camera moves.
+    let ring = match made.take() {
+        Some(m) if m.key == key => m.ring,
+        _ => r.pattern(club).ellipse.map(|e| {
+            let on = |p: DVec2| Vec3::new(p.x as f32, g.map.height(p.x, p.y).max(0.0) as f32, p.y as f32);
+            (on(e.mid), e.long.length().max(1.0) as f32, (0..RING).map(|i| on(e.edge(i as f64 / RING as f64))).collect())
+        }),
+    };
+    let Some(mut m) = meshes.get_mut(&mesh.0) else { return };
+    let mut s = Strip::default();
+    let here = || r.shots.iter().rev().filter(|s| s.hole == r.hole && !s.path.is_empty());
+    let ink = |c: Club, a: f32| {
+        let c = crate::app::club_ink(c).to_linear();
+        [c.red, c.green, c.blue, a]
+    };
+    // Nothing of it close before the eyes.
+    let near = |p: Vec3| ((eye.distance(p) - 4.0) / 10.0).clamp(0.0, 1.0);
+    if let Some((mid, long, edge)) = &ring {
+        // From the tee a ring on the ground is only a line: its low, clear edge shows how wide it is, and from above one sees
+        // the ring itself.
+        let high = (eye.distance(*mid) * 0.006).clamp(0.15, 1.6);
+        let band = (high * 0.5 / long).min(0.2);
+        for i in 0..RING {
+            let (a, b) = (edge[i], edge[(i + 1) % RING]);
+            let shown = near(a);
+            let at = |p: Vec3, inwards: f32, up: f32| p.lerp(*mid, inwards) + Vec3::Y * up;
+            let ring = [at(a, band, 0.1), at(a, 0.0, 0.1), at(b, band, 0.1), at(b, 0.0, 0.1)];
+            s.quad(ring, [[0.5, 0.5]; 4], ink(club, 0.75 * shown));
+            let wall = [at(a, 0.0, 0.1), at(a, 0.0, high), at(b, 0.0, 0.1), at(b, 0.0, high)];
+            s.quad(wall, [[0.5, 0.5]; 4], ink(club, 0.30 * shown));
+        }
+    }
+    *made = Some(Lying { eye, key, ring });
+    for b in here().take(DOTS) {
+        let Some(p) = b.land() else { continue };
+        let (to, far) = ((eye - p).normalize_or(Vec3::Y), eye.distance(p));
+        let k = (far * 0.0032).clamp(0.10, 1.1) * if b.shot.club == club { 1.25 } else { 1.0 };
+        let x = to.cross(Vec3::Y).normalize_or(Vec3::X) * k;
+        let y = x.cross(to).normalize_or(Vec3::Y) * k;
+        let c = p + Vec3::Y * (k + 0.05);
+        let a = if b.shot.club == club { 1.0 } else { 0.6 } * near(p);
+        s.quad(
+            [c - x - y, c + x - y, c - x + y, c + x + y],
+            [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]],
+            ink(b.shot.club, a),
+        );
+    }
+    for (i, b) in here().take(TRAILS).enumerate() {
+        let bright = 0.75 * (1.0 - i as f32 / TRAILS as f32).powf(1.3) + 0.06;
+        let n = b.path.len();
+        for (j, p) in b.path.iter().enumerate() {
+            let dir = (b.path[(j + 1).min(n - 1)] - b.path[j.saturating_sub(1)]).normalize_or(Vec3::Z);
+            let to = eye - *p;
+            let side = dir.cross(to).normalize_or(Vec3::X) * ribbon(to.length());
+            let k = s.pos.len() as u32;
+            s.pos.extend([(*p + side).to_array(), (*p - side).to_array()]);
+            s.uv.extend([[0.5, 0.5]; 2]);
+            // Where it comes down is what counts, and on the way up it would stand before the line.
+            let come = (j as f32 / (n - 1) as f32).powf(1.6);
+            s.colour.extend([ink(b.shot.club, bright * come * near(*p)); 2]);
+            if j > 0 {
+                s.index.extend([k - 2, k - 1, k, k, k - 1, k + 1]);
+            }
+        }
+    }
+    s.fill(&mut m);
 }
 
 /// Dashes across the fairway where this player's longest drive on the hole stopped.

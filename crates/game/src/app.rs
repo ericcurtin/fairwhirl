@@ -9,11 +9,13 @@ use fairwhirl_core::{
     Club, Measured, Shown, Surface,
     ground::Lies,
     progress::{Achievement, Day, Fact, Gain, Metric, Progress, Stamp},
+    range::{self, Hit, Pattern},
     round::{Card, PuttRule, Putting, Tees},
     shots::RealShot,
     swing::{Assist, Contact, ShotKind},
     units::Units,
 };
+use glam::DVec2;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -521,7 +523,7 @@ pub struct Round {
     /// Somebody hits real balls.
     pub with_sensor: bool,
     /// The last one last.
-    pub shots: Vec<LastShot>,
+    pub shots: Vec<Struck>,
     /// How the match in it ended, once it has.
     pub ended: Option<crate::play::rival::Ended>,
     pub log: Log,
@@ -740,6 +742,43 @@ pub struct LastShot {
     pub measured: Option<[bool; 5]>,
     /// All of it once more, with what else the monitor sent.
     pub all: Measured,
+}
+
+/// A ball of this round, and how it flew.
+#[derive(Clone, Debug)]
+pub struct Struck {
+    pub shot: LastShot,
+    /// From 0.
+    pub hole: usize,
+    /// From the tee to where it came down, few points. Empty for a ball that never left the ground.
+    pub path: Vec<Vec3>,
+}
+
+impl Struck {
+    pub fn land(&self) -> Option<Vec3> {
+        self.path.last().copied()
+    }
+}
+
+impl Round {
+    /// The balls with this club on this hole.
+    pub fn struck(&self, club: Club) -> impl Iterator<Item = &Struck> + Clone {
+        self.shots.iter().filter(move |s| s.hole == self.hole && s.shot.club == club)
+    }
+    /// How they lie on the ground.
+    pub fn pattern(&self, club: Club) -> Pattern {
+        range::pattern(self.struck(club).filter_map(|s| {
+            let at = s.land()?;
+            Some(Hit { carry: s.shot.carry, offline: s.shot.offline, at: DVec2::new(at.x as f64, at.z as f64) })
+        }))
+    }
+}
+
+/// Each club has a colour of its own on the range, from yellow over red and violet to blue: never the green of the grass.
+pub fn club_ink(c: Club) -> Color {
+    // Neighbours in the bag are far apart: they lie side by side on the ground.
+    let at = (Club::ALL.iter().position(|x| *x == c).unwrap_or(0) * 4 % 15) as f32 / 14.0;
+    Color::hsl((52.0 - 235.0 * at).rem_euclid(360.0), 1.0, 0.76)
 }
 
 #[derive(Clone, Debug)]

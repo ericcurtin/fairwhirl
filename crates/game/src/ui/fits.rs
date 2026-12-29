@@ -99,6 +99,30 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     app
 }
 
+/// A long ball far to the right, with the longest numbers there are.
+fn struck(club: Club, i: usize) -> crate::app::Struck {
+    let last = crate::app::LastShot {
+        club,
+        carry: 255.0 + i as f64,
+        total: 288.0,
+        offline: 104.0 + i as f64,
+        ball_speed: 74.0,
+        launch: 12.0,
+        spin: 2800.0,
+        axis: 4.0,
+        direction: 20.0,
+        descent: Some(40.0),
+        club_speed: Some(50.0),
+        path: None,
+        face: None,
+        apex: 30.0,
+        measured: None,
+        all: default(),
+    };
+    let to = Vec3::new(104.0 + i as f32, 0.0, -255.0);
+    crate::app::Struck { shot: last, hole: 0, path: vec![Vec3::ZERO, to] }
+}
+
 /// How everybody in the round sees real shots.
 fn sees(app: &mut App, view: SensorView) {
     app.world_mut().resource_mut::<Round>().players.iter_mut().for_each(|p| p.view = view);
@@ -453,6 +477,15 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
             go(&mut app, Results);
             outside(&mut app, size, &format!("results of a match, {up} up"), &mut bad);
             go(&mut app, Play);
+        }
+    }
+    for sensor in [false, true] {
+        round(&mut app, 1, 1, sensor, Mode::Range);
+        let mut r = app.world_mut().resource_mut::<Round>();
+        r.shots = (0..40).map(|i| struck(if i < 20 { Club::Driver } else { Club::Hybrid4 }, i)).collect();
+        for stage in [Stage::Aim, Stage::Rest] {
+            app.insert_resource(hud(stage, logical, false, sensor));
+            outside(&mut app, size, &format!("range, {stage:?}, monitor {sensor}"), &mut bad);
         }
     }
     round(&mut app, 1, 1, false, Mode::Lesson);

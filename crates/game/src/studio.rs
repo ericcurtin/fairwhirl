@@ -1268,6 +1268,47 @@ fn run(
                 g.go(Stage::Rest);
             }
         }),
+        // So many balls on the range already, of all clubs: `balls 500`.
+        "balls" => {
+            let n = num(1).unwrap_or(100.0) as usize;
+            commands.queue(move |w: &mut World| {
+                let Some(g) = w.get_resource::<Game>() else { return };
+                let (map, tee) = (g.map.clone(), g.play(0).ball);
+                let mut r = fairwhirl_core::Rng::new(5);
+                let all: Vec<_> = (0..n)
+                    .map(|i| {
+                        let club = fairwhirl_core::Club::ALL[i % 14];
+                        let (far, side) = (230.0 - (i % 14) as f64 * 13.0 + r.normal() * 7.0, r.normal() * 9.0);
+                        let at = |k: f64| {
+                            let (x, z) = (tee.x + side * k * k, tee.z - far * k);
+                            glam::Vec3::new(x as f32, (map.height(x, z) + 110.0 * k * (1.0 - k)) as f32, z as f32)
+                        };
+                        let shot = crate::app::LastShot {
+                            club,
+                            carry: far,
+                            total: far + 9.0,
+                            offline: side,
+                            ball_speed: 55.0,
+                            launch: 16.0,
+                            spin: 5000.0,
+                            axis: 0.0,
+                            direction: 0.0,
+                            descent: Some(45.0),
+                            club_speed: None,
+                            path: None,
+                            face: None,
+                            apex: 27.0,
+                            measured: None,
+                            all: default(),
+                        };
+                        crate::app::Struck { shot, hole: 0, path: (0..20).map(|i| at(i as f64 / 19.0)).collect() }
+                    })
+                    .collect();
+                if let Some(mut round) = w.get_resource_mut::<Round>() {
+                    round.shots = all;
+                }
+            });
+        }
         // Earlier marks on every hole: `mark drive=200 score=5 pin=9 round=80 speed=60`, or `mark all=5`: a round of fives.
         "mark" => {
             let old = words.contains(&"old");

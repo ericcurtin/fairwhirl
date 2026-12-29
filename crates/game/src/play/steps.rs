@@ -2,7 +2,7 @@
 use super::kept::{Resume, Unfinished};
 use super::rival::{self, Asked, Duel, Ended};
 use super::*;
-use crate::app::{Conditions, Here, PREVIEWS, Past, ROUNDS_KEPT};
+use crate::app::{Conditions, Here, PREVIEWS, Past, ROUNDS_KEPT, Struck};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
 use crate::people::act::{calm, draw, says, stay};
@@ -386,6 +386,7 @@ impl Game {
             reaching: None,
             undo: None,
             chosen: None,
+            same: None,
             guess: None,
             map,
         }
@@ -478,9 +479,12 @@ impl Game {
     /// The next ball lies on the tee, and club and line are those of the last one.
     fn range_ball(&mut self, round: &mut Round, moments: &mut MessageWriter<Moment>) {
         let (club, heading) = (self.club, self.heading);
+        let told = self.guess.filter(|q| q.told && q.club != Club::Putter).map(|q| q.club);
         self.plays[round.turn] = HolePlay::new(self.plays[round.turn].facts);
         self.next_shot(round, |_| None, moments);
         (self.club, self.heading, self.kept) = (club, heading, true);
+        // What the player said about it holds for the next ones.
+        (self.chosen, self.same) = (told, (club != Club::Putter).then_some(club));
     }
 
     /// Whoever's turn it is walks up to the ball.
@@ -504,7 +508,7 @@ impl Game {
         self.heading = bot::heading(ball, self.map.pin);
         self.advice = None;
         (self.reach, self.reach_key, self.reaching) = (None, None, None);
-        self.chosen = None;
+        (self.chosen, self.same) = (None, None);
         self.club = self.first_club(turn);
         if let Some(p) = known {
             (self.club, self.heading) = (p.club, p.heading);
@@ -692,7 +696,7 @@ pub fn acts(
                 let club = q.club;
                 round.log.change(who, |s| (s.club, s.known) = (club, Known::Told));
                 if let Some(s) = round.shots.last_mut() {
-                    s.club = q.club;
+                    s.shot.club = q.club;
                 }
                 let me = &mut profile.progress;
                 if let Some(f) = &mut q.filed {
@@ -1428,7 +1432,8 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         let seconds = (g.clock + 14.0).min(60.0) as u32;
         desk.add(round, &Fact::Active { seconds });
     }
-    round.shots.push(last_shot(&l, g.plays[turn].shots.last().map_or(0.0, |s| s.offline)));
+    let shot = last_shot(&l, g.plays[turn].shots.last().map_or(0.0, |s| s.offline));
+    round.shots.push(Struck { shot, hole: round.hole, path: trail(&l) });
     if g.plays[turn].finished.is_some() && round.plan.mode != Mode::Range {
         feats.extend(finish(g, round, desk));
     }
@@ -1639,6 +1644,17 @@ impl Game {
         self.motion = Motion::Down(wait, strike.power as f32);
         self.go(Stage::Swing);
     }
+}
+
+/// The way through the air in so few points that many of them can be drawn at once.
+fn trail(l: &Live) -> Vec<Vec3> {
+    const POINTS: usize = 20;
+    let air = l.times.partition_point(|t| *t < l.land_time as f32);
+    if l.club == Club::Putter || air < 2 || l.sim.carry() < 2.0 {
+        return vec![];
+    }
+    let some = (0..POINTS - 1).map(|i| l.path[i * (air - 1) / (POINTS - 1)]);
+    some.chain([l.land.as_vec3()]).collect()
 }
 
 fn last_shot(l: &Live, offline: f64) -> LastShot {
@@ -2067,7 +2083,7 @@ pub mod tests {
         }
         let first = |a: &App| {
             let (g, r) = (a.world().resource::<Game>(), a.world().resource::<Round>());
-            (g.plays[0].shots[0], r.shots[0].total, a.world().resource::<Profile>().progress.bests.sensor.drive)
+            (g.plays[0].shots[0], r.shots[0].shot.total, a.world().resource::<Profile>().progress.bests.sensor.drive)
         };
         assert_eq!(format!("{:?}", first(&a)), format!("{:?}", first(&watched)), "the same end, the same marks");
         // Two at once while that one flies.
@@ -2359,6 +2375,52 @@ pub mod tests {
         let q = hit(Club::Iron7);
         assert!(q.told && q.club == Club::Iron7);
         assert!(!hit(Club::Driver).told && !hit(Club::Putter).told);
+    }
+
+    /// One club again and again, never quite the same: on the range its balls stay together, and another club is still noticed.
+    #[test]
+    fn balls_of_one_club_stay_together_on_the_range() {
+        let mut a = app(true, None);
+        a.world_mut().resource_mut::<Round>().plan.mode = Mode::Range;
+        let mut r = Rng::new(3);
+        let hit = |a: &mut App, m| {
+            real(a, m);
+            to_rest(a);
+            let club = a.world().resource::<Game>().guess.unwrap().club;
+            for _ in 0..4000 {
+                if stage(a) == Stage::Aim {
+                    break;
+                }
+                a.update();
+            }
+            assert_eq!(stage(a), Stage::Aim);
+            club
+        };
+        let clubs: Vec<_> = (0..10)
+            .map(|_| numbers(116.0 + r.normal() * 3.0, 17.0 + r.normal() * 1.2, 6300.0 + r.normal() * 350.0, 86.0))
+            .map(|m| hit(&mut a, m))
+            .collect();
+        assert!(clubs.iter().all(|c| *c == clubs[0]), "{clubs:?}");
+        assert_eq!(hit(&mut a, numbers(160.0, 12.0, 2500.0, 108.0)), Club::Driver);
+        // What the player says holds for the balls after it.
+        assert!(!matches!(hit(&mut a, numbers(116.0, 17.0, 6300.0, 86.0)), Club::Driver));
+        let told = |a: &mut App| {
+            real(a, numbers(116.0, 17.0, 6300.0, 86.0));
+            to_rest(a);
+        };
+        told(&mut a);
+        let one = a.world().resource::<Game>().guess.unwrap().club.step(1);
+        a.world_mut().write_message(Act::HitWith(1));
+        a.update();
+        for _ in 0..4000 {
+            if stage(&a) == Stage::Aim {
+                break;
+            }
+            a.update();
+        }
+        told(&mut a);
+        let q = a.world().resource::<Game>().guess.unwrap();
+        assert!(q.told && q.club == one, "{:?} {}", q.club, q.told);
     }
 
     #[test]
