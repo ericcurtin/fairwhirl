@@ -331,6 +331,13 @@ pub struct Hole {
     /// Where the sun stands, degrees right of straight ahead. Without it, on the side away from the sea.
     #[serde(default)]
     pub sun: Option<f64>,
+    /// More greens to aim at, the nearest first. Only the range has them. Left out of a packed course,
+    /// so that older games read it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<Green>,
+    /// Half width and half depth of the back tee where it is not a usual one. There is no other tee then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tee: Option<At>,
     /// Taken from the course when it is read.
     #[serde(skip)]
     pub country: Country,
@@ -798,6 +805,13 @@ pub fn on_shelf(file: Source) -> Result<Course, String> {
     let (mut course, pack) = Packed::look(file)?;
     course.pack = Some(pack);
     Ok(course)
+}
+
+/// The practice range: one wide hole with seven greens to aim at. It is no course of the list.
+pub const RANGE: &str = include_str!("../data/range.ron");
+
+pub fn range() -> Option<Course> {
+    load(RANGE).ok()
 }
 
 /// All courses in the game. The text is checked by tests, so this cannot fail in a release.

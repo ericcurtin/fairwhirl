@@ -482,3 +482,46 @@ fn worth_of_boost_and_spin() {
         assert!((-1.0..1.5).contains(&(boost - calm)));
     }
 }
+
+#[test]
+fn the_flags_of_the_range_stand_where_their_signs_say() {
+    let c = course::range().expect("the range loads");
+    let map = HoleMap::of(&c, 0, 0);
+    let mut all: Vec<(DVec2, f64)> = c.holes[0].targets.iter().map(|g| (DVec2::new(g.at.0, -g.at.1), g.size.0)).collect();
+    all.push((map.land.green_at(), c.holes[0].green.size.0));
+    let flags: Vec<DVec3> =
+        map.flags().into_iter().chain([DVec3::new(map.pin.x, map.spot(map.pin.x, map.pin.y).height as f64, map.pin.y)]).collect();
+    for (i, yards) in [50.0, 75.0, 100.0, 125.0, 150.0, 200.0, 250.0].into_iter().enumerate() {
+        let far = flags[i].xz().length() / 0.9144;
+        assert!((far - yards).abs() < 1.0, "the flag for {yards} yd is {far:.1} yd away");
+        let s = map.spot(flags[i].x, flags[i].z);
+        assert!(s.green < -4.0 && s.bunker > 4.0, "the flag for {yards} yd stands on its green");
+        // From the tee every green has a gap of its own, and nothing grows before it.
+        let (at, wide) = all[i];
+        for (j, (other, w)) in all.iter().enumerate().filter(|(j, _)| *j != i) {
+            let apart = at.angle_to(*other).abs();
+            assert!(apart > (wide * 0.8 / at.length() + w * 0.8 / other.length()), "{i} and {j} hide each other");
+        }
+        for p in &map.plants {
+            let q = p.pos.xz();
+            let (along, side) = (q.dot(at) / at.length(), q.perp_dot(at).abs() / at.length());
+            assert!(
+                !(along > 8.0 && along < at.length() && side < wide * along / at.length() + 2.0),
+                "{:?} before {yards}",
+                p.kind
+            );
+        }
+        // Nearly level: a carry on it is a carry.
+        assert!((flags[i].y - map.spot(0.0, 0.0).height as f64).abs() < 3.0, "{yards} yd: {:.1} m", flags[i].y);
+    }
+    assert!(map.people.is_empty());
+    assert!(map.spot(13.0, 0.0).tee < 0.0 && map.spot(-13.0, 0.0).tee < 0.0, "room for everybody side by side");
+    assert!(map.land.tees().iter().all(|t| t.at == DVec2::ZERO));
+}
+
+#[test]
+fn only_the_range_writes_down_its_targets() {
+    let text = |c: &course::Course| ron::to_string(&c.holes[0]).unwrap();
+    assert!(!text(&all()[0]).contains("targets") && !text(&all()[0]).contains("tee:"), "older games would refuse the file");
+    assert!(text(&course::range().unwrap()).contains("targets"));
+}

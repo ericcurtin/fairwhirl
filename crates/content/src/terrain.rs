@@ -4,7 +4,7 @@
 
 use crate::{
     baked::Baked,
-    course::{Country, Course, CoverKind, Hole, Kind, Site},
+    course::{Country, Course, CoverKind, Green, Hole, Kind, Site},
     shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth, sq},
     solids::Solid,
 };
@@ -85,6 +85,8 @@ pub struct Land {
     cones: Vec<(DVec2, f64, f64)>,
     bunkers: Vec<Dip>,
     green: GreenShape,
+    /// Greens to aim at on the range.
+    targets: Vec<GreenShape>,
     /// Back, middle and front. Holes with no room for a shorter one repeat the one behind it.
     tees: Vec<TeeBox>,
     /// Corner, columns and rows of the playing grid.
@@ -253,8 +255,19 @@ impl Land {
             .collect();
         let outline = |p: &Vec<(f64, f64)>| chaikin(&p.iter().map(|q| world(*q)).collect::<Vec<_>>(), 3);
         let places = |v: &[(f64, f64, f64, f64)]| v.iter().map(|h| (world((h.0, h.1)), h.2, h.3)).collect::<Vec<_>>();
-        let g = &hole.green;
-        let fall = g.tilt.1.to_radians();
+        let shape = |g: &Green| {
+            let fall = g.tilt.1.to_radians();
+            GreenShape {
+                at: world(g.at),
+                size: DVec2::new(g.size.0, g.size.1),
+                turn: facing(g.turn),
+                height: 0.0,
+                lift: g.lift,
+                fall: DVec2::new(libm::sin(fall), -libm::cos(fall)) * g.tilt.0 / 100.0,
+                swells: g.swells.iter().map(|s| (world((s.0, s.1)), s.2, s.3 * 0.75)).collect(),
+                seed: seed % 1000,
+            }
+        };
         let mut land = Self {
             seed,
             country: hole.country,
@@ -280,16 +293,8 @@ impl Land {
                     seed: seed.wrapping_add(i as u64 * 13) % 1000,
                 })
                 .collect(),
-            green: GreenShape {
-                at: green_at,
-                size: DVec2::new(g.size.0, g.size.1),
-                turn: facing(g.turn),
-                height: 0.0,
-                lift: g.lift,
-                fall: DVec2::new(libm::sin(fall), -libm::cos(fall)) * g.tilt.0 / 100.0,
-                swells: g.swells.iter().map(|s| (world((s.0, s.1)), s.2, s.3 * 0.75)).collect(),
-                seed: seed % 1000,
-            },
+            green: shape(&hole.green),
+            targets: hole.targets.iter().map(shape).collect(),
             tees: Vec::new(),
             grid: (DVec2::ZERO, 0, 0),
             towns: Vec::new(),
@@ -327,16 +332,21 @@ impl Land {
             let low = land.ponds[i].0.iter().map(|p| land.base(*p, 0.1)).fold(f64::MAX, f64::min);
             land.ponds[i].1 = land.ponds[i].1.max(low - 0.9);
         }
-        land.green.height = land.base(green_at, 0.2) + g.lift;
+        land.green.height = land.base(green_at, 0.2) + hole.green.lift;
+        for i in 0..land.targets.len() {
+            let t = &land.targets[i];
+            land.targets[i].height = land.base(t.at, 0.2) + t.lift;
+        }
         let back = TeeBox {
             at: DVec2::ZERO,
             ahead: DVec2::NEG_Y,
-            half: DVec2::new(4.6, 6.5),
+            half: hole.tee.map_or(DVec2::new(4.6, 6.5), DVec2::from),
             height: land.base(DVec2::ZERO, 0.0) + 0.5,
         };
         land.tees = vec![back];
         for shares in if hole.par == 3 { [(0.09, 0.22), (0.23, 0.40)] } else { [(0.07, 0.15), (0.17, 0.27)] } {
-            let next = land.room_for_tee(shares).unwrap_or(land.tees[land.tees.len() - 1]);
+            let room = if hole.tee.is_none() { land.room_for_tee(shares) } else { None };
+            let next = room.unwrap_or(land.tees[land.tees.len() - 1]);
             land.tees.push(next);
         }
         for Site(name, x, y, turn, k) in &hole.sites {
@@ -593,7 +603,8 @@ impl Land {
         let f = self.fairway.near(p);
         let axis = self.axis.near(p);
         let fairway = f.distance - f.value + noise(p / 13.0, self.seed + 3) * 1.2 + noise(p / 41.0, self.seed + 4) * 3.2;
-        let green = self.green.distance(p);
+        let (flag, green) = (self.targets.iter().map(|t| (t, t.distance(p))))
+            .fold((&self.green, self.green.distance(p)), |a, b| if b.1 < a.1 { b } else { a });
         let tee = self.tees.iter().map(|t| t.distance(p)).fold(f64::MAX, f64::min);
         let near = fairway.min(green - 6.0).min(tee - 3.0);
         let wild = smooth(6.0, 70.0, near);
@@ -609,7 +620,7 @@ impl Land {
             }
         }
 
-        let g = 1.0 - smooth(0.6, 11.0 + self.green.lift.abs() * 3.5, green);
+        let g = 1.0 - smooth(0.6, 11.0 + flag.lift.abs() * 3.5, green);
         for b in &self.tees {
             let t = 1.0 - smooth(0.0, 9.0, b.distance(p));
             if t > 0.0 {
@@ -656,7 +667,7 @@ impl Land {
         if g > 0.0 && shore > 0.0 {
             // A bank up from a pond, a cliff up from the sea.
             let on = if pond { smooth(0.0, 1.0, shore / (shore + green.max(0.0))) } else { smooth(0.0, 5.0, shore) };
-            h = mix(h, self.green.height(p), g * on);
+            h = mix(h, flag.height(p), g * on);
         }
 
         let mut bunker = 99.0f64;
@@ -1030,6 +1041,11 @@ impl HoleMap {
     pub fn length_from(&self, tee: usize) -> f64 {
         self.length() - self.land.axis.near(self.land.tees[tee.min(2)].at).along
     }
+    /// Where the flags of the range stand, those of `Hole.targets` in their order. The flag of the hole itself is `pin`.
+    pub fn flags(&self) -> Vec<DVec3> {
+        let at = |g: &Green| world(g.at) + g.pins.first().map_or(DVec2::ZERO, |p| world(*p));
+        self.hole.targets.iter().map(at).map(|p| DVec3::new(p.x, self.height(p.x, p.y), p.y)).collect()
+    }
     /// The point of the hole a player faces first on a tee.
     pub fn first_look(&self, tee: usize) -> DVec2 {
         if self.hole.par == 3 {
@@ -1197,6 +1213,7 @@ impl HoleMap {
                 .map(|p| self.land.green_at() + world(*p))
                 .filter(|p| self.hole.par == 3 || p.length() < 290.0),
         );
+        out.extend(self.land.targets.iter().map(|t| t.at));
         out
     }
     /// Somebody here could be hit from the tee, or would stand before the player's eyes.
