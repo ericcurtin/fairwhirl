@@ -134,6 +134,8 @@ pub enum Tap {
     /// This player of a group hits real balls, or swings on the screen.
     Thumb(u64),
     Start,
+    /// From the range to the first hole of a round.
+    Tee,
     /// The round that was not over, or no more of it.
     CarryOn,
     LeaveIt,
@@ -164,6 +166,7 @@ pub enum Opt {
     Hand,
     Camera,
     Tips,
+    Stays,
     Assist,
     Quality,
     Window,
@@ -1266,8 +1269,10 @@ fn serve(
                     me.settings.choose(rule, real);
                 }
             }
-            Tap::Start => {
+            Tap::Start | Tap::Tee => {
                 sound = "ui_go";
+                // From the range as it was last chosen for a round.
+                desk.mode = if tap == Tap::Tee { Mode::Stroke } else { desk.mode };
                 let (n, _) = LENGTHS[desk.length];
                 let practice = desk.mode.free();
                 desk.tidy(&me, &crew, &line.0);
@@ -1390,6 +1395,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
             s.short = step(&all[..2 + real as usize], s.short, by);
         }
         Opt::Tips => s.tips = !s.tips,
+        Opt::Stays => s.stays = !s.stays,
         Opt::Camera => s.camera = step(&[SensorView::Eyes, SensorView::Behind], s.camera, by),
         Opt::Assist => s.assist = step(&[Assist::Relaxed, Assist::Standard, Assist::Expert], s.assist, by),
         Opt::Quality => {

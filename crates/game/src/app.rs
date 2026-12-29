@@ -223,6 +223,8 @@ pub struct Settings {
     pub camera: SensorView,
     /// In a group they swing on the screen though a launch monitor is there.
     pub thumb: bool,
+    /// On the range the camera stays at the ball.
+    pub stays: bool,
     pub port: u16,
     pub lan: bool,
     /// Metres from monitor to ball.
@@ -314,6 +316,7 @@ impl Settings {
         (self.meter, self.with, self.short) = (o.meter, o.with, o.short);
         (self.camera, self.thumb, self.putting_real) = (o.camera, o.thumb, o.putting_real);
         self.tips = o.tips;
+        self.stays = o.stays;
         self.outfits = o.outfits.clone();
     }
 }
@@ -348,6 +351,7 @@ impl Default for Settings {
             sensor: SensorKind::Off,
             camera: SensorView::Eyes,
             thumb: false,
+            stays: false,
             port: fairwhirl_sensors::DEFAULT_PORT,
             lan: false,
             tee_distance: None,
@@ -784,6 +788,10 @@ impl Struck {
 }
 
 impl Round {
+    /// The camera does not go after the ball.
+    pub fn stays(&self, who: Option<&Profile>) -> bool {
+        self.plan.mode == Mode::Range && who.is_some_and(|p| p.settings.stays)
+    }
     /// The balls with this club on this hole.
     pub fn struck(&self, club: Club) -> impl Iterator<Item = &Struck> + Clone {
         self.shots.iter().filter(move |s| s.hole == self.hole && s.shot.club == club)

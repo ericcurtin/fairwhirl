@@ -1222,6 +1222,9 @@ fn run(
             if let Some(g) = knum("shown") {
                 s.camera = if g > 0.0 { crate::app::SensorView::Behind } else { crate::app::SensorView::Eyes };
             }
+            if let Some(n) = knum("stays") {
+                s.stays = n > 0.0;
+            }
             // Who of the group swings on the screen, by place: `set thumb=2`, before `play`.
             if let Some(n) = knum("thumb") {
                 reel.thumb = n as usize;

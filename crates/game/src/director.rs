@@ -42,6 +42,8 @@ impl Default for View {
 #[derive(Resource, Default)]
 pub struct Director {
     now: View,
+    /// What was seen from where the last ball was hit.
+    post: Option<View>,
     /// Where the camera wanted to be a frame ago, and the ball it follows.
     goal: View,
     ball: Option<Vec3>,
@@ -777,6 +779,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
     let left = profile.is_some_and(|p| p.settings.left_handed);
     let calm = profile.is_some_and(|p| p.settings.calm);
     let bare = round.bare();
+    let stays = round.stays(profile);
     let base = if bare {
         let (p, ball) = (g.map.pin, g.play(turn).ball.as_vec3());
         let pin = Vec3::new(p.x as f32, g.map.height(p.x, p.y) as f32, p.y as f32);
@@ -784,6 +787,10 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
     } else {
         address(g, turn, left, d.aspect)
     };
+    // Once the ball lies still the next one would be hit from there.
+    if g.stage != Stage::Rest {
+        d.post = Some(base);
+    }
     d.clock += dt;
     d.friend = None;
     if !matches!(g.stage, Stage::Flight | Stage::Rest) {
@@ -854,6 +861,10 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
                 (Kind::Address, v, 9.0)
             }
         },
+        // On the range, ball after ball from the same place.
+        Stage::Flight | Stage::Rest if stays && let Some(l) = &g.live => {
+            (Kind::Address, eyes::watch(d.post.unwrap_or(base), l.pos(), d.aspect), 9.0)
+        }
         // After a real ball in one move, until it has lain still for a moment.
         Stage::Flight | Stage::Rest if bare && !eyes::comes(g, round) && g.live.is_some() => {
             let Some(l) = &g.live else { return d.now };

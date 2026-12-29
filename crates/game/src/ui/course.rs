@@ -784,7 +784,14 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                 if r.plan.mode == Mode::Stroke {
                     scorecard(p, c, &pars(c), &r.players);
                 }
-                if r.plan.mode != Mode::Lesson {
+                if r.plan.mode == Mode::Range {
+                    let (how, note) = if c.me.settings.stays {
+                        ("Camera: stays at the ball", "It only looks after it, and the next ball is ready at once.")
+                    } else {
+                        ("Camera: goes with the ball", "Until the ball lies still.")
+                    };
+                    pick(p, t, how, note, Tap::Set(super::Opt::Stays, -1), Tap::Set(super::Opt::Stays, 1));
+                } else if r.plan.mode != Mode::Lesson {
                     let rule = r.rule().putting;
                     pick(
                         p,
@@ -796,8 +803,12 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     );
                 }
             });
-            let mut all =
-                vec![(Icon::Flag, "Pick up", Tap::Act(Act::PickUp)), (Icon::Home, "Leave the round", Tap::Act(Act::Leave))];
+            let mut all = if r.plan.mode == Mode::Range {
+                let tee = if c.desk.hole == 0 { "To the first tee" } else { "To the tee" };
+                vec![(Icon::Flag, tee, Tap::Tee), (Icon::Home, "Leave the range", Tap::Act(Act::Leave))]
+            } else {
+                vec![(Icon::Flag, "Pick up", Tap::Act(Act::PickUp)), (Icon::Home, "Leave the round", Tap::Act(Act::Leave))]
+            };
             if c.hud.again {
                 all.insert(0, (Icon::Replay, "Hit it again", Tap::Act(Act::Mulligan)));
             }

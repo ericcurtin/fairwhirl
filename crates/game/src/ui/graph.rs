@@ -526,6 +526,43 @@ fn the_range_goes_on_and_on() {
     }
 }
 
+/// From the range one walks straight to the first tee, with everybody who was going to play, and nothing of the range counts.
+#[test]
+fn from_the_range_to_the_first_tee() {
+    use finger::By::Keys;
+    let mut app = hole(Mode::Range, Scheme::Left);
+    let me = app.world().resource::<Profile>().clone();
+    let guest = app.world_mut().resource_mut::<Roster>().guest(&me, "saige");
+    let mut desk = app.world_mut().resource_mut::<Desk>();
+    (desk.mode, desk.length, desk.hole) = (Mode::Range, 2, 0);
+    desk.line = [me.id, guest].map(|who| Seat { who, golfer: "juno".into() }).to_vec();
+    wait(&mut app, Stage::Aim);
+    (0..100).for_each(|_| app.update());
+    // The camera that stays is chosen on the pause page.
+    hand(&mut app, Keys, "key Escape");
+    app.world_mut().write_message(Tapped(Tap::Set(Opt::Stays, 1)));
+    (0..3).for_each(|_| app.update());
+    let words: Vec<_> = {
+        let w = app.world_mut();
+        w.query::<&Text>().iter(w).map(|t| t.0.clone()).collect()
+    };
+    assert!(["Camera: stays at the ball", "To the first tee"].iter().all(|w| words.iter().any(|x| x == w)), "{words:?}");
+    hand(&mut app, Keys, "key Escape");
+    for _ in 0..3 {
+        hand(&mut app, Keys, "key Space");
+        (0..20).for_each(|_| app.update());
+    }
+    wait(&mut app, Stage::Rest);
+    let old = app.world().resource::<Round>().id;
+    app.world_mut().write_message(Tapped(Tap::Tee));
+    (0..4).for_each(|_| app.update());
+    wait(&mut app, Stage::Aim);
+    let (r, g) = (app.world().resource::<Round>(), app.world().resource::<Game>());
+    assert!(r.id > old && r.plan.mode == Mode::Stroke && r.plan.holes == 3 && r.shots.is_empty());
+    assert_eq!((r.hole, r.players.len(), g.plays.len()), (0, 2, 2));
+    assert!(g.plays.iter().all(|p| p.strokes == 0) && r.players.iter().all(|p| p.card.holes.is_empty()));
+}
+
 /// One of two hits real balls and sees with their own eyes, the other one swings on the screen, golfer and all.
 #[test]
 fn everybody_plays_their_own_way() {

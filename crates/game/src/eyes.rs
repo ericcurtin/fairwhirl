@@ -118,6 +118,24 @@ pub fn address(map: &HoleMap, ball: Vec3, pin: Vec3, f: Vec3, putt: bool) -> Vie
     View { eye, look: eye + f * pitch.cos() * 10.0 - Vec3::Y * pitch.sin() * 10.0, fov: FOV[putt as usize] }
 }
 
+/// Somebody who stays where they stand and looks after the ball: the picture is still for as long as the ball is well inside
+/// of it, and turns no further than it takes to keep it there. Down it does not turn, there the ball only sets off.
+pub fn watch(base: View, ball: Vec3, wide: f32) -> View {
+    let way = (base.look - base.eye).normalize_or(Vec3::NEG_Z);
+    let to = (ball - base.eye).normalize_or(way);
+    let turn = |v: Vec3| (v.x.atan2(-v.z), v.y.clamp(-1.0, 1.0).asin());
+    let ((yaw, pitch), (to_yaw, to_pitch)) = (turn(way), turn(to));
+    let high = crate::director::lens(base.fov, wide) * 0.5;
+    let across = (high.tan() * wide).atan();
+    // Right under the eyes a direction says nothing.
+    let near = ((ball - base.eye).with_y(0.0).length() / 6.0).clamp(0.0, 1.0);
+    let past = |v: f32, room: f32| v - v.clamp(-room, room);
+    let aside = (to_yaw - yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+    let (yaw, pitch) = (yaw + past(aside, across * 0.6) * near, pitch + past(to_pitch - pitch, high * 0.5).max(0.0) * near);
+    let look = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos());
+    View { look: base.eye + look * 10.0, ..base }
+}
+
 /// The way of the camera after one ball, laid out when it leaves.
 pub struct Rail {
     /// Where the camera is when it has come so far, every `step` metres of the way of the ball.
@@ -496,6 +514,36 @@ mod tests {
     }
 
     /// From every place on the course the player looks level along the line, out of the ground and out of the leaves.
+    /// Whoever stays at the ball has it in the picture from its first metres until it lies still, and the picture never jumps.
+    #[test]
+    fn who_stays_does_not_lose_the_ball() {
+        let base = View { eye: Vec3::new(0.0, 1.65, 0.4), look: Vec3::new(0.0, 0.65, -9.55), fov: FOV[0] };
+        for wide in [16.0 / 9.0, 2.2, 0.46] {
+            for (angle, aside, far) in
+                [(12.0f32, 0.0f32, 230.0f32), (30.0, 5.0, 100.0), (50.0, -12.0, 60.0), (20.0, 40.0, 180.0), (3.0, 2.0, 90.0)]
+            {
+                let (a, s) = (angle.to_radians(), aside.to_radians());
+                let mut last: Option<View> = None;
+                for i in 0..=400 {
+                    let x = far * i as f32 / 400.0;
+                    let high = x * a.tan() * (1.0 - x / far);
+                    let v = watch(base, Vec3::new(s.sin() * x, high, -s.cos() * x), wide);
+                    let on = v.sees(Vec3::new(s.sin() * x, high, -s.cos() * x), wide);
+                    assert!(
+                        x < 6.0 || on.is_some_and(|p| p.x.abs() < 0.8 && p.y < 0.8 && p.y > -1.0),
+                        "{wide} {angle} {aside} at {x}: {on:?}"
+                    );
+                    let turned = last.map_or(0.0, |l| (l.look - l.eye).angle_between(v.look - v.eye));
+                    assert!(turned < 0.12, "{wide} {angle} {aside} at {x}: {turned}");
+                    last = Some(v);
+                }
+            }
+        }
+        // A straight one leaves the picture as it is.
+        let v = watch(base, Vec3::new(1.0, 14.0, -120.0), 1.78);
+        assert!((v.look - base.eye).angle_between(base.look - base.eye) < 0.001);
+    }
+
     #[test]
     fn eyes_see_the_line_everywhere() {
         let (mut all, mut shut, mut aside) = (0, 0, 0);

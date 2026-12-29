@@ -212,7 +212,7 @@ pub fn open_hole(
     (profile, roster): (Res<Profile>, Res<Roster>),
     mut hud: ResMut<Hud>,
     (resume, mut toasts): (Option<Res<Resume>>, MessageWriter<Toast>),
-    (mut calm, mut making): (Local<u32>, Local<Option<(Entity, Task<Game>)>>),
+    (mut calm, mut making): (Local<u32>, Local<Option<((Entity, u64), Task<Game>)>>),
 ) {
     let (Some(round), Some(loaded), Some(want)) = (round, loaded, want) else { return };
     if game.is_some() {
@@ -231,7 +231,9 @@ pub fn open_hole(
         return;
     }
     // How far every club goes takes a phone two frames, so it is worked out while people still come.
-    if making.as_ref().is_none_or(|m| m.0 != loaded.root) {
+    // Another round on the same land has other players.
+    let this = (loaded.root, round.id);
+    if making.as_ref().is_none_or(|m| m.0 != this) {
         let balls = resume.as_ref().and_then(|r| r.0.balls(round.hole, &loaded.map));
         if balls.as_ref().is_some_and(|b| b.1) {
             let title = "This hole has changed".into();
@@ -239,7 +241,7 @@ pub fn open_hole(
             toasts.write(Toast { kind: ToastKind::Note, title, text });
         }
         let balls = balls.map(|b| b.0);
-        *making = Some((loaded.root, make_game(&round, &loaded, &book, &profile, &roster, balls)));
+        *making = Some((this, make_game(&round, &loaded, &book, &profile, &roster, balls)));
     }
     if *calm < 6 {
         return;
@@ -1090,6 +1092,8 @@ pub fn advance(
                 } else {
                     0.95
                 }
+            } else if round.stays(Some(&profile)) {
+                1.6
             } else if round.bare() {
                 crate::eyes::stay(&g, &round)
             } else if g.plays[turn].finished.is_some() {
