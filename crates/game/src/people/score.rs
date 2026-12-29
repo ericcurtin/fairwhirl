@@ -1505,94 +1505,135 @@ fn round_to(yaw: f32) -> Vec<Step> {
     (0..4).map(step).collect()
 }
 
-/// A sum in the air. Something in it is wrong, so out with that, and now it is right.
+/// A sum in the air, large and high. She steps back to see all of it, and one number is wrong. Now it is right.
 static CHALK: LazyLock<Score> = LazyLock::new(|| {
     use Pace::*;
     let key = |at, pace, pose| Key { at, pace, pose };
-    const ROUND: f32 = -66.0;
+    // Nearly side on to whoever plays, so that the hand is seen before the sky and not before her.
+    const ROUND: f32 = -30.0;
+    const BACK: Vec3 = Vec3::new(0.0, 0.0, -0.34);
     let base = hold_club().with(|p| {
         p.root_yaw = ROUND;
         p.hands[1].at.x -= 0.03;
         p.face = face(&[(BROWS, 0.2)]);
     });
-    // The board is before her. She writes to her right.
     let pen = |x: f32, y: f32| {
         base.with(|p| {
             p.hands[1] = Hand {
-                at: v(x, y, 0.47),
-                palm: v(0.4, -0.8, 0.2),
-                fingers: v(0.0, 0.45, 0.9),
+                at: v(x, y, 0.50),
+                palm: v(0.5, -0.7, 0.2),
+                fingers: v(0.05, 0.55, 0.85),
                 curl: 1.3,
                 point: 1.0,
-                elbow: v(-1.0, 0.0, 0.0),
+                elbow: v(-0.8, -0.2, 0.0),
                 ..default()
             };
-            p.chest = v(-10.0 * (x + 0.15), 3.0, 0.0);
-            p.look = v(x * 0.8, y - 1.42, 1.0);
+            let up = (y - 1.60).max(0.0);
+            p.hips.y = 0.02 * up;
+            p.feet[0].heel = 60.0 * up;
+            p.feet[1].heel = 60.0 * up;
+            p.chest = v(6.0 - 14.0 * (x + 0.15), 2.0 - 16.0 * up, 0.0);
+            p.look = v(x * 0.7, (y - 1.45) * 0.9, 1.0);
             p.face = face(&[(FROWN, 0.25), (BROWS, 0.15)]);
         })
     };
-    let reads = |nod: f32| {
+    // Hand at the chin, and the head goes with the sum.
+    let reads = |side: f32| {
         base.with(|p| {
-            p.hips.z = -0.05;
-            p.chest = v(0.0, -7.0, 5.0);
-            p.tilt = 9.0;
-            p.look = v(-0.10, 0.08 - 0.12 * nod, 1.0);
-            p.hands[1] = Hand { at: v(-0.36, 1.18, 0.30), curl: 1.3, point: 1.0, ..pen(-0.36, 1.2).hands[1] };
-            p.face = face(&[(FROWN, 0.5), (SMIRK, 0.2)]);
-        })
-    };
-    // With the whole forearm.
-    let wipes = |x: f32| {
-        base.with(|p| {
-            p.chest = v(-14.0 * x, 5.0, 0.0);
-            p.look = v(-0.12, 0.05, 1.0);
+            p.root += Quat::from_rotation_y(ROUND.to_radians()) * BACK;
+            p.hips = v(-0.03, 0.0, -0.03);
+            p.chest = v(4.0, -6.0, 3.0);
+            p.tilt = 12.0 * side;
+            p.look = v(0.05 * side, 0.22, 1.0);
             p.hands[1] = Hand {
-                at: v(-0.17 + 0.13 * x, 1.52, 0.40),
-                palm: v(0.0, 0.0, 1.0),
-                fingers: v(0.35, 1.0, 0.0),
-                curl: 0.15,
-                elbow: v(-0.8, 0.2, 0.0),
+                at: v(-0.08, 1.40, 0.26),
+                chin: 1.0,
+                by: v(-0.045, -0.055, 0.075),
+                palm: v(0.35, 0.25, -0.9),
+                fingers: v(0.75, 0.60, 0.05),
+                curl: 0.9,
+                point: 0.6,
+                elbow: v(-0.4, -0.4, 0.0),
                 ..default()
             };
-            p.face = face(&[(JAW, 0.5), (SURPRISE, 0.6), (BROWS, 0.8)]);
+            p.face = face(&[(FROWN, 0.4 + 0.2 * side), (SMIRK, 0.2)]);
+        })
+    };
+    let sees = reads(-1.0).with(|p| {
+        p.tilt = 0.0;
+        p.face = face(&[(BROWS, 1.0), (SURPRISE, 0.6), (JAW, 0.35)]);
+    });
+    // Out with it, flat hand.
+    let wipes = |x: f32| {
+        pen(-0.20 + 0.11 * x, 1.70).with(|p| {
+            p.hands[1].palm = v(0.0, 0.2, 1.0);
+            p.hands[1].fingers = v(0.35, 1.0, 0.1);
+            (p.hands[1].curl, p.hands[1].point) = (0.12, 0.0);
+            p.face = face(&[(FROWN, 0.5), (JAW, 0.2)]);
         })
     };
     let straight = |near: f32| {
         base.with(|p| {
+            p.root_yaw = -66.0;
             glasses(p, 1, near);
             p.look = v(0.0, -0.04 * near, 1.0);
             p.face = face(&[(0, 0.5 * near), (1, 0.5 * near), (SMIRK, 0.4)]);
         })
     };
-    let mut keys = vec![
-        key(0.0, Flow, base.with(|p| p.root_yaw = 0.0)),
-        key(0.26, Flow, pen(-0.44, 1.20)),
-        key(0.52, Flow, pen(-0.04, 1.74)),
-    ];
-    // Large, up and down, from one side of the board to the other. Then the line under it.
+    let lifts = base.with(|p| {
+        p.hands[1] = Hand {
+            at: v(-0.38, 1.26, 0.36),
+            palm: v(0.7, -0.5, 0.0),
+            fingers: v(0.0, 0.5, 0.85),
+            curl: 0.8,
+            point: 0.8,
+            ..default()
+        }
+    });
+    let mut keys =
+        vec![key(0.0, Flow, base.with(|p| p.root_yaw = 0.0)), key(0.28, Flow, lifts), key(0.50, Flow, pen(0.02, 1.88))];
+    // Up and down, from one side of the board to the other. Then the line under it.
     for i in 0..6 {
-        let (x, up) = (-0.07 - 0.075 * i as f32, if i % 2 == 0 { -0.17 } else { 0.15 });
-        keys.push(key(0.68 + 0.145 * i as f32, Flow, pen(x, 1.58 + up)));
+        let (x, up) = (-0.02 - 0.075 * i as f32, if i % 2 == 0 { -0.20 } else { 0.16 });
+        keys.push(key(0.65 + 0.14 * i as f32, Flow, pen(x, 1.70 + up)));
     }
     keys.extend([
-        key(1.62, Flow, pen(-0.02, 1.36)),
-        key(1.86, Out, pen(-0.48, 1.36)),
-        key(2.14, Flow, reads(0.0)),
-        key(2.46, Flow, reads(0.4)),
-        key(2.68, Flow, wipes(1.0)),
-        key(2.80, Flow, wipes(-1.0)),
-        key(2.92, Flow, wipes(1.0)),
-        key(3.04, Flow, wipes(-1.0)),
-        key(3.24, Flow, pen(-0.14, 1.66)),
-        key(3.34, Flow, pen(-0.26, 1.60)),
-        key(3.46, Flow, pen(-0.14, 1.50)),
-        key(3.84, Flow, straight(0.0)),
-        key(3.98, Flow, straight(1.0)),
-        key(4.14, Flow, straight(1.0)),
-        key(4.50, Flow, base),
+        key(1.52, Flow, pen(0.04, 1.42)),
+        key(1.74, Out, pen(-0.46, 1.42)),
+        key(1.94, Flow, lifts),
+        key(2.24, Flow, reads(1.0)),
+        key(2.56, Flow, reads(1.0)),
+        key(2.84, Flow, reads(-1.0)),
+        key(3.02, Flow, sees),
+        key(3.20, Flow, sees),
+        key(3.46, Flow, wipes(1.0)),
+        key(3.57, Flow, wipes(-1.0)),
+        key(3.68, Flow, wipes(1.0)),
+        key(3.79, Flow, wipes(-1.0)),
+        key(3.96, Flow, pen(-0.12, 1.84)),
+        key(4.06, Flow, pen(-0.28, 1.76)),
+        key(4.18, Out, pen(-0.12, 1.58)),
+        key(4.52, Flow, straight(0.0)),
+        key(4.66, Flow, straight(1.0)),
+        key(4.82, Flow, straight(1.0)),
+        key(5.14, Flow, base.with(|p| p.root_yaw = -40.0)),
     ]);
-    Score { long: 4.50, faces: 0.0, turns: (0.05, 0.60), keys, steps: round_to(ROUND) }
+    let step = |foot: usize, at, off: Vec3, yaw: f32| {
+        let side = if foot == 0 { 1.0 } else { -1.0 };
+        let to = Quat::from_rotation_y(ROUND.to_radians()) * (v(0.12 * side, 0.0, 0.03) + off);
+        Step { foot, at, long: 0.20, to, yaw: yaw + 10.0 * side, high: 0.05 }
+    };
+    let steps = vec![
+        step(1, 0.06, Vec3::ZERO, ROUND),
+        step(0, 0.26, Vec3::ZERO, ROUND),
+        step(1, 1.86, BACK, ROUND),
+        step(0, 2.04, BACK, ROUND),
+        step(0, 3.18, Vec3::ZERO, ROUND),
+        step(1, 3.32, Vec3::ZERO, ROUND),
+        step(1, 4.26, Vec3::ZERO, -56.0),
+        step(0, 4.42, Vec3::ZERO, -56.0),
+    ];
+    Score { long: 5.14, faces: 0.0, turns: (0.05, 0.45), keys, steps }
 });
 
 /// The putter hangs from her hand as a plumb line. It has to be quite still first. Then the world is crooked, not she.
