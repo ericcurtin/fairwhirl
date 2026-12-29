@@ -939,6 +939,23 @@ fn entrances_are_lively() {
     }
 }
 
+/// Nobody finds out in the middle of a picture how the hands lie apart on a club: that was once a late one for each hole.
+#[test]
+fn only_the_slap_shot_splits_the_hands() {
+    everybody(|g, name, skel| {
+        let slaps = g.style == SwingStyle::SlapShot;
+        if slaps {
+            skel.split_hands();
+            return assert!(skel.hands_split(), "{name}");
+        }
+        for st in stances(g, skel) {
+            for frame in turns(&st, DT).iter().chain(&asides(&st)).flatten() {
+                assert!(frame.2.spread <= 0.001, "{name} holds a club with the hands apart in {}", frame.0);
+            }
+        }
+    });
+}
+
 /// Both hands close on every club, for everybody, left- and right-handed: millimetres.
 #[test]
 fn hands_hold_the_club() {

@@ -710,6 +710,19 @@ impl Skeleton {
             + hand.transform_vector3(palm) * long * PINCH.1
     }
 
+    /// Works out how the hands lie apart on a club, which takes a phone a third of a picture. For whoever holds it so.
+    pub fn split_hands(&self) {
+        for (left, putt) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            self.hands.as_ref().map(|h| h.apart(left, putt, 0.0));
+        }
+    }
+
+    /// Whether that is done.
+    #[cfg(test)]
+    pub fn hands_split(&self) -> bool {
+        self.hands.as_ref().is_some_and(|h| h.apart.iter().flatten().all(|a| a.get().is_some()))
+    }
+
     /// How a hand holds the club now, in the frame of the club.
     pub fn hold(&self, pose: &Pose, s: usize) -> Option<Hold> {
         let h = self.hands.as_ref()?;

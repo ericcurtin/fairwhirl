@@ -498,10 +498,14 @@ fn wake(
                 if skin.is_empty() && !caddie {
                     warn!("{} cannot be measured, the club may touch the body", a.id);
                 }
+                let splits = a.style == SwingStyle::SlapShot && !caddie;
                 a.fitting = Some(pool.spawn(async move {
                     let mut skel = Skeleton::new(&list)?;
                     if !caddie {
                         skel.wear(&skin);
+                    }
+                    if splits {
+                        skel.split_hands();
                     }
                     Some((skel, default()))
                 }));
