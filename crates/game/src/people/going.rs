@@ -50,7 +50,11 @@ impl Going {
         if !self.there || self.club != Some(st.club) {
             *self = Self {
                 there: true,
-                way: now.map(|p| (p.with(|p| p.root_yaw = (p.root_yaw + 180.0).rem_euclid(360.0) - 180.0), 0.0)),
+                way: now.map(|p| {
+                    // A club that stands on the ground is held again.
+                    let p = p.lifted(st.make.len / st.size);
+                    (p.with(|p| p.root_yaw = (p.root_yaw + 180.0).rem_euclid(360.0) - 180.0), 0.0)
+                }),
                 club: Some(st.club),
                 ..default()
             };

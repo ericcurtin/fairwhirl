@@ -281,6 +281,15 @@ impl Pose {
             p.stands = 0.0;
         })
     }
+    /// The same club held in the hand, `long` in this measure, instead of standing on the ground.
+    pub fn lifted(&self, long: f32) -> Pose {
+        let on = self.stands.clamp(0.0, 1.0);
+        self.with(|p| {
+            p.grip = p.grip.lerp(p.grip.with_y(0.02) - p.shaft.normalize_or(Vec3::NEG_Y) * long, on);
+            p.stands = 0.0;
+        })
+    }
+
     /// The same for a left-handed player.
     pub fn mirror(&self) -> Pose {
         let x = |v: Vec3| Vec3::new(-v.x, v.y, v.z);
