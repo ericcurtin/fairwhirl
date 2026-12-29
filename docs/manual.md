@@ -43,7 +43,7 @@ The game picks the picture quality itself. On a computer it fills the screen; F1
 | | |
 | --- | --- |
 | **Play golf** | Who plays, which holes, which rules, tee off |
-| **Lesson** | Eight short steps, from the first swing to a putt. It says Learn until you have done it |
+| **Lesson** | Eight short steps, from the first swing to a putt. After each ball it says what was right and what was not. The button says Learn until you have done it |
 | **Golfers** | Choose one, and what to wear |
 | **Players** | Everybody who plays on this device, with their numbers |
 | **Progress** | Rings, medals, records and clubs |
@@ -52,12 +52,14 @@ The game picks the picture quality itself. On a computer it fills the screen; F1
 
 On the right are today's rings and the week's three challenges. At the bottom stands who is playing now: press it to change.
 
+**Had to stop in the middle?** A round that is not finished waits for you, also when the phone was empty. The first page then offers **Carry on**: same lie, same wind, same players. Only a ball that was still in the air has to be hit again. **Leave it** gives the round up, and so does the first ball of a new round.
+
 ## Your first round
 
 > **In a hurry?** Play golf, To the course, Tee off. That is all.
 
 1. **Play golf**, then **To the course**.
-2. Press the arrows beside **18 holes** until it says **3 holes**, and choose **Front tees**.
+2. For a new player it says **3 holes** and **Front tees** already. That is the right size. Leave it.
 3. **Tee off.** The camera flies along the hole. Press anything to skip it.
 4. Your caddie has already picked a club and a line. For now, trust them.
 5. Swing: [this is how](#the-swing). When the ball has rolled enough for your taste, press anywhere.
@@ -88,7 +90,7 @@ One move with a finger or the mouse: down, and up again.
 
 How far you pull is how far it goes. How straight you flick is where it goes. How evenly you flick is how well it goes. Let go without the flick, and it was no swing.
 
-Afterwards a line in the meter shows the way you went, and a word below it says what came of it. **Too soft** or **Too hard** means that the power did not fit the mark. The large word, from Mishit to **Perfect!**, is only about how cleanly you hit it.
+Afterwards a line in the meter shows the way you went, and a word below it says what came of it. **Too soft** or **Too hard** means that the power did not fit the mark. The large word, from Mishit to **Perfect!**, is only about how cleanly you hit it. Perfect is rare: a good player hears it about once in eight full shots.
 
 ### Draw and fade
 
@@ -360,7 +362,9 @@ Not a friend of putting? You do not have to:
 
 On the course page you choose:
 
-- **Stroke play**, where every shot counts, or **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back.
+- **Stroke play**, where every shot counts.
+- **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back.
+- **Practice range**: every ball from the tee, with a list of your last shots. Below it stands how far the club carries on average, and after the **±** how much that changes from ball to ball. The smaller, the steadier.
 - **18, 9, 3 holes or 1 hole**, from any hole on the left.
 - **Back, middle or front tees.** The whole course is 6627, 6024 or 5495 yards long.
 - **Putting.** You can change it during the round, on the pause page.
@@ -381,6 +385,7 @@ The rest is golf, made simple:
 | In the water | One stroke, and you play on from near where it went in. If there is more water ahead, **Drop past the water** takes you across for the same stroke |
 | Out of bounds | Very far from the hole. One stroke, and you play from the same place again |
 | Against a wall or deep in a bush | Moved clear, for free |
+| On the green of another hole | Dropped beside it, for free |
 | A terrible hole | Ends at double par plus three, or at once with **Pick up** on the pause page |
 
 On the card a circle is under par, gold for an eagle or better. A square is over.
@@ -407,6 +412,7 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 
 - Good at distance: his driver flies nearly seventy yards further than the others. Not so good at everything that needs quiet. Accuracy 8 and putting 0 are not misprints.
 - Before a putt that matters he shuts his eyes and thinks of Gran's kitchen. It helps, a little.
+- Now and then he is the referee of his own long shots, whistle and all.
 - Take him if you would rather be long than sorry.
 - Favourite: driver. Caddie: Moss.
 
@@ -496,7 +502,7 @@ Evening sun, sea on the left, everybody on the terrace. Downhill, so two very go
 
 **Levels.** Everything earns XP: a clean strike a little, a birdie more, a challenge a lot. Your own level has no end, a golfer's goes up to 20.
 
-**Medals.** Most come in bronze, silver, gold and platinum. [All of them](#all-medals) are at the back.
+**Medals.** Most come in bronze, silver, gold and platinum. [All of them](#all-medals) are at the back. What you win on a hole, medals, levels and rings, comes on one card when the hole is over, and the results show it all again.
 
 None of this needs a single putt. The three medals for putting are extras.
 
@@ -506,6 +512,7 @@ The game keeps your best score, longest drive and closest shot on every hole, yo
 
 To keep it fair:
 
+- Beside a best score stands the swing help it was made with: *Course record, Relaxed*.
 - Screen and launch monitor have separate books. So has each putting rule and each tee, for scores.
 - Practice, guests, picked-up holes and holes with a mulligan set no records.
 - A longest drive has to stay in play, on a par 4 or 5. A course record needs all 18 holes under one rule.
@@ -541,14 +548,19 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 
 ### On the course
 
-- When the light at the top says **Ready, hit when you like**, do.
+You stand at the ball and see what your own eyes would see there, along your line. Your ball lies in front of you, so the screen does not draw one, except for putts. The dashes at the lower edge show where yours will come into the picture.
+
+- **Ready** in large letters means: hit. Anything else there, such as *Connecting* or *Asleep*, is what the monitor does instead. Its page has the whole sentence.
+- The camera follows the ball until it lies still, with a ring around it. Then you stand there.
+- From the ball you can read the distance to the flag, club, lie, and up or down, at the lower left. After the shot carry, total, offline and ball speed are at the right, everything else in the row below.
 - Take any club. The one on the screen is only a suggestion.
 - Aim with the left and right keys, or with a controller.
-- Your numbers stay until the next shot. **≈** means worked out, not measured.
+- The numbers stay until the next shot. **≈** means worked out, not measured.
 - The game guesses which club you used. The arrows beside it, or up and down, put it right, and the tick says yes. Shots with an uncertain club are filed under **Any club**.
 - **Mulligan** (or M) takes a shot back.
 - After a ball in the water, **Drop past the water** (or X) puts you across. Press again to come back.
-- The game goes on by itself. If you are quicker, just hit: the next shot never waits for a celebration.
+- The game goes on by itself. If you are quicker, just hit, even while the last ball still flies. That one is finished at once, and nothing is lost.
+- Practice swings do not count, nor does a shot the monitor could not read. The game says so: hit again.
 - After some shots the course page says which tees suit you.
 
 **One key for everything.** F1 shows this list during the round.
@@ -575,9 +587,13 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 | All of this on the screen | F1 |
 | Pause | Esc |
 
-**Putting** starts as **Auto-putt**: reach the green, and fair putts are added. Every other rule is there too. What you choose for real balls is kept apart from how you putt on the screen.
+**Putting** starts as **Auto-putt**: reach the green, and fair putts are added. Every other rule is there too. What you choose for real balls is kept apart from how you putt on the screen, and in a group everybody has their own.
 
-**Warming up:** choose **Practice**. It is one hole, not a driving range, with the same numbers.
+**Real putts** need a monitor that reads them. The ball slides a little before it rolls, as on a real green, so on a green of speed 11 a putt of 12 feet wants about 6 mph. Too fast or too slow for your mat? Change **Green speed**.
+
+**In a group** the course page has a line for each player: **real balls** or **on the screen**. Everybody keeps their own view. Hit a real ball while somebody on the screen is to play, and it is kept for the next real turn.
+
+**Warming up:** choose **Practice range** on the course page. 9 and 0 change the hole.
 
 ### The monitor page
 
@@ -588,7 +604,7 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 | Monitor to ball | The distance you measured, for monitors that want to know |
 | Height above the sea | Where you really are, for the monitor |
 | Hand | Right or left |
-| Camera with sensor | **First person** shows what you would see at the ball, then the ball. **Behind the golfer** is the view of play on screen |
+| Camera with sensor | **First person** shows what you would see at the ball, then the ball. **Behind the golfer** is the view of play on screen. Counts from the next round on, for each player |
 | Wind | As on the course, none, or your own |
 | Temperature | Warm air lets the ball fly further |
 | Altitude | Of the course you want to feel like |
@@ -672,6 +688,7 @@ No monitor at hand? The **Simulated monitor** sends made-up shots.
 | The swing does nothing | Start on the free picture, not on a button, and flick up past the point where you began. With a launch monitor chosen, only the real club swings |
 | The ball always curves to one side | So does your flick. Try **Relaxed** swing help, or a longer **Full swing length** |
 | The monitor is not found | See the messages in [Launch monitors](sensors.md) |
+| My putts with real balls stop short | They roll like real ones now, which is much less far than before version 0.1.39. Try a faster **Green speed** |
 | My records are gone | Look at the bottom of the main menu: is it your name? |
 | Something else | [Tell us](https://github.com/ericcurtin/fairwhirl/issues), with your system and the version from the title screen |
 
@@ -764,7 +781,7 @@ There are 64 medals. The numbers are the steps from bronze upwards.
 
 </details>
 
-**Range Regular** counts balls hit in Practice. **Windswept** needs a wind of 16 mph, which only a launch monitor player can set. Seven medals wait for things the game does not have yet: Trophy Shelf, Head to Head, Daily Post, Say Cheese, Fearless, Dynasty and Every Single Day.
+**Range Regular** counts balls hit in Practice and on the practice range. **Windswept** needs a wind of 16 mph, which only a launch monitor player can set. Seven medals wait for things the game does not have yet: Trophy Shelf, Head to Head, Daily Post, Say Cheese, Fearless, Dynasty and Every Single Day.
 
 ## Credits
 
