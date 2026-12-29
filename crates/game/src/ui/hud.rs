@@ -146,10 +146,14 @@ fn build(
     (mut tall, mut slow): (Local<Option<bool>>, Local<bool>),
 ) {
     let playing = *screen.get() == Screen::Play;
-    let key = round
-        .as_ref()
-        .filter(|_| playing)
-        .map(|r| (r.id, (t.unit * 1000.0) as u32 ^ (t.size.x as u32) << 12, (t.text * 100.0) as u32 + t.safe as u32, t.rim));
+    let key = round.as_ref().filter(|_| playing).map(|r| {
+        (
+            r.id,
+            (t.unit * 1000.0) as u32 ^ (t.size.x as u32) << 12,
+            (t.text * 100.0) as u32 + t.safe as u32 + ((((t.line + 1.0) * 100.0) as u32) << 10),
+            t.rim,
+        )
+    });
     if *made != key {
         *made = key;
         old.iter().for_each(|e| commands.entity(e).despawn());
@@ -1496,6 +1500,24 @@ fn far(s: &See) -> bool {
 }
 
 /// The same for somebody who stands two or three metres away with a club: how far, which club, and the lie.
+/// So far to the left or to the right of the middle the line comes to the distance, or to the numbers of the last shot.
+const LEFT: f32 = 0.02;
+const RIGHT: f32 = 0.03;
+/// How high the numbers of the last shot are, and the distance with a button over it: large and small.
+const NUMBERS_HIGH: [f32; 2] = [284.0, 198.0];
+const DISTANCE_HIGH: [f32; 2] = [306.0, 230.0];
+/// And what stands at the left after the shot.
+const AFTER: [f32; 2] = [142.0, 118.0];
+
+/// The line has left the middle so far that something has to make room.
+fn moved(t: &Theme) -> bool {
+    !(-LEFT..=RIGHT).contains(&t.line)
+}
+/// No room for one above the other: a phone held sideways.
+fn flat(t: &Theme) -> bool {
+    t.size.y < 500.0
+}
+
 fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     // As large as fits. The text setting would only push them over each other.
     let k = room(t);
@@ -1504,8 +1526,19 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         (_, true) => small * k / t.text,
         _ => large * k / t.text,
     };
+    // Where the line would run through it, it stands above the numbers at the other side.
+    let away = t.line < -LEFT;
+    let place = if away {
+        // Beside the buttons at the edge.
+        let right = edge + if t.small { 60.0 } else { 124.0 };
+        let up = if flat(t) { 0.0 } else { NUMBERS_HIGH[t.small as usize] * k };
+        Node { right: px(right), bottom: px(low + up), align_items: AlignItems::End, ..default() }
+    } else {
+        Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..default() }
+    };
+    let gap = col(if t.small { 4.0 } else { 8.0 });
     p.spawn((
-        pinned(Node { left: px(edge), bottom: px(low), align_items: AlignItems::Start, ..col(if t.small { 4.0 } else { 8.0 }) }),
+        pinned(Node { flex_direction: gap.flex_direction, row_gap: gap.row_gap, ..place }),
         Firm,
         When(|s| s.aiming() && far(s)),
     ))
@@ -1544,7 +1577,9 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             p.spawn(row(10.0)).with_children(|p| {
                 let knobs = t.touch(if t.small { 44.0 } else { 52.0 });
                 knob(p, t, Icon::Left, knobs, Tap::Act(Act::Club(-1)));
-                let e = live(p, t, size(33.0, 48.0, 31.0), Face::Slant, Color::WHITE, |s| {
+                // At the other side a long name would reach the line again.
+                let name = if away { size(28.0, 40.0, 31.0) } else { size(33.0, 48.0, 31.0) };
+                let e = live(p, t, name, Face::Slant, Color::WHITE, |s| {
                     s.h.club.map_or(String::new(), |c| c.name().into())
                 });
                 p.commands_mut().entity(e).insert(TextLayout::no_wrap());
@@ -1554,7 +1589,11 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     });
     // On its way.
     p.spawn((
-        pinned(Node { left: px(edge), bottom: px(low), ..row(0.0) }),
+        pinned(match away {
+            // Left of the button that goes on.
+            true => Node { right: px(edge + if t.small { 60.0 } else { 72.0 }), bottom: px(low), ..row(0.0) },
+            _ => Node { left: px(edge), bottom: px(low), ..row(0.0) },
+        }),
         When(|s| s.h.stage == Stage::Flight && s.h.club != Some(Club::Putter) && s.r.bare()),
     ))
     .with_children(|p| {
@@ -1645,17 +1684,28 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     }
     // On a small screen clear of the buttons at the right edge.
     let right = edge + if t.small { 60.0 } else { 0.0 };
+    // At the left on the range the list has the place, and the same numbers. On a phone there is room for one of them.
+    fn ball_too(s: &See) -> bool {
+        !(s.t.line > RIGHT && s.r.plan.mode == Mode::Range || moved(s.t) && flat(s.t))
+    }
     let places: [(f32, fn(&See) -> bool); 2] = [
-        (low, |s| s.h.stage == Stage::Aim && told(s) && s.r.bare()),
+        (low, |s| s.h.stage == Stage::Aim && told(s) && s.r.bare() && ball_too(s)),
         (low + if t.small { 56.0 } else { 72.0 }, |s| s.h.stage == Stage::Rest && told(s) && s.r.bare()),
     ];
     for (bottom, on) in places {
-        let node = Node { right: px(right), bottom: px(bottom), align_items: AlignItems::End, ..col(4.0) };
+        let node = if t.line > RIGHT {
+            // Above the distance, and after the shot above the club it was hit with.
+            let up = bottom + if bottom > low { AFTER } else { DISTANCE_HIGH }[t.small as usize] * k;
+            Node { left: px(edge), bottom: px(up), align_items: AlignItems::Start, ..col(4.0) }
+        } else {
+            Node { right: px(right), bottom: px(bottom), align_items: AlignItems::End, ..col(4.0) }
+        };
         p.spawn((pinned(node), When(on))).with_children(|p| {
             // Three digits and the side fit in.
             let wide = if t.small { 156.0 } else { 236.0 } * k;
             // Before the next ball the smaller ones stand above, for the row below is the ball's.
-            for few in [&NUMBERS[4..8], &NUMBERS[8..]] {
+            // Where the line is far to a side the distance stands there instead, and they come after the shot.
+            for few in [&NUMBERS[4..8], &NUMBERS[8..]].into_iter().filter(|_| !moved(t)) {
                 p.spawn((row(0.0), When(|s| s.h.stage == Stage::Aim)))
                     .with_children(|p| cells(p, few, wide * 0.5, size(19.0, 30.0), size(13.4, 14.2)));
             }
@@ -2113,8 +2163,10 @@ fn range(p: &mut Kids, t: &Theme) {
         glass(),
         When(|s| {
             // The tip has this place first, except where there is room for both.
-            let tip = s.h.stage == Stage::Rest && s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare());
-            s.r.plan.mode == Mode::Range && !s.r.shots.is_empty() && matches!(s.h.stage, Stage::Aim | Stage::Rest) && !tip
+            let tip = s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare());
+            let after = !tip && !(s.t.line > RIGHT && s.r.bare());
+            let on = s.h.stage == Stage::Aim || s.h.stage == Stage::Rest && after;
+            s.r.plan.mode == Mode::Range && !s.r.shots.is_empty() && on
         }),
     ))
     .with_children(|p| {
@@ -2173,14 +2225,9 @@ fn lying(s: &See) -> Option<Club> {
 /// One line for each of the last balls.
 fn listed(s: &See, word: fn(&See, &crate::app::LastShot) -> String) -> String {
     let n = match s.t.small {
-        // On a phone held sideways the distance stands right below.
-        true if s.t.size.y < 500.0 => {
-            if s.t.text > 1.15 {
-                1
-            } else {
-                2
-            }
-        }
+        // With large letters it would reach what stands below it, and so it would on a phone held sideways.
+        true if s.t.text > 1.15 => 1,
+        true if flat(s.t) => 2,
         true => 4,
         // The tip stands below.
         _ if s.h.stage == Stage::Rest && s.h.tip.is_some() => 4,
@@ -2224,7 +2271,16 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
     // In first person the flag stands in the middle, up to the upper edge: there it is between the middle and the wind.
     let wind = if t.small { 190.0 } else { 240.0 } + (t.text - 1.0).max(0.0) * 90.0;
     let usual = (t.size.x - if t.small { 530.0 } else { 560.0 }).max(300.0);
-    let beside = (t.size.x * 0.5 - wind - t.edge - 30.0).max(150.0);
+    let beside = t.size.x * (0.5 - t.line) - wind - t.edge - 30.0;
+    // With no room left there, on the other side, right of the hole.
+    let (corner, enough) = (330.0, if t.small { 150.0 } else { 220.0 });
+    let other = t.line > 0.0 && beside < enough;
+    let beside = if other { t.size.x * (0.5 + t.line) - corner - t.edge - 30.0 } else { beside }.max(150.0);
+    let eyes = if other {
+        (UiRect::left(px(t.edge + corner)), JustifyContent::Start)
+    } else {
+        (UiRect::right(px(t.edge + wind)), JustifyContent::End)
+    };
     if t.tall {
         let place = Node { left: px(t.edge), top: px(UNDER + 42.0), ..row(0.0) };
         // Upright the ball flies there.
@@ -2234,7 +2290,7 @@ fn sensor(p: &mut Kids, t: &Theme, low: f32) {
     }
     let places: [(UiRect, JustifyContent, f32, fn(&See) -> bool); 2] = [
         (UiRect::left(px(if t.small { 110.0 } else { 0.0 })), JustifyContent::Center, usual, |s| status_on(s) && !s.r.bare()),
-        (UiRect::right(px(t.edge + wind)), JustifyContent::End, beside, |s| status_on(s) && s.r.bare()),
+        (eyes.0, eyes.1, beside, |s| status_on(s) && s.r.bare()),
     ];
     for (padding, justify_content, most, on) in places {
         let row = Node { width: percent(100), top: px(low), justify_content, padding, ..row(0.0) };

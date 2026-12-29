@@ -1113,11 +1113,17 @@ fn the_middle_is_free_for_a_real_ball() {
     .into_iter()
     .filter(held)
     {
-        for text in [1.0, 1.3] {
+        for (text, line) in
+            [(1.0, 0.0), (1.3, 0.0), (1.0, -0.20), (1.0, -0.10), (1.0, -0.04), (1.0, 0.04), (1.0, 0.10), (1.3, 0.20)]
+        {
+            if line != 0.0 && x < y {
+                continue;
+            }
             let size = UVec2::new(x, y);
             let logical = size.as_vec2() / scale;
             let mut app = phone(size, scale, Insets::default());
             app.world_mut().resource_mut::<Profile>().settings.text = text;
+            app.world_mut().resource_mut::<Profile>().settings.line = line;
             go(&mut app, Screen::Play);
             round(&mut app, 18, 1, true, Mode::Stroke);
             sees(&mut app, SensorView::Eyes);
@@ -1127,10 +1133,11 @@ fn the_middle_is_free_for_a_real_ball() {
                 for club in [Club::Driver, Club::Pitching, Club::Putter] {
                     let mut h = hud(stage, logical, club == Club::Putter, true);
                     (h.club, h.golfer, h.flag, h.mark, h.best_line, h.pole) = (Some(club), None, None, None, None, None);
-                    h.by_club = x < y;
+                    // The line is only moved for real balls, putts too.
+                    h.by_club = x < y || line != 0.0;
                     app.insert_resource(h);
                     (0..6).for_each(|_| app.update());
-                    let middle = Rect::new(0.45 * x as f32, 0.40 * y as f32, 0.55 * x as f32, y as f32);
+                    let middle = Rect::new((0.45 + line) * x as f32, 0.40 * y as f32, (0.55 + line) * x as f32, y as f32);
                     // At rest the ball is in the middle, and the ground below it says little.
                     let middle =
                         if stage == Stage::Rest { Rect { max: middle.max.with_y(0.60 * y as f32), ..middle } } else { middle };
@@ -1151,17 +1158,17 @@ fn the_middle_is_free_for_a_real_ball() {
                         // Whole rows are as wide as the picture and empty.
                         let over = r.intersect(middle);
                         // The flag may stand up to the upper edge while the player aims.
-                        let pole = Rect::new(0.475 * x as f32, 0.0, 0.525 * x as f32, y as f32);
+                        let pole = Rect::new((0.475 + line) * x as f32, 0.0, (0.525 + line) * x as f32, y as f32);
                         let over = if over.is_empty() && stage == Stage::Aim && x > y { r.intersect(pole) } else { over };
                         if !over.is_empty() && n.size.min_element() > 1.0 && n.size.x < 0.95 * x as f32 {
-                            bad.push(format!("{size} text {text:?} {stage:?} {club:?}: {:?} {:?}", over.size(), r));
+                            bad.push(format!("{size} line {line} text {text:?} {stage:?} {club:?}: {:?} {:?}", over.size(), r));
                         }
                     }
                     if x > y {
                         // Without the meter of somebody who swings on the screen.
                         app.world_mut().resource_mut::<Hud>().by_club = true;
                         (0..3).for_each(|_| app.update());
-                        bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} text {text} {stage:?} {club:?}: {c}")));
+                        bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} text {text} {stage:?} {club:?}: {c}")));
                     }
                 }
             }
@@ -1176,7 +1183,7 @@ fn the_middle_is_free_for_a_real_ball() {
                     h.by_club = true;
                     app.insert_resource(h);
                     (0..6).for_each(|_| app.update());
-                    bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} text {text} {stage:?} on the range: {c}")));
+                    bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} text {text} {stage:?} on the range: {c}")));
                 }
             }
         }

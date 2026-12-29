@@ -1326,6 +1326,9 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                         stepper(p, t, "Camera with sensor", "What you would see at the ball, then the ball. From the next round on.", camera, Tap::Set(Opt::Camera, -1), Tap::Set(Opt::Camera, 1));
                         stepper(p, t, "Shot tips", TIPS, yes(s.tips), Tap::Set(Opt::Tips, -1), Tap::Set(Opt::Tips, 1));
                     }
+                    if s.sensor != SensorKind::Off && !t.tall {
+                        stepper(p, t, "Line on the screen", "For whoever does not stand before its middle. Also on the pause page.", &super::line_words(s.line), Tap::Set(Opt::Line, -1), Tap::Set(Opt::Line, 1));
+                    }
                     if s.sensor != SensorKind::Off {
                         choice(p, t, c);
                         conditions(p, t, s);

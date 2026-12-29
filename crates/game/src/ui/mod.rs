@@ -167,6 +167,7 @@ pub enum Opt {
     Camera,
     Tips,
     Stays,
+    Line,
     Assist,
     Quality,
     Window,
@@ -287,6 +288,14 @@ impl Desk {
 }
 
 pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
+
+/// Where the line of a real ball runs away, in words.
+fn line_words(line: f32) -> String {
+    match (line * 100.0).round() as i32 {
+        0 => "In the middle".into(),
+        v => format!("{} % {}", v.abs(), if v > 0 { "right" } else { "left" }),
+    }
+}
 
 /// The putting rule that is on the page, and whether it is the one for real balls: of whose turn it is in a round, else
 /// of whoever is in play.
@@ -466,6 +475,7 @@ fn theme(
         unit: 1.0,
         small: false,
         tall: false,
+        line: 0.0,
         turns: false,
         rim: default(),
         edge: 24.0,
@@ -519,10 +529,19 @@ fn fit(
     let mut rim = rim.scaled(1.0 / unit);
     rim.bottom += foot;
     let size = size / unit - Vec2::Y * foot;
-    let new = (size, unit, rim, (small, tall), foot, s.text.clamp(0.8, 1.6), s.calm, s.colours == Colours::Safe);
-    if !t.known || (t.size, t.unit, t.rim, (t.small, t.tall), t.foot, t.text, t.calm, t.safe) != new {
+    let new = (
+        size,
+        unit,
+        rim,
+        (small, tall),
+        foot,
+        s.text.clamp(0.8, 1.6),
+        s.calm,
+        (s.colours == Colours::Safe, if tall { 0.0 } else { s.line }),
+    );
+    if !t.known || (t.size, t.unit, t.rim, (t.small, t.tall), t.foot, t.text, t.calm, (t.safe, t.line)) != new {
         t.known = true;
-        (t.size, t.unit, t.rim, (t.small, t.tall), t.foot, t.text, t.calm, t.safe) = new;
+        (t.size, t.unit, t.rim, (t.small, t.tall), t.foot, t.text, t.calm, (t.safe, t.line)) = new;
         t.edge = if tall { 14.0 } else { 24.0 };
         scale.0 = unit;
     }
@@ -1395,6 +1414,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
             s.short = step(&all[..2 + real as usize], s.short, by);
         }
         Opt::Tips => s.tips = !s.tips,
+        Opt::Line => s.line = ((s.line * 50.0).round() + by as f32).clamp(-10.0, 10.0) / 50.0,
         Opt::Stays => s.stays = !s.stays,
         Opt::Camera => s.camera = step(&[SensorView::Eyes, SensorView::Behind], s.camera, by),
         Opt::Assist => s.assist = step(&[Assist::Relaxed, Assist::Standard, Assist::Expert], s.assist, by),

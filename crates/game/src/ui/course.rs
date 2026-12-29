@@ -784,6 +784,11 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                 if r.plan.mode == Mode::Stroke {
                     scorecard(p, c, &pars(c), &r.players);
                 }
+                if r.bare() && !t.tall {
+                    let how = format!("Line: {}", super::line_words(c.me.settings.line).to_lowercase());
+                    let note = "Move it until it runs straight away from your ball.";
+                    pick(p, t, &how, note, Tap::Set(super::Opt::Line, -1), Tap::Set(super::Opt::Line, 1));
+                }
                 if r.plan.mode == Mode::Range {
                     let (how, note) = if c.me.settings.stays {
                         ("Camera: stays at the ball", "It only looks after it, and the next ball is ready at once.")

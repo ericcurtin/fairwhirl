@@ -225,6 +225,9 @@ pub struct Settings {
     pub thumb: bool,
     /// On the range the camera stays at the ball.
     pub stays: bool,
+    /// Where the line of a real ball runs away on the screen, as a share of its width right of the middle: for whoever does
+    /// not stand before the middle.
+    pub line: f32,
     pub port: u16,
     pub lan: bool,
     /// Metres from monitor to ball.
@@ -352,6 +355,7 @@ impl Default for Settings {
             camera: SensorView::Eyes,
             thumb: false,
             stays: false,
+            line: 0.0,
             port: fairwhirl_sensors::DEFAULT_PORT,
             lan: false,
             tee_distance: None,

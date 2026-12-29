@@ -5,12 +5,13 @@ use crate::{
 };
 use bevy::{
     anti_alias::fxaa::Fxaa,
-    camera::{Exposure, Hdr, ImageRenderTarget, RenderTarget, ShadowLodOrigin, visibility::RenderLayers},
+    camera::{CameraProjection, Exposure, Hdr, ImageRenderTarget, RenderTarget, ShadowLodOrigin, visibility::RenderLayers},
     core_pipeline::{
         prepass::DepthPrepass,
         tonemapping::{DebandDither, Tonemapping},
     },
     light::{ShadowFilteringMethod, cluster::ClusterConfig},
+    math::Vec3A,
     pbr::ScreenSpaceAmbientOcclusion,
     post_process::bloom::Bloom,
     prelude::*,
@@ -209,6 +210,52 @@ pub fn spawn(
     }
 }
 
+/// A lens whose middle is not the middle of the picture: `shift` is how far to the right it is, as a share of the width.
+/// Nothing is distorted, as with a slide projector that stands to one side.
+#[derive(Clone, Debug)]
+pub struct Shifted {
+    pub lens: PerspectiveProjection,
+    pub shift: f32,
+}
+
+impl CameraProjection for Shifted {
+    fn get_clip_from_view(&self) -> Mat4 {
+        let mut m = self.lens.get_clip_from_view();
+        // The whole picture is 2 wide, and what is far away counts with its depth, which is negative.
+        m.z_axis.x -= 2.0 * self.shift;
+        m
+    }
+    fn get_clip_from_view_for_sub(&self, sub: &bevy::camera::SubCameraView) -> Mat4 {
+        self.lens.get_clip_from_view_for_sub(sub)
+    }
+    fn update(&mut self, width: f32, height: f32) {
+        self.lens.update(width, height);
+    }
+    fn far(&self) -> f32 {
+        self.lens.far()
+    }
+    fn get_frustum_corners(&self, near: f32, far: f32) -> [Vec3A; 8] {
+        let aside = 2.0 * self.shift * (self.lens.fov * 0.5).tan() * self.lens.aspect_ratio;
+        self.lens.get_frustum_corners(near, far).map(|c| c - Vec3A::X * aside * c.z.abs())
+    }
+}
+
+/// The lens of a camera of ours, shifted or not.
+pub fn lens(p: &Projection) -> Option<&PerspectiveProjection> {
+    match p {
+        Projection::Perspective(l) => Some(l),
+        Projection::Custom(c) => c.get::<Shifted>().map(|s| &s.lens),
+        _ => None,
+    }
+}
+
+/// Sets how far it opens and where its middle is.
+pub fn set_lens(p: &mut Projection, fov: f32, shift: f32) {
+    let Some(l) = lens(p) else { return };
+    let l = PerspectiveProjection { fov, ..l.clone() };
+    *p = if shift == 0.0 { Projection::Perspective(l) } else { Projection::custom(Shifted { lens: l, shift }) };
+}
+
 /// Keeps the mirror camera under the sea, looking up.
 pub fn reflect(
     eye: Query<(&Transform, &Projection), (With<Eye>, Without<Mirror>)>,
@@ -228,5 +275,42 @@ pub fn reflect(
 pub fn at_once(c: &mut Camera, lens: &Projection) {
     if c.sub_camera_view.is_none() {
         c.computed.clip_from_view = lens.get_clip_from_view();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What is straight ahead stands where the player put it, nothing else changes its shape, and what is in the picture is
+    /// neither left out nor without a shadow.
+    #[test]
+    fn a_shifted_lens_only_moves_the_picture() {
+        let usual = PerspectiveProjection { fov: 0.82, aspect_ratio: 16.0 / 9.0, near: 0.08, far: 20000.0, ..default() };
+        for shift in [-0.3f32, -0.1, 0.02, 0.3] {
+            let mut p = Projection::Perspective(usual.clone());
+            set_lens(&mut p, 0.82, shift);
+            let m = p.get_clip_from_view();
+            let old = usual.get_clip_from_view();
+            for at in [Vec3::new(0.0, 0.0, -5.0), Vec3::new(3.0, 1.0, -9.0), Vec3::new(-40.0, 8.0, -300.0)] {
+                let moved = m.project_point3(at) - old.project_point3(at);
+                assert!((moved - Vec3::X * 2.0 * shift).length() < 1e-4, "{shift} {at}: {moved}");
+            }
+            // The corners for the shadows are those of the picture.
+            let corners = p.get_frustum_corners(-1.0, -500.0);
+            for (i, c) in corners.iter().enumerate() {
+                let on = m.project_point3(Vec3::from(*c));
+                let want = Vec2::new(if i % 4 < 2 { 1.0 } else { -1.0 }, if matches!(i % 4, 1 | 2) { 1.0 } else { -1.0 });
+                assert!((on.xy() - want).length() < 1e-3, "{shift} {i}: {on}");
+            }
+            let seen = p.compute_frustum(&GlobalTransform::IDENTITY);
+            for x in [-0.99f32, 0.0, 0.99] {
+                let edge = m.inverse().project_point3(Vec3::new(x, 0.0, old.project_point3(Vec3::NEG_Z * 60.0).z));
+                let ball = bevy::camera::primitives::Sphere { center: edge.into(), radius: 0.01 };
+                assert!(seen.intersects_sphere(&ball, false), "{shift} {x}: {edge}");
+            }
+            set_lens(&mut p, 0.5, 0.0);
+            assert!(matches!(&p, Projection::Perspective(l) if l.fov == 0.5));
+        }
     }
 }

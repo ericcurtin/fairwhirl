@@ -31,7 +31,8 @@ fn allowed(away: f32, half: f32, dots: f32) -> f32 {
 type Seen<'a> = (&'a Shape, &'a GlobalTransform, &'a mut Visibility);
 
 pub fn choose(eye: Query<(&Camera, &GlobalTransform, &Projection), With<Eye>>, mut all: Query<Seen, Without<Trial>>) {
-    let Ok((camera, eye, Projection::Perspective(lens))) = eye.single() else { return };
+    let Ok((camera, eye, lens)) = eye.single() else { return };
+    let Some(lens) = crate::camera::lens(lens) else { return };
     let Some(size) = camera.physical_target_size() else { return };
     let (at, half, dots) = (eye.translation(), (lens.fov * 0.5).tan(), size.y.max(1) as f32);
     let finest = FINEST.load(Ordering::Relaxed);

@@ -135,6 +135,8 @@ pub struct Theme {
     pub foot: f32,
     pub calm: bool,
     pub safe: bool,
+    /// Where the line of a real ball is, see `Settings::line`. Always in the middle where the picture is upright.
+    pub line: f32,
     /// The size of the screen is known. Before that no page is in view.
     pub known: bool,
 }

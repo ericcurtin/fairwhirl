@@ -14,7 +14,11 @@ use crate::{
 };
 use bevy::prelude::*;
 use fairwhirl_content::{HoleMap, golfers::Golfer};
-use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
+use fairwhirl_core::{
+    BallEvent, Club, Ground, Surface,
+    bests::Size,
+    round::{Outcome, Putting},
+};
 
 /// A place to look from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,6 +46,9 @@ impl Default for View {
 #[derive(Resource, Default)]
 pub struct Director {
     now: View,
+    /// How far the middle of the lens is from that of the picture, and how far it should be.
+    shift: f32,
+    line: f32,
     /// What was seen from where the last ball was hit.
     post: Option<View>,
     /// Where the camera wanted to be a frame ago, and the ball it follows.
@@ -732,6 +739,12 @@ pub fn direct(
     d.hips = hud.as_ref().and_then(|h| h.hips);
     d.helper = hud.as_ref().and_then(|h| h.helper);
     d.pace = 1.0;
+    let putts = game.as_ref().is_some_and(|g| g.club == Club::Putter);
+    d.line = match (&round, &profile) {
+        // A putt on the screen is made before the middle of it.
+        (Some(r), Some(p)) if r.bare() && !(putts && r.rule().putting != Putting::Real) => p.settings.line.clamp(-0.2, 0.2),
+        _ => 0.0,
+    };
     let playing = screen.is_some_and(|s| *s.get() == Screen::Play);
     let view = if let Some(v) = d.hold {
         d.kind = Kind::None;
@@ -766,10 +779,17 @@ pub fn direct(
     *t = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y);
     let turned = t.rotation * wobble;
     t.translation += turned;
-    if let Projection::Perspective(p) = &mut *lens {
+    if let Some(p) = crate::camera::lens(&lens) {
         let wide = p.aspect_ratio.max(0.3);
         d.aspect = wide;
-        p.fov = self::lens(v.fov, wide);
+        // Only what a player sees with their own eyes, and not the golfer on the screen.
+        let on = d.kind != Kind::None && d.kind != Kind::Rest && d.kind != Kind::Card && !upright(wide);
+        let want = if on { d.line } else { 0.0 };
+        d.shift = if want == 0.0 && !on { 0.0 } else { d.shift + (want - d.shift) * (1.0 - (-dt * 9.0).exp()) };
+        if (d.shift - want).abs() < 0.0005 {
+            d.shift = want;
+        }
+        crate::camera::set_lens(&mut lens, self::lens(v.fov, wide), d.shift);
     }
     at_once(&mut camera, &lens);
 }

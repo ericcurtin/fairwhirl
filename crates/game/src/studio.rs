@@ -975,7 +975,9 @@ fn run(
         // `hold here`: the camera stays where it is, whatever happens.
         "hold" if words.get(1) == Some(&"here") => commands.queue(|w: &mut World| {
             let mut eyes = w.query_filtered::<(&Transform, &Projection), With<camera::Eye>>();
-            if let Ok((t, Projection::Perspective(p))) = eyes.single(w) {
+            if let Ok((t, p)) = eyes.single(w)
+                && let Some(p) = camera::lens(p)
+            {
                 let view = View { eye: t.translation, look: t.translation + t.forward() * 5.0, fov: p.fov };
                 w.resource_mut::<Director>().hold = Some(view);
             }
@@ -1221,6 +1223,9 @@ fn run(
             }
             if let Some(g) = knum("shown") {
                 s.camera = if g > 0.0 { crate::app::SensorView::Behind } else { crate::app::SensorView::Eyes };
+            }
+            if let Some(n) = knum("line") {
+                s.line = n as f32 / 100.0;
             }
             if let Some(n) = knum("stays") {
                 s.stays = n > 0.0;

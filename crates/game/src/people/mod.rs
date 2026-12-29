@@ -1332,11 +1332,13 @@ const WINDY: f32 = 3.4;
 const POLE: f32 = 1.05;
 /// Whether somebody at `p`, or their shadow, can be in the picture.
 fn in_sight(eye: &Transform, lens: &Projection, p: Vec3) -> bool {
-    let Projection::Perspective(lens) = lens else { return true };
+    // Of a shifted one so much more on both sides.
+    let aside = if let Projection::Custom(_) = lens { 1.6 } else { 1.0 };
+    let Some(lens) = crate::camera::lens(lens) else { return true };
     let q = eye.rotation.inverse() * (p + Vec3::Y - eye.translation);
     let high = (lens.fov * 0.5).tan();
     let near = |across: f32, k: f32| across.abs() < k * -q.z + SHADE * (1.0 + k * k).sqrt();
-    q.z < SHADE && near(q.x, high * lens.aspect_ratio) && near(q.y, high)
+    q.z < SHADE && near(q.x, high * lens.aspect_ratio * aside) && near(q.y, high)
 }
 
 /// Metres a person and their shadow reach.
