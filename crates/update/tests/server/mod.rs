@@ -24,6 +24,8 @@ pub struct Faults {
     pub expired: u32,
     /// Waits after every part, in milliseconds.
     pub slow: u64,
+    /// Sends nothing more after so many bytes of an answer, as long as this is set.
+    pub hold: Option<usize>,
     /// Sends whole files whatever is asked.
     pub whole: bool,
     /// Sends the player on to a place without TLS.
@@ -152,6 +154,8 @@ fn answer(mut s: StreamOwned<ServerConnection, TcpStream>, dir: &Path, faults: &
         body[most / 2] ^= 1;
     }
     let slow = Duration::from_millis(f.slow);
+    let hold = f.hold.filter(|n| *n < most);
+    most = hold.unwrap_or(most);
     if let Some((n, times)) = f.cut.as_mut().filter(|c| c.1 > 0 && c.0 < body.len()) {
         *times -= 1;
         most = *n;
@@ -162,6 +166,9 @@ fn answer(mut s: StreamOwned<ServerConnection, TcpStream>, dir: &Path, faults: &
         thread::sleep(slow);
     }
     s.flush().ok()?;
+    while hold.is_some() && faults.lock().unwrap().hold.is_some() {
+        thread::sleep(Duration::from_millis(20));
+    }
     s.conn.send_close_notify();
     s.flush().ok()
 }

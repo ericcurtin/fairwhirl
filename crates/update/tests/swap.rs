@@ -11,6 +11,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     process::{Command, exit},
+    sync::atomic::{AtomicU32, Ordering::Relaxed},
     thread,
     time::Duration,
 };
@@ -23,6 +24,8 @@ const PLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 const MARK: &str = "\nI am version ";
 /// Takes a while to fetch.
 const LONG: &str = "0.1.7";
+/// Goes up with everything that gets done.
+static MOVED: AtomicU32 = AtomicU32::new(0);
 
 fn main() {
     let own = env::current_exe().unwrap();
@@ -36,11 +39,19 @@ fn main() {
     {
         game(version, temper, own);
     }
-    // Whatever goes wrong here must not hold up anybody for hours.
+    // Whatever goes wrong here must not hold up anybody for hours. How long all of it takes says
+    // nothing: other work may need the computer.
     thread::spawn(|| {
-        thread::sleep(Duration::from_secs(900));
-        eprintln!("nothing has moved for too long");
-        exit(1);
+        let mut last = 0;
+        loop {
+            thread::sleep(Duration::from_secs(900));
+            let now = MOVED.load(Relaxed);
+            if now == last {
+                eprintln!("nothing has moved for too long");
+                exit(1);
+            }
+            last = now;
+        }
     });
     for kind in [Kind::Folder, Kind::File, Kind::App] {
         // An AppImage and an app change over in a way that only works where programs that run can be
@@ -115,18 +126,30 @@ fn game(version: &str, temper: &str, own: PathBuf) {
     exit(7)
 }
 
+/// This program without what only a debugger reads. That is most of it, and packing and comparing it
+/// for every release takes minutes. Without the tool it is as it is.
+fn small() -> Vec<u8> {
+    let (own, to) = (env::current_exe().unwrap(), folder("small").join("game"));
+    if cfg!(target_os = "linux") && Command::new("strip").arg("-o").arg(&to).arg(&own).status().is_ok_and(|s| s.success()) {
+        return fs::read(to).unwrap();
+    }
+    fs::read(own).unwrap()
+}
+
 struct Player {
     server: Server,
     dir: PathBuf,
     kind: Kind,
     program: PathBuf,
+    /// What every version of the program begins with.
+    game: Vec<u8>,
 }
 
 impl Player {
     /// The package of a version, as a file or as a folder.
     fn package(&self, version: &str, temper: &str) -> PathBuf {
         let d = folder(&format!("{:?}-{version}", self.kind));
-        let mut all = fs::read(env::current_exe().unwrap()).unwrap();
+        let mut all = self.game.clone();
         let more = if version == LONG { noise(3_000_000, 7) } else { vec![] };
         // Always as long, so that it can be found.
         let name = format!("{:>40}", format!("{MARK}{version} {temper}"));
@@ -165,6 +188,7 @@ impl Player {
 
     fn publish(&self, version: &str, temper: &str) {
         self.server.publish(version, &self.package(version, temper));
+        MOVED.fetch_add(1, Relaxed);
     }
 
     fn command(&self) -> Command {
@@ -186,6 +210,7 @@ impl Player {
     fn start(&self) -> Vec<String> {
         fs::remove_file(self.dir.join("log")).ok();
         let end = self.command().status().unwrap();
+        MOVED.fetch_add(1, Relaxed);
         // On Windows the first program leaves when the next one has started.
         for _ in 0..200 {
             let l = self.log();
@@ -196,6 +221,15 @@ impl Player {
             thread::sleep(Duration::from_millis(100));
         }
         self.log()
+    }
+
+    /// Waits until no game runs any more: each holds this file while it does.
+    fn all_gone(&self) {
+        let notes = fs::read_dir(self.dir.join("work")).unwrap().map(|e| e.unwrap().path());
+        let held = notes.into_iter().find(|p| p.file_name().unwrap().to_string_lossy().starts_with("running")).unwrap();
+        while fs::File::open(&held).unwrap().try_lock().is_err() {
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
     fn names(&self) -> Vec<String> {
@@ -217,7 +251,7 @@ fn updates(kind: Kind) {
         Kind::App => "My golf.app",
         _ => "fairwhirl.exe",
     });
-    let p = Player { server, dir, kind, program };
+    let p = Player { server, dir, kind, program, game: small() };
     p.publish("0.1.1", "good");
     let first = p.package("0.1.1", "good");
     if kind == Kind::File {
@@ -303,10 +337,8 @@ fn updates(kind: Kind) {
         fs::remove_file(p.dir.join("log")).ok();
         // The first start changes over, on Windows as another program.
         let mut c = p.command().spawn().unwrap();
-        let mut left = 3000;
         while !p.log().iter().any(|l| l == "0.1.6 hangs") {
-            left -= 1;
-            assert!(left > 0, "0.1.6 never came: {:?}", p.log());
+            assert!(cfg!(windows) || c.try_wait().unwrap().is_none(), "0.1.6 never came: {:?}", p.log());
             thread::sleep(Duration::from_millis(20));
         }
         if cfg!(windows) {
@@ -318,14 +350,14 @@ fn updates(kind: Kind) {
     cut_off();
     cut_off();
     fs::write(p.dir.join("go"), "").unwrap();
-    thread::sleep(Duration::from_millis(500));
+    p.all_gone();
     assert_eq!(p.start(), ["0.1.5 shows the title"]);
     tidy("0.1.5");
 
     // What is here stays.
     step("the game is ended in the middle of a download, four times");
     p.publish(LONG, "good");
-    p.server.set(server::Faults { slow: 10, ..Default::default() });
+    p.server.set(server::Faults { hold: Some(200_000), ..Default::default() });
     let mut sizes = Vec::new();
     while sizes.len() < 4 {
         let mut c = p.command().spawn().unwrap();
