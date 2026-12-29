@@ -208,7 +208,7 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
             p.spawn((
                 pinned(Node { left: px(edge), top: px(low), align_items: AlignItems::Start, ..col(8.0) }),
                 Firm,
-                When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver | Stage::Replay)),
+                When(|s| s.h.watches || !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver | Stage::Replay)),
             ))
             .with_children(|p| corner(p, t, round));
         }
@@ -487,6 +487,7 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         });
     });
     let solo = round.players.len() == 1;
+    let few = if t.tall && round.plan.duel { t.text.max(1.0) } else { 1.0 };
     p.spawn((
         Node { padding: UiRect::axes(px(14), px(7)), border_radius: super::kit::round(18.0), ..row(10.0) },
         glass(),
@@ -500,12 +501,23 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
                 BackgroundColor(Color::WHITE),
                 Tint(|s| hue(CREW[s.r.players[s.r.turn].colour as usize % CREW.len()])),
             ));
-            live(p, t, LEAD, Face::Heavy, Color::WHITE, |s| s.r.players[s.r.turn].name.clone());
+            live(p, t, LEAD / few, Face::Heavy, Color::WHITE, |s| {
+                let name = &s.r.players[s.r.turn].name;
+                // Upright the wind is close by.
+                if s.t.tall && s.h.duel.is_some() { name.split(' ').next().unwrap_or(name).into() } else { name.clone() }
+            });
         }
-        live(p, t, BODY, Face::Bold, Color::WHITE, |s| format!("Shot {}", s.h.strokes + !s.h.finished as u32));
-        p.spawn((Node { width: px(2), height: px(16), ..default() }, BackgroundColor(fade(WHITE, 0.25))));
-        let e = live(p, t, BODY, Face::Heavy, Color::WHITE, |s| par_text(s.h.to_par));
-        p.commands_mut().entity(e).insert(Tint(|s| if s.h.to_par < 0 { hue(0xFF8A7F) } else { Color::WHITE }));
+        let shot = || When(|s| !(s.t.tall && s.h.duel.is_some()));
+        let e = live(p, t, BODY, Face::Bold, Color::WHITE, |s| format!("Shot {}", s.h.strokes + !s.h.finished as u32));
+        p.commands_mut().entity(e).insert(shot());
+        p.spawn((Node { width: px(2), height: px(16), ..default() }, BackgroundColor(fade(WHITE, 0.25)), shot()));
+        let e = live(p, t, BODY / few, Face::Heavy, Color::WHITE, |s| match s.h.duel {
+            Some(d) if s.t.tall => d.short(),
+            Some(d) => d.words(),
+            None => par_text(s.h.to_par),
+        });
+        let ink = |s: &See| if s.h.duel.map_or(s.h.to_par < 0, |d| d.up > 0) { hue(0xFF8A7F) } else { Color::WHITE };
+        p.commands_mut().entity(e).insert(Tint(ink));
     });
     range(p, t);
     // The marks to beat, on the tee.
@@ -534,7 +546,7 @@ fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             Node { right: px(edge), top: px(low), align_items: AlignItems::Start, ..row(10.0) }
         }),
         Firm,
-        When(|s| !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)),
+        When(|s| s.h.watches || !matches!(s.h.stage, Stage::Loading | Stage::Flyover | Stage::HoleOver)),
     ))
     .with_children(|p| {
         p.spawn((
@@ -1896,7 +1908,7 @@ fn intro(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     } else {
         Node { left: px(edge + 12.0), bottom: px(low + 10.0), max_width: percent(62), align_items: AlignItems::Start, ..col(6.0) }
     };
-    p.spawn((pinned(place), When(|s| s.h.stage == Stage::Flyover))).with_children(|p| {
+    p.spawn((pinned(place), When(|s| s.h.stage == Stage::Flyover && !s.h.watches))).with_children(|p| {
         p.spawn(Node { align_items: AlignItems::Center, ..row(if t.tall { 14.0 } else { 18.0 }) }).with_children(|p| {
             p.spawn((
                 Node {

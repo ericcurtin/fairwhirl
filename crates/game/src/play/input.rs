@@ -158,6 +158,20 @@ pub fn read(
         *k = default();
         return;
     }
+    if super::rival::his(&round) && matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight) {
+        // His shot can be watched or skipped.
+        let hands = Hands { keys: &keys, pads: &pads, with: profile.settings.with, real: false };
+        if hands.just(Do::Next) {
+            acts.write(Act::Next);
+        }
+        if hands.just(Do::Menu) || pads.just(GamepadButton::Select) {
+            acts.write(Act::Pause);
+        }
+        g.gesture.cancel();
+        (g.pointer, g.bar) = (default(), None);
+        *k = default();
+        return;
+    }
     let dt = time.delta_secs();
     let now = time.elapsed_secs_f64();
 

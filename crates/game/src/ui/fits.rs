@@ -141,15 +141,16 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
             help: None,
             news: false,
             facts: vec![],
+            bot: None,
             view: SensorView::Behind,
             real: true,
             rule: me.settings.rule_with(sensor),
         })
         .collect();
     let seats = players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
-    let plan = Plan { course: 0, first: 0, holes, players: seats, mode, seed: 7 };
+    let plan = Plan { course: 0, first: 0, holes, players: seats, mode, seed: 7, ..default() };
     let id = w.get_resource::<Round>().map_or(1, |r| r.id + 1);
-    w.insert_resource(Round { id, players, turn: 0, hole: 0, with_sensor: sensor, shots: vec![], plan });
+    w.insert_resource(Round { id, players, turn: 0, hole: 0, with_sensor: sensor, shots: vec![], ended: None, plan });
 }
 
 pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
@@ -386,6 +387,47 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
             }
             app.world_mut().resource_mut::<Hud>().paused = true;
             outside(&mut app, size, &format!("pause, {players} players"), &mut bad);
+        }
+    }
+    // A match: who against whom, how it stands, every hole and the end.
+    use crate::play::rival::{Duel, Ended, Tally};
+    for (i, n) in [(1, 0), (2, 12)] {
+        app.world_mut().resource_mut::<Desk>().line.clear();
+        app.world_mut().resource_mut::<Desk>().against = Some(i);
+        let id = app.world().resource::<Book>().golfers[i].id.clone();
+        app.world_mut().resource_mut::<Profile>().duels.insert(id, Tally { won: n, lost: n, halved: 1, edge: 0 });
+        go(&mut app, Courses);
+        outside(&mut app, size, &format!("a rival to choose {i}"), &mut bad);
+    }
+    go(&mut app, Play);
+    for (up, left, over) in [(0, 18, false), (-3, 12, false), (10, 8, true), (-1, 0, true)] {
+        round(&mut app, 18, 2, false, Mode::Stroke);
+        let duel = Duel { up, left, over };
+        let mut r = app.world_mut().resource_mut::<Round>();
+        r.plan.duel = true;
+        r.players.iter_mut().for_each(|p| p.card.holes.truncate(18 - left));
+        r.players[1].name = "Crappy Gilmoor".into();
+        r.ended = over.then(|| Ended { duel, holes: 9, name: "Crappy Gilmoor".into(), golfer: "crappy".into() });
+        for (stage, turn) in [(Stage::Aim, 0), (Stage::Flyover, 1), (Stage::Flight, 1), (Stage::HoleOver, 0)] {
+            app.world_mut().resource_mut::<Round>().turn = turn;
+            app.insert_resource(Hud { duel: Some(duel), watches: stage == Stage::Flyover, ..hud(stage, logical, false, false) });
+            outside(&mut app, size, &format!("{stage:?} in a match, {up} up with {left} left"), &mut bad);
+            // Beside the tag is the wind.
+            let w = app.world_mut();
+            let mut all = w.query::<(&Text, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>();
+            let tag = all.iter(w).find(|a| a.3.get() && a.0.ends_with(if left == 0 { "down" } else { " left" }));
+            if let Some((t, n, g, _)) = tag.filter(|_| size.x < size.y && stage != Stage::HoleOver) {
+                let end = g.translation.x + n.size.x * 0.5;
+                if end > size.x as f32 * 0.72 {
+                    bad.push(format!("{size}, letters {letters}: {:?} runs into the wind, to {end:.0}", t.0));
+                }
+            }
+        }
+        if over {
+            app.insert_resource(Hud::default());
+            go(&mut app, Results);
+            outside(&mut app, size, &format!("results of a match, {up} up"), &mut bad);
+            go(&mut app, Play);
         }
     }
     round(&mut app, 1, 1, false, Mode::Lesson);

@@ -10,7 +10,7 @@
 
 use super::{Game, steps};
 use crate::{
-    app::{Book, Mode, Past, Plan, Player, Profile, ROUNDS_KEPT, Round, Seat, Stage, Toast},
+    app::{Book, Bot, Mode, Past, Plan, Player, Profile, ROUNDS_KEPT, Round, Seat, Stage, Toast},
     roster::Roster,
     save::{self, Loaded},
     ui::Waiting,
@@ -56,6 +56,11 @@ pub struct Kept {
     /// Everybody has finished. Only their own files may not know it yet.
     #[serde(default)]
     pub over: bool,
+    /// It is a match, and how it ended if the round goes on.
+    #[serde(default)]
+    pub duel: bool,
+    #[serde(default)]
+    pub ended: Option<super::rival::Ended>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -90,6 +95,9 @@ pub struct Person {
     /// How they putt.
     #[serde(default)]
     rule: Option<PuttRule>,
+    /// The computer plays this one.
+    #[serde(default)]
+    bot: Option<Bot>,
     /// Guests have no file of their own.
     #[serde(default)]
     guest: Option<Box<Profile>>,
@@ -119,13 +127,23 @@ impl Unfinished {
 pub struct Resume(pub Arc<Kept>);
 
 impl Kept {
-    fn of(round: &Round, g: &Game, order: &Order, book: &Book, find: impl Fn(u64) -> Option<Profile>, waiting: &[Toast]) -> Self {
+    pub(crate) fn of(
+        round: &Round,
+        g: &Game,
+        order: &Order,
+        book: &Book,
+        find: impl Fn(u64) -> Option<Profile>,
+        waiting: &[Toast],
+    ) -> Self {
         let done = g.plays.iter().all(|p| p.finished.is_some());
         let over = done && round.players.iter().all(|p| p.card.holes.len() >= round.plan.holes);
         let next = (round.hole + 1) % book.courses[round.plan.course].holes.len();
         // Between two holes it is the next one that waits.
         let order = if done && !over { steps::order(&round.plan, next) } else { *order };
-        let players = round.players.iter().zip(&g.plays).zip(&g.clean).map(|((p, play), clean)| Person {
+        // The match is decided: the rival has gone home when the round goes on.
+        let decided = done && !over && round.ended.is_some();
+        let stay = round.players.iter().zip(&g.plays).zip(&g.clean).filter(|((p, _), _)| !(decided && p.bot.is_some()));
+        let players = stay.map(|((p, play), clean)| Person {
             who: p.who,
             name: p.name.clone(),
             colour: p.colour,
@@ -143,6 +161,7 @@ impl Kept {
             facts: p.facts.clone(),
             real: p.real,
             rule: Some(p.rule),
+            bot: p.bot,
             guest: find(p.who).filter(|o| o.guest).map(Box::new),
             play: (!done).then(|| play.clone()),
             clean: done || *clean,
@@ -160,6 +179,8 @@ impl Kept {
             players: players.collect(),
             waiting: waiting.to_vec(),
             over,
+            duel: round.plan.duel && !decided,
+            ended: round.ended.clone(),
         }
     }
 
@@ -171,9 +192,12 @@ impl Kept {
     }
 
     pub fn plan(&self, book: &Book) -> Option<Plan> {
-        let players = self.players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
+        let people = self.players.iter().filter(|p| p.bot.is_none());
+        let players = people.map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
+        let rival = self.players.iter().find_map(|p| Some((p.golfer.clone(), p.bot?)));
         let course = self.place(book)?;
-        Some(Plan { course, first: self.first, holes: self.holes, mode: Mode::Stroke, players, seed: self.seed })
+        let (first, holes, seed, duel) = (self.first, self.holes, self.seed, self.duel);
+        Some(Plan { course, first, holes, mode: Mode::Stroke, players, seed, duel, rival })
     }
 
     pub fn order(&self, course: usize) -> Order {
@@ -215,6 +239,7 @@ impl Kept {
                 rule: p.rule.unwrap_or(self.rule),
                 // As they want to see it now.
                 view: o.settings.camera,
+                bot: p.bot,
             });
         }
         all

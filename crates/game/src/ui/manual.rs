@@ -60,7 +60,7 @@ fn the_manual_has_the_numbers_of_the_game() {
         want.push(format!("| {} | {:.0}% |", s.label(), (1.0 - s.feel().speed) * 100.0));
     }
     want.extend(Putting::CHOICES.map(|p| format!("| {} | {} |", p.label(), p.rule(Units::Yards))));
-    let never = [Metric::TourWins, Metric::MatchWins, Metric::DailyEvents, Metric::Photos];
+    let never = [Metric::TourWins, Metric::DailyEvents, Metric::Photos];
     let medals = fairwhirl_content::awards::achievements();
     for a in medals.iter().filter(|a| !never.contains(&a.metric)) {
         let tiers = a.tiers.iter().map(|t| progress::amount(a.metric, *t, Units::Yards)).collect::<Vec<_>>();

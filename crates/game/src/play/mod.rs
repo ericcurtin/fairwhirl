@@ -6,6 +6,7 @@ pub mod input;
 pub mod kept;
 pub mod lesson;
 pub mod pointer;
+pub mod rival;
 pub mod steps;
 pub use input::NUDGED;
 pub use steps::PREVIEW;
@@ -210,6 +211,8 @@ pub struct Live {
     spare: f64,
     /// Seconds the ball waits on the club face.
     pub freeze: f32,
+    /// A shot of the rival: the middle of its flight is left out, and it rolls out sooner.
+    pub brief: bool,
 }
 
 impl Live {
@@ -222,6 +225,9 @@ impl Live {
         let ease = |x: f32| x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
         let left = self.sim.ball.pos.xz().distance(self.end.xz()) as f32;
         let t = self.sim.time;
+        if self.brief {
+            return 1.0 + 3.0 * ease((t - self.land_time - 0.5) as f32 / 0.5) * ease((left - LAST) / 1.4);
+        }
         // In the air everything counts, and later it slows down before there is something to see.
         let free = if t < self.land_time { 0.0 } else { self.busy.iter().map(|q| (q.0 - t).max(t - q.1)).fold(9.0, f64::min) };
         1.0 + (HASTE - 1.0) * ease(free as f32 / 0.9) * ease((left - LAST) / 1.4)
@@ -252,6 +258,7 @@ impl Live {
             power: 1.0,
             measured: None,
             spare: 0.0,
+            brief: false,
             freeze: 0.0,
         }
     }
@@ -318,6 +325,13 @@ pub struct Game {
     pub line: Option<f64>,
     pub over: Option<HoleEnd>,
     rng: Rng,
+    /// What the rival thinks of, and the shot he hits now, worked out before.
+    pub rival: rival::Mind,
+    fixed: Option<(Launch, Contact)>,
+    /// Nobody wants to see all of it.
+    hurry: bool,
+    /// Who hits first from the tee.
+    first: usize,
     /// Look from above or from the green.
     pub view: u8,
     /// The flight over the hole was asked for, and leads back to the ball.
@@ -447,12 +461,13 @@ impl Game {
     }
     /// Whose shot is next: whoever is furthest from the hole.
     pub fn up_next(&self) -> Option<usize> {
-        Self::next_of(&self.plays)
+        Self::next_of(&self.plays, self.first)
     }
-    fn next_of(plays: &[HolePlay]) -> Option<usize> {
+    fn next_of(plays: &[HolePlay], first: usize) -> Option<usize> {
         let far = |i: &usize| {
             let p = &plays[*i];
-            if p.strokes == 0 { 1e6 - *i as f64 } else { p.to_pin() }
+            let n = plays.len();
+            if p.strokes == 0 { 1e6 - ((i + n - first) % n) as f64 } else { p.to_pin() }
         };
         (0..plays.len()).filter(|i| plays[*i].finished.is_none()).max_by(|a, b| far(a).total_cmp(&far(b)))
     }
@@ -470,7 +485,7 @@ impl Game {
         let (mut sim, mut plays) = (l.sim.clone(), self.plays.clone());
         sim.finish(&*self.map);
         plays[turn].apply(&sim, l.club, &l.launch, l.heading, &*self.map, rule);
-        self.after = Some(Self::next_of(&plays).map(|t| (t, plays[t].lie, self.club_at(t, &plays[t]))));
+        self.after = Some(Self::next_of(&plays, self.first).map(|t| (t, plays[t].lie, self.club_at(t, &plays[t]))));
     }
     /// Whether the last shot may be taken again.
     pub fn can_undo(&self, round: &Round) -> bool {
@@ -514,6 +529,7 @@ pub fn round(app: &mut App) {
             steps::acts,
             lesson::teach,
             steps::think,
+            rival::think,
             steps::advance,
             kept::note_down,
             steps::fly,
@@ -732,6 +748,7 @@ mod tests {
                 help: None,
                 news: false,
                 facts: vec![],
+                bot: None,
                 view: default(),
                 real: true,
                 rule: default(),

@@ -390,6 +390,18 @@ The rest is golf, made simple:
 
 On the card a circle is under par, gold for an eagle or better. A square is over.
 
+### A match
+
+On the course page, **Against nobody** changes to one of the other golfers. You play hole against hole: fewer strokes win the hole, and the match is over when nobody can catch up. "3 & 2" means three holes up with two to play. A tag beside the hole says how it stands.
+
+- Your rival plays by your rules: the same tee, wind and pin, the same flight, the same way of putting. He never knows your score and gets no help.
+- How strong he is follows from your last five rounds. The page says it in a word: **Easy**, **Even match** or **Tough today**. Beat him, and he comes back a little stronger.
+- His long shots take a few seconds, and any press skips them. His putts are only told, unless one decides the hole.
+- Decided early? **Finish**, or **Play on** for your card.
+- Nothing he does goes into your records. Wins count for the medals Head to Head and Fearless.
+- Two players on one device can play **Against each other**.
+- With a launch monitor his shots are only told, so that you can hit when you like.
+
 ## The golfers
 
 The first number is level 1, the second level 20. Golfers get better when you finish rounds with them.
@@ -778,10 +790,12 @@ There are 64 medals. The numbers are the steps from bronze upwards.
 | Clocked In | Play for … minutes | 15000 |
 | Side Quest | Complete … weekly challenges | 100, 200 |
 | Local Legend | Reach level … | 75, 100 |
+| Head to Head | Win … matches | 1, 10, 40 |
+| Fearless | Win … matches | 100 |
 
 </details>
 
-**Range Regular** counts balls hit in Practice and on the practice range. **Windswept** needs a wind of 16 mph, which only a launch monitor player can set. Seven medals wait for things the game does not have yet: Trophy Shelf, Head to Head, Daily Post, Say Cheese, Fearless, Dynasty and Every Single Day.
+**Range Regular** counts balls hit in Practice and on the practice range. **Windswept** needs a wind of 16 mph, which only a launch monitor player can set. Five medals wait for things the game does not have yet: Trophy Shelf, Daily Post, Say Cheese, Dynasty and Every Single Day.
 
 ## Credits
 

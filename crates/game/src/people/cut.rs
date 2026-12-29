@@ -46,7 +46,7 @@ pub fn flight(style: SwingStyle, g: &Game, turn: usize, hole: usize) -> Option<(
 
 fn leaves_time(l: &Live) -> bool {
     let up = l.land_time as f32 - SAYS - SEEN.1 > BACK;
-    up && l.club != Club::Putter && l.measured.is_none() && l.twist == DVec2::ZERO
+    up && !l.brief && l.club != Club::Putter && l.measured.is_none() && l.twist == DVec2::ZERO
 }
 
 /// Whether the camera looks back at them, so many seconds into it.

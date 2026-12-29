@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use alloc::{string::String, vec::Vec};
+use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use fairwhirl_core::{Club, swing::Skill};
 use serde::Deserialize;
 
@@ -30,6 +30,13 @@ pub struct Lines {
     /// Before a putt that matters.
     pub putt: Vec<String>,
     pub record: Vec<String>,
+}
+
+/// After a hole of a match: when they won it, and when they lost it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Words {
+    pub up: Vec<String>,
+    pub down: Vec<String>,
 }
 
 impl Lines {
@@ -111,6 +118,9 @@ pub struct Golfer {
     pub caddie: String,
     #[serde(default)]
     pub friends: Vec<Friend>,
+    /// What they say to the others in a match, by the id of the other one.
+    #[serde(default)]
+    pub rivals: BTreeMap<String, Words>,
     #[serde(default)]
     pub outfits: Vec<Outfit>,
     #[serde(default)]

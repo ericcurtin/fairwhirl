@@ -553,6 +553,10 @@ pub fn scene(
     ball: Vec3,
     ground: impl Fn(Vec3) -> f32,
 ) -> Option<(&'static score::Score, f32, Option<Vec3>)> {
+    // The rival takes no time for that.
+    if crate::play::rival::his(round) {
+        return None;
+    }
     if let Some((s, u)) = cut::flight(style, g, round.turn, round.hole).filter(|_| !round.with_sensor) {
         return Some((s, u, None));
     }
@@ -590,6 +594,9 @@ pub fn before(
     ball: Vec3,
     ground: impl Fn(Vec3) -> f32,
 ) -> Option<(Pose, Option<Spare>)> {
+    if crate::play::rival::his(round) {
+        return None;
+    }
     if g.stage != Stage::Aim || g.motion != Motion::Address || round.real() {
         return None;
     }

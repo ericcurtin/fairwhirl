@@ -36,6 +36,7 @@ use crate::{
         Game,
         input::Busy,
         kept::{Kept, Resume, Unfinished},
+        rival,
     },
     quality::Tier,
     roster::Roster,
@@ -122,6 +123,8 @@ pub enum Tap {
     ReallyDrop(usize),
     Length(i32),
     Mode(i32),
+    /// Nobody, or the golfer to play a match against.
+    Against(i32),
     Rule(i32),
     Fringe,
     Tees(i32),
@@ -196,6 +199,8 @@ pub struct Desk {
     pub course: usize,
     /// The course that may be deleted.
     pub doubt: Option<usize>,
+    /// The golfer of the rival, by the place in the book. With two players any one means a match between them.
+    pub against: Option<usize>,
     pub golfer: usize,
     pub tab: u8,
     pub award: usize,
@@ -228,6 +233,32 @@ pub struct Desk {
 }
 
 impl Desk {
+    /// Nobody first, then those who can be played against: with two players only each other.
+    pub fn rivals(&self, me: &Profile, book: &Book) -> Vec<Option<usize>> {
+        if self.line.len() == 2 {
+            return vec![None, Some(0)];
+        }
+        let own = self.line.first().map_or(me.golfer.as_str(), |s| s.golfer.as_str());
+        let others = (0..book.golfers.len()).filter(|i| book.golfers[*i].id != own).map(Some);
+        std::iter::once(None).chain(others).collect()
+    }
+
+    /// What the course page says about it: who, and how strong or how it stood so far.
+    pub fn against(&self, me: &Profile, book: &Book) -> (String, String) {
+        let Some(i) = self.against.filter(|_| self.rivals(me, book).contains(&self.against)) else {
+            let note = if self.line.len() == 2 { "Or a match, hole by hole." } else { "Or a match against another golfer." };
+            return ("Against nobody".into(), note.into());
+        };
+        if self.line.len() == 2 {
+            return ("Against each other".into(), "Whoever wins more holes.".into());
+        }
+        let g = &book.golfers[i];
+        let (_, word) = rival::fit(me, &g.id, rival::real(me));
+        let so_far = me.duels.get(&g.id).filter(|d| d.won + d.lost > 0);
+        let so_far = so_far.map_or(String::new(), |d| format!(" You won {}, lost {}.", d.won, d.lost));
+        (format!("Against {}", g.name.split(' ').next().unwrap_or(&g.name)), format!("{word}.{so_far}"))
+    }
+
     /// Drops seats of people who are gone, and never leaves the line-up empty.
     fn tidy(&mut self, me: &Profile, crew: &Roster, last: &[u64]) {
         let there = |id: u64| crew.find(me, id).filter(|p| p.gone.is_none() && (p.guest || !p.name.is_empty()));
@@ -269,6 +300,7 @@ impl Default for Desk {
         Self {
             course: 0,
             doubt: None,
+            against: None,
             golfer: 0,
             tab: 0,
             award: 0,
@@ -1176,6 +1208,12 @@ fn serve(
                 desk.doubt = None;
             }
             Tap::Drop(i) => desk.doubt = if desk.doubt == Some(i) { None } else { Some(i) },
+            Tap::Against(by) => {
+                sound = "ui_toggle";
+                let all = desk.rivals(&me, &book);
+                let i = all.iter().position(|a| *a == desk.against).unwrap_or(0) as i32;
+                desk.against = all[(i + by).rem_euclid(all.len() as i32) as usize];
+            }
             Tap::Length(by) => {
                 desk.length = (desk.length as i32 + by).rem_euclid(LENGTHS.len() as i32) as usize;
                 desk.hole = if desk.length == 0 { 0 } else { desk.hole };
@@ -1216,6 +1254,9 @@ fn serve(
                 if practice {
                     players.truncate(1);
                 }
+                let two = players.len();
+                let against = desk.against.filter(|_| desk.mode == Mode::Stroke && two < 3);
+                let against = against.filter(|_| desk.rivals(&me, &book).contains(&desk.against));
                 commands.insert_resource(Plan {
                     course: desk.course,
                     first: desk.hole,
@@ -1223,6 +1264,11 @@ fn serve(
                     mode: desk.mode,
                     players,
                     seed: me.rounds.wrapping_mul(7919) ^ crate::app::today() as u64,
+                    duel: against.is_some(),
+                    rival: against.filter(|_| two < 2).map(|i| {
+                        let g = &book.golfers[i].id;
+                        (g.clone(), rival::fit(&me, g, rival::real(&me)).0)
+                    }),
                 });
                 go(Screen::Play);
             }
@@ -1254,13 +1300,14 @@ fn serve(
                     mode: Mode::Lesson,
                     players: vec![Seat { who: me.id, golfer: me.golfer.clone() }],
                     seed: 3,
+                    ..default()
                 });
                 go(Screen::Play);
             }
             Tap::Again => {
                 sound = "ui_go";
                 if let Some(r) = &round {
-                    commands.insert_resource(Plan { seed: me.rounds.wrapping_mul(7919) ^ 0x51, ..r.plan.clone() });
+                    commands.insert_resource(Plan { seed: me.rounds.wrapping_mul(7919) ^ 0x51, ..rival::again(r, &me) });
                     go(Screen::Play);
                 }
             }
@@ -1562,7 +1609,9 @@ fn toasts(
                     });
                     p.spawn(Node { flex_shrink: 1.0, ..col(if many > 1 { 0.0 } else { 2.0 }) }).with_children(|p| {
                         text(p, &t, n.title, BODY, Face::Heavy, hue(INK));
-                        text(p, &t, n.text, SMALL, Face::Semi, hue(MUTED));
+                        if !n.text.is_empty() {
+                            text(p, &t, n.text, SMALL, Face::Semi, hue(MUTED));
+                        }
                     });
                 });
             }

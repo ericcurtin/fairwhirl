@@ -7,6 +7,38 @@
         model: "people/juno_v2.glb", putter: "club_putter_v2", style: Smooth, favourite: Iron7, height: 1.68, colour: (232, 170, 38),
         start: (strength: 0.89, control: 0.60, spin: 0.50, recovery: 0.55, putting: 0.65),
         peak: (strength: 0.97, control: 0.90, spin: 0.80, recovery: 0.85, putting: 0.95),
+        rivals: {
+            "crappy": (
+                up: [
+                    "One hole. The data favours me.",
+                    "I had you at a five. You were a six. Good for my table.",
+                    "You run up to it. I walk. Walking is ahead.",
+                    "Your swing has eleven moving parts. Three of them help.",
+                    "I would explain it, but the next tee is close.",
+                ],
+                down: [
+                    "That should not have worked. How did that work?",
+                    "Noted: noise can also win a hole.",
+                    "My model has no line for you.",
+                    "You hit it with your eyes shut. I measured.",
+                ],
+            ),
+            "saige": (
+                up: [
+                    "Your followers saw that. So did my notebook.",
+                    "Forty thousand hearts, one stroke too many.",
+                    "You need a birdie next. Probability: small.",
+                    "Pretty swing. I counted the strokes instead.",
+                    "The camera adds ten yards. The card does not.",
+                ],
+                down: [
+                    "Fine. That one was good on film and on paper.",
+                    "I will need a bigger error bar for you.",
+                    "You smiled before it dropped. How did you know?",
+                    "Correct. Annoying, but correct.",
+                ],
+            ),
+        },
         lines: (
             hello: ["Notebook ready. Let's collect some data.", "Wind noted. Slope noted. Snack noted."],
             tee: ["Two clubs would work. One works better.", "Smooth tempo. The numbers do the rest."],
@@ -28,6 +60,38 @@
         model: "people/crappy_v4.glb", putter: "putter_stick_v2", style: SlapShot, favourite: Driver, height: 1.88, colour: (14, 124, 128),
         start: (strength: 1.10, control: 0.08, spin: 0.20, recovery: 0.60, putting: 0.0),
         peak: (strength: 1.17, control: 0.50, spin: 0.45, recovery: 0.90, putting: 0.72),
+        rivals: {
+            "juno": (
+                up: [
+                    "Put THAT in the notebook! Use the big page!",
+                    "Ha! What does the calculator say NOW?",
+                    "No sums, no socks, one hole up!",
+                    "I aimed at the loud part of my head. It works!",
+                    "Carry the one, Professor!",
+                ],
+                down: [
+                    "You talked to it, didn't you? You talked to the ball.",
+                    "She did maths at me. In public.",
+                    "Fine. You win the thinking part.",
+                    "I want to see that notebook. Is there a picture of me in it?",
+                ],
+            ),
+            "saige": (
+                up: [
+                    "Film THAT! Did you film that? Do I need to do it again?",
+                    "My good side is all of them!",
+                    "Tell your phone I said hello! And goodbye!",
+                    "No filter! That's just how I look when I win!",
+                    "Hashtag... what's a hashtag? I won it!",
+                ],
+                down: [
+                    "I blinked. The flash. There was a flash!",
+                    "You did that with your hair in your face? How?",
+                    "Do NOT put that online.",
+                    "My gran follows you. She's going to see this.",
+                ],
+            ),
+        },
         lines: (
             hello: [
                 "This one's for Gran.",
@@ -149,6 +213,38 @@
         model: "people/saige_v5.glb", putter: "club_putter_v2", style: Elegant, favourite: Sand, height: 1.73, colour: (240, 98, 84),
         start: (strength: 0.88, control: 0.78, spin: 0.85, recovery: 0.75, putting: 0.65),
         peak: (strength: 0.95, control: 0.98, spin: 1.0, recovery: 1.0, putting: 0.92),
+        rivals: {
+            "juno": (
+                up: [
+                    "Smile, Juno, you're losing live.",
+                    "That's the thumbnail. That one, right there.",
+                    "Your chart goes down, darling. Mine goes up.",
+                    "I didn't count. The internet did.",
+                    "Write it down: S, A, I, G, E.",
+                ],
+                down: [
+                    "Okay, nerds are in this year.",
+                    "We'll cut that part.",
+                    "She didn't even look at the hole. Rude.",
+                    "My comments are full of your swing now. Great.",
+                ],
+            ),
+            "crappy": (
+                up: [
+                    "Bless you. Wave to the people, Crappy.",
+                    "You're trending. For falling over.",
+                    "I'd slow that down for the video, but it was slow.",
+                    "That's a clean win. You wouldn't know clean.",
+                    "Say something for the outtakes.",
+                ],
+                down: [
+                    "He ran at it. He RAN at it. And it went in.",
+                    "That got more views than my wedding dress video.",
+                    "I can't edit that out. There were witnesses.",
+                    "Fine. You're good television.",
+                ],
+            ),
+        },
         lines: (
             hello: [
                 "Camera's on, hair's on, let's go.",

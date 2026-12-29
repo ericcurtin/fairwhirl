@@ -194,6 +194,11 @@ pub enum Fact {
     Active {
         seconds: u32,
     },
+    /// A match against the computer: holes up at the end, or down.
+    Match {
+        up: i32,
+        holes: u32,
+    },
     /// `by_hole` holds the strokes in the order of the course, if all of it was played under one rule.
     Round {
         card: Card,
@@ -652,6 +657,19 @@ impl Progress {
             Fact::Active { seconds } => {
                 day.seconds += (*seconds).min(3600);
                 self.add(Metric::ActiveMinutes, (*seconds).min(3600) as f64 / 60.0);
+            }
+            Fact::Match { up, holes } => {
+                xp += (*holes).min(18) as u64
+                    * if *up > 0 {
+                        12
+                    } else if *up == 0 {
+                        6
+                    } else {
+                        3
+                    };
+                if *up > 0 {
+                    self.add(Metric::MatchWins, 1.0);
+                }
             }
             Fact::Struck { club, speed, at: scene } => gain.feats = self.bests.struck(scene, *club, *speed),
             Fact::Shot { shot, sure, contact, range, par, stroke, pin, before, at: scene } => {

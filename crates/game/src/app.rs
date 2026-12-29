@@ -82,6 +82,8 @@ pub struct Profile {
     pub rounds: u64,
     /// The last finished rounds, newest first.
     pub history: Vec<Past>,
+    /// Matches against each golfer.
+    pub duels: std::collections::BTreeMap<String, crate::play::rival::Tally>,
 }
 
 impl Profile {
@@ -435,8 +437,15 @@ pub struct Seat {
     pub golfer: String,
 }
 
+/// Somebody whom the computer plays: how well, from -2 to 1, and at which level.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bot {
+    pub form: f64,
+    pub level: u32,
+}
+
 /// What to play. Insert it, then go to [`Screen::Play`].
-#[derive(Resource, Clone, Debug)]
+#[derive(Resource, Clone, Debug, Default)]
 pub struct Plan {
     pub course: usize,
     /// First hole from 0, and how many.
@@ -446,6 +455,10 @@ pub struct Plan {
     /// Up to 4.
     pub players: Vec<Seat>,
     pub seed: u64,
+    /// Two play against each other, hole by hole.
+    pub duel: bool,
+    /// The golfer who plays against the only player.
+    pub rival: Option<(String, Bot)>,
 }
 
 /// One player's round so far.
@@ -483,6 +496,8 @@ pub struct Player {
     pub news: bool,
     /// What went into their book on this hole, for a game that ends before it is on the disk.
     pub facts: Vec<(Stamp, Fact)>,
+    /// The computer plays this one.
+    pub bot: Option<Bot>,
 }
 
 /// How often in a round.
@@ -503,6 +518,8 @@ pub struct Round {
     pub with_sensor: bool,
     /// The last one last.
     pub shots: Vec<LastShot>,
+    /// How the match in it ended, once it has.
+    pub ended: Option<crate::play::rival::Ended>,
 }
 
 impl Round {
@@ -660,6 +677,10 @@ pub struct Hud {
     /// The card of the lesson.
     pub lesson: Option<crate::play::lesson::Card>,
     pub over: Option<HoleEnd>,
+    /// The rival is about to hit.
+    pub watches: bool,
+    /// How the match stands.
+    pub duel: Option<crate::play::rival::Duel>,
     pub here: Here,
     /// A record is celebrated, with a banner as wide as an upright phone.
     pub feast: bool,
@@ -759,6 +780,8 @@ pub enum Act {
     Rule(PuttRule),
     /// Leave the round.
     Leave,
+    /// The match is decided: no more holes.
+    Enough,
     /// Pick up and take the stroke limit.
     PickUp,
     Mulligan,

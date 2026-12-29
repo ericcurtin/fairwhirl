@@ -117,6 +117,11 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
             // Who plays.
             let alone = [Seat { who: c.me.id, golfer: c.me.golfer.clone() }];
             let line = if c.desk.line.is_empty() { &alone[..] } else { &c.desk.line };
+            if c.desk.mode == Mode::Stroke && line.len() < 3 {
+                let (who, note) = c.desk.against(c.me, c.book);
+                p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(0.0) })
+                    .with_children(|p| next_one(p, t, &who, &note, Tap::Against(1)));
+            }
             let n = Node { padding: UiRect::axes(px(12), px(8)), min_height: px(60), border_radius: round(18.0), ..row(10.0) };
             pad(p, Style::Off, Node { flex_shrink: 0.0, ..n }, Tap::Go(Screen::Who), |p| {
                 let line = &line[..line.len().min(if practice { 1 } else { 4 })];
@@ -382,6 +387,10 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                             format!("From hole {} to {}", c.desk.hole + 1, last + 1)
                         };
                         pick(p, t, name, &note, Tap::Length(-1), Tap::Length(1));
+                    }
+                    if c.desk.mode == Mode::Stroke && line.len() < 3 {
+                        let (who, note) = c.desk.against(c.me, c.book);
+                        pick(p, t, &who, &note, Tap::Against(-1), Tap::Against(1));
                     }
                     let rule = c.me.settings.rule_with(c.me.settings.hits_real(c.desk.line.len())).putting;
                     pick(
@@ -924,6 +933,11 @@ fn marks(p: &mut Kids, c: &Ctx, feats: &[Feat]) {
     });
 }
 
+/// As much of a name as a headline has room for.
+fn first_name(s: &str) -> &str {
+    s.split(' ').next().unwrap_or(s)
+}
+
 pub fn hole_over(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let (Some(r), Some(o)) = (c.round, &c.hud.over) else { return };
@@ -959,6 +973,17 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
             if lesson {
                 text(p, t, "Well played!", 52.0, Face::Slant, hue(CORAL));
                 text(p, t, "That was all you need. The course is yours.", BODY, Face::Semi, hue(INK_SOFT));
+            }
+            if let Some(d) = c.hud.duel.filter(|_| r.players.len() == 2) {
+                // Who won the hole, and how the match stands.
+                let [a, b] = [0, 1].map(|i| r.players[i].card.holes.last().map_or(0, |h| h.score));
+                let head = match a.cmp(&b) {
+                    std::cmp::Ordering::Equal => "Halved".into(),
+                    o => format!("{} wins it", first_name(&r.players[usize::from(o.is_gt())].name)),
+                };
+                text(p, t, head, if t.small || t.tall { 36.0 } else { 44.0 }, Face::Slant, hue(if a < b { CORAL } else { INK }));
+                let words = r.ended.as_ref().map_or_else(|| d.words(), |e| e.words(first_name(&r.players[0].name)));
+                text(p, t, words, LEAD, Face::Heavy, hue(INK));
             }
             // In a group everybody has a line of their own below.
             if r.players.len() == 1 && !lesson {
@@ -1037,16 +1062,23 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 gain_line(p, t, None, &o.gain, r.players[r.turn].level);
             }
             p.spawn(row(10.0)).with_children(|p| {
-                button(p, t, Style::Light, Some(Icon::Replay), "Replay", Tap::Act(Act::Replay));
                 let last = r.players[0].card.holes.len() >= r.plan.holes;
+                let decided = !last && r.ended.is_some() && c.hud.duel.is_some();
+                if decided {
+                    // The rest of the holes is for the card alone.
+                    button(p, t, Style::Light, None, "Play on", Tap::Act(Act::Next));
+                } else {
+                    button(p, t, Style::Light, Some(Icon::Replay), "Replay", Tap::Act(Act::Replay));
+                }
                 let words = match r.plan.mode {
                     Mode::Practice | Mode::Range => "Play it again",
-                    _ if last => "Finish",
+                    _ if last || decided => "Finish",
                     _ => "Next hole",
                 };
                 let n =
                     Node { min_height: px(t.touch(54.0)), flex_grow: 1.0, justify_content: JustifyContent::Center, ..row(10.0) };
-                let e = pad(p, Style::Main, n, Tap::Act(Act::Next), |p| {
+                let on = if decided { Act::Enough } else { Act::Next };
+                let e = pad(p, Style::Main, n, Tap::Act(on), |p| {
                     text(p, t, words, LEAD - 1.0, Face::Bold, Color::WHITE);
                     icon(p, t, Icon::Right, 20.0, Color::WHITE);
                 });
@@ -1108,11 +1140,19 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                 // Best score wins.
                 let best = r.players.iter().map(|x| x.card.total()).min().unwrap_or(0);
                 let first = r.players.iter().find(|x| x.card.total() == best).unwrap_or(&r.players[0]);
+                // In a match it is holes that count.
+                let first = r.ended.as_ref().map_or(first, |e| &r.players[usize::from(e.duel.up < 0 && r.players.len() > 1)]);
                 p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(16.0) }).with_children(|p| {
                     p.spawn(row(14.0)).with_children(|p| {
                         badge(p, c, &first.golfer, first.colour, if t.small || t.tall { 54.0 } else { 74.0 });
                         p.spawn(col(1.0)).with_children(|p| {
-                            let head = if r.players.len() > 1 { format!("{} wins", first.name) } else { first.name.clone() };
+                            let head = match &r.ended {
+                                Some(e) if e.duel.up == 0 => "Halved".into(),
+                                Some(e) if e.duel.up < 0 => format!("{} wins {}", first_name(&e.name), e.duel.result()),
+                                Some(e) => format!("{} wins {}", first_name(&r.players[0].name), e.duel.result()),
+                                None if r.players.len() > 1 => format!("{} wins", first.name),
+                                None => first.name.clone(),
+                            };
                             text(p, t, head, if t.small || t.tall { 26.0 } else { 34.0 }, Face::Slant, hue(INK));
                             text(
                                 p,

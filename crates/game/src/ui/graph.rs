@@ -367,7 +367,7 @@ fn plays(by: With, frame: f32) {
     crate::play::round(&mut app);
     app.world_mut().remove_resource::<Round>();
     let players = vec![Seat { who: app.world().resource::<Profile>().id, golfer: "saige".into() }];
-    app.insert_resource(Plan { course: 0, first: 0, holes, players, mode: Mode::Stroke, seed: 7 });
+    app.insert_resource(Plan { course: 0, first: 0, holes, players, mode: Mode::Stroke, seed: 7, ..default() });
     go(&mut app, Screen::Play);
     match by {
         With::Pad(with) => {
@@ -413,7 +413,7 @@ fn hole(mode: Mode, with: Scheme) -> App {
     let mut me = app.world_mut().resource_mut::<Profile>();
     me.settings.with = with;
     let players = vec![Seat { who: me.id, golfer: "saige".into() }];
-    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode, seed: 7 });
+    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode, seed: 7, ..default() });
     go(&mut app, Screen::Play);
     (0..2).for_each(|_| app.update());
     app
@@ -537,7 +537,7 @@ fn everybody_plays_their_own_way() {
     let players = vec![Seat { who: me, golfer: "saige".into() }, Seat { who, golfer }];
     go(&mut app, Screen::Home);
     (0..2).for_each(|_| app.update());
-    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode: Mode::Stroke, seed: 7 });
+    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode: Mode::Stroke, seed: 7, ..default() });
     go(&mut app, Screen::Play);
     (0..2).for_each(|_| app.update());
     wait(&mut app, Stage::Aim);
@@ -1107,7 +1107,7 @@ fn a_round_with_real_balls_is_carried_on_with() {
             crew.edit(&mut me, who).expect("the guest").settings.thumb = true;
             players.push(Seat { who, golfer: "saige".into() });
         }
-        app.insert_resource(Plan { course: 0, first: 0, holes: 3, players, mode: Mode::Stroke, seed: 7 });
+        app.insert_resource(Plan { course: 0, first: 0, holes: 3, players, mode: Mode::Stroke, seed: 7, ..default() });
         go(&mut app, Screen::Play);
         (0..2).for_each(|_| app.update());
         wait(&mut app, Stage::Aim);
@@ -1185,7 +1185,7 @@ fn a_round_that_ended_on_the_green_goes_on_with_a_putt() {
     let mut app = started(&first);
     app.insert_resource(Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), taught: true, ..default() });
     let players = vec![Seat { who: 5, golfer: "juno".into() }];
-    app.insert_resource(Plan { course: 0, first: 2, holes: 3, players, mode: Mode::Stroke, seed: 7 });
+    app.insert_resource(Plan { course: 0, first: 2, holes: 3, players, mode: Mode::Stroke, seed: 7, ..default() });
     go(&mut app, Screen::Play);
     order(&mut app, "play");
     let putts =
@@ -1231,7 +1231,7 @@ fn a_round_survives_the_end_of_the_program_at_any_moment() {
     let me = app.world().resource::<Profile>().clone();
     let guest = app.world_mut().resource_mut::<Roster>().guest(&me, "saige");
     let players = vec![Seat { who: 5, golfer: "juno".into() }, Seat { who: guest, golfer: "saige".into() }];
-    app.insert_resource(Plan { course: 0, first: 16, holes, players, mode: Mode::Stroke, seed: 7 });
+    app.insert_resource(Plan { course: 0, first: 16, holes, players, mode: Mode::Stroke, seed: 7, ..default() });
     go(&mut app, Screen::Play);
     order(&mut app, "play");
     let at = |app: &App| *app.world().resource::<State<Screen>>().get();
@@ -1336,7 +1336,7 @@ fn whoever_hits_real_balls_has_auto_putt() {
     };
     let rules = |app: &mut App, line: &[u64], mode: Mode| {
         let players = line.iter().map(|who| Seat { who: *who, golfer: "juno".into() }).collect();
-        app.insert_resource(Plan { course: 0, first: 0, holes: 3, players, mode, seed: 7 });
+        app.insert_resource(Plan { course: 0, first: 0, holes: 3, players, mode, seed: 7, ..default() });
         go(app, Screen::Play);
         (0..2).for_each(|_| app.update());
         app.world().resource::<Round>().players.iter().map(|p| p.rule.putting).collect::<Vec<_>>()
@@ -1411,4 +1411,270 @@ fn whoever_hits_real_balls_has_auto_putt() {
         assert_eq!(rules(&mut app, &[5], Mode::Stroke), [want], "{kind:?}");
     }
     std::fs::remove_dir_all(&root).ok();
+}
+
+/// A match against the computer, from the first tee to the end of the round. With no rival, the same round alone.
+fn match_of(rival: Option<(&str, f64)>, holes: usize) -> (App, f32) {
+    let mut app = table(UVec2::new(1280, 720));
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 60.0)))
+        .add_systems(PostUpdate, land);
+    crate::play::round(&mut app);
+    app.world_mut().remove_resource::<Round>();
+    app.insert_resource(Roster::default());
+    app.insert_resource(Profile { id: 5, name: "Eric".into(), golfer: "saige".into(), taught: true, ..default() });
+    let players = vec![Seat { who: 5, golfer: "saige".into() }];
+    let rival = rival.map(|(g, form)| (g.to_string(), crate::app::Bot { form, level: 10 }));
+    let duel = rival.is_some();
+    app.insert_resource(Plan { holes, players, seed: 7, duel, rival, ..default() });
+    go(&mut app, Screen::Play);
+    order(&mut app, "play");
+    let (mut frames, mut his, mut seen) = (0, 0, false);
+    while *app.world().resource::<State<Screen>>().get() != Screen::Results {
+        app.update();
+        frames += 1;
+        // The thoughts of the rival take real time, and a test runs faster than that.
+        if app.world().get_resource::<Round>().is_some_and(crate::play::rival::his) {
+            his += 1;
+            let (h, g) = (app.world().resource::<Hud>(), app.world().get_resource::<Game>());
+            let ball = g.is_some_and(|g| matches!(g.stage, Stage::Aim | Stage::Swing));
+            seen |= ball && h.watches;
+            assert!(!(h.watches && h.stage == Stage::Aim), "a meter for somebody else's shot");
+            std::thread::sleep(Duration::from_micros(300));
+        }
+        let hud = app.world().resource::<Hud>();
+        assert!(frames < 400_000, "still on hole {} after {} shots, {:?}", hud.hole, hud.strokes, hud.stage);
+    }
+    assert_eq!(seen, his > 0, "he was never seen at his ball");
+    (app, his as f32 / 60.0)
+}
+
+#[test]
+fn a_match_against_the_computer() {
+    let holes = 3;
+    let (app, his) = match_of(Some(("juno", 0.0)), holes);
+    let r = app.world().resource::<Round>();
+    let ended = r.ended.clone();
+    println!("{his:.0} s with him in {holes} holes, {ended:?}");
+    for p in &r.players {
+        println!("{}: {:?}", p.name, p.card.holes.iter().map(|h| h.score).collect::<Vec<_>>());
+    }
+    let me = app.world().resource::<Profile>();
+    assert_eq!((me.id, me.guest), (5, false), "the menus belong to whoever plays");
+    // Nothing of his is in my book, and he is gone.
+    let (alone, _) = match_of(None, holes);
+    let same = alone.world().resource::<Profile>();
+    for m in [Metric::Holes, Metric::Swings, Metric::PuttsHoled, Metric::GoodStrikes] {
+        assert_eq!(me.progress.value(m), same.progress.value(m), "{m:?}");
+    }
+    assert_eq!(me.progress.bests, same.progress.bests);
+    assert!(app.world().resource::<Roster>().others.is_empty());
+    // It is written down once.
+    let t = me.duels["juno"];
+    assert_eq!(t.won + t.lost + t.halved, 1);
+    let up = ended.expect("it is decided").duel.up;
+    assert_eq!((t.won == 1, me.progress.value(Metric::MatchWins) == 1.0), (up > 0, up > 0));
+    assert!(his < 25.0 * holes as f32, "he takes {his:.0} s in {holes} holes");
+}
+
+/// The same seed, the same shots, whatever the others do; and he gets every ball in, on every hole.
+#[test]
+fn the_rival_knows_nothing_of_the_others() {
+    use crate::play::rival::Look;
+    let c = &fairwhirl_content::courses()[0];
+    let golfers = fairwhirl_content::golfers();
+    std::thread::scope(|s| {
+        for (i, h) in c.holes.iter().enumerate() {
+            let golfers = &golfers;
+            s.spawn(move || {
+                let map = std::sync::Arc::new(fairwhirl_content::HoleMap::new(h, fairwhirl_content::hole_seed(c, i), 1));
+                for (k, g) in golfers.iter().enumerate() {
+                    let look = Look {
+                        play: fairwhirl_core::round::HolePlay::new(map.facts()),
+                        map: map.clone(),
+                        bag: fairwhirl_content::bot::Bag::new(g.skill(10)),
+                        form: [-2.0, 0.0, 1.0][(i + k) % 3],
+                        air: default(),
+                        turf: default(),
+                        rule: fairwhirl_core::round::PuttRule { putting: Putting::OnScreen, ..default() },
+                        hole: i,
+                    };
+                    let mut now = look.clone();
+                    let mut n = 0;
+                    while now.play.finished.is_none() {
+                        let (a, b) = (now.shots(7), now.shots(7));
+                        let last = a.last().expect("a shot").after.clone();
+                        assert_eq!(last, b.last().expect("a shot").after, "hole {} with {}", i + 1, g.id);
+                        now.play = last;
+                        n += 1;
+                        assert!(n < 20, "{} never gets in on hole {}", g.id, i + 1);
+                    }
+                }
+            });
+        }
+    });
+}
+
+/// The game ends in the middle of a match. It goes on with the same rival, the same score and the shots he would have had.
+#[test]
+fn a_match_goes_on_after_the_game_ended() {
+    let root = std::env::temp_dir().join(format!("fairwhirl-match-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let (first, second) = (root.join("a"), root.join("b"));
+    let mut app = started(&first);
+    app.insert_resource(Profile { id: 5, name: "Eric".into(), golfer: "juno".into(), taught: true, ..default() });
+    let players = vec![Seat { who: 5, golfer: "juno".into() }];
+    let rival = Some(("saige".to_string(), crate::app::Bot { form: 0.5, level: 10 }));
+    app.insert_resource(Plan { first: 3, holes: 3, players, seed: 7, duel: true, rival, ..default() });
+    go(&mut app, Screen::Play);
+    order(&mut app, "play");
+    let state = |app: &App| {
+        let r = app.world().resource::<Round>();
+        let of = |p: &crate::app::Player| (p.name.clone(), p.card.clone(), p.bot);
+        (r.hole, r.players.iter().map(of).collect::<Vec<_>>(), crate::play::rival::Duel::of(r))
+    };
+    // On the second hole, once both have hit.
+    let there = |app: &App| {
+        let r = app.world().resource::<Round>();
+        let g = app.world().get_resource::<Game>();
+        r.hole == 4 && r.turn == 0 && g.is_some_and(|g| g.stage == Stage::Aim && g.plays.iter().all(|p| p.strokes > 0))
+    };
+    let mut n = 0;
+    while !there(&app) {
+        app.update();
+        std::thread::sleep(Duration::from_micros(200));
+        n += 1;
+        assert!(n < 60_000, "never came there");
+    }
+    app.update();
+    written(&app, &first);
+    copy(&first, &second);
+    let was = (state(&app), app.world().resource::<Game>().plays[1].clone());
+    let end = |app: &mut App| {
+        order(app, "play");
+        for _ in 0..200_000 {
+            if *app.world().resource::<State<Screen>>().get() == Screen::Results {
+                let r = app.world().resource::<Round>();
+                return r.players[1].card.clone();
+            }
+            app.update();
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        panic!("the match never ended");
+    };
+    let whole = end(&mut app);
+    drop(app);
+    let mut app = started(&second);
+    // His name is nowhere among the players.
+    assert!(app.world().resource::<Roster>().others.is_empty());
+    order(&mut app, "go Carry on");
+    while app.world().get_resource::<Game>().is_none_or(|g| g.stage != Stage::Aim) {
+        app.update();
+    }
+    assert_eq!(state(&app), was.0);
+    let now = &app.world().resource::<Game>().plays[1];
+    assert_eq!((now.strokes, now.finished), (was.1.strokes, was.1.finished));
+    assert_eq!(end(&mut app), whole, "he plays the rest as he would have");
+    assert_eq!(
+        app.world().resource::<Profile>().duels["saige"].won
+            + app.world().resource::<Profile>().duels["saige"].lost
+            + app.world().resource::<Profile>().duels["saige"].halved,
+        1
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// A match that is decided with holes to play: it ends there, or the round goes on alone.
+#[test]
+fn a_match_that_is_decided_early() {
+    for finish in [true, false] {
+        let holes = 5;
+        let mut app = table(UVec2::new(1280, 720));
+        app.init_resource::<crate::pipes::Pipes>()
+            .init_resource::<crate::play::lesson::Lesson>()
+            .add_message::<crate::party::Cheer>()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 20.0)))
+            .add_systems(PostUpdate, land);
+        crate::play::round(&mut app);
+        app.world_mut().remove_resource::<Round>();
+        app.insert_resource(Roster::default());
+        app.insert_resource(Profile { id: 5, name: "Eric".into(), golfer: "saige".into(), taught: true, ..default() });
+        let players = vec![Seat { who: 5, golfer: "saige".into() }];
+        let rival = Some(("crappy".to_string(), crate::app::Bot { form: -2.0, level: 1 }));
+        app.insert_resource(Plan { holes, players, seed: 7, duel: true, rival, ..default() });
+        go(&mut app, Screen::Play);
+        // Three holes are won before: whoever wins this one, nobody catches up in the last.
+        app.update();
+        let won = |score| fairwhirl_core::round::HoleResult {
+            par: 4,
+            score,
+            putts: 2,
+            penalties: 0,
+            gir: false,
+            fairway: None,
+            putting: Putting::OnScreen,
+        };
+        let mut r = app.world_mut().resource_mut::<Round>();
+        (r.players[0].card.holes, r.players[1].card.holes) = (vec![won(4); 3], vec![won(6); 3]);
+        order(&mut app, "play");
+        let mut n = 0;
+        let mut until = |app: &mut App, there: &dyn Fn(&App) -> bool| {
+            while !there(app) {
+                app.update();
+                if app.world().get_resource::<Round>().is_some_and(crate::play::rival::his) {
+                    std::thread::sleep(Duration::from_micros(300));
+                }
+                n += 1;
+                assert!(n < 400_000, "never came there");
+            }
+        };
+        let card = |app: &App| app.world().resource::<Round>().players[0].card.holes.len();
+        until(&mut app, &|app| {
+            let over = app.world().get_resource::<Game>().is_some_and(|g| g.stage == Stage::HoleOver);
+            over && app.world().resource::<Round>().ended.is_some()
+        });
+        let played = card(&app);
+        assert!(played < holes, "decided on the last hole: this shows nothing");
+        println!("decided after {played} of {holes}: {:?}", app.world().resource::<Round>().ended);
+        let kept = app
+            .world_mut()
+            .run_system_cached(|r: Res<Round>, g: Res<Game>, o: Res<Order>, b: Res<Book>| Kept::of(&r, &g, &o, &b, |_| None, &[]))
+            .expect("a system");
+        order(&mut app, "play off");
+        (0..60).for_each(|_| app.update());
+        app.world_mut().write_message(if finish { Act::Enough } else { Act::Next });
+        app.update();
+        if !finish {
+            order(&mut app, "play");
+        }
+        until(&mut app, &|app| *app.world().resource::<State<Screen>>().get() == Screen::Results);
+        let r = app.world().resource::<Round>();
+        let me = app.world().resource::<Profile>();
+        assert_eq!((card(&app), r.players.len()), if finish { (played, 2) } else { (holes, 1) });
+        assert_eq!((me.id, me.duels["crappy"].won, me.history.len()), (5, 1, 1), "won once, one round in the book");
+        // Once more is a whole match again, against somebody who knows by now how the player plays.
+        let id = r.id;
+        // The page takes no press at once.
+        (0..45).for_each(|_| app.update());
+        app.world_mut().write_message(Tapped(Tap::Again));
+        (0..4).for_each(|_| app.update());
+        assert_ne!(app.world().resource::<Round>().id, id, "no new round");
+        let r = app.world().resource::<Round>();
+        assert_eq!((r.plan.holes, r.players.len(), card(&app)), (holes, 2, 0));
+        assert!(crate::play::rival::Duel::of(r).is_some(), "the two of them, and no match");
+        let form = r.players[1].bot.expect("the computer plays him").form;
+        assert!(form > -2.0, "as weak as before: {form}");
+        // The game ended while that card was up: the round goes on alone, and the match counts once.
+        go(&mut app, Screen::Title);
+        app.update();
+        let plan = kept.plan(app.world().resource::<Book>()).expect("a round to go on with");
+        app.insert_resource(plan);
+        app.insert_resource(crate::play::kept::Resume(std::sync::Arc::new(kept)));
+        go(&mut app, Screen::Play);
+        (0..2).for_each(|_| app.update());
+        let r = app.world().resource::<Round>();
+        assert_eq!((r.players.len(), card(&app), r.plan.duel, r.ended.is_some()), (1, played, false, true));
+    }
 }

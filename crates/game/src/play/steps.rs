@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::kept::{Resume, Unfinished};
+use super::rival::{self, Asked, Duel, Ended};
 use super::*;
 use crate::app::{Conditions, Here, PREVIEWS, Past, ROUNDS_KEPT};
 use crate::camera::{Eye, Front};
@@ -30,7 +31,7 @@ pub fn begin(
     monitor: Res<Monitor>,
     resume: Option<Res<Resume>>,
     waiting: Option<ResMut<crate::ui::Waiting>>,
-    mut toasts: MessageWriter<Toast>,
+    (mut toasts, book): (MessageWriter<Toast>, Res<Book>),
     mut count: Local<u64>,
 ) {
     let Some(plan) = plan else { return };
@@ -64,6 +65,7 @@ pub fn begin(
             hole: k.hole,
             with_sensor,
             shots: vec![],
+            ended: k.ended.clone(),
             plan: plan.clone(),
         });
         commands.remove_resource::<Game>();
@@ -93,10 +95,16 @@ pub fn begin(
             help: None,
             news: false,
             facts: vec![],
+            bot: None,
             view: p.settings.camera,
             real,
             rule: p.settings.rule_with(monitor.kind != SensorKind::Off && real),
         });
+    }
+    if let Some((golfer, bot)) = plan.rival.as_ref().filter(|_| rival::fits(&plan))
+        && let Some(me) = players.first()
+    {
+        players.push(sit_down(golfer, *bot, me, &book, &profile, &mut roster));
     }
     let Some(first) = players.first().map(|p| p.who) else { return };
     roster.turn_to(&mut profile, first);
@@ -118,11 +126,41 @@ pub fn begin(
         hole: plan.first,
         with_sensor,
         shots: vec![],
+        ended: None,
         plan: plan.clone(),
     });
     commands.remove_resource::<Game>();
     commands.insert_resource(order(&plan, plan.first));
     commands.insert_resource(Hud::default());
+}
+
+/// The rival takes his place, like a guest.
+fn sit_down(golfer: &str, bot: crate::app::Bot, me: &Player, book: &Book, profile: &Profile, roster: &mut Roster) -> Player {
+    let g = book.golfer(golfer);
+    let colour = (me.colour + 1) % crate::app::CREW.len() as u8;
+    roster.others.retain(|p| p.id != rival::ID);
+    let mut o =
+        Profile { id: rival::ID, name: g.name.clone(), golfer: g.id.clone(), colour, guest: true, taught: true, ..default() };
+    o.settings.own(&profile.settings);
+    (o.settings.left_handed, o.settings.rule.tees) = (false, me.tees);
+    let level = o.progress.level_bar();
+    roster.others.push(o);
+    Player {
+        who: rival::ID,
+        name: g.name.clone(),
+        colour,
+        golfer: g.id.clone(),
+        card: Card::default(),
+        number: 1,
+        gain: Gain::default(),
+        level,
+        rules: vec![],
+        felt: default(),
+        facts: vec![],
+        real: false,
+        bot: Some(bot),
+        ..me.clone()
+    }
 }
 
 pub fn leave(
@@ -145,6 +183,8 @@ pub fn leave(
     if let Some(id) = round.and_then(|r| r.players.iter().map(|p| p.who).find(named)) {
         roster.turn_to(&mut profile, id);
     }
+    // The rival goes home.
+    roster.others.retain(|p| p.id != rival::ID);
     commands.remove_resource::<Game>();
     commands.insert_resource(Hud::default());
 }
@@ -251,13 +291,18 @@ fn make_game(
         |who: Option<&Profile>| (who.and_then(|o| o.progress.pace).unwrap_or(USUAL_PACE), profile.settings.conditions.lies);
     let owners = round.players.iter().map(|p| (p, roster.find(profile, p.who)));
     let measured: Vec<_> = owners.clone().map(|(p, who)| (round.with_sensor && p.real).then(|| real(who))).collect();
-    let skills: Vec<_> =
-        owners.map(|(p, who)| book.golfer(&p.golfer).skill(who.map_or(1, |o| o.progress.golfer_level(&p.golfer)))).collect();
+    let skills: Vec<_> = owners
+        .map(|(p, who)| {
+            book.golfer(&p.golfer).skill(p.bot.map_or_else(|| who.map_or(1, |o| o.progress.golfer_level(&p.golfer)), |b| b.level))
+        })
+        .collect();
     let wind = DVec2::new(loaded.order.wind.x as f64, loaded.order.wind.y as f64);
     let hit: u32 = balls.iter().flatten().map(|b| b.0.strokes).sum();
     let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5 + hit as u64 * 100_003);
     let tees: Vec<_> = round.players.iter().map(|p| p.tees).collect();
     let air = Air::at(course.altitude, course.celsius, wind);
+    // Whoever won a hole last hits first.
+    let first = rival::honour(round);
     // One day for everybody.
     let conditions = round.with_sensor.then_some(profile.settings.conditions);
     AsyncComputeTaskPool::get().spawn(async move {
@@ -266,6 +311,7 @@ fn make_game(
             None => Bag::new(skill),
         });
         let mut game = Game::new(map, bags.collect(), &tees, air, rng);
+        game.first = first;
         if let Some(balls) = balls {
             game.go_on(balls);
         }
@@ -314,6 +360,10 @@ impl Game {
             line: None,
             over: None,
             rng,
+            rival: default(),
+            fixed: None,
+            hurry: false,
+            first: 0,
             view: 0,
             again: false,
             kept: false,
@@ -441,6 +491,7 @@ impl Game {
         self.line = None;
         self.cheer = None;
         self.pending = None;
+        (self.fixed, self.hurry) = (None, false);
         self.gesture.cancel();
         self.intent = Intent::default();
         (self.kind, self.far, self.preview) = (ShotKind::Full, 0.0, None);
@@ -455,6 +506,9 @@ impl Game {
         if let Some(p) = known {
             (self.club, self.heading) = (p.club, p.heading);
             self.advice = Some(p);
+        } else if rival::his(round) {
+            // He has his own plan, and nobody else needs one now.
+            self.thinking = None;
         } else if self.club != Club::Putter {
             let (map, bag, air, full) = (self.map.clone(), self.bag(turn).clone(), self.air, round.real());
             let pace = pace(round.players[turn].who).filter(|p| full && (p - bag.skill.strength).abs() > 0.015);
@@ -555,6 +609,9 @@ pub fn acts(
         }
         return;
     };
+    // Nobody plays for the rival.
+    let own = |a: &Act| matches!(a, Act::Next | Act::Pause | Act::Resume | Act::Leave | Act::Rule(_) | Act::Help | Act::View);
+    let acts = acts.into_iter().filter(|a| own(a) || !rival::his(&round) || g.stage == Stage::HoleOver).collect::<Vec<_>>();
     for a in acts {
         let aiming = g.stage == Stage::Aim;
         match a {
@@ -648,6 +705,21 @@ pub fn acts(
                 } else {
                     g.heading = bot::heading(g.play(round.turn).ball, g.map.pin);
                 }
+            }
+            Act::Next if rival::his(&round) && matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight) => g.hurry = true,
+            Act::Enough if g.stage == Stage::HoleOver && round.ended.is_some() => {
+                // The card ends here.
+                let me = &round.players[0];
+                let (card, golfer) = (me.card.clone(), me.golfer.clone());
+                if profile.id == me.who && !profile.guest && card.holes.len() < round.plan.holes {
+                    // Not a whole round, but how somebody plays is seen in it, too.
+                    let course = book.courses[round.plan.course].id.clone();
+                    let past = Past { day: crate::app::today(), course, golfer, card, sensor: round.with_sensor, help: me.help };
+                    profile.history.insert(0, past);
+                    profile.history.truncate(ROUNDS_KEPT);
+                }
+                round.plan.holes = round.players[0].card.holes.len();
+                g.clock = 999.0;
             }
             Act::Next => match g.stage {
                 Stage::Flyover => g.clock = 99.0,
@@ -927,12 +999,20 @@ pub fn advance(
     if hud.paused {
         return;
     }
+    macro_rules! desk {
+        () => {
+            Desk { profile: &mut profile, roster: &roster, book: &book, toasts: &mut toasts, cheers: &mut cheers }
+        };
+    }
     let dt = time.delta_secs();
     g.clock += dt;
     let turn = round.turn;
     match g.stage {
         Stage::Flyover => {
             let long = if profile.settings.calm { 2.5 } else { 7.5 };
+            if g.clock > long && !g.again && !rivals_turn(&mut g, &mut round, &mut desk!()) {
+                return;
+            }
             let pace = |who| roster.find(&profile, who).and_then(|o| o.progress.pace);
             if g.clock > long && std::mem::take(&mut g.again) {
                 // Seen again: club and line are as they were.
@@ -940,6 +1020,11 @@ pub fn advance(
             } else if g.clock > long || round.plan.mode == Mode::Lesson {
                 g.next_shot(&mut round, pace, &mut moments);
             }
+        }
+        // The rival stands there for a moment, and hits it.
+        Stage::Aim if rival::his(&round) && (g.clock > 0.9 || g.hurry) => {
+            let style = book.golfer(&round.players[turn].golfer).style;
+            g.hits(turn, style);
         }
         Stage::Swing => {
             if let Motion::Down(left, power) = g.motion {
@@ -956,6 +1041,9 @@ pub fn advance(
         Stage::Flight => {
             if let Motion::Through(t, p) = g.motion {
                 g.motion = Motion::Through(t + dt, p);
+            }
+            if g.hurry {
+                g.finish_flight();
             }
             let done = g.live.as_ref().is_none_or(|l| l.sim.ball.phase.done());
             if done {
@@ -976,7 +1064,16 @@ pub fn advance(
                 let feats = finish(&mut g, &mut round, &mut desk);
                 desk.cheer(&mut g, &round, &feats, &mut moments);
             }
-            let wait: f32 = if round.bare() {
+            let wait: f32 = if rival::his(&round) {
+                // A look at him only when it was worth one.
+                if g.hurry {
+                    0.3
+                } else if matches!(g.feeling, Feeling::Thrilled | Feeling::Furious) {
+                    3.0
+                } else {
+                    0.95
+                }
+            } else if round.bare() {
                 crate::eyes::stay(&g, &round)
             } else if g.plays[turn].finished.is_some() {
                 2.4
@@ -992,11 +1089,18 @@ pub fn advance(
                 if range {
                     g.range_ball(&mut round, &mut moments);
                 } else if g.plays.iter().all(|p| p.finished.is_some()) {
-                    hole_over(&mut g, &round, &mut moments);
+                    // What was won goes into the book of whoever plays, not into the rival's.
+                    if let Some(i) = rival::seat(&round) {
+                        roster.turn_to(&mut profile, round.players[1 - i].who);
+                    }
+                    hole_over(&mut g, &mut round, &mut desk!(), &mut moments);
                 } else {
                     let step = lesson.as_ref().filter(|_| round.plan.mode == Mode::Lesson).map(|l| l.step());
                     if let Some(step) = step {
                         g.lesson_ball(step);
+                    }
+                    if !rivals_turn(&mut g, &mut round, &mut desk!()) {
+                        return;
                     }
                     let pace = |who| roster.find(&profile, who).and_then(|o| o.progress.pace);
                     g.next_shot(&mut round, pace, &mut moments);
@@ -1011,7 +1115,7 @@ pub fn advance(
                 g.motion = Motion::Feel(f, t + dt);
             }
             // The last card waits for whoever reads it: the results come where a finger may be on its way to it.
-            let last = round.players[0].card.holes.len() >= round.plan.holes;
+            let last = round.players[0].card.holes.len() >= round.plan.holes || round.ended.is_some() && round.players.len() > 1;
             let wait = match (round.with_sensor, last) {
                 (true, _) => 9.0,
                 (_, true) => 90.0,
@@ -1059,8 +1163,12 @@ impl Desk<'_, '_> {
         Scene { course, hole: round.hole as u32, rule: round.rule_of(round.turn), sensor, counts, help }
     }
     fn add(&mut self, round: &mut Round, fact: &Fact) -> Gain {
-        let group = round.players.len() > 1;
+        let group = round.players.iter().filter(|p| p.bot.is_none()).count() > 1;
         let turn = round.turn;
+        // Nobody keeps a book for the rival.
+        if round.players[turn].bot.is_some() {
+            return Gain::default();
+        }
         Ledger { profile: self.profile, book: self.book, player: &mut round.players[turn], group }.add(fact, self.toasts)
     }
     /// Celebrates in the same moment the marks are certain.
@@ -1101,6 +1209,10 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     });
     let sit = g.situation(round, desk.profile);
     let (launch, contact, measured) = match reading {
+        None if g.fixed.is_some() => {
+            let (l, c) = g.fixed.take().unwrap_or_default();
+            (l, c, None)
+        }
         // As measured. Only the lie takes its fixed share.
         Some(r) => (g.lies.play(r.launch, sit.lie), real_contact(&r), Some(r)),
         None => {
@@ -1127,6 +1239,11 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     }
     if let Some(l) = &mut g.live {
         l.said = said;
+        l.brief = rival::his(round);
+    }
+    if rival::his(round) {
+        // Nobody wants to know how he pulled.
+        g.last = None;
     }
     if round.plan.mode != Mode::Lesson {
         // The ball's speed is certain at once.
@@ -1185,6 +1302,11 @@ pub fn fly(game: Option<ResMut<Game>>, hud: Res<Hud>, time: Res<Time>, mut momen
         dt -= used;
     }
     l.spare += (dt * l.pace()) as f64;
+    // Of a rival's long shot the strike is seen, and where it comes down.
+    let soon = l.land_time - 1.7;
+    if l.brief && l.sim.time > 1.3 && l.sim.time < soon {
+        l.spare = l.spare.max(soon - l.sim.time);
+    }
     // At the step of its time, whatever the length of the frame.
     let until = l.sim.time + l.spare;
     let mut pushes = g.pushes.drain(..).map(|p| (until - p.ago, p.way)).peekable();
@@ -1355,7 +1477,62 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
     feats
 }
 
-fn hole_over(g: &mut Game, round: &Round, moments: &mut MessageWriter<Moment>) {
+/// The rival plays what is only told, until it is somebody else's turn or one of his shots is worth a look. False while he
+/// thinks.
+fn rivals_turn(g: &mut Game, round: &mut Round, desk: &mut Desk) -> bool {
+    loop {
+        match g.ask(round) {
+            Asked::No | Asked::Plays => return true,
+            Asked::Waits => return false,
+            Asked::Told(words, over) => {
+                desk.toasts.write(Toast { kind: ToastKind::Note, title: words, text: String::new() });
+                if over {
+                    let he = rival::seat(round).unwrap_or_default();
+                    let turn = std::mem::replace(&mut round.turn, he);
+                    finish(g, round, desk);
+                    round.turn = turn;
+                }
+                if g.plays.iter().all(|p| p.finished.is_some()) {
+                    // The card comes in the next frame.
+                    return false;
+                }
+            }
+        }
+    }
+}
+
+/// The match is settled: into the book of whoever plays against the computer, and only once.
+fn settle_match(round: &mut Round, desk: &mut Desk) {
+    let Some(duel) = Duel::of(round).filter(|d| d.over && round.ended.is_none()) else { return };
+    let (me, other) = (round.players[0].who, &round.players[1]);
+    round.ended = Some(Ended { duel, holes: round.plan.holes, name: other.name.clone(), golfer: other.golfer.clone() });
+    let golfer = other.golfer.clone();
+    if other.bot.is_none() || desk.profile.id != me || desk.profile.guest {
+        return;
+    }
+    desk.profile.duels.entry(golfer).or_default().add(duel.up);
+    let turn = std::mem::replace(&mut round.turn, 0);
+    desk.add(round, &Fact::Match { up: duel.up, holes: round.plan.holes as u32 });
+    round.turn = turn;
+}
+
+fn hole_over(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut MessageWriter<Moment>) {
+    if let Some(i) = rival::seat(round) {
+        // The card is about whoever plays, and so is the picture.
+        round.turn = 1 - i;
+        g.whose = round.turn;
+        let (me, he) = (g.plays[1 - i].score(), g.plays[i].score());
+        let f = match he.cmp(&me) {
+            std::cmp::Ordering::Greater => Feeling::Pleased,
+            std::cmp::Ordering::Equal => Feeling::Calm,
+            std::cmp::Ordering::Less => Feeling::Cross,
+        };
+        if !matches!(g.feeling, Feeling::Record) {
+            (g.feeling, g.way) = (f, 0);
+            g.motion = Motion::Feel(f, 0.0);
+        }
+    }
+    settle_match(round, desk);
     let p = g.play(round.turn);
     let given = match p.finished {
         Some(Outcome::Conceded(n)) => Some(n),
@@ -1373,6 +1550,11 @@ fn hole_over(g: &mut Game, round: &Round, moments: &mut MessageWriter<Moment>) {
 
 fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, book: &Book, next: &mut NextState<Screen>) {
     round.players.iter_mut().for_each(|p| (p.news, p.facts) = (false, vec![]));
+    // Decided, and the round goes on: the rival is not needed for that.
+    if round.ended.is_some() && round.players[0].card.holes.len() < round.plan.holes {
+        round.players.retain(|p| p.bot.is_none());
+        round.plan.duel = false;
+    }
     let course = &book.courses[round.plan.course];
     let played = round.players[0].card.holes.len();
     if played < round.plan.holes {
@@ -1448,7 +1630,9 @@ pub fn report(
     let play = g.play(round.turn);
     let h = &mut *hud;
     let came = !matches!(h.stage, Stage::Aim | Stage::Swing);
-    (h.stage, h.typed) = (g.stage, pads.typed);
+    // While the rival stands at his ball there is nothing to pull and nothing to choose, only to skip.
+    h.watches = rival::his(&round) && matches!(g.stage, Stage::Aim | Stage::Swing);
+    (h.stage, h.typed) = (if h.watches { Stage::Flyover } else { g.stage }, pads.typed);
     h.length = g.map.length_from(round.players[round.turn].tees as usize);
     h.to_pin = match &g.live {
         Some(l) => DVec2::new(l.sim.ball.pos.x, l.sim.ball.pos.z).distance(g.map.pin),
@@ -1457,6 +1641,8 @@ pub fn report(
     h.rise = g.map.height(g.map.pin.x, g.map.pin.y) - play.ball.y;
     (h.strokes, h.finished) = (play.score(), play.finished.is_some());
     h.to_par = round.players[round.turn].card.to_par();
+    // Seen by whoever is named beside it.
+    h.duel = Duel::of(&round).map(|d| if round.turn == 1 { Duel { up: -d.up, ..d } } else { d });
     h.lie_keeps = if round.real() { g.lies.keeps(play.lie).0 } else { play.lie.feel().speed };
     h.wind = g.air.wind.length();
     h.wind_turn = g.air.wind.x.atan2(-g.air.wind.y) - g.heading;
@@ -1576,13 +1762,17 @@ pub fn report(
         return;
     }
     for m in moments.read() {
-        if let Some((who, line)) = says(m, &g, &round, golfer, talk.0 + 1) {
+        let match_words = matches!(m, Moment::HoleOver { .. }).then(|| rival::words(&round, &book)).flatten();
+        // Of the rival's own round only the worst is heard.
+        let quiet = rival::his(&round) && !matches!(m, Moment::Rest { feeling: Feeling::Furious, .. });
+        let own = || says(m, &g, &round, golfer, talk.0 + 1).filter(|_| !quiet);
+        if let Some((who, line)) = match_words.or_else(own) {
             talk.0 += 1;
             h.speech = Some((who.into(), line.into()));
             talk.1 = 3.6;
         }
     }
-    if g.stage == Stage::Aim && play.strokes == 0 && g.clock < 6.0 && h.speech.is_none() && talk.1 < -1.0 {
+    if g.stage == Stage::Aim && play.strokes == 0 && g.clock < 6.0 && h.speech.is_none() && talk.1 < -1.0 && !rival::his(&round) {
         let me = &round.players[round.turn];
         let (played, so_far) = (me.card.holes.len(), me.card.total());
         let same = me.whole && me.rules.iter().all(|r| *r == rule_key(round.rule_of(round.turn)));
@@ -1654,7 +1844,7 @@ pub mod tests {
             b.courses.entry(id).or_default().holes.entry(0).or_default().drive = Some(d);
         }
         let seat = Seat { who: 5, golfer: "juno".into() };
-        let plan = Plan { course: 0, first: 0, holes: 18, players: vec![seat], mode: Mode::Stroke, seed: 7 };
+        let plan = Plan { course: 0, first: 0, holes: 18, players: vec![seat], mode: Mode::Stroke, seed: 7, ..default() };
         let player = Player {
             who: 5,
             name: "Eric".into(),
@@ -1675,8 +1865,18 @@ pub mod tests {
             help: None,
             news: false,
             facts: vec![],
+            bot: None,
         };
-        app.insert_resource(Round { id: 1, players: vec![player], turn: 0, hole: 0, with_sensor: sensor, shots: vec![], plan });
+        app.insert_resource(Round {
+            id: 1,
+            players: vec![player],
+            turn: 0,
+            hole: 0,
+            with_sensor: sensor,
+            shots: vec![],
+            ended: None,
+            plan,
+        });
         let map = Arc::new(HoleMap::new(&book.courses[0].holes[0], 3, 0));
         let bag = Bag::new(book.golfers[0].skill(1));
         let mut g = Game::new(map, vec![bag], &[Tees::Back], Air::default(), Rng::new(3));

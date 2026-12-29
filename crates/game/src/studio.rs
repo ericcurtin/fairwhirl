@@ -5,7 +5,7 @@
 //! One command per line or between `;`. `#` starts a comment.
 //!
 //! ```text
-//! play hole=1 holes=2 golfer=saige rule=none seed=7 mode=stroke
+//! play hole=1 holes=2 golfer=saige rule=none seed=7 mode=stroke rival=juno form=0.5
 //! screen home | wait 2 | until aim | next | view | grid | suggest | replay
 //! club 1 | aim -3 | shape 0.5 0.2
 //! swing 0.95 line=2 tempo=0.1 hold=0.7 | best | twist 0.6 -1
@@ -808,6 +808,11 @@ fn run(
                 },
                 players,
                 seed: knum("seed").map_or(7, |s| s as u64),
+                duel: key("rival").is_some(),
+                rival: key("rival").map(|g| {
+                    let fit = crate::play::rival::fit(&profile, g, false).0;
+                    (g.to_string(), knum("form").map_or(fit, |form| crate::app::Bot { form, ..fit }))
+                }),
             });
             next.set(Screen::Play);
             reel.settle = 3;
