@@ -267,7 +267,7 @@ fn guess(shot: &Shot, g: &Game, turn: usize, pace: Option<f64>, asked: bool) -> 
 /// the last ball is still on its way, so nobody has to wait for the game.
 fn ready(g: Option<&Game>, r: &Round) -> (bool, Club, bool) {
     let played = r.players[0].card.holes.len();
-    let more = |now: usize| r.plan.mode.free() || played + now < r.plan.holes;
+    let more = |now: usize| r.plan.mode.free() || played + now < r.plan.holes || now == 0 && !r.done();
     let Some(g) = g else { return (more(0), Club::Driver, false) };
     let at = |turn: usize, lie: Surface, club: Club| {
         let rule = r.players[turn].rule.putting;

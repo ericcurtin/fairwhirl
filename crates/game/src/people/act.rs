@@ -14,7 +14,7 @@ use super::{
 use crate::{
     app::{Book, Play, Profile, Round, Screen, Stage},
     director::Director,
-    play::{Feeling, Game, Moment, Motion},
+    play::{Feeling, Game, Moment, Motion, rival},
     quality::Quality,
     ui::{draw::Icon, kit::*},
     world::{Loaded, kit::Kit, sites::Yard},
@@ -441,6 +441,10 @@ pub fn felt(g: &Game, round: &Round, s: f32) -> f32 {
     if g.cheer.is_some() || g.feeling == Feeling::Record {
         return s;
     }
+    // At the card of a match the camera is there already.
+    if g.stage == Stage::HoleOver && rival::seat(round).is_some() {
+        return s;
+    }
     let putt = g.live.as_ref().is_none_or(|l| l.club == Club::Putter);
     (s - if putt && g.play(round.turn).finished.is_some() { 2.2 } else { HUSH }).max(0.0)
 }
@@ -488,6 +492,48 @@ pub fn praises(g: &Game, round: &Round, less: bool, left: bool) -> Option<(Vec3,
     }
     let [at, to, front] = beside(g, round, less, left)?;
     Some((at + to * 1.60 - front * 0.35, (front - to * 0.35).normalize_or(Vec3::Z)))
+}
+
+/// Metres between two who have played a hole against each other.
+pub const APART: f32 = 1.20;
+
+/// The other one of a match, who comes over when a hole is done, in the place of the caddie.
+pub struct Other {
+    pub who: usize,
+    /// Where they stand, and the way to the camera.
+    pub at: Vec3,
+    pub front: Vec3,
+    /// Seconds since the card came.
+    pub since: f32,
+    /// Less when they won the hole.
+    pub ours: std::cmp::Ordering,
+    /// Seconds since two hands began to meet, after the last hole.
+    pub meets: Option<f32>,
+}
+
+pub fn other(g: &Game, round: &Round, less: bool, left: bool) -> Option<Other> {
+    let who = rival::seat(round).filter(|i| g.stage == Stage::HoleOver && *i != round.turn)?;
+    let [at, to, front] = beside(g, round, less, left)?;
+    let ours = g.plays.get(who)?.score().cmp(&g.play(round.turn).score());
+    let meets = round.ended.is_some().then_some(g.clock - 0.5);
+    Some(Other { who, at: at + to * APART - front * 0.10, front, since: g.clock, ours, meets })
+}
+
+/// What they do there, how fast, and how far from `front` they have to be turned so that it is seen from there.
+pub fn answers(style: SwingStyle, o: &Other, n: u32) -> (Pose, f32, f32) {
+    let (s, turn) = (o.since, std::f32::consts::FRAC_PI_2);
+    match score::beaten(style).filter(|_| o.ours.is_gt()) {
+        // Written for a camera behind the ball.
+        Some(x) if s < x.long => {
+            let (p, rate) = x.at(style, s, &hold_club());
+            (p, rate, turn)
+        }
+        _ if o.ours.is_lt() => {
+            let (p, rate) = (feel(style, Feeling::Pleased, s, n), super::moves::settle(s));
+            (p, rate, 0.0)
+        }
+        _ => (little(style, Feeling::Calm, s), super::moves::settle(s), 0.0),
+    }
 }
 
 /// How long to stay with a golfer after a shot. Any press goes on.
@@ -554,7 +600,7 @@ pub fn scene(
     ground: impl Fn(Vec3) -> f32,
 ) -> Option<(&'static score::Score, f32, Option<Vec3>)> {
     // The rival takes no time for that.
-    if crate::play::rival::his(round) {
+    if rival::his(round) {
         return None;
     }
     if let Some((s, u)) = cut::flight(style, g, round.turn, round.hole).filter(|_| !round.with_sensor) {
@@ -594,7 +640,7 @@ pub fn before(
     ball: Vec3,
     ground: impl Fn(Vec3) -> f32,
 ) -> Option<(Pose, Option<Spare>)> {
-    if crate::play::rival::his(round) {
+    if rival::his(round) {
         return None;
     }
     if g.stage != Stage::Aim || g.motion != Motion::Address || round.real() {

@@ -775,8 +775,14 @@ pub fn direct(
             let clear = d.kind == Kind::Card || d.kind == Kind::Rest && upright(d.aspect);
             Some(match &mut room {
                 Some(room) if clear => {
-                    let foot = stand(&g, round.turn, profile.is_some_and(|p| p.settings.left_handed)) + d.after;
-                    room.fit(v, foot, glad(d.tall), d.aspect.max(0.3), dt)
+                    let (left, calm) = profile.map_or((false, false), |p| (p.settings.left_handed, p.settings.calm));
+                    let foot = stand(&g, round.turn, left) + d.after;
+                    let mut body = glad(d.tall);
+                    if let Some(o) = act::other(&g, &round, calm, left) {
+                        let tall = book.golfer(&round.players[o.who].golfer).height as f32;
+                        body = Body { left: body.left + act::APART, high: body.high.max(glad(tall).high), ..body };
+                    }
+                    room.fit(v, foot, body, d.aspect.max(0.3), dt)
                 }
                 _ => v,
             })

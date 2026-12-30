@@ -1530,6 +1530,27 @@ fn run(
                 w.write_message(Moment::Rest { outcome: Outcome::InPlay, left: 1.0, feeling: f });
             });
         }
+        // The hole is done, with the ball of everybody in it: `scores 4 5`.
+        "scores" => {
+            let scores: Vec<u32> = words[1..].iter().filter_map(|w| w.parse().ok()).collect();
+            commands.queue(move |w: &mut World| {
+                w.resource_scope(|w, mut round: Mut<Round>| {
+                    let Some(mut g) = w.get_resource_mut::<Game>() else { return };
+                    let (pin, holes) = (g.map.pin, round.plan.holes);
+                    let place = glam::DVec3::new(pin.x, g.map.height(pin.x, pin.y), pin.y);
+                    for (i, n) in scores.iter().enumerate().take(g.plays.len()) {
+                        let p = &mut g.plays[i];
+                        p.ball = place;
+                        (p.lie, p.strokes, p.putts, p.finished) = (Surface::Green, *n, 2, Some(Outcome::Holed));
+                        let (r, own) = (p.result(Putting::OnScreen), &mut round.players[i]);
+                        if own.card.holes.len() < holes { own.card.holes.push(r) } else { own.extra.push(r) }
+                    }
+                    g.live = None;
+                    g.go(Stage::Rest);
+                    g.clock = 99.0;
+                });
+            });
+        }
         "quit" => {
             // The last pictures must reach the disk first.
             let late = reel.files.iter().any(|f| std::fs::metadata(f).is_ok_and(|m| m.len() > 0).not());

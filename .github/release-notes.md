@@ -41,7 +41,7 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Auto-putt with a launch monitor.** Whoever hits real balls now starts with auto-putt: the hole ends on the green and the putts are added by the distance to the hole. On the screen everybody still putts. Both can be changed for each player and stay as chosen.
 
-**Somebody to beat.** On the course page "Against nobody" changes to one of the other golfers: hole against hole, by your rules, about as strong as you are, with a few words between the two of you. Two players on one device can play against each other as well. It has not been measured on a phone yet.
+**Somebody to beat.** On the course page "Against nobody" changes to one of the other golfers: hole against hole, by your rules, about as strong as you are, with a few words between the two of you. After each hole your rival comes over and shows what they think of it, and after the last one you meet hands. Level at the end? A play-off: the next hole won wins the match. Two players on one device can play against each other as well. It has not been measured on a phone yet.
 
 **Rounds are kept.** If the game is closed in the middle of a round, also by the phone, the first page offers to carry on, ball for ball.
 

@@ -76,6 +76,7 @@ pub fn begin(
             shots: vec![],
             near: None,
             ended: k.ended.clone(),
+            agreed: false,
             log: default(),
             fitting: None,
             contest: None,
@@ -109,6 +110,7 @@ pub fn begin(
             news: false,
             facts: vec![],
             bot: None,
+            extra: vec![],
             view: p.settings.camera,
             real,
             rule: p.settings.rule_with(monitor.kind != SensorKind::Off && real),
@@ -146,6 +148,7 @@ pub fn begin(
         shots: vec![],
         near: None,
         ended: None,
+        agreed: false,
         log: default(),
         fitting: plan.fit.then_some(0),
         contest,
@@ -347,7 +350,9 @@ fn make_game(
         .collect();
     let wind = DVec2::new(loaded.order.wind.x as f64, loaded.order.wind.y as f64);
     let hit: u32 = balls.iter().flatten().map(|b| b.0.strokes).sum();
-    let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5 + hit as u64 * 100_003);
+    // The holes of a play-off come a second time, with other luck.
+    let again = round.players[0].beyond(round.plan.holes);
+    let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5 + hit as u64 * 100_003 + again as u64 * 7_000_003);
     let tees: Vec<_> = round.players.iter().map(|p| p.tees).collect();
     let air = Air::at(course.altitude, course.celsius, wind);
     let (turns, rank) = starts(round);
@@ -1063,6 +1068,10 @@ pub fn acts(
                 round.plan.holes = round.players[0].card.holes.len();
                 g.clock = 999.0;
             }
+            Act::Enough if g.stage == Stage::HoleOver && round.tied() => {
+                round.agreed = true;
+                g.clock = 999.0;
+            }
             Act::Next => match g.stage {
                 Stage::Flyover => g.clock = 99.0,
                 Stage::Flight => {
@@ -1132,7 +1141,7 @@ pub fn acts(
                     profile.progress = old.progress;
                 }
                 (me.gain, me.level) = (old.gain, old.level);
-                if g.booked[turn].take().is_some() {
+                if g.booked[turn].take().is_some() && me.extra.pop().is_none() {
                     if me.card.holes.len() >= round.plan.holes && !practice {
                         profile.history.remove(0);
                     }
@@ -1519,8 +1528,12 @@ pub fn advance(
             if let Motion::Feel(f, t) = g.motion {
                 g.motion = Motion::Feel(f, t + dt);
             }
+            // They leave it at that.
+            if round.agreed && round.ended.is_none() {
+                settle_match(&mut round, &mut desk!());
+            }
             // The last card waits for whoever reads it: the results come where a finger may be on its way to it.
-            let last = round.players[0].card.holes.len() >= round.plan.holes || round.ended.is_some() && round.players.len() > 1;
+            let last = round.done() || round.tied() || round.ended.is_some() && round.players.len() > 1;
             let wait = match (round.with_sensor, last) {
                 (true, _) => 9.0,
                 (_, true) => 90.0,
@@ -1937,13 +1950,24 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
     let (course, golfer) = (desk.book.course(round.plan.course), round.players[turn].golfer.clone());
     let (whole, count) = (round.plan.holes, course.holes.len());
     let key = rule_key(round.rule_of(turn));
-    round.players[turn].card.holes.push(result);
-    round.players[turn].rules.push(key);
+    // A hole of a play-off belongs to the match and to no card.
+    let extra = round.plan.duel && round.players[turn].card.holes.len() >= whole;
+    if extra {
+        round.players[turn].extra.push(result);
+    } else {
+        round.players[turn].card.holes.push(result);
+        round.players[turn].rules.push(key);
+    }
     let mut gain = Gain::default();
     if round.plan.mode == Mode::Stroke && desk.profile.id == round.players[turn].who {
         let mut at = desk.scene(g, round, round.real());
         at.counts &= !picked;
         gain = desk.add(round, &Fact::Hole { result, at: at.clone() });
+        if extra {
+            let feats = gain.feats.clone();
+            g.booked[turn] = Some(gain);
+            return feats;
+        }
         at.counts = round.players[turn].whole && !desk.profile.guest;
         // Strokes by hole of the course, so nines and rounds may start anywhere.
         let me = &round.players[turn];
@@ -2065,9 +2089,8 @@ fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, 
         round.plan.duel = false;
     }
     let course = book.course(round.plan.course);
-    let played = round.players[0].card.holes.len();
-    if played < round.plan.holes {
-        round.hole = round.plan.at(played, course.holes.len());
+    if !round.done() {
+        round.hole = round.plan.at(round.ahead(), course.holes.len());
         round.turn = 0;
         commands.remove_resource::<Game>();
         commands.insert_resource(order(&round.plan, round.hole));
@@ -2421,6 +2444,7 @@ pub mod tests {
             news: false,
             facts: vec![],
             bot: None,
+            extra: vec![],
         };
         app.insert_resource(Round {
             id: 1,
@@ -2431,6 +2455,7 @@ pub mod tests {
             shots: vec![],
             near: None,
             ended: None,
+            agreed: false,
             log: default(),
             fitting: None,
             contest: None,

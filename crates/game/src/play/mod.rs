@@ -773,6 +773,7 @@ mod tests {
                 news: false,
                 facts: vec![],
                 bot: None,
+                extra: vec![],
                 view: default(),
                 real: true,
                 rule: default(),

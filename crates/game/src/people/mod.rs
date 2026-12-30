@@ -733,6 +733,15 @@ fn club_place(s: &Solved, left: bool) -> Transform {
     Transform { translation: s.grip, rotation: s.club, scale: Vec3::new(1.0, 1.0, if left { -1.0 } else { 1.0 }) * s.fit }
 }
 
+/// Where the hand of somebody who came over has to go for the other one, all in their own measure.
+fn aim_at(p: &pals::Pair, a: &mut Actor, skel: &Skeleton, ground: impl Fn(Vec3) -> f32, left: bool) -> Vec3 {
+    let mirror = |v: Vec3| if left { Vec3::new(-v.x, v.y, v.z) } else { v };
+    let there = pals::Pair { t: pals::MEETS, ..*p }.place(skel.size);
+    let turn = Quat::from_rotation_y(there.1.x.atan2(there.1.z));
+    let hands = mirror(turn.inverse() * (p.hands - there.0.with_y(ground(there.0)))) / skel.size;
+    *a.aim.get_or_insert_with(|| p.aim(hands, skel))
+}
+
 fn act(
     mut commands: Commands,
     game: Option<Res<Game>>,
@@ -756,6 +765,8 @@ fn act(
     let ground = |p: Vec3| l.map.height(p.x as f64, p.z as f64) as f32;
     // Whoever comes first in this frame takes the one of the frame before.
     let mut met = pair.take();
+    let other = game.as_ref().zip(round.as_ref()).and_then(|(g, r)| act::other(g, r, profile.settings.calm, left));
+    let other = other.filter(|_| director.on_golfer());
     for (root, mut a, mut place, mut vis) in &mut actors {
         let Some(skel) = a.skel.take() else { continue };
         let k = skel.size;
@@ -770,6 +781,20 @@ fn act(
         let mut spare: Option<act::Spare> = None;
         let mut wrestles = false;
         match a.who {
+            // The other one of a match has come over.
+            Who::Golfer(i) if let Some(o) = other.as_ref().filter(|o| o.who == i && o.meets.is_none_or(|t| t > 0.0)) => {
+                let (at, to, turn);
+                if let (Some(_), Some(p)) = (o.meets, &met) {
+                    ((at, to), turn) = (p.place(k), 0.0);
+                    (want, rate) = (p.caddie(aim_at(p, &mut a, &skel, ground, false), k), 34.0);
+                } else {
+                    (want, rate, turn) = act::answers(a.style, o, round.as_ref().map_or(0, |r| r.hole as u32));
+                    ((at, to), club) = ((o.at, o.front), Some(Club::Putter));
+                }
+                let turn = Quat::from_rotation_y(to.x.atan2(to.z) + turn);
+                *place = Transform::from_translation(at.with_y(ground(at))).with_rotation(turn);
+                *vis = Visibility::Inherited;
+            }
             Who::Golfer(i) => {
                 let (Some(g), Some(round)) = (&game, &round) else {
                     a.skel = Some(skel);
@@ -781,7 +806,7 @@ fn act(
                 }
                 if !on {
                     // The next turn starts afresh.
-                    a.pose = None;
+                    (a.pose, a.aim) = (None, None);
                     a.going.stop();
                     a.skel = Some(skel);
                     continue;
@@ -876,7 +901,8 @@ fn act(
                     };
                     let style = a.style;
                     let end = act::meets(a.style, g, round, profile.settings.calm, left).filter(|_| f == Feeling::Thrilled);
-                    if let Some(t) = end.map(|end| act::felt(g, round, since) - end).filter(|t| *t > 0.0) {
+                    let end = end.map(|end| act::felt(g, round, since) - end).filter(|_| other.is_none());
+                    if let Some(t) = other.as_ref().and_then(|o| o.meets).or(end).filter(|t| *t > 0.0) {
                         let how = pals::Meet::of(round.players[round.turn].felt[f as usize] + n);
                         let (from, hand) = *a.met.get_or_insert_with(|| (now, pals::hands(how, style, &skel, &now)));
                         (want, rate) = how.golfer().at(a.style, t, &from);
@@ -936,7 +962,7 @@ fn act(
                 let f = Vec3::new(heading.sin() as f32, 0.0, -heading.cos() as f32);
                 let line = caddie::Line::new(ball, f, left);
                 let mine = book.golfer(&round.players[round.turn].golfer).caddie == a.id;
-                if !mine || round.bare() && !crate::eyes::comes(g, round) {
+                if !mine || other.is_some() || round.bare() && !crate::eyes::comes(g, round) {
                     a.caddie = None;
                     *vis = Visibility::Hidden;
                     a.skel = Some(skel);
@@ -1029,12 +1055,7 @@ fn act(
                     rate = 22.0;
                 }
                 if let Some(p) = &met {
-                    let mirror = |v: Vec3| if left { Vec3::new(-v.x, v.y, v.z) } else { v };
-                    let there = pals::Pair { t: pals::MEETS, ..*p }.place(k);
-                    let turn = Quat::from_rotation_y(there.1.x.atan2(there.1.z));
-                    let hands = mirror(turn.inverse() * (p.hands - there.0.with_y(ground(there.0)))) / k;
-                    let aim = *a.aim.get_or_insert_with(|| p.aim(hands, &skel));
-                    want = p.caddie(aim, k);
+                    want = p.caddie(aim_at(p, &mut a, &skel, ground, left), k);
                     if left {
                         want = want.mirror();
                     }

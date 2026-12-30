@@ -6,7 +6,7 @@
 //! changes when a round goes on after the game was ended. It is worked out beside the game while somebody else plays.
 
 use super::{Game, tee_lift};
-use crate::app::{Bot, Mode, Plan, Player, Profile, Round, SensorKind};
+use crate::app::{Bot, Mode, Plan, Profile, Round, SensorKind};
 use bevy::{
     prelude::*,
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
@@ -14,7 +14,7 @@ use bevy::{
 use fairwhirl_content::bot::{self, Hands, Swing};
 use fairwhirl_core::{
     Club, Ground, Rng, Sim, Surface,
-    round::{HolePlay, Outcome, Putting, match_status},
+    round::{HolePlay, HoleResult, Outcome, Putting, match_status},
 };
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
@@ -49,21 +49,33 @@ pub struct Duel {
     pub left: usize,
     /// Nobody can change it any more.
     pub over: bool,
+    /// Holes of a play-off.
+    #[serde(default)]
+    pub extra: usize,
 }
 
 impl Duel {
     /// None while nobody plays against anybody.
     pub fn of(r: &Round) -> Option<Self> {
         let [a, b] = r.players.as_slice() else { return None };
-        let of = |p: &Player| p.card.holes.iter().map(|h| h.score).collect::<Vec<_>>();
-        let (a, b) = (of(a), of(b));
-        let n = a.len().min(b.len());
-        let (up, over) = match_status(&a[..n], &b[..n], r.plan.holes);
-        r.plan.duel.then_some(Self { up, left: r.plan.holes.saturating_sub(n), over })
+        let of = |h: &[HoleResult]| h.iter().map(|h| h.score).collect::<Vec<_>>();
+        let (x, y) = (of(&a.card.holes), of(&b.card.holes));
+        let n = x.len().min(y.len());
+        let (mut up, mut over) = match_status(&x[..n], &y[..n], r.plan.holes);
+        let extra = a.extra.len().min(b.extra.len());
+        if over && up == 0 {
+            // The first hole that somebody wins.
+            let won = a.extra.iter().zip(&b.extra).map(|(x, y)| (y.score as i32 - x.score as i32).signum()).find(|w| *w != 0);
+            (up, over) = (won.unwrap_or(0), won.is_some() || r.agreed);
+        }
+        r.plan.duel.then_some(Self { up, left: r.plan.holes.saturating_sub(n), over, extra })
     }
 
     /// For the small tag beside the hole.
     pub fn words(self) -> String {
+        if self.plays_off() {
+            return "Play-off".into();
+        }
         let left = match self.left {
             0 => String::new(),
             n => format!(", {n} to play"),
@@ -77,6 +89,9 @@ impl Duel {
 
     /// The same for a picture held upright.
     pub fn short(self) -> String {
+        if self.plays_off() {
+            return "Play-off".into();
+        }
         let left = if self.left == 0 { String::new() } else { format!(", {} left", self.left) };
         match self.up {
             0 => format!("Square{left}"),
@@ -84,8 +99,15 @@ impl Duel {
         }
     }
 
+    fn plays_off(self) -> bool {
+        self.left == 0 && (!self.over || self.extra > 0 && self.up != 0)
+    }
+
     /// "3 & 2", or "1 up" when it went to the last hole.
     pub fn result(self) -> String {
+        if self.extra > 0 {
+            return format!("on extra hole {}", self.extra);
+        }
         if self.left > 0 { format!("{} & {}", self.up.abs(), self.left) } else { format!("{} up", self.up.abs()) }
     }
 }
@@ -103,10 +125,11 @@ pub struct Ended {
 
 impl Ended {
     pub fn words(&self, me: &str) -> String {
+        let how = if self.duel.extra > 0 { " " } else { ", " }.to_string() + &self.duel.result();
         match self.duel.up {
             0 => format!("Halved with {}", self.name),
-            n if n > 0 => format!("{me} beats {}, {}", self.name, self.duel.result()),
-            _ => format!("{} beats {me}, {}", self.name, self.duel.result()),
+            n if n > 0 => format!("{me} beats {}{how}", self.name),
+            _ => format!("{} beats {me}{how}", self.name),
         }
     }
 }
@@ -131,12 +154,12 @@ pub fn honour(r: &Round) -> usize {
 }
 
 /// What one of the two says after a hole that somebody won: who, and what. The winner and the loser take turns, and
-/// nothing comes twice in a match of nine.
+/// nothing comes twice in a match.
 pub fn words<'a>(r: &Round, book: &'a crate::app::Book) -> Option<(&'a str, &'a str)> {
     seat(r)?;
     let [a, b] = r.players.as_slice() else { return None };
-    let n = a.card.holes.len();
-    let (x, y) = (a.card.holes.last()?.score, b.card.holes.last()?.score);
+    let n = a.card.holes.len() + a.extra.len();
+    let (x, y) = (a.last()?.score, b.last()?.score);
     if x == y {
         return None;
     }
@@ -215,6 +238,8 @@ pub struct Look {
     pub turf: fairwhirl_core::flight::Turf,
     pub rule: fairwhirl_core::round::PuttRule,
     pub hole: usize,
+    /// Which one of a play-off, from 1.
+    pub beyond: usize,
 }
 
 impl Look {
@@ -222,7 +247,8 @@ impl Look {
     pub fn shots(&self, seed: u64) -> Vec<Shot> {
         let (map, mut play, mut out) = (&*self.map, self.play.clone(), vec![]);
         loop {
-            let mut rng = Rng::new(seed).fork(0x51_1a1 + self.hole as u64 * 1009 + play.strokes as u64 * 31);
+            let mut rng =
+                Rng::new(seed).fork(0x51_1a1 + (self.hole + self.beyond * 100) as u64 * 1009 + play.strokes as u64 * 31);
             let s = bot::swing(map, &play, &self.bag, (self.form, Hands::Calm), self.air, self.turf, self.rule, &mut rng);
             let tee = play.lie == Surface::Tee && s.plan.club != Club::Putter;
             let up = map.height(play.ball.x, play.ball.z) + if tee { tee_lift(s.plan.club) } else { 0.0 };
@@ -258,6 +284,7 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>) {
         turf: g.turf,
         rule: r.rule_of(i),
         hole: r.hole,
+        beyond: r.players[i].beyond(r.plan.holes),
     };
     g.bypass_change_detection().rival.think(&look, r.plan.seed);
 }
@@ -430,7 +457,7 @@ mod tests {
 
     #[test]
     fn a_match_is_told_in_words() {
-        let d = |up, left, over| Duel { up, left, over };
+        let d = |up, left, over| Duel { up, left, over, extra: 0 };
         assert_eq!(d(0, 9, false).words(), "All square, 9 to play");
         assert_eq!(d(2, 7, false).words(), "2 up, 7 to play");
         assert_eq!(d(-1, 0, true).words(), "1 down");
@@ -439,16 +466,24 @@ mod tests {
         assert_eq!(d(-1, 0, true).result(), "1 up");
         let e = Ended { duel: d(-3, 2, true), holes: 9, name: "Juno Abara".into(), golfer: "juno".into() };
         assert_eq!(e.words("Eric"), "Juno Abara beats Eric, 3 & 2");
+        // Level after the last hole.
+        assert_eq!((d(0, 0, false).words(), d(0, 0, false).short()), ("Play-off".into(), "Play-off".into()));
+        assert_eq!(d(0, 0, true).words(), "All square");
+        let e = Ended { duel: Duel { extra: 2, ..d(1, 0, true) }, ..e };
+        assert_eq!(e.words("Eric"), "Eric beats Juno Abara on extra hole 2");
     }
 
     /// Everybody has enough to say to everybody else.
     #[test]
-    fn nobody_repeats_a_word_in_nine_holes() {
+    fn nobody_repeats_a_word_in_a_match() {
         let all = fairwhirl_content::golfers();
         for a in &all {
             for b in all.iter().filter(|b| b.id != a.id) {
                 let w = a.rivals.get(&b.id).unwrap_or_else(|| panic!("{} says nothing to {}", a.id, b.id));
-                assert!(w.up.len() > 4 && w.down.len() > 3, "{} to {}", a.id, b.id);
+                // Eighteen holes, and two more if it takes them.
+                assert!(w.up.len() > 9 && w.down.len() > 9, "{} to {}", a.id, b.id);
+                let all: std::collections::HashSet<_> = w.up.iter().chain(&w.down).collect();
+                assert_eq!(all.len(), w.up.len() + w.down.len(), "{} to {}", a.id, b.id);
             }
         }
     }

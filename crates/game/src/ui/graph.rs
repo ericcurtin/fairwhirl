@@ -1750,7 +1750,7 @@ fn match_of(rival: Option<(&str, f64)>, holes: usize) -> (App, f32) {
 #[test]
 fn a_match_against_the_computer() {
     let holes = 3;
-    let (app, his) = match_of(Some(("juno", 0.0)), holes);
+    let (app, his) = match_of(Some(("juno", -1.5)), holes);
     let r = app.world().resource::<Round>();
     let ended = r.ended.clone();
     println!("{his:.0} s with him in {holes} holes, {ended:?}");
@@ -1759,8 +1759,9 @@ fn a_match_against_the_computer() {
     }
     let me = app.world().resource::<Profile>();
     assert_eq!((me.id, me.guest), (5, false), "the menus belong to whoever plays");
-    // Nothing of his is in my book, and he is gone.
-    let (alone, _) = match_of(None, holes);
+    // Nothing of his is in my book, and he is gone. It may be decided before the last hole.
+    assert!(r.players.iter().all(|p| p.extra.is_empty()), "a play-off");
+    let (alone, _) = match_of(None, me.history.last().map_or(r.players[0].card.holes.len(), |h| h.card.holes.len()));
     let same = alone.world().resource::<Profile>();
     for m in [Metric::Holes, Metric::Swings, Metric::PuttsHoled, Metric::GoodStrikes] {
         assert_eq!(me.progress.value(m), same.progress.value(m), "{m:?}");
@@ -1796,6 +1797,7 @@ fn the_rival_knows_nothing_of_the_others() {
                         turf: default(),
                         rule: fairwhirl_core::round::PuttRule { putting: Putting::OnScreen, ..default() },
                         hole: i,
+                        beyond: 0,
                     };
                     let mut now = look.clone();
                     let mut n = 0;
@@ -1973,6 +1975,88 @@ fn a_match_that_is_decided_early() {
         let r = app.world().resource::<Round>();
         assert_eq!((r.players.len(), card(&app), r.plan.duel, r.ended.is_some()), (1, played, false, true));
     }
+}
+
+/// A match over two holes that is level after them, and after `level` more. Then the player says what comes.
+fn level_match(level: usize, off: bool) {
+    let holes = 2;
+    let mut app = table(UVec2::new(1280, 720));
+    let even = move |r: Option<ResMut<Round>>| {
+        let Some(mut r) = r.filter(|r| r.players.len() == 2 && r.ended.is_none()) else { return };
+        let [a, b] = r.players.as_mut_slice() else { return };
+        for (x, y) in a.card.holes.iter().zip(&mut b.card.holes).chain(a.extra.iter().zip(&mut b.extra).take(level)) {
+            y.score = x.score;
+        }
+    };
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 20.0)))
+        .add_systems(PostUpdate, (land, even));
+    crate::play::round(&mut app);
+    app.world_mut().remove_resource::<Round>();
+    app.insert_resource(Roster::default());
+    app.insert_resource(Profile { id: 5, name: "Eric".into(), golfer: "saige".into(), taught: true, ..default() });
+    let players = vec![Seat { who: 5, golfer: "saige".into() }];
+    let rival = Some(("juno".to_string(), crate::app::Bot { form: -2.0, level: 1 }));
+    app.insert_resource(Plan { first: 3, holes, players, seed: 7, duel: true, rival, ..default() });
+    go(&mut app, Screen::Play);
+    app.update();
+    let until = |app: &mut App, there: &dyn Fn(&App) -> bool| {
+        for _ in 0..400_000 {
+            if there(app) {
+                return;
+            }
+            app.update();
+            if app.world().get_resource::<Round>().is_some_and(crate::play::rival::his) {
+                std::thread::sleep(Duration::from_micros(300));
+            }
+        }
+        panic!("never came there");
+    };
+    let card = |app: &App| app.world().get_resource::<Game>().is_some_and(|g| g.stage == Stage::HoleOver);
+    let on = |app: &App| *app.world().resource::<State<Screen>>().get() == Screen::Results;
+    for n in 0..=level {
+        order(&mut app, "play");
+        until(&mut app, &|app| card(app) && app.world().resource::<Round>().tied());
+        order(&mut app, "play off");
+        let r = app.world().resource::<Round>();
+        assert_eq!((r.players[0].card.holes.len(), r.players[0].extra.len(), r.done()), (holes, n, false));
+        // The game may end here, and the play-off goes on where it was.
+        let kept = app.world_mut().run_system_cached(|r: Res<Round>, g: Res<Game>, o: Res<Order>, b: Res<Book>| {
+            Kept::of(&r, &g, &o, &b, |_| None, &[])
+        });
+        let kept = kept.expect("a system");
+        assert_eq!((kept.over, kept.duel, kept.hole, kept.players.len()), (false, true, 3 + n % holes, 2));
+        let (mut me, mut all) = (app.world().resource::<Profile>().clone(), Roster::default());
+        assert_eq!(kept.people(&mut me, &mut all)[1].extra.len(), n);
+        assert!(me.duels.is_empty(), "settled before it is over");
+        (0..60).for_each(|_| app.update());
+        app.world_mut().write_message(if off || n < level { Act::Next } else { Act::Enough });
+        until(&mut app, &|app| !card(app) || on(app));
+    }
+    order(&mut app, "play");
+    until(&mut app, &on);
+    let (r, me) = (app.world().resource::<Round>(), app.world().resource::<Profile>());
+    let (e, t) = (r.ended.as_ref().expect("an end"), me.duels["juno"]);
+    println!("{}", e.words("Eric"));
+    let extra = r.players[0].extra.len();
+    assert_eq!((e.duel.up != 0, e.duel.extra, extra > level), (off, extra, off));
+    assert_eq!((t.won + t.lost, t.halved), if off { (1, 0) } else { (0, 1) });
+    assert_eq!((me.history.len(), me.history[0].card.holes.len()), (1, holes), "the card has no more holes");
+    assert_eq!(me.progress.value(Metric::Holes), (holes + extra) as f64);
+    assert!(app.world().resource::<crate::play::kept::Unfinished>().open().is_none(), "a round to carry on with");
+}
+
+#[test]
+fn a_level_match_goes_to_a_play_off() {
+    level_match(1, true);
+}
+
+#[test]
+fn a_level_match_stays_halved_if_they_like() {
+    level_match(0, false);
+    level_match(1, false);
 }
 
 /// From the first page to each of the four games, through all of their balls to the card, and once more.

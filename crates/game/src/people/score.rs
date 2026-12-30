@@ -780,6 +780,15 @@ pub fn rival(style: SwingStyle) -> Option<&'static Score> {
     }
 }
 
+/// What somebody does who has lost a hole of a match, beside whoever won it.
+pub fn beaten(style: SwingStyle) -> Option<&'static Score> {
+    Some(match style {
+        SwingStyle::SlapShot => &SLOW_CLAP,
+        SwingStyle::Elegant => &FRAMING,
+        SwingStyle::Smooth => &CHALK,
+    })
+}
+
 /// Where the ball lies for whoever wrote a routine.
 pub const BALL: Vec3 = Vec3::new(0.05, 0.0, 0.85);
 

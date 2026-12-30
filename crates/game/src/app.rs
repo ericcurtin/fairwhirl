@@ -17,7 +17,7 @@ use fairwhirl_core::{
     house::House,
     progress::{Achievement, ClubShot, Day, Fact, Gain, Metric, Progress, Stamp},
     range::{self, Goal, Hit, Pattern, Target},
-    round::{Card, PuttRule, Putting, Tees},
+    round::{Card, HoleResult, PuttRule, Putting, Tees},
     shots::RealShot,
     swing::{Assist, Contact, ShotKind},
     tips::{Coach, Tip},
@@ -657,6 +657,19 @@ pub struct Player {
     pub facts: Vec<(Stamp, Fact)>,
     /// The computer plays this one.
     pub bot: Option<Bot>,
+    /// The holes of a play-off. They are on no card.
+    pub extra: Vec<HoleResult>,
+}
+
+impl Player {
+    /// The hole that was played last.
+    pub fn last(&self) -> Option<&HoleResult> {
+        self.extra.last().or(self.card.holes.last())
+    }
+    /// Which hole of a play-off they are on, from 1, or 0 before it.
+    pub fn beyond(&self, holes: usize) -> usize {
+        if self.card.holes.len() < holes { 0 } else { self.extra.len() + 1 }
+    }
 }
 
 /// How often in a round.
@@ -681,6 +694,8 @@ pub struct Round {
     pub near: Option<f32>,
     /// How the match in it ended, once it has.
     pub ended: Option<crate::play::rival::Ended>,
+    /// A level match stays halved, without a play-off.
+    pub agreed: bool,
     pub log: Log,
     /// On the range some balls are hit with each club, from this shot on.
     pub fitting: Option<usize>,
@@ -728,6 +743,20 @@ impl Log {
 }
 
 impl Round {
+    /// All holes are played, and a match in it has an end.
+    pub fn done(&self) -> bool {
+        let full = self.players.first().is_none_or(|p| p.card.holes.len() >= self.plan.holes);
+        full && (self.ended.is_some() || crate::play::rival::Duel::of(self).is_none_or(|d| d.over))
+    }
+    /// A match is level after its last hole, or after one of the play-off.
+    pub fn tied(&self) -> bool {
+        self.ended.is_none() && crate::play::rival::Duel::of(self).is_some_and(|d| d.left == 0 && !d.over)
+    }
+    /// Which hole of the round comes next, from 0. A play-off begins again with the first.
+    pub fn ahead(&self) -> usize {
+        let Some(p) = self.players.first() else { return 0 };
+        if p.card.holes.len() < self.plan.holes { p.card.holes.len() } else { p.extra.len() }
+    }
     /// Balls with this club since the clubs are hit one after the other.
     pub fn fitted(&self, c: Club) -> usize {
         self.shots.iter().skip(self.fitting.unwrap_or(0)).filter(|s| !s.out && s.shot.club == c).count()

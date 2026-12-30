@@ -163,6 +163,7 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
             news: false,
             facts: vec![],
             bot: None,
+            extra: vec![],
             view: SensorView::Behind,
             real: true,
             rule: me.settings.rule_with(sensor),
@@ -184,6 +185,7 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
         fitting: None,
         contest: None,
         ended: None,
+        agreed: false,
         plan,
     });
 }
@@ -519,18 +521,23 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         outside(&mut app, size, &format!("a rival to choose {i}"), &mut bad);
     }
     go(&mut app, Play);
-    for (up, left, over) in [(0, 18, false), (-3, 12, false), (10, 8, true), (-1, 0, true)] {
+    for (up, left, over, extra) in
+        [(0, 18, false, 0), (-3, 12, false, 0), (10, 8, true, 0), (-1, 0, true, 0), (0, 0, false, 0), (-1, 0, true, 4)]
+    {
         round(&mut app, 18, 2, false, Mode::Stroke);
-        let duel = Duel { up, left, over };
+        let duel = Duel { up, left, over, extra };
         let mut r = app.world_mut().resource_mut::<Round>();
         r.plan.duel = true;
-        r.players.iter_mut().for_each(|p| p.card.holes.truncate(18 - left));
+        r.players.iter_mut().for_each(|p| {
+            p.card.holes.truncate(18 - left);
+            p.extra = p.card.holes.iter().take(extra).cloned().collect();
+        });
         r.players[1].name = "Crappy Gilmoor".into();
         r.ended = over.then(|| Ended { duel, holes: 9, name: "Crappy Gilmoor".into(), golfer: "crappy".into() });
         for (stage, turn) in [(Stage::Aim, 0), (Stage::Flyover, 1), (Stage::Flight, 1), (Stage::HoleOver, 0)] {
             app.world_mut().resource_mut::<Round>().turn = turn;
             app.insert_resource(Hud { duel: Some(duel), watches: stage == Stage::Flyover, ..hud(stage, logical, false, false) });
-            outside(&mut app, size, &format!("{stage:?} in a match, {up} up with {left} left"), &mut bad);
+            outside(&mut app, size, &format!("{stage:?} in a match, {up} up with {left} left, {extra} extra"), &mut bad);
             // Beside the tag is the wind.
             let w = app.world_mut();
             let mut all = w.query::<(&Text, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>();
@@ -545,7 +552,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         if over {
             app.insert_resource(Hud::default());
             go(&mut app, Results);
-            outside(&mut app, size, &format!("results of a match, {up} up"), &mut bad);
+            outside(&mut app, size, &format!("results of a match, {up} up, {extra} extra"), &mut bad);
             go(&mut app, Play);
         }
     }

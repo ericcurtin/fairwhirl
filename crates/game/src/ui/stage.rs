@@ -55,8 +55,7 @@ pub fn place(s: Screen, act: Act) -> Option<(f32, f32)> {
 
 /// Whether the page after this is the one with the results. Whoever stands there gets ready now.
 fn nearly_over(stage: Stage, r: &Round) -> bool {
-    let done = r.players.first().is_some_and(|p| p.card.holes.len() >= r.plan.holes);
-    matches!(stage, Stage::HoleOver | Stage::Replay) && r.plan.mode == Mode::Stroke && done
+    matches!(stage, Stage::HoleOver | Stage::Replay) && r.plan.mode == Mode::Stroke && r.done()
 }
 
 fn scene(

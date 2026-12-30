@@ -22,7 +22,7 @@ use fairwhirl_core::{
     Ground,
     house::House,
     progress::{Achievement, Fact, Gain, Stamp},
-    round::{Card, HolePlay, PuttRule, Tees, par_text},
+    round::{Card, HolePlay, HoleResult, PuttRule, Tees, par_text},
     swing::Assist,
 };
 use serde::{Deserialize, Serialize};
@@ -112,6 +112,9 @@ pub struct Person {
     play: Option<HolePlay>,
     #[serde(default)]
     clean: bool,
+    /// Holes of a play-off.
+    #[serde(default)]
+    extra: Vec<HoleResult>,
 }
 
 fn yes() -> bool {
@@ -142,9 +145,8 @@ impl Kept {
         waiting: &[Toast],
     ) -> Self {
         let done = g.plays.iter().all(|p| p.finished.is_some());
-        let over = done && round.players.iter().all(|p| p.card.holes.len() >= round.plan.holes);
-        let played = round.players.first().map_or(0, |p| p.card.holes.len());
-        let next = round.plan.at(played, book.course(round.plan.course).holes.len());
+        let over = done && round.players.iter().all(|p| p.card.holes.len() >= round.plan.holes) && round.done();
+        let next = round.plan.at(round.ahead(), book.course(round.plan.course).holes.len());
         // Between two holes it is the next one that waits.
         let order = if done && !over { steps::order(&round.plan, next) } else { *order };
         // The match is decided: the rival has gone home when the round goes on.
@@ -172,6 +174,7 @@ impl Kept {
             guest: find(p.who).filter(|o| o.guest).map(Box::new),
             play: (!done).then(|| play.clone()),
             clean: done || *clean,
+            extra: p.extra.clone(),
         });
         Self {
             course: book.course(round.plan.course).id.clone(),
@@ -251,6 +254,7 @@ impl Kept {
                 // As they want to see it now.
                 view: o.settings.camera,
                 bot: p.bot,
+                extra: p.extra.clone(),
             });
         }
         all
@@ -306,8 +310,9 @@ fn mark(round: &Round, g: &Game, waiting: usize) -> u64 {
     add(round.id);
     add(round.hole as u64);
     add(waiting as u64);
+    add(round.plan.holes as u64 + if round.done() { 1000 } else { 0 });
     for (p, play) in round.players.iter().zip(&g.plays) {
-        add(p.card.holes.len() as u64);
+        add((p.card.holes.len() + p.extra.len()) as u64);
         add(play.score() as u64 + if play.finished.is_some() { 1000 } else { 0 });
         [play.ball.x, play.ball.z].iter().for_each(|v| add(v.to_bits()));
         add(p.previews as u64 + if p.whole { 1000 } else { 0 });

@@ -506,6 +506,8 @@ On the course page, **Against nobody** changes to one of the other golfers. You 
 - How strong he is follows from your last five rounds. The page says it in a word: **Easy**, **Even match** or **Tough today**. Beat him, and he comes back a little stronger.
 - His long shots take a few seconds, and any press skips them. His putts are only told, unless one decides the hole.
 - Decided early? **Finish**, or **Play on** for your card.
+- Level after the last hole? **Play-off**: you go on with the next holes, and the first hole won wins the match. These holes are not on your card. **Halve it** leaves it at a draw.
+- After a hole he comes over to you, says a word about it, and shows what he thinks of it. After the last one you meet hands. While somebody is at a ball, he keeps quiet.
 - Nothing he does goes into your records. Wins count for the medals Head to Head and Fearless.
 - Two players on one device can play **Against each other**.
 - With a launch monitor his shots are only told, so that you can hit when you like.

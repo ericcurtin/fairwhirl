@@ -1096,13 +1096,17 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
             }
             if let Some(d) = c.hud.duel.filter(|_| r.players.len() == 2) {
                 // Who won the hole, and how the match stands.
-                let [a, b] = [0, 1].map(|i| r.players[i].card.holes.last().map_or(0, |h| h.score));
+                let [a, b] = [0, 1].map(|i| r.players[i].last().map_or(0, |h| h.score));
                 let head = match a.cmp(&b) {
                     std::cmp::Ordering::Equal => "Halved".into(),
                     o => format!("{} wins it", first_name(&r.players[usize::from(o.is_gt())].name)),
                 };
                 text(p, t, head, if t.small || t.tall { 36.0 } else { 44.0 }, Face::Slant, hue(if a < b { CORAL } else { INK }));
-                let words = r.ended.as_ref().map_or_else(|| d.words(), |e| e.words(first_name(&r.players[0].name)));
+                let words = match &r.ended {
+                    Some(e) => e.words(first_name(&r.players[0].name)),
+                    None if r.tied() => "All square. The next hole won wins.".into(),
+                    None => d.words(),
+                };
                 text(p, t, words, LEAD, Face::Heavy, hue(INK));
             }
             // In a group everybody has a line of their own below.
@@ -1145,13 +1149,13 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                             badge(p, c, &pl.golfer, pl.colour, 48.0);
                             p.spawn(col(0.0)).with_children(|p| {
                                 text(p, t, pl.name.clone(), LEAD, Face::Heavy, hue(INK));
-                                if let Some(h) = pl.card.holes.last() {
+                                if let Some(h) = pl.last() {
                                     text(p, t, score_name(h.score, h.par), SMALL, Face::Semi, hue(MUTED));
                                 }
                             });
                         });
                         p.spawn(row(12.0)).with_children(|p| {
-                            score(p, t, pl.card.holes.last(), 42.0);
+                            score(p, t, pl.last(), 42.0);
                             text(p, t, par_text(pl.card.to_par()), LEAD, Face::Heavy, hue(INK));
                         });
                     });
@@ -1182,17 +1186,20 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 gain_line(p, t, None, &o.gain, r.players[r.turn].level);
             }
             p.spawn(row(10.0)).with_children(|p| {
-                let last = r.players[0].card.holes.len() >= r.plan.holes;
-                let decided = !last && r.ended.is_some() && c.hud.duel.is_some();
+                let (last, tied) = (r.done(), r.tied());
+                let decided = !last && !tied && r.ended.is_some() && c.hud.duel.is_some();
                 if decided {
                     // The rest of the holes is for the card alone.
                     button(p, t, Style::Light, None, "Play on", Tap::Act(Act::Next));
+                } else if tied {
+                    button(p, t, Style::Light, None, "Halve it", Tap::Act(Act::Enough));
                 } else {
                     button(p, t, Style::Light, Some(Icon::Replay), "Replay", Tap::Act(Act::Replay));
                 }
                 let words = match r.plan.mode {
                     Mode::Practice | Mode::Range => "Play it again",
                     _ if last || decided => "Finish",
+                    _ if tied => "Play-off",
                     _ => "Next hole",
                 };
                 let n =
@@ -1204,7 +1211,7 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 });
                 p.commands_mut().entity(e).insert(Begin);
             });
-            let more = !r.plan.mode.free() && r.players[0].card.holes.len() < r.plan.holes;
+            let more = !r.plan.mode.free() && !r.done();
             if more && c.monitor.kind != SensorKind::Off {
                 text(p, t, "The next hole starts by itself.", SMALL, Face::Semi, hue(MUTED));
             }
@@ -1315,6 +1322,14 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                         let card = &first.card;
                         let card_of = if t.small { halves } else { scorecard };
                         card_of(p, c, &pars(c), &r.players);
+                        if r.players.iter().any(|x| !x.extra.is_empty()) {
+                            let line = |x: &Player| {
+                                let all: Vec<_> = x.extra.iter().map(|h| h.score.to_string()).collect();
+                                format!("{} {}", first_name(&x.name), all.join(" "))
+                            };
+                            let all: Vec<_> = r.players.iter().map(line).collect();
+                            text(p, t, format!("Play-off  \u{b7}  {}", all.join("  \u{b7}  ")), BODY, Face::Bold, hue(INK));
+                        }
                         let group = r.players.len() > 1;
                         // How it was done. In a group nobody would know whose fairways these are.
                         if !group {
