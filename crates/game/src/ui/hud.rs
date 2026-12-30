@@ -1577,8 +1577,8 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     // Where the line would run through it, it stands above the numbers at the other side.
     let away = t.line < -LEFT;
     let place = if away {
-        // Beside the buttons at the edge.
-        let right = edge + if t.small { 60.0 } else { 124.0 };
+        // Beside the buttons at the edge, whose words grow with the text.
+        let right = edge + if t.small { 60.0 } else { 124.0 * t.text };
         let up = if flat(t) { 0.0 } else { NUMBERS_HIGH[t.small as usize] * k };
         Node { right: px(right), bottom: px(low + up), align_items: AlignItems::End, ..default() }
     } else {
@@ -1728,8 +1728,8 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     if t.tall {
         return result_tall(p, t, low, cells);
     }
-    // On a small screen clear of the buttons at the right edge.
-    let right = edge + if t.small { 60.0 } else { 0.0 };
+    // Clear of the buttons at the right edge, where these would come under them.
+    let right = edge + if t.small || t.line > RIGHT { 60.0 } else { 0.0 };
     // At the left on the range the list has the place, and the same numbers. On a phone there is room for one of them.
     fn ball_too(s: &See) -> bool {
         !(s.t.line > RIGHT && s.r.plan.mode == Mode::Range || moved(s.t) && flat(s.t))
@@ -1927,9 +1927,10 @@ fn tip(p: &mut Kids, t: &Theme, wide: f32, letters: f32) {
             let Some(t) = &s.h.tip else { return String::new() };
             t.why.iter().fold(t.what.clone(), |all, w| all + " " + w)
         });
-        // With the line at a side a phone has room for what to try, and no more, and so has a narrow strip at the left.
+        // With the line at a side a phone has room for what to try, and no more, and so has a narrow strip beside it.
         fn whole(s: &See) -> bool {
-            !(s.r.bare() && (moved(s.t) && flat(s.t) || s.t.line < -0.125)) || s.h.tip.as_ref().is_some_and(|t| t.cure.is_none())
+            !(s.r.bare() && (moved(s.t) && flat(s.t) || !(-0.125..=0.15).contains(&s.t.line)))
+                || s.h.tip.as_ref().is_some_and(|t| t.cure.is_none())
         }
         p.commands_mut().entity(e).insert(When(whole));
         let e = live(p, t, letters, Face::Heavy, hue(SUN), |s| s.h.tip.as_ref().and_then(|t| t.cure).unwrap_or_default().into());
@@ -2455,7 +2456,9 @@ const CORNER: f32 = 72.0;
 /// Says how to go on when there is nothing else to press.
 fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let above = low + if t.small { 172.0 } else { 194.0 };
-    let over = low + if t.small { 268.0 } else { 378.0 };
+    // With the numbers at the left there is the tip, and beside it room for one button above the other.
+    let one = !t.tall && t.line > RIGHT;
+    let over = if one { above } else { low + if t.small { 268.0 } else { 378.0 } };
     p.spawn((
         Lift(px(low), px(if t.tall { low } else { above }), px(if t.tall { low } else { over })),
         pinned(Node { right: px(edge), bottom: px(low), align_items: AlignItems::End, ..row(10.0) }),
@@ -2464,13 +2467,14 @@ fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     .with_children(|p| {
         let replay = |p: &mut Kids, on: fn(&See) -> bool| {
             p.spawn((Node { ..row(0.0) }, When(on))).with_children(|p| {
-                knob(p, t, Icon::Replay, if t.tall { 60.0 } else { 56.0 }, Tap::Act(Act::Replay));
+                let e = knob(p, t, Icon::Replay, if t.tall { 60.0 } else { 56.0 }, Tap::Act(Act::Replay));
+                p.commands_mut().entity(e).insert(Firm);
             });
         };
         // Over the other button there is no room above the numbers of first person.
         if t.tall {
             replay(p, |s| s.h.stage == Stage::Rest && s.h.last.is_some());
-        } else {
+        } else if !one {
             replay(p, |s| s.h.stage == Stage::Rest && s.h.last.is_some() && s.r.bare());
         }
         p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.again && s.real() && !s.r.bare()))).with_children(
@@ -2480,10 +2484,13 @@ fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         );
         p.spawn((row(0.0), When(|s| !s.r.bare()))).with_children(|p| drops(p, t, Stage::Rest));
         p.spawn(Node { align_items: AlignItems::End, ..col(8.0) }).with_children(|p| {
-            if !t.tall {
+            if one {
+                replay(p, |s| s.h.stage == Stage::Rest && s.h.last.is_some());
+            } else if !t.tall {
                 replay(p, |s| s.h.stage == Stage::Rest && s.h.last.is_some() && !s.r.bare());
             }
-            button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
+            let e = button(p, t, Style::Main, Some(Icon::Right), "", Tap::Act(Act::Next));
+            p.commands_mut().entity(e).insert(Firm);
         });
     });
     p.spawn((pinned(Node { left: px(edge), top: px(low), ..row(0.0) }), When(|s| s.h.stage == Stage::Replay))).with_children(
