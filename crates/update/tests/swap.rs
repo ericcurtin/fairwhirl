@@ -367,7 +367,8 @@ fn updates(kind: Kind) {
             // What the folder says of a file that is being written is old on Windows.
             fs::metadata(one.path()).ok().map(|m| m.len())
         };
-        while part().unwrap_or(0) <= sizes.last().map_or(0, |n| n + 100_000) {
+        // On a Mac small patches come first. They are whole at once and lose the name.
+        while part().unwrap_or(0) <= sizes.last().unwrap_or(&0) + 100_000 {
             assert!(c.try_wait().unwrap().is_none(), "it ended before it was killed, {sizes:?}: {:?}", p.log());
             thread::sleep(Duration::from_millis(5));
         }
