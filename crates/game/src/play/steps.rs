@@ -1194,7 +1194,8 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
         }
         // A real player sees advice when it comes. On screen it must not change the club in the hand.
         if g.stage == Stage::Aim && g.chosen.is_none() && !g.kept && (g.clock < 4.0 || round.real()) {
-            (g.club, g.heading) = (p.club, p.heading);
+            let on = g.bout.sailed(g.play(round.turn).ball, &p);
+            (g.club, g.heading) = (p.club, p.heading + on);
         }
     }
     if !matches!(g.stage, Stage::Aim) {

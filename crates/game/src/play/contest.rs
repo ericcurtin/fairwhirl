@@ -117,6 +117,10 @@ impl Bout {
             self.base = bot::heading(play.ball, at);
         }
     }
+    /// How far the boat has gone to a side since the caddie began to think about this.
+    pub fn sailed(&self, ball: DVec3, p: &bot::Plan) -> f64 {
+        self.goal.map_or(0.0, |_| self.base - bot::heading(ball, p.target.xz()))
+    }
     /// The ball leaves now, at this time of the game.
     pub fn leaves(&mut self, round: &mut Round, club: Club, heading: f64) {
         let Some(c) = &mut round.contest else { return };
@@ -370,7 +374,16 @@ mod tests {
             if *a.world().resource::<State<Screen>>().get() == Screen::Results {
                 return false;
             }
-            if stage(a) == Stage::Aim && a.world().resource::<Game>().thinking.is_none() {
+            if stage(a) != Stage::Aim {
+                continue;
+            }
+            // On a busy computer the caddie takes longer, but no time of the game.
+            while let Some(t) = &a.world().resource::<Game>().thinking
+                && !t.is_finished()
+            {
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            }
+            if a.world().resource::<Game>().thinking.is_none() {
                 return true;
             }
         }
@@ -473,7 +486,7 @@ mod tests {
                 if !to_aim(&mut a) {
                     break;
                 }
-                // Somebody takes five seconds for each, and the caddie thinks slower in a test.
+                // Somebody takes five seconds for each.
                 (0..300).for_each(|_| a.update());
                 if stage(&a) != Stage::Aim && !to_aim(&mut a) {
                     break;
@@ -481,7 +494,7 @@ mod tests {
             }
             let c = contest(&a);
             let hit = c.score(0).unwrap();
-            assert!((8..=19).contains(&balls), "{balls} balls");
+            assert!((15..=19).contains(&balls), "{balls} balls");
             assert!(grade == Grade::Hard || hit >= balls as f64 * 0.7, "{grade:?}: {hit} of {balls}");
             let me = a.world().resource::<Profile>();
             assert_eq!(me.games.of(Sport::Boats, grade, false), (hit > 0.0).then_some(hit));
@@ -509,6 +522,24 @@ mod tests {
         seen.sort();
         seen.dedup();
         assert_eq!(seen.len(), 3);
+    }
+
+    /// However long the caddie thinks, the line is as far beside the boat as it was meant to be.
+    #[test]
+    fn a_slow_caddie_aims_at_where_the_boat_is_now() {
+        let mut a = game(Sport::Boats, Grade::Hard, 1, false);
+        a.world_mut().write_message(Act::Hole(1));
+        a.update();
+        let slow = a.world_mut().resource_mut::<Game>().thinking.take();
+        assert!(slow.is_some());
+        let before = a.world().resource::<Game>().bout.base;
+        (0..120).for_each(|_| a.update());
+        a.world_mut().resource_mut::<Game>().thinking = slow;
+        to_aim(&mut a);
+        let g = a.world().resource::<Game>();
+        let (p, ball) = (g.advice.unwrap(), g.play(0).ball);
+        assert!((g.bout.base - before).abs() > 0.004, "it has sailed on");
+        assert!((g.heading - g.bout.base - (p.heading - bot::heading(ball, p.target.xz()))).abs() < 1e-9);
     }
 
     /// Wherever a boat is, it is at sea, the caddie knows the way to it, and nothing but air lies between.
