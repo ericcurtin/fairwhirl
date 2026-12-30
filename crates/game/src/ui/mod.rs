@@ -7,6 +7,7 @@ pub mod draw;
 #[cfg(test)]
 pub mod fits;
 pub mod focus;
+mod friends;
 pub mod gallery;
 mod games;
 #[cfg(test)]
@@ -18,6 +19,7 @@ pub mod kit;
 #[cfg(test)]
 mod manual;
 mod menus;
+pub use course::first_name;
 pub use menus::kind_name;
 pub mod numbers;
 mod players;
@@ -69,6 +71,7 @@ use fairwhirl_core::{
     Value,
     bests::Size,
     games::{Grade, Sport},
+    group::{Count, Friends, MOST, STAKES, Team},
     help::{Curve, Power},
     house::{Again, Blow, CLOCKS, Circle, Flag, House, Soil, Turns},
     names,
@@ -94,6 +97,9 @@ pub enum Tap {
     Take,
     /// In or out of the next round.
     Seat(u64),
+    /// Into the next team, and the name and colour of a team.
+    Move(u64),
+    Team(u8),
     /// Another golfer for this seat.
     Swap(usize),
     AddGuest,
@@ -257,6 +263,11 @@ pub enum Opt {
     HelpPower,
     HelpPutts,
     HelpLies,
+    /// What several people play for.
+    Count,
+    Sides,
+    Small,
+    Stake,
     /// All rules as they come out of the box.
     Usual,
 }
@@ -293,6 +304,10 @@ pub struct Desk {
     pub mode: Mode,
     /// Who plays the next round, in order.
     pub line: Vec<Seat>,
+    /// Those who were moved into a team.
+    pub teams: Vec<(u64, u8)>,
+    /// The team that gets a name.
+    pub team: Option<u8>,
     /// The name being typed, its colour, and whose it is: none for somebody new.
     pub typed: String,
     pub colour: u8,
@@ -396,18 +411,18 @@ impl Desk {
         (name, note)
     }
 
-    /// Drops seats of people who are gone, and never leaves the line-up empty.
     /// The drill that is chosen as the place to practise.
     pub fn drill(&self) -> Option<Sport> {
         Sport::DRILLS.get(self.place.checked_sub(games::PLACES.len())?).copied()
     }
+    /// Drops seats of people who are gone, and never leaves the line-up empty.
     fn tidy(&mut self, me: &Profile, crew: &Roster, last: &[u64]) {
         let there = |id: u64| crew.find(me, id).filter(|p| p.gone.is_none() && (p.guest || !p.name.is_empty()));
         if self.line.is_empty() && last.contains(&me.id) {
             self.line = last.iter().filter_map(|id| there(*id)).map(|p| Seat { who: p.id, golfer: p.golfer.clone() }).collect();
         }
         self.line.retain(|s| there(s.who).is_some());
-        self.line.truncate(4);
+        self.line.truncate(MOST);
         if self.line.is_empty() {
             self.line.push(Seat { who: me.id, golfer: me.golfer.clone() });
         }
@@ -482,6 +497,8 @@ impl Default for Desk {
             eased: None,
             mode: Mode::Stroke,
             line: vec![],
+            teams: vec![],
+            team: None,
             typed: String::new(),
             colour: 0,
             edit: None,
@@ -1082,6 +1099,7 @@ fn pages(
         Screen::Courses => course::courses,
         Screen::Shelf => shelf::shelf,
         Screen::Rules => rules::rules,
+        Screen::Friends => friends::friends,
         Screen::Games => games::games,
         Screen::Drills => games::drills,
         Screen::Results => course::results,
@@ -1158,7 +1176,7 @@ fn serve(
             Tap::Go(s) => {
                 // Nobody plays without a name, or as a guest.
                 let s = if s == Screen::Home && me.name.is_empty() {
-                    (desk.edit, desk.typed, desk.wrong) = (Some(me.id), String::new(), None);
+                    (desk.edit, desk.team, desk.typed, desk.wrong) = (Some(me.id), None, String::new(), None);
                     (desk.colour, desk.golfer) = (me.colour, home(&me.golfer));
                     Screen::Name
                 } else {
@@ -1197,7 +1215,8 @@ fn serve(
                     Screen::Who if desk.game.is_some() => go(desk.game.unwrap_or_default()),
                     Screen::Settings if matches!(desk.from, Screen::Games | Screen::Drills) => go(desk.from),
                     Screen::Shelf if desk.doubt.is_some() => desk.doubt = None,
-                    Screen::Shelf | Screen::Rules => go(Screen::Courses),
+                    Screen::Shelf | Screen::Rules | Screen::Friends => go(Screen::Courses),
+                    Screen::Name if desk.team.is_some() => go(Screen::Friends),
                     Screen::Name if me.name.is_empty() => go(Screen::Title),
                     Screen::Name => go(desk.from),
                     Screen::Players if desk.sure.is_some() => desk.sure = None,
@@ -1241,10 +1260,19 @@ fn serve(
                     }
                 } else if let Some(p) = crew.find(&me, id) {
                     let seat = Seat { who: id, golfer: p.golfer.clone() };
-                    if desk.line.len() < 4 {
+                    if desk.line.len() < MOST {
                         desk.line.push(seat);
                     }
                 }
+            }
+            Tap::Move(who) => {
+                sound = if desk.send(who, &me.settings.friends) { "ui_move" } else { "ui_back" };
+            }
+            Tap::Team(i) => {
+                let team = me.settings.friends.team(i as usize);
+                (desk.team, desk.typed, desk.colour, desk.wrong) = (Some(i), team.name, team.colour, None);
+                desk.from = *screen.get();
+                go(Screen::Name);
             }
             Tap::Swap(i) => {
                 sound = "ui_move";
@@ -1253,7 +1281,7 @@ fn serve(
                 }
             }
             Tap::AddGuest => {
-                if desk.line.len() < 4 {
+                if desk.line.len() < MOST {
                     // One who is not playing may as well be this one.
                     let idle = crew
                         .others
@@ -1267,14 +1295,14 @@ fn serve(
             }
             Tap::NewPlayer => {
                 let n = crew.list(&me).len();
-                (desk.edit, desk.typed, desk.wrong) = (None, String::new(), None);
+                (desk.edit, desk.team, desk.typed, desk.wrong) = (None, None, String::new(), None);
                 (desk.colour, desk.golfer) = ((n % CREW.len()) as u8, n % book.golfers.len());
                 desk.from = *screen.get();
                 go(Screen::Name);
             }
             Tap::Edit(id) => {
                 if let Some(p) = crew.find(&me, id) {
-                    (desk.edit, desk.typed, desk.wrong) = (Some(id), p.name.clone(), None);
+                    (desk.edit, desk.team, desk.typed, desk.wrong) = (Some(id), None, p.name.clone(), None);
                     (desk.colour, desk.golfer) = (p.colour, home(&p.golfer));
                     desk.from = *screen.get();
                     go(Screen::Name);
@@ -1312,6 +1340,18 @@ fn serve(
                 sound = "ui_move";
                 desk.golfer = i.min(book.golfers.len() - 1);
             }
+            Tap::SaveName if desk.team.is_some() => {
+                let (i, set) = (desk.team.unwrap_or(0) as usize, &mut me.settings.friends);
+                let others: Vec<_> = (0..set.sides as usize).filter(|n| *n != i).map(|n| set.team(n).name).collect();
+                match names::check(&desk.typed, others.iter().map(String::as_str)) {
+                    Err(e) => (sound, desk.wrong) = ("ui_back", Some(e.text())),
+                    Ok(name) => {
+                        sound = "ui_go";
+                        set.name(i, Team { name, colour: desk.colour });
+                        go(Screen::Friends);
+                    }
+                }
+            }
             Tap::SaveName => {
                 let own = desk.edit.unwrap_or(0);
                 match names::check(&desk.typed, crew.names(&me, own)) {
@@ -1330,7 +1370,7 @@ fn serve(
                             p.settings.putting_real = Some(Putting::None);
                             p.settings.rule.tees = Tees::Front;
                             let who = crew.add(&me, p);
-                            if desk.from == Screen::Who && desk.line.len() < 4 {
+                            if desk.from == Screen::Who && desk.line.len() < MOST {
                                 desk.line.push(Seat { who, golfer });
                             }
                         } else if let Some(p) = crew.edit(&mut me, own) {
@@ -1360,7 +1400,7 @@ fn serve(
                     if first {
                         crew.turn_to(&mut me, who);
                         desk.line.clear();
-                    } else if desk.line.len() < 4 {
+                    } else if desk.line.len() < MOST {
                         desk.line.push(Seat { who, golfer });
                     }
                     go(if first { Screen::Home } else { desk.from });
@@ -1526,12 +1566,16 @@ fn serve(
                 let two = players.len();
                 let against = desk.against.filter(|_| desk.mode == Mode::Stroke && two < 3);
                 let against = against.filter(|_| desk.rivals(&me, &book).contains(&desk.against));
+                let friends = if desk.group() { me.settings.friends.clone() } else { default() };
+                let teams = if desk.group() { desk.sorted(&friends) } else { vec![] };
                 commands.insert_resource(Plan {
                     course: desk.course,
                     first: holes[0],
                     holes: holes.len(),
                     list: if desk.some() { holes } else { vec![] },
                     house: me.settings.house,
+                    friends,
+                    teams,
                     mode: desk.mode,
                     players,
                     seed: me.rounds.wrapping_mul(7919) ^ crate::app::today() as u64,
@@ -1638,7 +1682,8 @@ fn serve(
             }
             Tap::Set(o, by) => {
                 sound = "ui_toggle";
-                set(&mut me, o, by);
+                let many = desk.line.len();
+                set(&mut me, o, by, many);
             }
             Tap::Sensor(k) => {
                 me.settings.sensor = k;
@@ -1707,7 +1752,7 @@ fn fresh(time: &Time<Real>) -> u64 {
     time.elapsed().as_nanos() as u64 ^ (crate::app::today() as u64).wrapping_mul(0x9E37_79B9)
 }
 
-fn set(me: &mut Profile, o: Opt, by: i32) {
+fn set(me: &mut Profile, o: Opt, by: i32, many: usize) {
     let s = &mut me.settings;
     let share = |v: f32| ((v * 10.0).round() + by as f32).clamp(0.0, 10.0) / 10.0;
     match o {
@@ -1789,6 +1834,14 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::Again => s.house.again = step(&Again::ALL, s.house.again, by),
         Opt::Circle => s.house.circle = step(&Circle::ALL, s.house.circle, by),
         Opt::Bare => s.house.bare = !s.house.bare,
+        Opt::Count => s.friends.count = step(&Count::ALL, s.friends.count, by),
+        Opt::Small => s.friends.small = !s.friends.small,
+        Opt::Stake => s.friends.stake = step(&STAKES, s.friends.stake, by),
+        Opt::Sides => {
+            // None, or two and more.
+            let all: Vec<u8> = std::iter::once(0).chain(2..=Friends::most(many)).collect();
+            s.friends.sides = step(&all, s.friends.sides(many), by);
+        }
         Opt::One => s.rule.one = Some(nudge(&ONES, s.rule.one(), by)),
         Opt::Two => s.rule.two = Some(nudge(&TWOS, s.rule.two(), by)),
         Opt::Chip => s.rule.chip = !s.rule.chip,

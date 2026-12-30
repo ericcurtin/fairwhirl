@@ -14,6 +14,7 @@ pub mod club;
 pub mod flight;
 pub mod games;
 pub mod ground;
+pub mod group;
 pub mod help;
 pub mod house;
 pub mod launch;

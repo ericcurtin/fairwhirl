@@ -20,6 +20,7 @@ use bevy::prelude::*;
 use fairwhirl_content::HoleMap;
 use fairwhirl_core::{
     Ground,
+    group::{Friends, MOST},
     house::House,
     progress::{Achievement, Fact, Gain, Stamp},
     round::{Card, HolePlay, HoleResult, PuttRule, Tees, par_text},
@@ -43,6 +44,8 @@ pub struct Kept {
     pub list: Vec<usize>,
     #[serde(default)]
     pub house: House,
+    #[serde(default)]
+    pub friends: Friends,
     pub seed: u64,
     /// The hole to go on with, from 0.
     pub hole: usize,
@@ -115,6 +118,11 @@ pub struct Person {
     /// Holes of a play-off.
     #[serde(default)]
     extra: Vec<HoleResult>,
+    #[serde(default)]
+    team: Option<u8>,
+    /// For nearest to the pin and longest drive.
+    #[serde(default)]
+    tries: Vec<(u8, f64)>,
 }
 
 fn yes() -> bool {
@@ -175,6 +183,8 @@ impl Kept {
             play: (!done).then(|| play.clone()),
             clean: done || *clean,
             extra: p.extra.clone(),
+            team: p.team,
+            tries: p.tries.clone(),
         });
         Self {
             course: book.course(round.plan.course).id.clone(),
@@ -182,6 +192,7 @@ impl Kept {
             holes: round.plan.holes,
             list: round.plan.list.clone(),
             house: round.plan.house,
+            friends: round.plan.friends.clone(),
             seed: round.plan.seed,
             hole: order.hole,
             pin: order.pin,
@@ -201,7 +212,7 @@ impl Kept {
         let i = book.courses.iter().position(|c| c.id == self.course)?;
         let n = book.courses[i].holes.len();
         let there = self.list.iter().all(|h| *h < n);
-        (there && self.hole < n && self.first < n && !self.players.is_empty() && self.players.len() <= 4).then_some(i)
+        (there && self.hole < n && self.first < n && !self.players.is_empty() && self.players.len() <= MOST).then_some(i)
     }
 
     pub fn plan(&self, book: &Book) -> Option<Plan> {
@@ -210,8 +221,23 @@ impl Kept {
         let rival = self.players.iter().find_map(|p| Some((p.golfer.clone(), p.bot?)));
         let course = self.place(book)?;
         let (first, holes, seed, duel) = (self.first, self.holes, self.seed, self.duel);
-        let (list, house) = (self.list.clone(), self.house);
-        Some(Plan { course, first, holes, list, house, mode: Mode::Stroke, players, seed, duel, rival, ..default() })
+        let teams = self.players.iter().filter_map(|p| p.team).collect();
+        let (list, house, friends) = (self.list.clone(), self.house, self.friends.clone());
+        Some(Plan {
+            course,
+            first,
+            holes,
+            list,
+            house,
+            friends,
+            mode: Mode::Stroke,
+            players,
+            teams,
+            seed,
+            duel,
+            rival,
+            ..default()
+        })
     }
 
     pub fn order(&self, course: usize) -> Order {
@@ -255,6 +281,8 @@ impl Kept {
                 view: o.settings.camera,
                 bot: p.bot,
                 extra: p.extra.clone(),
+                team: p.team,
+                tries: p.tries.clone(),
             });
         }
         all
@@ -458,6 +486,31 @@ pub mod tests {
         let p = &k.people(&mut me, &mut roster)[0];
         assert_eq!((p.card.holes[0].score, p.real), (5, true), "a monitor counted for everybody then");
         assert_eq!(k.plan(&book()).unwrap().holes, 18);
+        assert_eq!((&k.friends, p.team, p.tries.len()), (&Friends::default(), None, 0), "nobody had teams then");
+    }
+
+    #[test]
+    fn eight_people_in_teams_go_on_as_they_were() {
+        let d = dir("teams");
+        let mut k = sample(MOST);
+        k.friends = Friends { sides: 3, small: true, stake: 5, ..default() };
+        k.friends.name(1, fairwhirl_core::group::Team { name: "Us".into(), colour: 6 });
+        for (i, p) in k.players.iter_mut().enumerate() {
+            (p.who, p.team, p.tries) = (5 + i as u64, Some(i as u8 % 3), vec![(0, 3.5 + i as f64)]);
+        }
+        crate::save::store(&d.join(FILE), &k).unwrap();
+        let mut notes = vec![];
+        let back = read(&d, &book(), &mut notes).expect("it can be read");
+        assert_eq!((&back, notes.len()), (&k, 0));
+        let plan = back.plan(&book()).unwrap();
+        assert_eq!((plan.teams, plan.friends.team(1).name), (vec![0, 1, 2, 0, 1, 2, 0, 1], "Us".into()));
+        let mut me = Profile { id: 5, name: "Eric".into(), ..default() };
+        let mut roster = Roster::default();
+        let p = &back.people(&mut me, &mut roster)[0];
+        assert_eq!((p.team, p.tries.as_slice()), (Some(0), &[(0, 3.5)][..]));
+        // More than can play together were never written.
+        k.players.push(k.players[0].clone());
+        assert!(k.place(&book()).is_none());
     }
 
     #[test]

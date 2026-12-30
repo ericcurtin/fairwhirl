@@ -218,7 +218,8 @@ fn of_clubs(p: &Page) -> bool {
 
 fn all_pages() -> Vec<Page> {
     use Screen::*;
-    let one = [Title, Home, Golfers, Who, Name, Players, Courses, Shelf, Rules, Games, Results, Sensor].map(|s| Page::Tab(s, 0));
+    let one = [Title, Home, Golfers, Who, Name, Players, Courses, Shelf, Rules, Games, Drills, Friends, Results, Sensor]
+        .map(|s| Page::Tab(s, 0));
     let tabs = (0..4).map(|t| Page::Tab(Progress, t)).chain((0..5).map(|t| Page::Tab(Settings, t)));
     let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over, Page::Left, Page::Balls]);
     let clubs = bag::Picture::ALL.map(Page::Clubs);

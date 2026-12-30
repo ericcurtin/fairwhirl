@@ -13,6 +13,7 @@ use fairwhirl_core::{
     bag::{Habits, Sets},
     games::{Bests, Contest, Grade, Sport},
     ground::Lies,
+    group::{Friends, Tally},
     help::Help,
     house::House,
     progress::{Achievement, ClubShot, Day, Fact, Gain, Metric, Progress, Stamp},
@@ -47,6 +48,8 @@ pub enum Screen {
     Shelf,
     /// The rules for everybody.
     Rules,
+    /// What several people play for, and their teams.
+    Friends,
     /// The games on the range.
     Games,
     /// The range, a green to chip and putt, and drills.
@@ -248,6 +251,8 @@ pub struct Settings {
     pub aims: bool,
     /// The rules of a round, when they are the first in it.
     pub house: House,
+    /// And what counts between several.
+    pub friends: Friends,
     pub sensor: SensorKind,
     /// From where a shot with a launch monitor is seen.
     pub camera: SensorView,
@@ -388,6 +393,7 @@ impl Default for Settings {
             short: Short::Off,
             aims: false,
             house: House::default(),
+            friends: Friends::default(),
             sensor: SensorKind::Off,
             camera: SensorView::Eyes,
             thumb: false,
@@ -595,9 +601,13 @@ pub struct Plan {
     /// Which ones, where they do not simply follow each other.
     pub list: Vec<usize>,
     pub house: House,
+    /// What counts between several.
+    pub friends: Friends,
     pub mode: Mode,
-    /// Up to 4.
+    /// Up to [`MOST`](fairwhirl_core::group::MOST).
     pub players: Vec<Seat>,
+    /// The team of each of them, where there are teams.
+    pub teams: Vec<u8>,
     pub seed: u64,
     /// Two play against each other, hole by hole.
     pub duel: bool,
@@ -663,6 +673,9 @@ pub struct Player {
     pub bot: Option<Bot>,
     /// The holes of a play-off. They are on no card.
     pub extra: Vec<HoleResult>,
+    pub team: Option<u8>,
+    /// Tee shots that count for nearest to the pin or longest drive: which hole of the round, from 0, and metres.
+    pub tries: Vec<(u8, f64)>,
 }
 
 impl Player {
@@ -956,6 +969,10 @@ pub struct Hud {
     pub watches: bool,
     /// How the match stands.
     pub duel: Option<crate::play::rival::Duel>,
+    /// How a group stands.
+    pub tally: Option<Tally>,
+    /// On the tee: the small contest of this hole, and who leads it.
+    pub small: Option<String>,
     pub here: Here,
     /// A record is celebrated, with a banner as wide as an upright phone.
     pub feast: bool,

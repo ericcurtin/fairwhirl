@@ -94,7 +94,7 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     let target = RenderTarget::Image(ImageRenderTarget { handle, scale_factor });
     app.world_mut().spawn((Camera2d, Front, IsDefaultUiCamera, target));
     app.update();
-    crate::studio::crew(app.world_mut(), 5);
+    crate::studio::crew(app.world_mut(), 8);
     let fonts = app.world().resource::<Theme>().fonts.clone();
     if std::path::Path::new(&crate::bundle::folder()).join("fonts").exists() {
         let started = std::time::Instant::now();
@@ -177,6 +177,8 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
             facts: vec![],
             bot: None,
             extra: vec![],
+            team: None,
+            tries: vec![],
             view: SensorView::Behind,
             real: true,
             rule: me.settings.rule_with(sensor),
@@ -447,7 +449,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
     app.world_mut().remove_resource::<Round>();
     app.insert_resource(Hud::default());
     app.insert_resource(before);
-    for (n, sure) in [(1, false), (4, false), (4, true)] {
+    for (n, sure) in [(1, false), (4, false), (4, true), (8, false)] {
         go(&mut app, Loading);
         (0..2).for_each(|_| app.update());
         app.insert_resource(Unfinished(Some(crate::play::kept::tests::sample(n).into())));
@@ -489,7 +491,8 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         let mut m = app.world_mut().resource_mut::<Monitor>();
         (m.kind, m.armed) = (if sensor { SensorKind::Simulated } else { SensorKind::Off }, true);
         m.status.message = "Looking for the monitor. Switch it on and keep it close.".into();
-        for players in [1, 4] {
+        // Eight share the screen as they are, whatever hits the balls.
+        for players in [1, 4, 8].into_iter().filter(|n| *n < 8 || !sensor) {
             round(&mut app, 18, players, sensor, Mode::Stroke);
             sees(&mut app, view);
             for stage in STAGES {
@@ -525,6 +528,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
             outside(&mut app, size, &format!("pause, {players} players, {sensor}"), &mut bad);
         }
     }
+    several(&mut app, size, logical, &mut bad);
     // A match: who against whom, how it stands, every hole and the end.
     use crate::play::rival::{Duel, Ended, Tally};
     for (i, n) in [(1, 0), (2, 12)] {
@@ -670,6 +674,66 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         outside(&mut app, size, &format!("banner {feat:?}"), &mut bad);
     }
     bad
+}
+
+/// Up to eight people: the line-up, their teams, and all that is said between them.
+fn several(app: &mut App, size: UVec2, logical: Vec2, bad: &mut Vec<String>) {
+    use fairwhirl_core::group::{Count, Friends, MOST, Team};
+    let before = app.world().resource::<Profile>().settings.friends.clone();
+    let me = app.world().resource::<Profile>().clone();
+    let seats: Vec<Seat> =
+        app.world().resource::<Roster>().list(&me).iter().map(|p| Seat { who: p.id, golfer: p.golfer.clone() }).collect();
+    assert_eq!(seats.len(), MOST);
+    let long = |i: u8| Team { name: "WWWWWWWWWWWW".into(), colour: i };
+    let of = |count, sides, small, stake| Friends { count, sides, teams: (0..4).map(long).collect(), small, stake };
+    for (n, f) in [
+        (2, Friends::default()),
+        (3, of(Count::Strokes, 2, false, 0)),
+        (5, of(Count::Points, 2, true, 5)),
+        (MOST, of(Count::Skins, 0, true, 20)),
+        (MOST, of(Count::Skins, 4, true, 20)),
+    ] {
+        app.world_mut().resource_mut::<Profile>().settings.friends = f.clone();
+        for s in [Screen::Who, Screen::Friends, Screen::Courses, Screen::Games] {
+            let mut d = app.world_mut().resource_mut::<Desk>();
+            (d.line, d.teams, d.team, d.mode) = (seats[..n].to_vec(), vec![], None, Mode::Stroke);
+            go(app, s);
+            outside(app, size, &format!("{s:?} for {n}, {} teams", f.sides), bad);
+        }
+        go(app, Screen::Name);
+        app.world_mut().resource_mut::<Desk>().team = Some(1);
+        for keys in [false, true] {
+            app.world_mut().resource_mut::<Desk>().keys = keys;
+            outside(app, size, &format!("the name of a team, keys {keys}"), bad);
+        }
+        let mut d = app.world_mut().resource_mut::<Desk>();
+        (d.team, d.keys) = (None, false);
+        go(app, Screen::Play);
+        round(app, 18, n, false, Mode::Stroke);
+        let mut r = app.world_mut().resource_mut::<Round>();
+        r.plan.friends = f.clone();
+        for (i, p) in r.players.iter_mut().enumerate() {
+            p.team = (f.sides > 0).then(|| (i % f.sides as usize) as u8);
+            p.tries = (0..18).map(|h| (h, 188.0 + i as f64)).collect();
+            // Somebody wins the holes.
+            p.card.holes.iter_mut().skip(i).step_by(n).for_each(|h| h.score -= 1);
+        }
+        let tally = r.tally();
+        assert!(tally.is_some());
+        for stage in [Stage::Flyover, Stage::Aim, Stage::Flight, Stage::Rest, Stage::HoleOver] {
+            let small = Some("Nearest: Theodore, 12 ft 6 in".into());
+            app.insert_resource(Hud { tally: tally.clone(), small, ..hud(stage, logical, false, false) });
+            outside(app, size, &format!("{stage:?} with {n} for {:?} in {} teams", f.count, f.sides), bad);
+        }
+        app.world_mut().resource_mut::<Hud>().paused = true;
+        outside(app, size, &format!("pause with {n} for {:?} in {} teams", f.count, f.sides), bad);
+        app.insert_resource(Hud::default());
+        go(app, Screen::Results);
+        outside(app, size, &format!("results of {n} for {:?} in {} teams", f.count, f.sides), bad);
+        go(app, Screen::Play);
+    }
+    app.world_mut().resource_mut::<Profile>().settings.friends = before;
+    app.world_mut().resource_mut::<Desk>().line.clear();
 }
 
 #[test]

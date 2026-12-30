@@ -20,9 +20,10 @@ use fairwhirl_core::{
     Surface,
     bests::{Feat, Kind, What},
     games::Sport,
+    group::{Count, MOST},
     progress::{Gain, Unlock},
     range::Goal,
-    round::{HoleResult, par_text, score_name, tees_for},
+    round::{HoleResult, par_text, tees_for},
 };
 
 /// Upright: the hole, all holes to choose from, and the round as four large buttons. A press takes the next choice.
@@ -117,6 +118,10 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
             let e = text(p, t, rule.says(units), SMALL, Face::Regular, hue(MUTED));
             p.commands_mut().entity(e).insert(TextLayout::justify(Justify::Center));
             door(p, t, "Your rules", &super::rules::words(&c.me.settings.house), Tap::Go(Screen::Rules));
+            let mine = &c.me.settings.friends;
+            if c.desk.group() {
+                door(p, t, "Playing together", &super::friends::words(mine, c.desk.line.len()), Tap::Go(Screen::Friends));
+            }
             // Who plays.
             let alone = [Seat { who: c.me.id, golfer: c.me.golfer.clone() }];
             let line = if c.desk.line.is_empty() { &alone[..] } else { &c.desk.line };
@@ -126,8 +131,9 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                     .with_children(|p| next_one(p, t, &who, &note, Tap::Against(1)));
             }
             let n = Node { padding: UiRect::axes(px(12), px(8)), min_height: px(60), border_radius: round(18.0), ..row(10.0) };
-            pad(p, Style::Off, Node { flex_shrink: 0.0, ..n }, Tap::Go(Screen::Who), |p| {
-                let line = &line[..line.len().min(if practice { 1 } else { 4 })];
+            let n = Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), flex_shrink: 0.0, ..n };
+            pad(p, Style::Off, n, Tap::Go(Screen::Who), |p| {
+                let line = &line[..line.len().min(if practice { 1 } else { MOST })];
                 for s in line {
                     let Some(o) = c.crew.find(c.me, s.who) else { continue };
                     badge(p, c, &s.golfer, o.colour, 44.0);
@@ -350,12 +356,12 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
             let practice = c.desk.mode.free();
             let alone = [Seat { who: c.me.id, golfer: c.me.golfer.clone() }];
             let line = if c.desk.line.is_empty() { &alone[..] } else { &c.desk.line };
-            let line = &line[..line.len().min(if practice { 1 } else { 4 })];
+            let line = &line[..line.len().min(if practice { 1 } else { MOST })];
             p.spawn((
                 Node {
                     width: px(if t.small { 392.0 } else { 420.0 }),
                     height: percent(100),
-                    max_height: px((if practice { 516.0 } else { 586.0 } + line.len() as f32 * 52.0) * t.text.max(1.0)),
+                    max_height: px((if practice { 516.0 } else { 586.0 } + line.len().min(4) as f32 * 52.0) * t.text.max(1.0)),
                     min_height: px(0),
                     padding: UiRect::all(px(6)),
                     border_radius: round(26.0),
@@ -429,6 +435,10 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                     };
                     pick(p, t, tees.label(), &note, Tap::Tees(-1), Tap::Tees(1));
                     door(p, t, "Your rules", &super::rules::words(&c.me.settings.house), Tap::Go(Screen::Rules));
+                    let mine = &c.me.settings.friends;
+                    if c.desk.group() {
+                        door(p, t, "Playing together", &super::friends::words(mine, c.desk.line.len()), Tap::Go(Screen::Friends));
+                    }
                     // With a launch monitor not everybody has to use it.
                     for s in line.iter().filter(|_| line.len() > 1 && c.monitor.kind != SensorKind::Off) {
                         let Some(o) = c.crew.find(c.me, s.who) else { continue };
@@ -443,6 +453,9 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                     let n =
                         Node { padding: UiRect::axes(px(10), px(9)), border_radius: round(16.0), flex_shrink: 0.0, ..col(8.0) };
                     pad(p, Style::Off, n, Tap::Go(Screen::Who), |p| {
+                        if line.len() > 4 {
+                            return super::players::pairs(p, c, line);
+                        }
                         for s in line {
                             let Some(o) = c.crew.find(c.me, s.who) else { continue };
                             p.spawn(row(11.0)).with_children(|p| {
@@ -522,7 +535,7 @@ pub fn pick(p: &mut Kids, t: &Theme, value: &str, note: &str, down: Tap, up: Tap
 }
 
 /// A score with its mark: circles under par, squares over.
-fn score(p: &mut Kids, t: &Theme, r: Option<&HoleResult>, s: f32) {
+pub fn score(p: &mut Kids, t: &Theme, r: Option<&HoleResult>, s: f32) {
     let d = r.map_or(0, |r| r.to_par());
     let (back, ink, rad) = match d {
         _ if r.is_none() => (Color::NONE, MUTED, 0.0),
@@ -651,6 +664,8 @@ fn halves(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player]) {
 /// A line of holes with their scores, from this one of the round on.
 fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: usize) {
     let t = c.t;
+    // Where points count they stand at the end.
+    let points = c.round.is_some_and(|r| r.group() && r.plan.friends.count == Count::Points);
     let cell = match (t.tall, pars.len() > 9, t.small) {
         // Nine, the name and both sums go from side to side of an upright phone.
         (true, ..) => 25.5,
@@ -702,7 +717,7 @@ fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: 
         left(p, "Hole", Color::WHITE);
         pars.iter().for_each(|(h, _)| mid(p, cell, (h + 1).to_string(), SMALL, Face::Bold, Color::WHITE));
         mid(p, SUM[t.tall as usize], if t.tall { "Sum" } else { "Total" }.into(), SMALL, Face::Bold, Color::WHITE);
-        mid(p, PAR[t.tall as usize], String::new(), SMALL, Face::Bold, Color::WHITE);
+        mid(p, PAR[t.tall as usize], if points { "Pts".into() } else { String::new() }, SMALL, Face::Bold, Color::WHITE);
     });
     line(p, hue(SAND), &|p| {
         left(p, "Par", hue(INK));
@@ -718,8 +733,9 @@ fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: 
                 score(p, t, pl.card.holes.get(i), cell);
             }
             mid(p, SUM[t.tall as usize], part.clone().map(|h| h.score).sum::<u32>().to_string(), LEAD, Face::Heavy, hue(INK));
-            let d = part.map(|h| h.to_par()).sum::<i32>();
-            mid(p, PAR[t.tall as usize], par_text(d), BODY, Face::Heavy, if d < 0 { hue(CORAL) } else { hue(INK) });
+            let d = part.clone().map(|h| h.to_par()).sum::<i32>();
+            let worth = if points { part.map(|h| h.points()).sum::<u32>().to_string() } else { par_text(d) };
+            mid(p, PAR[t.tall as usize], worth, BODY, Face::Heavy, if d < 0 { hue(CORAL) } else { hue(INK) });
         });
     }
 }
@@ -1102,7 +1118,7 @@ fn marks(p: &mut Kids, c: &Ctx, feats: &[Feat]) {
 }
 
 /// As much of a name as a headline has room for.
-fn first_name(s: &str) -> &str {
+pub fn first_name(s: &str) -> &str {
     s.split(' ').next().unwrap_or(s)
 }
 
@@ -1135,7 +1151,11 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
         ))
         .with_children(|p| {
             let d = o.score as i32 - o.par as i32;
-            text(p, t, format!("Hole {}  \u{b7}  {}", c.hud.hole, c.hud.hole_name), BODY, Face::Bold, hue(MUTED));
+            let mut head = format!("Hole {}  \u{b7}  {}", c.hud.hole, c.hud.hole_name);
+            if r.special() && !r.in_teams() && r.players.len() > 4 {
+                head += &format!("  \u{b7}  {}", r.plan.friends.count.label());
+            }
+            text(p, t, head, BODY, Face::Bold, hue(MUTED));
             // In the lesson one putt from nowhere is no hole in one.
             let lesson = r.plan.mode == Mode::Lesson;
             if lesson {
@@ -1191,23 +1211,7 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                 text(p, t, e, SMALL + 1.0, Face::Semi, hue(INK_SOFT));
             }
             if r.players.len() > 1 {
-                for pl in &r.players {
-                    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|p| {
-                        p.spawn(row(10.0)).with_children(|p| {
-                            badge(p, c, &pl.golfer, pl.colour, 48.0);
-                            p.spawn(col(0.0)).with_children(|p| {
-                                text(p, t, pl.name.clone(), LEAD, Face::Heavy, hue(INK));
-                                if let Some(h) = pl.last() {
-                                    text(p, t, score_name(h.score, h.par), SMALL, Face::Semi, hue(MUTED));
-                                }
-                            });
-                        });
-                        p.spawn(row(12.0)).with_children(|p| {
-                            score(p, t, pl.last(), 42.0);
-                            text(p, t, par_text(pl.card.to_par()), LEAD, Face::Heavy, hue(INK));
-                        });
-                    });
-                }
+                super::friends::hole(p, c, r);
             } else if r.plan.mode == Mode::Stroke {
                 let card = &r.players[0].card;
                 p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(4), ..row(4.0) }).with_children(|p| {
@@ -1315,11 +1319,8 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                 Enter(Vec2::new(90.0, 0.0), 0.05),
             ))
             .with_children(|p| {
-                // Best score wins.
-                let best = r.players.iter().map(|x| x.card.total()).min().unwrap_or(0);
-                let first = r.players.iter().find(|x| x.card.total() == best).unwrap_or(&r.players[0]);
-                // In a match it is holes that count.
-                let first = r.ended.as_ref().map_or(first, |e| &r.players[usize::from(e.duel.up < 0 && r.players.len() > 1)]);
+                let first = &r.players[r.winner()];
+                let tally = r.tally();
                 p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(16.0) }).with_children(|p| {
                     p.spawn(row(14.0)).with_children(|p| {
                         badge(p, c, &first.golfer, first.colour, if t.small || t.tall { 54.0 } else { 74.0 });
@@ -1328,8 +1329,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                                 Some(e) if e.duel.up == 0 => "Halved".into(),
                                 Some(e) if e.duel.up < 0 => format!("{} wins {}", first_name(&e.name), e.duel.result()),
                                 Some(e) => format!("{} wins {}", first_name(&r.players[0].name), e.duel.result()),
-                                None if r.players.len() > 1 => format!("{} wins", first.name),
-                                None => first.name.clone(),
+                                None => tally.as_ref().map_or(first.name.clone(), |y| super::friends::head(r, y)),
                             };
                             text(p, t, head, if t.small || t.tall { 26.0 } else { 34.0 }, Face::Slant, hue(INK));
                             text(
@@ -1344,15 +1344,17 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                     });
                     p.spawn(Node { align_items: AlignItems::End, ..col(0.0) }).with_children(|p| {
                         let d = first.card.to_par();
+                        let special = tally.as_ref().filter(|_| r.special());
                         text(
                             p,
                             t,
-                            par_text(d),
+                            special.map_or(par_text(d), |y| y.count.short(y.worth[y.side(r.winner())])),
                             if t.small || t.tall { 40.0 } else { 56.0 },
                             Face::Slant,
                             hue(if d < 0 { CORAL } else { INK }),
                         );
-                        text(p, t, format!("{} shots", first.card.total()), SMALL + 1.0, Face::Semi, hue(MUTED));
+                        let words = if r.in_teams() { "best ball".into() } else { format!("{} shots", first.card.total()) };
+                        text(p, t, words, SMALL + 1.0, Face::Semi, hue(MUTED));
                     });
                 });
                 soft_scroller(
@@ -1368,6 +1370,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                     },
                     |p| {
                         let card = &first.card;
+                        super::friends::table(p, c, r);
                         let card_of = if t.small { halves } else { scorecard };
                         card_of(p, c, &pars(c), &r.players);
                         if r.players.iter().any(|x| !x.extra.is_empty()) {

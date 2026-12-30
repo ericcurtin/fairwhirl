@@ -236,7 +236,8 @@ fn way(now: Rect, x: Rect, d: Vec2) -> Option<f32> {
     Some(gap + off * 2.6 + v.dot(side).abs() * 0.12 + ahead * 0.05)
 }
 
-/// The next item in a direction: first in the same list, then elsewhere.
+/// The next item in a direction: first in the same list, then elsewhere. Beside a button at the top is the next one
+/// at the top, not a list below that reaches further.
 pub fn next(items: &[Item], now: Rect, list: Option<Entity>, me: Option<Entity>, d: Vec2) -> Option<&Item> {
     let best = |own: bool| {
         items
@@ -249,7 +250,12 @@ pub fn next(items: &[Item], now: Rect, list: Option<Entity>, me: Option<Entity>,
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|x| x.0)
     };
-    best(true).or_else(|| best(false))
+    let level = |x: &&Item| x.list.is_none() && x.place.min.y < now.max.y && x.place.max.y > now.min.y;
+    let beside = || {
+        let all = items.iter().filter(|x| Some(x.e) != me).filter(level);
+        all.filter_map(|x| Some((x, way(now, x.place, d)?))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
+    };
+    best(true).or_else(|| if list.is_none() && d.x != 0.0 { beside() } else { None }).or_else(|| best(false))
 }
 
 /// Where the selection starts on a page: a button, or a list to read.

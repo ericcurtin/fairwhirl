@@ -8,12 +8,13 @@ use super::{
     kit::*,
     menus::{face, margins, section, shade, sheet, tabs, top},
 };
-use crate::app::{CREW, Past, Profile, Screen, today};
+use crate::app::{CREW, Past, Profile, Screen, Seat, today};
 use crate::display::PHONE;
 use bevy::prelude::*;
 use fairwhirl_core::{
     Club,
     bests::{HoleMarks, Marks, What, rule_name},
+    group::MOST,
     progress::{Day, Metric},
     round::par_text,
 };
@@ -187,7 +188,10 @@ pub fn who(p: &mut Kids, c: &Ctx) {
                 if !t.small {
                     text(p, t, if n == 1 { "One player" } else { "Taking turns" }, LEAD, Face::Slant, hue(INK));
                 }
-                for (i, s) in c.desk.line.iter().enumerate() {
+                if n > 4 {
+                    lined(p, c);
+                }
+                for (i, s) in c.desk.line.iter().enumerate().filter(|_| n < 5) {
                     let Some(o) = c.crew.find(c.me, s.who) else { continue };
                     p.spawn(row(8.0)).with_children(|p| {
                         let node = Node {
@@ -214,7 +218,11 @@ pub fn who(p: &mut Kids, c: &Ctx) {
                         }
                     });
                 }
-                let words = if n < 4 { "Press a name to add or remove it. Up to 4 can play." } else { "Four is a full group." };
+                let words = if n < MOST {
+                    format!("Press a name to add or remove it. Up to {MOST} can play.")
+                } else {
+                    format!("{MOST} are a full group.")
+                };
                 text(p, t, words, SMALL, Face::Regular, hue(MUTED));
                 if t.tall {
                     return;
@@ -232,6 +240,41 @@ pub fn who(p: &mut Kids, c: &Ctx) {
                 p.commands_mut().entity(e).insert(Begin);
             });
         });
+    });
+}
+
+/// More than four, two beside each other. Whoever is pressed gets another golfer.
+fn lined(p: &mut Kids, c: &Ctx) {
+    let t = c.t;
+    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(6.0) }).with_children(|p| {
+        for (i, s) in c.desk.line.iter().enumerate() {
+            let Some(o) = c.crew.find(c.me, s.who) else { continue };
+            let n = Node {
+                width: percent(48),
+                flex_grow: 1.0,
+                min_height: px(t.touch(46.0)),
+                padding: UiRect::axes(px(8), px(5)),
+                border_radius: round(15.0),
+                ..row(8.0)
+            };
+            pad(p, Style::Off, n, Tap::Swap(i), |p| {
+                badge(p, c, &s.golfer, o.colour, 34.0);
+                name_line(p, t, &format!("{}  {}", i + 1, o.called()), BODY, Face::Heavy, hue(INK));
+            });
+        }
+    });
+}
+
+/// More than four on the page of the course: only faces and names, two beside each other.
+pub fn pairs(p: &mut Kids, c: &Ctx, line: &[Seat]) {
+    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(7), ..row(0.0) }).with_children(|p| {
+        for s in line {
+            let Some(o) = c.crew.find(c.me, s.who) else { continue };
+            p.spawn(Node { width: percent(50), padding: UiRect::right(px(6)), ..row(8.0) }).with_children(|p| {
+                badge(p, c, &s.golfer, o.colour, 34.0);
+                name_line(p, c.t, o.called(), BODY, Face::Heavy, hue(INK));
+            });
+        }
     });
 }
 
@@ -274,9 +317,10 @@ const LETTERS: [&[&str]; 5] = [
 
 pub fn name(p: &mut Kids, c: &Ctx) {
     let t = c.t;
+    let team = c.desk.team;
     let first = c.me.name.is_empty();
     // Whoever is new in the line-up can play under a name without being kept.
-    let guest = first || c.desk.edit.is_none() && c.desk.from == Screen::Who;
+    let guest = team.is_none() && (first || c.desk.edit.is_none() && c.desk.from == Screen::Who);
     // The keyboard of a phone covers more than half of it.
     let low = !t.tall && t.size.y < 400.0;
     let short = t.tall && t.size.y < 640.0;
@@ -284,7 +328,10 @@ pub fn name(p: &mut Kids, c: &Ctx) {
     let tight = t.tall && t.size.y < 700.0 * t.text;
     shade(p, t, Side::Right, 0.55, 60.0);
     frame(p, t, |p| {
-        let head = if first && c.me.progress.xp == 0 {
+        let done = if team.is_some() { "That's it" } else { "That's me" };
+        let head = if team.is_some() {
+            "Your team"
+        } else if first && c.me.progress.xp == 0 {
             "Welcome"
         } else if c.desk.edit.is_some() {
             "Your player"
@@ -299,7 +346,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                 }
             }
             if t.tall {
-                let e = button(p, t, Style::Main, Some(Icon::Check), "That's me", Tap::SaveName);
+                let e = button(p, t, Style::Main, Some(Icon::Check), done, Tap::SaveName);
                 p.commands_mut().entity(e).insert(Begin);
                 fill(p, e);
             }
@@ -333,7 +380,9 @@ pub fn name(p: &mut Kids, c: &Ctx) {
             ))
             .with_children(|p| {
                 if !low && !short && !tight && !((t.small || t.tall) && c.desk.keys) {
-                    let note = if first && c.me.progress.xp > 0 {
+                    let note = if team.is_some() {
+                        "A name and a colour. The players of the team wear it during the round."
+                    } else if first && c.me.progress.xp > 0 {
                         "Players have names now. Everything you have done so far stays yours."
                     } else {
                         "Your records, medals and rounds are kept under this name, on this device only."
@@ -342,7 +391,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                 }
                 // The name.
                 let save = |p: &mut Kids| {
-                    let e = button(p, t, Style::Main, Some(Icon::Check), "That's me", Tap::SaveName);
+                    let e = button(p, t, Style::Main, Some(Icon::Check), done, Tap::SaveName);
                     p.commands_mut().entity(e).insert(Begin);
                 };
                 p.spawn(row(10.0)).with_children(|p| {
@@ -373,7 +422,14 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                         }
                         p.spawn((Node { width: px(3), height: px(34), ..default() }, BackgroundColor(hue(CORAL)), Caret));
                         if blank {
-                            text(p, t, "Type your name", size, Face::Semi, fade(INK, 0.30));
+                            text(
+                                p,
+                                t,
+                                if team.is_some() { "Type a name" } else { "Type your name" },
+                                size,
+                                Face::Semi,
+                                fade(INK, 0.30),
+                            );
                         }
                     });
                     if low {
@@ -421,7 +477,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                         }
                     });
                 }
-                if !((t.small || t.tall) && c.desk.keys) && !(short && t.size.y < 560.0 * t.text) {
+                if team.is_none() && !((t.small || t.tall) && c.desk.keys) && !(short && t.size.y < 560.0 * t.text) {
                     p.spawn(row(if t.tall { 7.0 } else { 10.0 })).with_children(|p| {
                         for (i, g) in c.book.golfers.iter().enumerate() {
                             let on = i == c.desk.golfer;

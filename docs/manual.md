@@ -44,7 +44,7 @@ The game picks the picture quality itself. On a computer it fills the screen; F1
 | --- | --- |
 | **Play golf** | Who plays, which holes, which rules, tee off |
 | **Lesson** | Eight short steps, from the first swing to a putt. After each ball it says what was right and what was not. The button says Learn until you have done it |
-| **Games** | Four small games on the range, for one to four players |
+| **Games** | Four small games on the range, for one to eight players |
 | **Practice** | The range, a green to chip and putt, and four drills with points |
 | **Golfers** | Choose one, and what to wear |
 | **Players** | Everybody who plays on this device, with their numbers |
@@ -406,7 +406,7 @@ On the pause page:
 - **Ball and flag back** puts both where they always are.
 - Balls that are not hit from the tee are not in the list of the range, in no oval and no mark for a flag. Real balls still count for [your clubs](#your-clubs).
 
-**The drills** are for one to four people, ball by ball, on the screen, with real clubs or mixed. A ball in the hole is worth 100 points, one that stops halfway to the outer ring 50. Everybody gets the same places, and each time you play they are others.
+**The drills** are for one to eight people, ball by ball, on the screen, with real clubs or mixed. A ball in the hole is worth 100 points, one that stops halfway to the outer ring 50. Everybody gets the same places, and each time you play they are others.
 
 | Drill | |
 | --- | --- |
@@ -428,7 +428,7 @@ Best marks, wind, help and records are as in the [games](#games-on-the-range).
 
 ## Games on the range
 
-**Games** on the first page. Two of them are for whoever wants to win, and two a child understands at once. One to four people take turns, ball by ball; only with the boats everybody has all of their time in one go. On the screen and with real clubs, also mixed.
+**Games** on the first page. Two of them are for whoever wants to win, and two a child understands at once. One to eight people take turns, ball by ball; only with the boats everybody has all of their time in one go. On the screen and with real clubs, also mixed.
 
 | Game | |
 | --- | --- |
@@ -679,11 +679,30 @@ They are under **Progress**, **Records**. Scores and closest shots from before t
 
 ## Playing together
 
-Up to four people share one device and take turns.
+Up to eight people share one device and take turns.
 
 1. **Play golf** shows everybody who has played here. Press a name to add or remove it; the number is the order on the first tee. **New player** adds somebody, **Guest** plays without a name. On the page of **New player**, **Play as guest** takes the name for today only and keeps nothing.
 2. In the line-up on the right, press a player to give them another golfer.
 3. After the tee shots, whoever is furthest from the hole plays next, unless [your rules](#your-rules) say something else. The upper left says whose turn it is.
+
+### What you play for
+
+With two or more people the course page has a door more, **Playing together**. What you choose there holds for each new round until you change it. A match has rules of its own.
+
+| | |
+| --- | --- |
+| What counts | **Strokes**: the fewest win. **Stableford**: points for each hole, 1 for a bogey, 2 for a par, 3 for a birdie, 4 for an eagle, and a bad hole costs nothing more. **Skins**: the best score alone on a hole wins its skin |
+| Small contests | On every par 3 **nearest to the pin**, with the ball from the tee on the green. On every par 5 the **longest drive**, with the ball on the fairway |
+| Points at stake | None, or 1 to 20. Only points, never money, and they are gone after the round |
+| Teams | None, or two to four, for three people or more. On each hole the best score of a team counts |
+
+- **Skins:** if the best score is shared, nobody wins the skin and the next hole is worth one more. What is left after the last hole goes to nobody.
+- **Teams:** the game sorts everybody in by turns. Press a player to move them to the next team; a team never gets empty. Press the name of a team to change it and its colour. During the round everybody in it wears that colour.
+- **Points at stake:** the winner of the round gets them from every other side, with skins the winner of each skin. Each small contest is worth the same. If two are level at the end, everybody keeps theirs.
+- During the round the box with the name says how the player or their team stands. On the tee of a par 3 or 5 it also says who leads the small contest. A tee shot taken back with a mulligan does not count for it.
+- After the round you see the place of each side, the points won and lost, and who won the small contests. There is no play-off.
+- Nobody gets strokes for being new. For an even round let them play from the front tees, or put a strong and a new player into one team.
+- Records, medals and levels go by each player's own strokes, whatever you play for.
 
 Each player keeps their own hand, swing help, units, tees, records, medals and level. To change those, open **Players**, choose the name and press **Play as**. There you can also:
 

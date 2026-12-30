@@ -10,6 +10,7 @@ use crate::party::Cheer;
 use crate::people::act::{calm, draw, says, stay};
 use crate::quality::SOFTWARE;
 use crate::roster::Roster;
+use crate::ui::first_name;
 use crate::world::{Loaded, Missing, Whole};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use fairwhirl_content::course::RANGE_AT;
@@ -19,6 +20,7 @@ use fairwhirl_core::{
     bests::{Feat, Scene, Size, rule_key},
     games::Sport,
     ground::Lies,
+    group::Small,
     house::{Blow, Flag},
     likely::{Clues, Numbers, USUAL_PACE},
     progress::ClubShot,
@@ -89,7 +91,9 @@ pub fn begin(
         return;
     }
     let mut players = Vec::new();
-    for seat in &plan.players {
+    // Whoever is in a team wears its colour.
+    let team = |i: usize| plan.teams.get(i).copied().filter(|_| plan.mode == Mode::Stroke && !plan.duel);
+    for (i, seat) in plan.players.iter().enumerate() {
         let Some(p) = roster.edit(&mut profile, seat.who) else { continue };
         p.rounds += 1;
         p.last = crate::app::now();
@@ -97,7 +101,7 @@ pub fn begin(
         players.push(Player {
             who: p.id,
             name: p.called().to_string(),
-            colour: p.colour,
+            colour: team(i).map_or(p.colour, |t| plan.friends.team(t as usize).colour),
             golfer: seat.golfer.clone(),
             card: Card::default(),
             number: p.rounds,
@@ -113,6 +117,8 @@ pub fn begin(
             facts: vec![],
             bot: None,
             extra: vec![],
+            team: team(i),
+            tries: vec![],
             view: p.settings.camera,
             real,
             rule: p.settings.rule_with(monitor.kind != SensorKind::Off && real),
@@ -1191,6 +1197,9 @@ pub fn acts(
                     me.rules.pop();
                 }
                 g.plays[turn] = old.play;
+                if g.plays[turn].strokes == 0 {
+                    round.players[turn].untee();
+                }
                 // The flag may have been moved since.
                 g.plays[turn].facts.pin = g.map.pin;
                 (g.clean[turn], round.players[turn].whole) = (false, false);
@@ -1964,6 +1973,10 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         all.resize(all.len().max(flag + 1), None);
         all[flag] = Some(all[flag].map_or(left as f32, |v| v.min(left as f32)));
     }
+    let shot = g.plays[turn].shots.last().copied().filter(|_| stroke == 1);
+    if let Some(toast) = shot.and_then(|s| round.teed(par, &s, desk.profile.settings.units)) {
+        desk.toasts.write(toast);
+    }
     if g.plays[turn].finished.is_some() && !round.loose() {
         feats.extend(finish(g, round, desk));
     }
@@ -2255,6 +2268,15 @@ pub fn report(
     (h.strokes, h.finished) = (play.score(), play.finished.is_some());
     h.to_par = round.players[round.turn].card.to_par();
     // Seen by whoever is named beside it.
+    h.tally = round.tally().filter(|_| round.special());
+    h.small = round.small(h.par).filter(|_| h.strokes == 0).map(|small| {
+        let lead = round.leads(small, round.players[round.turn].card.holes.len());
+        let words = if small == Small::Nearest { "Nearest" } else { "Longest" };
+        let by = |(i, far): (usize, f64)| {
+            format!("{words}: {}, {}", first_name(&round.players[i].name), friends::measure(small, far, profile.settings.units))
+        };
+        lead.map_or(small.label().into(), by)
+    });
     h.duel = Duel::of(&round).map(|d| if round.turn == 1 { Duel { up: -d.up, ..d } } else { d });
     h.lie_keeps = if round.real() { round.lies(Some(&*profile), g.lies).keeps(play.lie).0 } else { play.lie.feel().speed };
     h.wind = g.air.wind.length();
@@ -2512,6 +2534,8 @@ pub mod tests {
             facts: vec![],
             bot: None,
             extra: vec![],
+            team: None,
+            tries: vec![],
         };
         app.insert_resource(Round {
             id: 1,

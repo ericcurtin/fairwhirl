@@ -21,6 +21,7 @@ use fairwhirl_core::{
     bag::CLUBS,
     bests::Size,
     games::{Contest, POINTS, Sport},
+    group::MOST,
     house::Again,
     range::Target,
     round::{Outcome, par_text},
@@ -251,14 +252,24 @@ fn sheet(p: &mut Kids, t: &Theme, many: usize) {
     // On a phone the numbers for real balls need the room before the shot.
     fn there<const I: usize>(s: &See) -> bool {
         let tight = s.t.small && s.h.stage != Stage::Rest;
-        s.r.turn == I || !(tight && s.r.bare() && s.r.players.len() > 2)
+        let few = !(tight && s.r.bare() && s.r.players.len() > 2);
+        s.r.turn == I || I < s.r.players.len() && few && (s.r.players.len() < 5 || best(s, I))
+    }
+    /// Of many only whoever plays and the three best of the others.
+    fn best(s: &See, i: usize) -> bool {
+        let places = game(s).map(|c| c.places()).unwrap_or_default();
+        places.iter().map(|x| x.0).filter(|x| *x != s.r.turn).take(3).any(|x| x == i)
     }
     type Row = (fn(&See) -> Color, fn(&See) -> Color, fn(&See) -> String, fn(&See) -> String, fn(&See) -> bool);
-    let rows: [Row; 4] = [
+    let rows: [Row; MOST] = [
         (ink::<0>, dot::<0>, name::<0>, worth::<0>, there::<0>),
         (ink::<1>, dot::<1>, name::<1>, worth::<1>, there::<1>),
         (ink::<2>, dot::<2>, name::<2>, worth::<2>, there::<2>),
         (ink::<3>, dot::<3>, name::<3>, worth::<3>, there::<3>),
+        (ink::<4>, dot::<4>, name::<4>, worth::<4>, there::<4>),
+        (ink::<5>, dot::<5>, name::<5>, worth::<5>, there::<5>),
+        (ink::<6>, dot::<6>, name::<6>, worth::<6>, there::<6>),
+        (ink::<7>, dot::<7>, name::<7>, worth::<7>, there::<7>),
     ];
     p.spawn((
         Node { padding: UiRect::axes(px(14), px(9)), border_radius: super::kit::round(18.0), ..col(4.0) },
@@ -810,9 +821,12 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         let e = live(p, t, BODY / few, Face::Heavy, Color::WHITE, |s| match s.h.duel {
             Some(d) if s.t.tall => d.short(),
             Some(d) => d.words(),
-            None => par_text(s.h.to_par),
+            None => s.h.tally.as_ref().map_or(par_text(s.h.to_par), |y| y.count.short(y.worth[y.side(s.r.turn)])),
         });
-        let ink = |s: &See| if s.h.duel.map_or(s.h.to_par < 0, |d| d.up > 0) { hue(0xFF8A7F) } else { Color::WHITE };
+        let ink = |s: &See| {
+            let par = s.h.tally.as_ref().map_or(s.h.to_par, |y| y.under(s.r.turn));
+            if s.h.duel.map_or(par < 0, |d| d.up > 0) { hue(0xFF8A7F) } else { Color::WHITE }
+        };
         p.commands_mut().entity(e).insert(Tint(ink));
         if !solo {
             // Whoever is ready may play first.
@@ -833,13 +847,17 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         Node { padding: UiRect::axes(px(12), px(6)), border_radius: super::kit::round(18.0), ..row(8.0) },
         glass(),
         When(|s| {
-            let on = s.h.stage == Stage::Aim && s.h.strokes == 0 && s.h.here != default() && !on_range(s);
+            let on =
+                s.h.stage == Stage::Aim && s.h.strokes == 0 && (s.h.here != default() || s.h.small.is_some()) && !on_range(s);
             on && !talks(s) && !(s.t.tall && s.real())
         }),
     ))
     .with_children(|p| {
         icon(p, t, Icon::Star, 18.0, hue(SUN));
         live(p, t, BODY, Face::Bold, Color::WHITE, |s| {
+            if let Some(small) = &s.h.small {
+                return small.clone();
+            }
             let score = s.h.here.score.map(|v| format!("Best {v}"));
             let drive = s.h.here.drive.map(|d| format!("Drive {}", s.far(d)));
             [score, drive].into_iter().flatten().collect::<Vec<_>>().join("  \u{b7}  ")

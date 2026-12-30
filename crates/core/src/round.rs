@@ -619,6 +619,10 @@ impl HoleResult {
     pub fn to_par(&self) -> i32 {
         self.score as i32 - self.par as i32
     }
+    /// Stableford: two for a par, one more for each stroke less.
+    pub fn points(&self) -> u32 {
+        (2 - self.to_par()).max(0) as u32
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -634,7 +638,7 @@ impl Card {
         self.holes.iter().map(HoleResult::to_par).sum()
     }
     pub fn stableford(&self) -> u32 {
-        self.holes.iter().map(|h| (2 - h.to_par()).max(0) as u32).sum()
+        self.holes.iter().map(HoleResult::points).sum()
     }
     /// The putting rule used, or `None` if it changed during the round.
     pub fn putting(&self) -> Option<Putting> {

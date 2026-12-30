@@ -93,7 +93,7 @@ fn scene(
         let x = if tall { MIDDLE } else { x };
         let id = match s {
             Screen::Golfers | Screen::Name => book.golfers[desk.golfer].id.clone(),
-            Screen::Results => round.as_ref().map_or(me.golfer.clone(), |r| r.players[0].golfer.clone()),
+            Screen::Results => round.as_ref().map_or(me.golfer.clone(), |r| r.players[r.winner()].golfer.clone()),
             _ => me.golfer.clone(),
         };
         (me.settings.worn(book.golfer(&id)).to_string(), id, x)

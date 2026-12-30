@@ -224,6 +224,8 @@ fn the_manual_names_what_is_on_the_pages() {
     }
     go(&mut app, Screen::Rules);
     check("\n### Your rules", labels(&mut app, |_: &Dial| true));
+    go(&mut app, Screen::Friends);
+    check("\n### What you play for", labels(&mut app, |_: &Dial| true));
     app.world_mut().resource_mut::<Profile>().settings.sensor = SensorKind::R10;
     go(&mut app, Screen::Sensor);
     check("\n### The monitor page", labels(&mut app, |_: &Dial| true));

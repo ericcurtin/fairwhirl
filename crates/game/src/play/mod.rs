@@ -3,6 +3,7 @@
 
 pub mod binds;
 pub mod contest;
+pub mod friends;
 pub mod input;
 pub mod kept;
 pub mod lesson;
@@ -783,6 +784,8 @@ mod tests {
                 facts: vec![],
                 bot: None,
                 extra: vec![],
+                team: None,
+                tries: vec![],
                 view: default(),
                 real: true,
                 rule: default(),

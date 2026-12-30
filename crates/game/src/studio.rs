@@ -821,6 +821,7 @@ fn run(
                 _ => None,
             };
             let contest = sport.map(|s| (s, grade));
+            let many = players.len();
             let flag = match sport {
                 Some(Sport::Pin) => grade.flag().0,
                 Some(_) => 6,
@@ -856,6 +857,21 @@ fn run(
                 }),
                 house: profile.settings.house,
                 contest,
+                friends: {
+                    use fairwhirl_core::group::{Count, Friends};
+                    Friends {
+                        count: match key("count") {
+                            Some("points") => Count::Points,
+                            Some("skins") => Count::Skins,
+                            _ => Count::Strokes,
+                        },
+                        sides: knum("teams").map_or(0, |n| n as u8),
+                        small: words.contains(&"small"),
+                        stake: knum("stake").map_or(0, |n| n as u32),
+                        ..default()
+                    }
+                },
+                teams: knum("teams").map_or_else(Vec::new, |n| (0..many).map(|i| (i % (n as usize).max(1)) as u8).collect()),
                 ..default()
             });
             next.set(Screen::Play);
@@ -880,6 +896,7 @@ fn run(
                     Screen::Shelf
                 }
                 "rules" => Screen::Rules,
+                "friends" => Screen::Friends,
                 "games" => Screen::Games,
                 "drills" => Screen::Drills,
                 "results" => Screen::Results,
@@ -1546,13 +1563,17 @@ fn run(
             commands.queue(move |w: &mut World| {
                 w.resource_scope(|w, mut round: Mut<Round>| {
                     let Some(mut g) = w.get_resource_mut::<Game>() else { return };
-                    let (pin, holes) = (g.map.pin, round.plan.holes);
+                    let (pin, holes, turn) = (g.map.pin, round.plan.holes, round.turn);
                     let place = glam::DVec3::new(pin.x, g.map.height(pin.x, pin.y), pin.y);
                     for (i, n) in scores.iter().enumerate().take(g.plays.len()) {
                         let p = &mut g.plays[i];
                         p.ball = place;
                         (p.lie, p.strokes, p.putts, p.finished) = (Surface::Green, *n, 2, Some(Outcome::Holed));
                         let (r, own) = (p.result(Putting::OnScreen), &mut round.players[i]);
+                        // The game itself writes down whoever plays.
+                        if i == turn {
+                            continue;
+                        }
                         if own.card.holes.len() < holes { own.card.holes.push(r) } else { own.extra.push(r) }
                     }
                     g.live = None;
@@ -1682,8 +1703,16 @@ pub fn crew(w: &mut World, n: usize) {
     };
     let book = w.remove_resource::<crate::app::Book>().expect("read at the start");
     let course = &book.courses[0];
-    let people =
-        [("Eric", 1.8, 225.0), ("Sam", 0.4, 248.0), ("Mia", 0.9, 212.0), ("Zo\u{eb}", 2.6, 190.0), ("Bj\u{f8}rn", 1.4, 236.0)];
+    let people = [
+        ("Eric", 1.8, 225.0),
+        ("Sam", 0.4, 248.0),
+        ("Mia", 0.9, 212.0),
+        ("Zo\u{eb}", 2.6, 190.0),
+        ("Bj\u{f8}rn", 1.4, 236.0),
+        ("Nora", 1.1, 205.0),
+        ("Theodore", 2.1, 219.0),
+        ("Priya", 0.7, 198.0),
+    ];
     let me_rule = PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() };
     let mut made = Vec::new();
     for (i, (name, skill, far)) in people.into_iter().take(n).enumerate() {
@@ -1697,7 +1726,7 @@ pub fn crew(w: &mut World, n: usize) {
             taught: true,
             ..default()
         };
-        for round in 0..(14 - i as u64 * 2) {
+        for round in 0..14u64.saturating_sub(i as u64 * 2).max(2) {
             let day = today() - 2 * (14 - round as i32);
             let mut card = Card::default();
             let mut n = 0;

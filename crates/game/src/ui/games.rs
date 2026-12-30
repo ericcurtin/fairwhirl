@@ -154,16 +154,20 @@ fn page(p: &mut Kids, c: &Ctx, title: &str, tiles: Vec<(Icon, &str, &str, Tap, b
             note(p, t, &differs(s.units, sport, c.desk.grade));
             let n = Node { padding: UiRect::axes(px(12), px(8)), min_height: px(60), border_radius: round(18.0), ..row(10.0) };
             pad(p, Style::Off, Node { flex_shrink: 0.0, ..n }, Tap::Go(Screen::Who), |p| {
-                for s in &c.desk.line {
-                    let Some(o) = c.crew.find(c.me, s.who) else { continue };
-                    badge(p, c, &s.golfer, o.colour, 44.0);
-                }
+                // More than four stand in two rows.
+                let n = Node { flex_wrap: FlexWrap::Wrap, row_gap: px(5), max_width: px(180), flex_shrink: 0.0, ..row(5.0) };
+                p.spawn(n).with_children(|p| {
+                    for s in &c.desk.line {
+                        let Some(o) = c.crew.find(c.me, s.who) else { continue };
+                        badge(p, c, &s.golfer, o.colour, if c.desk.line.len() > 4 { 34.0 } else { 40.0 });
+                    }
+                });
                 p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) }).with_children(|p| {
                     let many = c.desk.line.len();
                     let one = c.desk.line.first().and_then(|s| c.crew.find(c.me, s.who)).unwrap_or(c.me);
                     let who = if many > 1 { format!("{many} players") } else { one.called().to_string() };
                     name_line(p, t, &who, BODY, Face::Heavy, hue(INK));
-                    text(p, t, "Up to 4 can play.", SMALL, Face::Semi, hue(MUTED));
+                    text(p, t, format!("Up to {} can play.", fairwhirl_core::group::MOST), SMALL, Face::Semi, hue(MUTED));
                 });
                 icon(p, t, Icon::Right, 19.0, hue(INK));
             });
@@ -257,7 +261,7 @@ pub fn results(p: &mut Kids, c: &Ctx, r: &Round) {
             .with_children(|p| {
                 let places = k.places();
                 let winners = places.iter().filter(|x| x.1 == 1).count();
-                let first = &r.players[places[0].0];
+                let first = &r.players[r.winner()];
                 p.spawn(row(14.0)).with_children(|p| {
                     badge(p, c, &first.golfer, first.colour, if low { 54.0 } else { 74.0 });
                     p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(1.0) }).with_children(|p| {
