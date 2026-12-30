@@ -1554,3 +1554,337 @@ fn a_word_about_a_ball_ends_with_the_next_one() {
     app.world_mut().write_message(Moment::Strike { club, contact, lie, speed: 50.0, at: Vec3::ZERO });
     assert!(!said(&mut app));
 }
+
+/// Upright the list of the range is close to what is said, to the word after a shot, the monitor and its numbers.
+#[cfg(feature = "upright")]
+#[test]
+fn upright_nothing_lies_on_the_list_of_the_range() {
+    let mut bad = vec![];
+    let shows = |app: &mut App, word: &str| {
+        let w = app.world_mut();
+        w.query::<(&Text, &InheritedVisibility, &ComputedNode)>().iter(w).any(|t| {
+            (t.0.0 == word || t.0.0 == format!("{word}, hit when you like")) && t.1.get() && t.2.size.min_element() > 1.0
+        })
+    };
+    for ((size, scale, i), letters) in UPRIGHT.into_iter().flat_map(|s| [(s, 1.0), (s, 1.3)]) {
+        let mut app = phone(size, scale, Insets::new(i));
+        app.world_mut().resource_mut::<Profile>().settings.text = letters;
+        app.world_mut().resource_mut::<Profile>().flags = [vec![Some(98.7); 7], vec![Some(98.7); 7]];
+        go(&mut app, Screen::Play);
+        for (sensor, view) in [(false, SensorView::Behind), (true, SensorView::Behind), (true, SensorView::Eyes)] {
+            let mut m = app.world_mut().resource_mut::<Monitor>();
+            (m.kind, m.armed) = (if sensor { SensorKind::Simulated } else { SensorKind::Off }, true);
+            m.status.state = fairwhirl_sensors::State::Ready;
+            round(&mut app, 1, 1, sensor, Mode::Range);
+            sees(&mut app, view);
+            app.world_mut().resource_mut::<Round>().shots = (0..9).map(|i| struck(Club::Hybrid4, i)).collect();
+            let units = app.world().resource::<Profile>().settings.units;
+            // The flags, a painted ring and a painted fairway.
+            let targets = [Target::default(), Target::ring(280, units), Target::lane(60, units)];
+            let states = [(Stage::Aim, false), (Stage::Aim, true), (Stage::Rest, false), (Stage::Rest, true)];
+            for (target, (stage, speaks)) in targets.into_iter().flat_map(|t| states.map(|s| (t, s))) {
+                let mut r = app.world_mut().resource_mut::<Round>();
+                r.near = Some(123.4);
+                r.shots.iter_mut().for_each(|s| s.aimed = Some((target, true)));
+                let mut h = hud(stage, size.as_vec2() / scale, false, sensor);
+                (h.club, h.flag, h.mark, h.best_line, h.pole) = (Some(Club::Hybrid4), None, None, None, None);
+                h.speech = h.speech.filter(|_| speaks);
+                (h.hole_name, h.target) = ("Practice Range".into(), target);
+                app.insert_resource(h);
+                (0..6).for_each(|_| app.update());
+                let at = format!(
+                    "{size}, letters {letters}, monitor {sensor}, {view:?}, {target:?}, {stage:?}, somebody speaks {speaks}"
+                );
+                bad.extend(clash(&mut app).into_iter().map(|c| format!("{at}: {c}")));
+                let list = if sensor { stage == Stage::Aim } else { !speaks };
+                assert_eq!(shows(&mut app, "Club"), list, "{at}: the list");
+                assert_eq!(shows(&mut app, "Ready"), sensor, "{at}: the monitor");
+            }
+        }
+        // From above, with the buttons that put ball and flag, and the green to practise on.
+        for (sensor, view) in [(false, SensorView::Behind), (true, SensorView::Behind), (true, SensorView::Eyes)] {
+            let kind = if sensor { SensorKind::Simulated } else { SensorKind::Off };
+            app.world_mut().resource_mut::<Monitor>().kind = kind;
+            round(&mut app, 1, 1, sensor, Mode::Range);
+            sees(&mut app, view);
+            app.world_mut().resource_mut::<Round>().put = Put { ball: Some(DVec2::ONE), flag: Some(DVec2::ZERO), ..default() };
+            for (above, putting) in [(true, false), (true, true), (false, true)] {
+                let mut h = hud(Stage::Aim, size.as_vec2() / scale, putting, sensor);
+                (h.flag, h.mark, h.best_line, h.pole, h.speech) = (None, None, None, None, None);
+                (h.puts, h.above, h.lie) = (true, above, if putting { Surface::Green } else { Surface::Rough });
+                app.insert_resource(h);
+                (0..6).for_each(|_| app.update());
+                let at = format!("{size}, letters {letters}, monitor {sensor}, {view:?}, above {above}, putting {putting}");
+                bad.extend(clash(&mut app).into_iter().map(|c| format!("{at}: {c}")));
+                assert_eq!(shows(&mut app, "Ball\nhere"), above, "{at}: the button for the ball");
+                assert_eq!(shows(&mut app, "Flag\nhere"), above, "{at}: the button for the flag");
+            }
+        }
+        // The word after a good shot, and then the list.
+        round(&mut app, 1, 1, false, Mode::Range);
+        app.world_mut().resource_mut::<Monitor>().kind = SensorKind::Off;
+        app.world_mut().resource_mut::<Round>().shots = vec![struck(Club::Hybrid4, 0)];
+        app.insert_resource(Hud { speech: None, ..hud(Stage::Rest, size.as_vec2() / scale, false, false) });
+        (0..6).for_each(|_| app.update());
+        assert!(shows(&mut app, "Club"));
+        let feeling = crate::play::Feeling::Thrilled;
+        app.world_mut().write_message(crate::play::Moment::Rest { outcome: Outcome::InPlay, left: 50.0, feeling });
+        (0..3).for_each(|_| app.update());
+        assert!(shows(&mut app, "What a shot!") && !shows(&mut app, "Club"));
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Upright nothing lies on each other in a game of the range, and under rules of one's own: not the word about a ball,
+/// not whoever speaks, and the clock is there once.
+#[cfg(feature = "upright")]
+#[test]
+fn upright_games_and_own_rules_have_room_for_everything() {
+    use fairwhirl_core::house::{Again, House, Turns};
+    let mut bad = vec![];
+    // How many clocks there are, and words that lie on one.
+    let clocks = |app: &mut App| {
+        let w = app.world_mut();
+        let mut all = w.query::<(&Text, &InheritedVisibility, &ComputedNode, &UiGlobalTransform)>();
+        let all = all.iter(w).filter(|t| t.1.get() && t.2.size.min_element() > 1.0 && !t.0.0.is_empty());
+        let all = all.map(|t| (t.0.0.clone(), Rect::from_center_size(t.3.translation, t.2.size)));
+        let (clocks, rest): (Vec<_>, Vec<_>) = all.partition(|t| t.0 == "88 s");
+        let on = rest.into_iter().filter(|t| clocks.iter().any(|c| !c.1.intersect(t.1).is_empty())).map(|t| t.0);
+        (clocks.len(), on.collect::<Vec<_>>())
+    };
+    let games = Sport::GAMES.into_iter().chain(Sport::DRILLS).map(Some).chain([None]);
+    let all: Vec<_> = games.flat_map(|g| [(g, 1), (g, 4)]).collect();
+    for ((size, scale, i), letters) in UPRIGHT.into_iter().flat_map(|s| [(s, 1.0), (s, 1.3)]) {
+        let mut app = phone(size, scale, Insets::new(i));
+        app.world_mut().resource_mut::<Profile>().settings.text = letters;
+        go(&mut app, Screen::Play);
+        for (sensor, view) in [(false, SensorView::Behind), (true, SensorView::Behind), (true, SensorView::Eyes)] {
+            let mut m = app.world_mut().resource_mut::<Monitor>();
+            (m.kind, m.armed) = (if sensor { SensorKind::Simulated } else { SensorKind::Off }, true);
+            m.status.state = fairwhirl_sensors::State::Ready;
+            for &(sport, players) in &all {
+                match sport {
+                    Some(sport) => contest(&mut app, sport, players, sensor),
+                    None => round(&mut app, 18, players, sensor, Mode::Stroke),
+                }
+                sees(&mut app, view);
+                let house = House { again: Again::Everybody, clock: 90, turns: Turns::Honour, ..default() };
+                app.world_mut().resource_mut::<Round>().plan.house = house;
+                for (stage, speaks) in [(Stage::Aim, false), (Stage::Aim, true), (Stage::Rest, false), (Stage::Rest, true)] {
+                    let mut h = hud(stage, size.as_vec2() / scale, false, sensor);
+                    (h.club, h.flag, h.mark, h.best_line, h.pole) = (Some(Club::Hybrid4), None, None, None, None);
+                    h.speech = h.speech.filter(|_| speaks);
+                    (h.helped, h.lets) = (sport.is_some() && sensor, sport.is_none() && players > 1 && stage == Stage::Aim);
+                    // A mulligan is not for a game, and only there the clock stands in view beside a ball that lies still.
+                    (h.drop, h.again) = (None, sport.is_none());
+                    let runs = sport.map_or(stage == Stage::Aim, |s| s == Sport::Boats);
+                    h.left = runs.then_some(88.0);
+                    let clock = h.left.is_some() as usize;
+                    app.insert_resource(h);
+                    (0..6).for_each(|_| app.update());
+                    let at = format!(
+                        "{size}, letters {letters}, {sport:?}, {players} players, monitor {sensor}, {view:?}, {stage:?}, \
+                         somebody speaks {speaks}"
+                    );
+                    bad.extend(clash(&mut app).into_iter().map(|c| format!("{at}: {c}")));
+                    let (n, on) = clocks(&mut app);
+                    if n != clock || !on.is_empty() {
+                        bad.push(format!("{at}: {n} clocks, {on:?} on one"));
+                    }
+                    if stage != Stage::Rest || speaks {
+                        continue;
+                    }
+                    let feeling = crate::play::Feeling::Cross;
+                    app.world_mut().write_message(Moment::Rest { outcome: Outcome::Water, left: 9.0, feeling });
+                    (0..12).for_each(|_| app.update());
+                    let word = hud::said(app.world_mut())[1].expect("a word");
+                    let firm = hud::tags(app.world_mut()).1;
+                    let on = firm.iter().filter(|f| !f.intersect(word).is_empty());
+                    bad.extend(on.map(|f| format!("{at}: the word {word:?} on {f:?}")));
+                    // It is over before the next one.
+                    (0..30).for_each(|_| app.update());
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}
+
+/// A hole at that stage, for what asks the game itself.
+fn game(app: &mut App, stage: Stage) {
+    let book = app.world().resource::<Book>();
+    let map = Arc::new(fairwhirl_content::HoleMap::new(&book.courses[0].holes[0], 3, 0));
+    let bag = fairwhirl_content::bot::Bag::new(book.golfers[0].skill(1));
+    let mut g = Game::new(map, vec![bag], &[Tees::Back], default(), fairwhirl_core::Rng::new(3));
+    (g.stage, g.clock) = (stage, 2.0);
+    app.insert_resource(g);
+}
+
+/// The notices in sight.
+fn notices(app: &mut App) -> Vec<Rect> {
+    let w = app.world_mut();
+    let mut all = w.query_filtered::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<Note>>();
+    let all = all.iter(w).filter(|n| n.2.get() && !n.0.is_empty());
+    all.map(|(n, g, _)| Rect::from_center_size(g.translation, n.size)).collect()
+}
+
+/// Upright nothing lies on each other with eight people, in teams, in a match and in the cup: not whoever speaks, and
+/// no notice.
+#[cfg(feature = "upright")]
+#[test]
+fn upright_eight_and_a_notice_have_room() {
+    use crate::play::{cup, rival::Duel};
+    use fairwhirl_core::group::{Count, Friends, MOST, Team};
+    let (mut bad, mut seen) = (vec![], [0; 2]);
+    let long = |i: u8| Team { name: "WWWWWWWWWWWW".into(), colour: i };
+    let of = |count, sides| Friends { count, sides, teams: (0..4).map(long).collect(), small: true, stake: 5 };
+    for ((size, scale, i), letters) in UPRIGHT.into_iter().flat_map(|s| [(s, 1.0), (s, 1.3)]) {
+        let mut app = phone(size, scale, Insets::new(i));
+        app.world_mut().resource_mut::<Profile>().settings.text = letters;
+        app.world_mut().resource_scope(|w, mut me: Mut<Profile>| cup::made_up(&mut me, w.resource::<Book>(), 3, 26, -1));
+        game(&mut app, Stage::Aim);
+        go(&mut app, Screen::Play);
+        for (what, n, friends) in [
+            ("skins", MOST, of(Count::Skins, 0)),
+            ("two teams", MOST, of(Count::Points, 2)),
+            ("four teams", MOST, of(Count::Skins, 4)),
+            ("a match", 2, Friends::default()),
+            ("the cup", 1, Friends::default()),
+        ] {
+            round(&mut app, 18, n, false, Mode::Stroke);
+            let mut r = app.world_mut().resource_mut::<Round>();
+            r.plan.friends = friends.clone();
+            r.plan.duel = what == "a match";
+            r.plan.cup = (what == "the cup").then_some(cup::Leg { seed: 3, from: 0 });
+            for (i, p) in r.players.iter_mut().enumerate() {
+                p.team = (friends.sides > 0).then(|| (i % friends.sides as usize) as u8);
+                p.tries = (0..18).map(|h| (h, 188.0 + i as f64)).collect();
+                p.card.holes.iter_mut().skip(i).step_by(n).for_each(|h| h.score -= 1);
+            }
+            let (me, r) = (app.world().resource::<Profile>(), app.world().resource::<Round>());
+            let (tally, stand) = (r.tally(), cup::stand(me, r, None));
+            for (stage, speaks) in
+                [Stage::Aim, Stage::Flight, Stage::Rest, Stage::HoleOver].into_iter().flat_map(|s| [(s, false), (s, true)])
+            {
+                app.world_mut().resource_mut::<Game>().stage = stage;
+                let mut h = hud(stage, size.as_vec2() / scale, false, false);
+                (h.flag, h.mark, h.best_line, h.pole) = (None, None, None, None);
+                h.speech = h.speech.filter(|_| speaks);
+                (h.tally, h.small) = (tally.clone(), tally.is_some().then(|| "Nearest: Theodore, 12 ft 6 in".into()));
+                h.cup = stand.clone().filter(|_| what == "the cup");
+                h.duel = (what == "a match").then_some(Duel { up: -3, left: 12, over: false, extra: 0 });
+                app.insert_resource(h);
+                let over = stage == Stage::HoleOver;
+                let kind = if over { ToastKind::Level } else { ToastKind::Note };
+                app.world_mut().resource_mut::<Waiting>().0 =
+                    vec![Toast { kind, title: "Nearest so far".into(), text: "Theodore, 12 ft 6 in".into() }];
+                (0..12).for_each(|_| app.update());
+                let at = format!("{size}, letters {letters}, {what}, {stage:?}, somebody speaks {speaks}");
+                bad.extend(clash(&mut app).into_iter().map(|c| format!("{at}: {c}")));
+                let notes = notices(&mut app);
+                let k = app.world().resource::<Theme>().unit * scale;
+                let words = hud::said(app.world_mut())[0].map(|r| Rect { min: r.min * k, max: r.max * k });
+                assert!(words.is_some() == speaks || stage == Stage::Flight, "{at}");
+                bad.extend(
+                    notes
+                        .iter()
+                        .filter(|n| words.is_some_and(|w| !w.intersect(**n).is_empty()))
+                        .map(|n| format!("{at}: the notice {n:?} on what is said {words:?}")),
+                );
+                seen[over as usize] += notes.len();
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+    assert!(seen[0] > 100 && seen[1] > 30, "notices seen: {seen:?}");
+}
+
+/// The banner of the cup is there first, then what else there is to tell.
+#[test]
+fn notices_wait_for_the_banner_of_the_cup() {
+    for (x, y, scale) in [(924, 416, 1.0), (1280, 720, 1.0), (1080, 2460, 2.75)].into_iter().filter(held) {
+        let size = UVec2::new(x, y);
+        let mut app = phone(size, scale, default());
+        app.init_resource::<party::Party>();
+        game(&mut app, Stage::HoleOver);
+        go(&mut app, Screen::Play);
+        round(&mut app, 9, 1, false, Mode::Stroke);
+        app.insert_resource(hud(Stage::HoleOver, size.as_vec2() / scale, false, false));
+        let c = Cheer { who: None, lines: vec![crate::play::cup::banner(-11)], late: true };
+        app.world_mut().resource_mut::<party::Party>().show = Some(c);
+        for (kind, title) in [(ToastKind::Level, "Level 20"), (ToastKind::Award, "Trophy Shelf")] {
+            app.world_mut().write_message(Toast { kind, title: title.into(), text: "Bronze".into() });
+        }
+        for _ in 0..60 {
+            app.update();
+            assert!(notices(&mut app).is_empty(), "{size}: a notice beside the banner");
+        }
+        let tall = app.world().resource::<Theme>().tall;
+        assert_eq!(hud::said(app.world_mut())[0].is_some(), !tall, "{size}: what is said, and the banner");
+        app.world_mut().resource_mut::<party::Party>().end();
+        app.world_mut().resource_mut::<Hud>().speech = None;
+        (0..12).for_each(|_| app.update());
+        assert!(!notices(&mut app).is_empty(), "{size}: the notices are lost");
+    }
+}
+
+/// The card of a hole never lies on what is said, wherever the golfer's face is, even behind the card.
+#[test]
+fn the_card_of_a_hole_is_beside_what_is_said() {
+    let mut bad = vec![];
+    for (x, y) in [(924, 416), (1280, 720), (1920, 1080)] {
+        let size = Vec2::new(x as f32, y as f32);
+        for at in [None, Some((0.8, 0.1)), Some((0.95, 0.2)), Some((0.5, 0.1)), Some((0.55, 0.4)), Some((0.2, 0.1))] {
+            let mut app = phone(UVec2::new(x, y), 1.0, default());
+            game(&mut app, Stage::HoleOver);
+            go(&mut app, Screen::Play);
+            round(&mut app, 9, 1, false, Mode::Stroke);
+            let face = at.map(|(a, b)| Rect::from_center_size(size * Vec2::new(a, b), Vec2::splat(size.y * 0.12)));
+            app.insert_resource(Hud { face, ..hud(Stage::HoleOver, size, false, false) });
+            (0..60).for_each(|_| app.update());
+            let said = hud::said(app.world_mut())[0].expect("somebody speaks");
+            let w = app.world_mut();
+            let mut all = w.query_filtered::<(&ComputedNode, &UiGlobalTransform), With<Solid>>();
+            let place = |(n, g): (&ComputedNode, &UiGlobalTransform)| {
+                Rect::from_center_size(g.translation * n.inverse_scale_factor, n.size * n.inverse_scale_factor)
+            };
+            let cards: Vec<_> = all.iter(w).filter(|c| !c.0.is_empty()).map(place).collect();
+            assert!(!cards.is_empty(), "{size}: no card");
+            if cards.iter().any(|c| c.intersect(said).size().min_element() > 1.0) || said.min.x < 0.0 {
+                bad.push(format!("{size}, face at {at:?}: {said:?} and {cards:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} places:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Upright the name of who has won is there in full, however long.
+#[cfg(feature = "upright")]
+#[test]
+fn upright_the_headline_of_the_results_is_whole() {
+    use fairwhirl_core::group::{Count, Friends, MOST, Team};
+    for ((size, scale, i), letters) in UPRIGHT.into_iter().flat_map(|s| [(s, 1.0), (s, 1.3)]) {
+        let mut app = phone(size, scale, Insets::new(i));
+        app.world_mut().resource_mut::<Profile>().settings.text = letters;
+        for name in ["Long Shots", "WWWWWWWWWWWW"] {
+            round(&mut app, 18, MOST, false, Mode::Stroke);
+            let mut r = app.world_mut().resource_mut::<Round>();
+            let teams = (0..4).map(|i| Team { name: name.into(), colour: i }).collect();
+            r.plan.friends = Friends { count: Count::Skins, sides: 2, teams, small: true, stake: 5 };
+            for (i, p) in r.players.iter_mut().enumerate() {
+                p.team = Some((i % 2) as u8);
+                p.card.holes[0].score -= (i == 0) as u32;
+            }
+            go(&mut app, Screen::Results);
+            (0..4).for_each(|_| app.update());
+            let w = app.world_mut();
+            let mut all = w.query::<(&Text, &bevy::text::TextLayoutInfo, &ChildOf)>();
+            let (wide, up) =
+                all.iter(w).find(|t| t.0.0 == format!("{name} win")).map(|t| (t.1.size.x, t.2.0)).expect("a headline");
+            let room = w.get::<ComputedNode>(up).unwrap().size.x;
+            assert!(wide > 1.0 && wide <= room + 1.0, "{size}, letters {letters}: {name} needs {wide} of {room}");
+            go(&mut app, Screen::Play);
+            (0..2).for_each(|_| app.update());
+        }
+    }
+}

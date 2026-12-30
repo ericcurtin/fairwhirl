@@ -331,4 +331,10 @@ mod tests {
             assert!(p.contains("NSBluetoothAlwaysUsageDescription"));
         }
     }
+
+    #[test]
+    fn phones_may_be_held_upright() {
+        assert!(util::upright(), "the default features of the game say so");
+        assert!(plist(Os::Ios, "1.0.0").contains("UIInterfaceOrientationPortrait"));
+    }
 }

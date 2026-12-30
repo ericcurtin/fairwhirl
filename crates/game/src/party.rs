@@ -109,6 +109,11 @@ impl Party {
     pub fn end(&mut self) {
         self.show = None;
     }
+
+    /// A banner is up, and not just a line.
+    pub fn big(&self) -> bool {
+        self.show.as_ref().is_some_and(|c| c.size() > Size::Short)
+    }
 }
 
 #[derive(Component)]
@@ -261,7 +266,10 @@ fn banner(
 pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer, aside: bool) {
     let short = c.size() == Size::Short;
     let tall = t.size.x < t.size.y;
-    let k = if t.small || t.tall { 0.72 / t.text.max(1.0) } else { 1.0 };
+    // Beside the card the golfer's face is right below it.
+    let above = c.late && t.tall;
+    let small = if above { 0.5 } else { 0.72 };
+    let k = if t.small || t.tall { small / t.text.max(1.0) } else { 1.0 };
     // Upright a long line breaks.
     let line = |gap: f32| {
         let wrap = if t.tall { FlexWrap::Wrap } else { FlexWrap::NoWrap };
@@ -273,14 +281,15 @@ pub fn build(commands: &mut Commands, t: &Theme, c: &Cheer, aside: bool) {
         // Beside the golfer on wide screens, above on tall ones.
         bottom: if short || tall { auto() } else { px(t.rim.bottom + t.size.y * 0.06) },
         top: px(t.rim.top
-            + t.size.y
-                * if short {
-                    0.27
-                } else if tall {
-                    0.12
-                } else {
-                    0.06
-                }),
+            + if above {
+                14.0
+            } else if short {
+                t.size.y * 0.27
+            } else if tall {
+                t.size.y * 0.12
+            } else {
+                t.size.y * 0.06
+            }),
         padding: UiRect::horizontal(percent(3)),
         justify_content: if (short || tall) && !aside { JustifyContent::Center } else { JustifyContent::Start },
         ..row(0.0)

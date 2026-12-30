@@ -55,7 +55,7 @@ Add `--pace` for a line every ten seconds with the time of a frame, the draws, t
 
 ### Without desktop parts
 
-`cargo build --release -p fairwhirl --no-default-features` leaves out the window, controllers, sound, local time and launch monitors. This program only draws pictures, with `--headless`. Another program can use the game as a library and bring its own parts: see `crates/game/src/platform.rs`.
+`cargo build --release -p fairwhirl --no-default-features` leaves out the window, controllers, sound, local time, launch monitors and the layout for upright pictures (`--features upright` brings that back). This program only draws pictures, with `--headless`. Another program can use the game as a library and bring its own parts: see `crates/game/src/platform.rs`.
 
 ## Packages
 

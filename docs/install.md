@@ -84,7 +84,7 @@ The last word is only needed on systems without FUSE.
 
 ## Android
 
-Android 9 or later, a 64-bit ARM phone (nearly all are) with Vulkan graphics (most phones since 2018). **It is early days:** on a Redmi 13, the only phone we have, it runs with a plain picture, mostly at 30 pictures a second. Once Android closed it right after installing, because memory was short. If that happens, open it again.
+Android 9 or later, a 64-bit ARM phone (nearly all are) with Vulkan graphics (most phones since 2018). **It is early days:** on a Redmi 13, the only phone we have, it runs with a plain picture, mostly at 30 pictures a second when held sideways. Once Android closed it right after installing, because memory was short. If that happens, open it again.
 
 1. Open the link on the phone and open the downloaded file.
 2. The phone asks whether the browser may install apps. Choose **Settings**, switch on **Allow from this source** and go back.

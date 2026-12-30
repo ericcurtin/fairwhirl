@@ -290,11 +290,11 @@ fn playing(p: &mut Kids, c: &Ctx) {
     let words = format!("as {}", g.name);
     p.spawn((
         Node {
-            padding: UiRect { left: px(8), right: px(20), top: px(7), bottom: px(7) },
+            padding: UiRect { left: px(8), right: px(if t.tall { 14 } else { 20 }), top: px(7), bottom: px(7) },
             border_radius: round(30.0),
             min_width: px(0),
             min_height: px(t.touch(0.0)),
-            ..row(12.0)
+            ..row(if t.tall { 9.0 } else { 12.0 })
         },
         glass(),
         Press { tap: Tap::Go(Screen::Players), grow: 1.03 },
@@ -305,7 +305,7 @@ fn playing(p: &mut Kids, c: &Ctx) {
         if t.tall {
             p.spawn(Node { min_width: px(0), ..col(0.0) }).with_children(|p| {
                 super::players::name_line(p, t, c.me.called(), LEAD, Face::Slant, Color::WHITE);
-                super::players::name_line(p, t, &words, SMALL / t.text.max(1.0), Face::Semi, fade(WHITE, 0.85));
+                super::players::name_line(p, t, &g.name, SMALL / t.text.max(1.0), Face::Semi, fade(WHITE, 0.85));
             });
         } else {
             text(p, t, c.me.called(), LEAD, Face::Slant, Color::WHITE);
@@ -338,7 +338,9 @@ fn home_tall(p: &mut Kids, c: &Ctx) {
                     today_strip(p, c);
                 }
             });
-            p.spawn((Node { flex_shrink: 0.0, ..col(10.0) }, Enter(Vec2::new(0.0, 60.0), 0.04))).with_children(|p| {
+            // Closer on a short screen, or large letters leave the golfer too little.
+            let gap = if t.size.y > HIGH { 10.0 } else { 8.0 };
+            p.spawn((Node { flex_shrink: 0.0, ..col(gap) }, Enter(Vec2::new(0.0, 60.0), 0.04))).with_children(|p| {
                 play_golf(p, c, 88.0);
                 ways(p, c, 62.0);
             });
@@ -1050,7 +1052,10 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                     one("Hand", "Which way your golfer stands.", if s.left_handed { "Left" } else { "Right" }, Opt::Hand);
                     one(
                         "Full swing length",
-                        "How far to pull for 100%, as a share of the screen height.",
+                        &format!(
+                            "How far to pull for 100%, as a share of the screen {}.",
+                            if t.tall { "width" } else { "height" }
+                        ),
                         &format!("{:.0}%", s.reach * 100.0),
                         Opt::Reach,
                     );

@@ -1936,6 +1936,24 @@ fn together(mut all: Vec<Toast>, most: usize) -> Vec<Toast> {
     all
 }
 
+/// Upright: where a notice stands clear of the boxes at the top, unless they reach too far down.
+fn below(
+    t: &Theme,
+    firm: &Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), (With<hud::Firm>, Without<Note>)>,
+) -> Option<f32> {
+    let boxes = firm.iter().filter(|f| f.2.get() && !f.0.is_empty());
+    let mut boxes: Vec<_> = boxes
+        .map(|(n, g, _)| {
+            let (y, half) = (g.translation.y * n.inverse_scale_factor, n.size.y * 0.5 * n.inverse_scale_factor);
+            (y - half, y + half)
+        })
+        .collect();
+    boxes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let high = 80.0 * t.text.max(1.0);
+    let y = boxes.iter().fold(t.rim.top + 146.0, |y, b| if b.0 < y + high && b.1 + 8.0 > y { b.1 + 8.0 } else { y });
+    (y + high < t.rim.top + t.size.y * 0.5).then_some(y)
+}
+
 /// Short notices that slide in at the side.
 fn toasts(
     mut commands: Commands,
@@ -1948,7 +1966,9 @@ fn toasts(
     time: Res<Time<Real>>,
     mut sounds: MessageWriter<Play>,
     mut waiting: ResMut<Waiting>,
-    (game, hud): (Option<Res<Game>>, Res<Hud>),
+    (game, hud, banner): (Option<Res<Game>>, Res<Hud>, Option<Res<crate::party::Party>>),
+    word: Option<Res<hud::Word>>,
+    firm: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), (With<hud::Firm>, Without<Note>)>,
 ) {
     let queue = &mut waiting.0;
     news.read().for_each(|n| add_toast(queue, n.clone()));
@@ -1975,12 +1995,21 @@ fn toasts(
     // A golfer's thoughts stand in the same corner: notices wait for the end of them, and for the end of a pause.
     // At a short putt the golfer stands there, too: nobody plays with a notice for a head.
     let at_ball = *screen.get() == Screen::Play && matches!(hud.stage, Stage::Aim | Stage::Swing);
-    let spot = Rect::new(t.left(), t.rim.top + 150.0, t.left() + 480.0, t.rim.top + 250.0);
+    // Upright below all that stands there, if there is room.
+    let tall = t.tall && play && !over;
+    let sky = if tall { below(&t, &firm) } else { Some(t.rim.top + 150.0) };
+    let from = sky.unwrap_or(0.0);
+    let spot = Rect::new(t.left(), from, t.left() + 480.0, from + if t.tall { 80.0 } else { 100.0 });
     let on = |r: Rect| !Rect { min: r.min / t.unit, max: r.max / t.unit }.intersect(spot).is_empty();
     let head = at_ball && hud.face.is_some_and(on);
     // The pause page has the picture to itself.
     let page = play && hud.paused;
-    let want = if dream.is_empty() && !head && !between && !page { Visibility::Inherited } else { Visibility::Hidden };
+    // The banner beside the card of the last hole takes their corner.
+    let feast = over && banner.is_some_and(|b| b.big());
+    // Upright what is said after a hole has the same place, and so has the word for a strike.
+    let said = t.tall && (over && hud.speech.is_some() || play && word.is_some_and(|w| w.0));
+    let free = dream.is_empty() && !head && !between && !page && !feast && !said && sky.is_some();
+    let want = if free { Visibility::Inherited } else { Visibility::Hidden };
     seen.set_if_neq(want);
     if want == Visibility::Hidden {
         return;
@@ -1990,7 +2019,7 @@ fn toasts(
     let low = over || t.small && !play && matches!(*screen.get(), Screen::Results | Screen::Home);
     let (left, right, top, bottom) = match (low, play) {
         // Upright the card of the hole is at the bottom, and the hole itself is not named above it.
-        _ if t.tall => (px(t.left()), px(t.right()), px(t.rim.top + if play && !over { 146.0 } else { 14.0 }), auto()),
+        _ if t.tall => (px(t.left()), px(t.right()), px(if tall { from } else { t.rim.top + 14.0 }), auto()),
         (true, _) => (px(t.left()), auto(), auto(), px(t.rim.bottom + t.edge)),
         (_, true) => (px(t.left()), auto(), px(t.rim.top + 156.0), auto()),
         _ => (px(t.rim.left), px(t.rim.right), px(t.rim.top + 18.0), auto()),

@@ -99,6 +99,8 @@ pub struct TurnPlugin;
 impl Plugin for TurnPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Turn>().add_systems(PreUpdate, turn);
+        #[cfg(all(target_os = "ios", feature = "desktop"))]
+        app.add_systems(Startup, tablet);
     }
 }
 
@@ -174,6 +176,14 @@ fn ios(w: &mut World, way: Way) {
             });
         }
     });
+}
+
+#[cfg(all(target_os = "ios", feature = "desktop"))]
+fn tablet(mut t: ResMut<Turn>, _: bevy::ecs::system::NonSendMarker) {
+    use objc2_ui_kit::{UIDevice, UIUserInterfaceIdiom};
+    if let Some(main) = objc2_foundation::MainThreadMarker::new() {
+        t.tablet = UIDevice::currentDevice(main).userInterfaceIdiom() == UIUserInterfaceIdiom::Pad;
+    }
 }
 
 #[cfg(all(target_os = "ios", feature = "desktop"))]
@@ -313,5 +323,115 @@ mod tests {
         assert!(p.step(false, false, Some(false), 0.1), "and is no longer chosen, but the round goes on");
         assert!(!p.step(false, false, None, 0.1));
         assert!(p.step(true, false, Some(true), 0.1), "a round with one that is not there yet");
+    }
+
+    /// A phone as it is started, and what it asks the system for.
+    #[cfg(feature = "upright")]
+    struct Phone(App);
+
+    #[cfg(feature = "upright")]
+    impl Phone {
+        fn new(hold: Hold, tablet: bool, sensor: SensorKind) -> Self {
+            let mut app = App::new();
+            let mut me = Profile::default();
+            (me.settings.hold, me.settings.sensor) = (hold, sensor);
+            app.insert_resource(Args { phone: true, ..Args::read() }).insert_resource(me);
+            app.init_resource::<Monitor>().init_resource::<Hud>().init_resource::<input::Keys>();
+            app.init_resource::<Time<Real>>().insert_resource(State::new(Screen::Title));
+            app.add_plugins(TurnPlugin).world_mut().resource_mut::<Turn>().tablet = tablet;
+            Self(app)
+        }
+        fn after(&mut self, seconds: f32) -> Way {
+            self.0.world_mut().resource_mut::<Time<Real>>().advance_by(std::time::Duration::from_secs_f32(seconds));
+            self.0.update();
+            self.0.world().resource::<Turn>().now.expect("it asks at once")
+        }
+        fn link(&mut self, state: Link) {
+            self.0.world_mut().resource_mut::<Monitor>().status.state = state;
+        }
+        fn go(&mut self, screen: Screen, stage: Stage) {
+            self.0.insert_resource(State::new(screen));
+            self.0.world_mut().resource_mut::<Hud>().stage = stage;
+        }
+        fn round(&mut self, with_sensor: bool) {
+            self.0.insert_resource(Round {
+                id: 1,
+                plan: default(),
+                players: vec![],
+                turn: 0,
+                hole: 0,
+                with_sensor,
+                shots: vec![],
+                near: None,
+                fitting: None,
+                contest: None,
+                ended: None,
+                agreed: false,
+                put: default(),
+                log: default(),
+            });
+            self.go(Screen::Play, Stage::Loading);
+        }
+    }
+
+    #[cfg(feature = "upright")]
+    #[test]
+    fn a_phone_is_upright_but_for_the_rounds_with_a_launch_monitor() {
+        let mut p = Phone::new(Hold::Auto, false, SensorKind::Off);
+        assert_eq!(p.after(0.0), Way::Upright, "from the first picture");
+        p.round(false);
+        assert_eq!(p.after(1.0), Way::Upright);
+
+        let mut p = Phone::new(Hold::Auto, false, SensorKind::R10);
+        assert_eq!(p.after(0.0), Way::Upright, "chosen, but not there");
+        p.link(Link::Searching);
+        assert_eq!(p.after(9.0), Way::Upright);
+        p.link(Link::Ready);
+        assert_eq!(p.after(0.1), Way::Sideways);
+        p.round(true);
+        for stage in [Stage::Loading, Stage::Aim, Stage::Flight, Stage::Rest, Stage::HoleOver] {
+            p.go(Screen::Play, stage);
+            for state in [Link::Ready, Link::Error, Link::Searching] {
+                p.link(state);
+                assert_eq!(p.after(60.0), Way::Sideways, "{stage:?}, {state:?}");
+            }
+        }
+        p.go(Screen::Results, Stage::HoleOver);
+        assert_eq!(p.after(60.0), Way::Sideways);
+        p.go(Screen::Title, Stage::HoleOver);
+        assert_eq!(p.after(GONE - 1.0), Way::Sideways, "it may come back");
+        assert_eq!(p.after(2.0), Way::Upright);
+    }
+
+    #[cfg(feature = "upright")]
+    #[test]
+    fn a_ball_is_never_turned_in_the_air() {
+        let mut p = Phone::new(Hold::Auto, false, SensorKind::R10);
+        p.round(false);
+        assert_eq!(p.after(0.0), Way::Upright);
+        p.go(Screen::Play, Stage::Flight);
+        p.link(Link::Ready);
+        assert_eq!(p.after(1.0), Way::Upright);
+        p.go(Screen::Play, Stage::Aim);
+        assert_eq!(p.after(1.0), Way::Sideways);
+    }
+
+    #[cfg(feature = "upright")]
+    #[test]
+    fn the_setting_and_tablets_go_before_the_launch_monitor() {
+        for (hold, tablet, want) in [
+            (Hold::Upright, false, Way::Upright),
+            (Hold::Sideways, false, Way::Sideways),
+            (Hold::Free, false, Way::Free),
+            (Hold::Sideways, true, Way::Sideways),
+            (Hold::Auto, true, Way::Free),
+        ] {
+            let mut p = Phone::new(hold, tablet, SensorKind::R10);
+            assert_eq!(p.after(0.0), want);
+            p.link(Link::Ready);
+            assert_eq!(p.after(1.0), want);
+            p.round(true);
+            assert_eq!(p.after(1.0), want);
+        }
     }
 }

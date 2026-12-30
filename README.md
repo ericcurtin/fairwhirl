@@ -47,6 +47,7 @@ More pictures are in the [progress album](https://github.com/ericcurtin/fairwhir
 - [x] Six putting rules, from auto-putt to real putts
 - [x] Rings, levels, weekly challenges and medals
 - [x] Personal bests for every hole, course and club, celebrated the moment they fall
+- [x] Phones upright for one hand, or sideways, as a launch monitor wants it
 - [x] Launch monitors, directly or through a connector program, with all numbers on the screen
 
 | Tried on | |
@@ -54,7 +55,7 @@ More pictures are in the [progress album](https://github.com/ericcurtin/fairwhir
 | Windows, Intel or AMD | Played, also with real balls and an Approach R10. Nobody has checked how exact that is |
 | Linux, Intel or AMD | Played |
 | Linux, ARM | Whole holes played by a script |
-| Android | Whole holes on one phone, a Redmi 13: mostly 30 pictures a second, not always smooth |
+| Android | Whole holes on one phone, a Redmi 13, held sideways: mostly 30 pictures a second, not always smooth. Upright is not measured yet |
 | Mac, iPhone, iPad, Windows on ARM | It builds and starts in our tests on Mac and Windows. Nobody has played it there yet |
 | Controllers | Whole rounds by a script. Nobody has tried a real one yet. Not on Android and iOS |
 

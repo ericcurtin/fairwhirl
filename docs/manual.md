@@ -38,6 +38,8 @@ One course, three golfers, two caddies. No accounts, no adverts, nothing to buy,
 
 The game picks the picture quality itself. On a computer it fills the screen; F11 or Alt+Enter switch to a window and back (Control+Command+F on a Mac).
 
+**Phones are held upright**, and the picture turns sideways by itself while you play with a launch monitor. A tablet turns as you hold it. **Settings > Picture > Screen** changes that.
+
 ## The main menu
 
 | | |
@@ -296,6 +298,8 @@ When the controller in use is unplugged or empty, the round stops until somethin
 9. On the green there is a preview, too.
 10. How far to pull.
 11. While the ball flies, the spin in the air is at the lower left.
+
+On a phone held upright the same things stand closer together. Hole and score are at the top left, with what is said under them; pause and the wind are at the top right. In reach of a thumb are the club at the lower left, the swing bar in the middle, the curve ball at the lower right, and the caddie and the view above it.
 
 After the shot you see its numbers. The round arrow shows a replay.
 
@@ -860,6 +864,8 @@ While such a ball flies, **With help** stands on the screen. It sets no record a
 | Full screen | Or a window. Computers only, like the next two |
 | Wait for the screen | Stops tearing. Off answers a little sooner |
 | Handheld | For small computers in the hand: 30 pictures a second, little memory, from the next start on |
+
+Phones and tablets have **Screen** instead of the last three. **Automatic** is upright on a phone, sideways from the moment a launch monitor is connected until the round is over, and on a tablet as you hold it. **Upright**, **Sideways** and **As you hold it** stay so, whatever you play with. It is kept for this device, not for the player.
 
 ### Sound
 

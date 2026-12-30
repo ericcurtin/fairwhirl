@@ -43,7 +43,12 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
         super::menus::sheet(p, t, "courses", 640.0, |p| {
             another(p, c);
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(14.0) }).with_children(|p| {
-                let h = if t.size.y > super::menus::HIGH { 232.0 } else { 176.0 };
+                // Several people have one door more.
+                let h = match t.size.y > super::menus::HIGH {
+                    true if c.desk.group() => 196.0,
+                    true => 232.0,
+                    false => 176.0,
+                };
                 p.spawn((
                     Node {
                         width: px(h * 0.577),
@@ -1344,7 +1349,11 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                                 None => tally.as_ref().map_or(first.name.clone(), |y| super::friends::head(r, y)),
                             };
                             let size = if t.small || t.tall { 26.0 } else { 34.0 };
-                            if r.ended.is_some() {
+                            // Upright a long line turns over beside the score.
+                            if t.tall {
+                                let e = text(p, t, head, size, Face::Slant, hue(INK));
+                                p.commands_mut().entity(e).insert(TextLayout::linebreak(LineBreak::WordOrCharacter));
+                            } else if r.ended.is_some() {
                                 text(p, t, head, size, Face::Slant, hue(INK));
                             } else {
                                 name_line(p, t, &head, size, Face::Slant, hue(INK));

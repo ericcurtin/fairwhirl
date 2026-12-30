@@ -442,7 +442,7 @@ fn starts(round: &Round) -> (Turns, Vec<usize>) {
 
 impl Game {
     /// A hole that nobody has played yet, one bag for each player.
-    pub(super) fn new(map: Arc<HoleMap>, bags: Vec<Bag>, tees: &[Tees], air: Air, rng: Rng) -> Self {
+    pub(crate) fn new(map: Arc<HoleMap>, bags: Vec<Bag>, tees: &[Tees], air: Air, rng: Rng) -> Self {
         let plays: Vec<_> = tees.iter().map(|t| HolePlay::new(map.facts_from(*t as usize))).collect();
         let (tee, n) = (plays[0].facts.tee, bags.len());
         let first = map.first_look(tees[0] as usize);

@@ -428,6 +428,25 @@ mod tests {
         assert_eq!(before(&r.others[0]), Some(par));
     }
 
+    #[cfg(feature = "upright")]
+    #[test]
+    fn an_old_save_is_upright_unless_somebody_chose() {
+        use crate::turn::{Hold, Way, way};
+        let d = dir("hold");
+        old_save(&d);
+        assert_eq!(read(&d, 1).me.settings.hold, Hold::Auto, "from before there was a device file");
+        for (saved, want) in
+            [("{}", Way::Upright), (r#"{"hold":"Auto"}"#, Way::Upright), (r#"{"hold":"Sideways"}"#, Way::Sideways)]
+        {
+            let body = format!(r#"{{"settings":{saved},"last":1}}"#);
+            save::store(&d.join("device.json"), &serde_json::from_str::<serde_json::Value>(&body).unwrap()).unwrap();
+            // The very first picture on Android, and the game itself.
+            for hold in [device(&d).settings.hold, read(&d, 1).me.settings.hold] {
+                assert_eq!(way(hold, false, false), want, "{saved}");
+            }
+        }
+    }
+
     #[test]
     fn a_move_cut_short_runs_again() {
         let d = dir("short");
