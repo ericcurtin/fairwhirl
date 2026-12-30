@@ -329,6 +329,17 @@ fn above(p: &mut Kids, c: &Ctx, k: &Known, w: f32) {
     });
 }
 
+/// In which row each name stands: the first one where nothing lies closer than this.
+fn rows(at: &[f32], room: f32) -> Vec<usize> {
+    let mut on: Vec<usize> = Vec::new();
+    for (i, x) in at.iter().enumerate() {
+        let free = |r: &usize| !(0..i).any(|k| on[k] == *r && (at[k] - x).abs() < room);
+        let row = (0..=i).find(free).unwrap_or(0);
+        on.push(row);
+    }
+    on
+}
+
 fn side(p: &mut Kids, c: &Ctx, k: &Known, w: f32) {
     const PARTS: usize = 22;
     let (t, u) = (c.t, c.me.settings.units);
@@ -346,7 +357,11 @@ fn side(p: &mut Kids, c: &Ctx, k: &Known, w: f32) {
     let most = |f: fn(&(f64, f64)) -> f64| paths.iter().flat_map(|x| &x.1).map(f).fold(1.0, f64::max);
     let (far, high) = (most(|p| p.0) * 1.04, most(|p| p.1));
     let scale = (w - 20.0) / far as f32;
-    let foot = 50.0 * t.text;
+    // Neighbours lie close together: their names stand below each other.
+    let edge = 18.0 * t.text;
+    let names: Vec<f32> = paths.iter().map(|x| (8.0 + x.1[PARTS].0 as f32 * scale).clamp(edge, w - edge)).collect();
+    let rows = rows(&names, 38.0 * t.text);
+    let foot = (4.0 + 23.0 * (rows.iter().max().unwrap_or(&0) + 1) as f32) * t.text;
     let h = high as f32 * scale + foot + 34.0;
     let place = |d: f64, y: f64| Vec2::new(8.0 + d as f32 * scale, h - foot - y as f32 * scale);
     p.spawn(lawn(w, h)).with_children(|p| {
@@ -370,11 +385,8 @@ fn side(p: &mut Kids, c: &Ctx, k: &Known, w: f32) {
                 p.spawn((node, turn, BackgroundColor(club_ink(*club))));
             }
         }
-        // Neighbours lie close together: their names take turns.
-        for (i, (club, path)) in paths.iter().enumerate() {
-            let x = place(path[PARTS].0, 0.0).x.clamp(18.0 * t.text, w - 18.0 * t.text);
-            let y = h - foot + (13.0 + if i % 2 == 0 { 0.0 } else { 23.0 }) * t.text;
-            tag(p, t, x, y, club.code(), club_ink(*club), hue(INK));
+        for (((club, _), x), row) in paths.iter().zip(&names).zip(&rows) {
+            tag(p, t, *x, h - foot + (13.0 + 23.0 * *row as f32) * t.text, club.code(), club_ink(*club), hue(INK));
         }
     });
     let top = paths.iter().map(|x| x.1.iter().map(|p| p.1).fold(0.0, f64::max));
@@ -601,6 +613,19 @@ mod tests {
             me.progress.trends.insert(*c, (0..*n).map(shot).collect());
         }
         me
+    }
+
+    /// Also where three clubs carry equally far.
+    #[test]
+    fn no_name_covers_another() {
+        assert_eq!(rows(&[300.0, 200.0, 100.0], 40.0), [0, 0, 0], "one row is enough");
+        let at = [320.0, 300.0, 290.0, 285.0, 250.0, 249.0, 249.0, 249.0, 10.0];
+        let on = rows(&at, 40.0);
+        for i in 0..at.len() {
+            assert!((0..i).all(|k| on[i] != on[k] || (at[i] - at[k]).abs() >= 40.0), "{on:?}");
+        }
+        // Five of them lie within 40 of each other.
+        assert_eq!(on.iter().max(), Some(&4), "no more rows than needed: {on:?}");
     }
 
     #[test]
