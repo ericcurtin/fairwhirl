@@ -1,7 +1,103 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How the balls of one club lie on the range: how far, how far to a side, and how scattered.
 
+use crate::{
+    Rng,
+    games::Lane,
+    units::{Units, YARD},
+};
 use glam::DVec2;
+use serde::{Deserialize, Serialize};
+
+/// What somebody aims at on the range.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Goal {
+    #[default]
+    Flag,
+    /// A ring painted on the grass, at any distance.
+    Ring,
+    /// A painted fairway, as wide as somebody wants it.
+    Lane,
+}
+
+impl Goal {
+    pub const ALL: [Goal; 3] = [Goal::Flag, Goal::Ring, Goal::Lane];
+}
+
+/// So near and so far a ring can be painted, and so narrow and so wide a fairway, in yards or metres, whichever somebody uses.
+pub const FAR: (u16, u16) = (30, 280);
+pub const WIDE: (u16, u16) = (15, 60);
+pub const STEP: u16 = 5;
+/// After so many balls the ring moves by itself. 0 is never.
+pub const EVERY: [u8; 5] = [0, 1, 3, 5, 10];
+
+/// What the next ball is played at, in metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Target {
+    /// The nearest flag is 0.
+    Flag(usize),
+    Ring(Ring),
+    Lane(Lane),
+}
+
+impl Default for Target {
+    fn default() -> Self {
+        Target::Flag(0)
+    }
+}
+
+impl Target {
+    /// As far, or as wide, as a round number in these units says.
+    pub fn ring(far: u16, u: Units) -> Self {
+        Target::Ring(Ring::at(metres(far, u)))
+    }
+    pub fn lane(wide: u16, u: Units) -> Self {
+        Target::Lane(Lane::new(metres(wide, u)))
+    }
+    /// Whether a ball was good, from where it came down and where it stopped. A flag has no edge.
+    pub fn holds(&self, land: DVec2, end: DVec2) -> Option<bool> {
+        match self {
+            Target::Flag(_) => None,
+            Target::Ring(r) => Some(r.off(land, end) <= r.radius),
+            Target::Lane(l) => Some(l.holds(end)),
+        }
+    }
+}
+
+fn metres(n: u16, u: Units) -> f64 {
+    n as f64 * if u == Units::Metres { 1.0 } else { YARD }
+}
+
+/// A ring straight on from the tee: its middle, and its radius, which grows with the distance.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ring {
+    pub mid: DVec2,
+    pub radius: f64,
+}
+
+impl Ring {
+    /// So many metres from the tee.
+    pub fn at(far: f64) -> Self {
+        Ring { mid: DVec2::new(0.0, -far), radius: (far * 0.06).max(3.0) }
+    }
+    /// How far a ball was from the middle where it came down or where it stopped, whichever is nearer.
+    pub fn off(&self, land: DVec2, end: DVec2) -> f64 {
+        land.distance(self.mid).min(end.distance(self.mid))
+    }
+}
+
+/// Another distance for the ring, from the shortest to the longest, never the same one twice in a row.
+pub fn another(r: &mut Rng, now: u16, short: u16, long: u16) -> u16 {
+    let (short, long) = (short.min(long).max(FAR.0), long.max(short).min(FAR.1));
+    let n = ((long - short) / STEP) as usize + 1;
+    let at = |i: usize| short + i as u16 * STEP;
+    match (0..n).find(|i| at(*i) == now) {
+        Some(_) if n == 1 => now,
+        // One of all the others.
+        Some(old) => at((old + 1 + r.below(n - 1)) % n),
+        None => at(r.below(n)),
+    }
+}
 
 /// From so many balls on there is something to say about how they scatter.
 pub const ENOUGH: usize = 5;
@@ -84,8 +180,50 @@ pub fn pattern(hits: impl Iterator<Item = Hit> + Clone) -> Pattern {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Rng;
     use alloc::vec::Vec;
+
+    #[test]
+    fn the_ring_goes_everywhere_between_the_shortest_and_the_longest_but_never_stays() {
+        let (mut r, mut now, mut seen) = (Rng::new(3), 150, Vec::new());
+        for _ in 0..400 {
+            let next = another(&mut r, now, 80, 120);
+            assert!(next != now && (80..=120).contains(&next) && next.is_multiple_of(STEP), "{now} {next}");
+            now = next;
+            if !seen.contains(&next) {
+                seen.push(next);
+            }
+        }
+        assert_eq!(seen.len(), 9, "{seen:?}");
+        assert_eq!(another(&mut r, 100, 100, 100), 100, "there is no other one");
+        assert!((FAR.0..=FAR.1).contains(&another(&mut r, 100, 0, 900)));
+    }
+
+    #[test]
+    fn a_ball_that_comes_down_or_stops_near_the_middle_is_near() {
+        let ring = Ring::at(200.0);
+        assert_eq!((ring.mid, ring.radius), (DVec2::new(0.0, -200.0), 12.0));
+        let (short, on) = (DVec2::new(0.0, -180.0), DVec2::new(3.0, -204.0));
+        assert_eq!((ring.off(short, on), ring.off(on, short), ring.off(short, short)), (5.0, 5.0, 20.0));
+        assert_eq!(Ring::at(30.0).radius, 3.0, "one can still see it");
+    }
+
+    #[test]
+    fn a_target_says_which_balls_were_good() {
+        let (short, on) = (DVec2::new(0.0, -120.0), DVec2::new(4.0, -99.0));
+        let ring = Target::ring(100, Units::Metres);
+        assert_eq!(
+            (ring.holds(short, on), ring.holds(on, short), ring.holds(short, short)),
+            (Some(true), Some(true), Some(false))
+        );
+        // In yards it is nearer.
+        let Target::Ring(r) = Target::ring(100, Units::Yards) else { panic!() };
+        assert!((r.mid.y + 91.44).abs() < 1e-9);
+        // Only where it stops counts on a fairway.
+        let lane = Target::lane(20, Units::Metres);
+        let (left, far) = (DVec2::new(-10.5, -200.0), DVec2::new(-9.5, -230.0));
+        assert_eq!((lane.holds(left, far), lane.holds(far, left)), (Some(true), Some(false)));
+        assert_eq!(Target::Flag(3).holds(on, on), None);
+    }
 
     fn hit(x: f64, y: f64) -> Hit {
         Hit { carry: y, offline: x, at: DVec2::new(x, y) }

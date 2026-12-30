@@ -394,9 +394,9 @@ const RING: usize = 48;
 /// What was drawn last on the range, and from where.
 struct Lying {
     eye: Vec3,
-    key: [usize; 4],
-    /// Middle of the ellipse, its longer half axis and its edge, on the ground.
-    ring: Option<(Vec3, f32, Vec<Vec3>)>,
+    key: [usize; 5],
+    /// Middle of each ellipse, its longer half axis and its edge, on the ground.
+    rings: Vec<(Club, Vec3, f32, Vec<Vec3>)>,
 }
 
 /// On the range the balls before stay in sight: how the last ones flew, where all came down, and around those of one club
@@ -427,17 +427,26 @@ fn field(
     // A ball filed under another club or taken out changes the sum.
     let sum = |(i, s): (usize, &Struck)| (i + 1) * if s.out { 0 } else { s.shot.club as usize + 1 };
     let clubs = r.shots.iter().enumerate().map(sum).fold(0usize, usize::wrapping_add);
-    let key = [r.hole, r.shots.len(), clubs, club as usize];
+    // From above one sees all clubs at once.
+    let above = g.view == 1 && matches!(g.stage, Stage::Aim | Stage::Swing) && r.contest.is_none();
+    let key = [r.hole, r.shots.len(), clubs, club as usize, above as usize];
     if made.as_ref().is_some_and(|m| m.key == key && m.eye.distance(eye) < 0.1) {
         return;
     }
     // The ground is asked only when there is a new ball, not whenever the camera moves.
-    let ring = match made.take() {
-        Some(m) if m.key == key => m.ring,
-        _ => r.pattern(club).ellipse.filter(|_| r.contest.is_none()).map(|e| {
+    let rings = match made.take() {
+        Some(m) if m.key == key => m.rings,
+        _ => {
             let on = |p: DVec2| Vec3::new(p.x as f32, g.map.height(p.x, p.y).max(0.0) as f32, p.y as f32);
-            (on(e.mid), e.long.length().max(1.0) as f32, (0..RING).map(|i| on(e.edge(i as f64 / RING as f64))).collect())
-        }),
+            let these = Club::ALL.into_iter().filter(|c| r.contest.is_none() && (above || *c == club));
+            these
+                .filter_map(|c| {
+                    let e = r.pattern(c).ellipse?;
+                    let edge = (0..RING).map(|i| on(e.edge(i as f64 / RING as f64))).collect();
+                    Some((c, on(e.mid), e.long.length().max(1.0) as f32, edge))
+                })
+                .collect()
+        }
     };
     let Some(mut m) = meshes.get_mut(&mesh.0) else { return };
     let mut s = Strip::default();
@@ -448,26 +457,27 @@ fn field(
     };
     // Nothing of it close before the eyes.
     let near = |p: Vec3| ((eye.distance(p) - 4.0) / 10.0).clamp(0.0, 1.0);
-    if let Some((mid, long, edge)) = &ring {
+    for (of, mid, long, edge) in &rings {
         // From the tee a ring on the ground is only a line: its low, clear edge shows how wide it is, and from above one sees
         // the ring itself.
         let high = (eye.distance(*mid) * 0.006).clamp(0.15, 1.6);
-        let band = (high * 0.5 / long).min(0.2);
+        let band = if above { eye.distance(*mid) * 0.004 } else { high * 0.5 };
+        let band = (band / long).min(0.3);
         for i in 0..RING {
             let (a, b) = (edge[i], edge[(i + 1) % RING]);
             let shown = near(a);
             let at = |p: Vec3, inwards: f32, up: f32| p.lerp(*mid, inwards) + Vec3::Y * up;
             let ring = [at(a, band, 0.1), at(a, 0.0, 0.1), at(b, band, 0.1), at(b, 0.0, 0.1)];
-            s.quad(ring, [[0.5, 0.5]; 4], ink(club, 0.75 * shown));
+            s.quad(ring, [[0.5, 0.5]; 4], ink(*of, 0.75 * shown));
             let wall = [at(a, 0.0, 0.1), at(a, 0.0, high), at(b, 0.0, 0.1), at(b, 0.0, high)];
-            s.quad(wall, [[0.5, 0.5]; 4], ink(club, 0.30 * shown));
+            s.quad(wall, [[0.5, 0.5]; 4], ink(*of, 0.30 * shown));
         }
     }
-    *made = Some(Lying { eye, key, ring });
+    *made = Some(Lying { eye, key, rings });
     for b in here().take(DOTS) {
         let Some(p) = b.land() else { continue };
         let (to, far) = ((eye - p).normalize_or(Vec3::Y), eye.distance(p));
-        let k = (far * 0.0032).clamp(0.10, 1.1) * if b.shot.club == club { 1.25 } else { 1.0 };
+        let k = (far * 0.0032).clamp(0.10, 2.4) * if b.shot.club == club { 1.25 } else { 1.0 };
         let x = to.cross(Vec3::Y).normalize_or(Vec3::X) * k;
         let y = x.cross(to).normalize_or(Vec3::Y) * k;
         let c = p + Vec3::Y * (k + 0.05);

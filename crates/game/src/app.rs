@@ -16,7 +16,7 @@ use fairwhirl_core::{
     help::Help,
     house::House,
     progress::{Achievement, ClubShot, Day, Fact, Gain, Metric, Progress, Stamp},
-    range::{self, Hit, Pattern},
+    range::{self, Goal, Hit, Pattern, Target},
     round::{Card, PuttRule, Putting, Tees},
     shots::RealShot,
     swing::{Assist, Contact, ShotKind},
@@ -527,11 +527,19 @@ pub struct Field {
     /// m/s, and where it blows to in eighths of a turn from straight ahead to the right.
     pub wind: f32,
     pub to: u8,
+    pub goal: Goal,
+    /// How far the painted ring is and how wide the fairway, in the player's own unit.
+    pub far: u16,
+    pub wide: u16,
+    /// After so many balls the ring moves by itself, between these two. 0 is never.
+    pub every: u8,
+    pub short: u16,
+    pub long: u16,
 }
 
 impl Default for Field {
     fn default() -> Self {
-        Self { flag: 3, light: 0, wind: 0.0, to: 0 }
+        Self { flag: 3, light: 0, wind: 0.0, to: 0, goal: Goal::Flag, far: 150, wide: 30, every: 0, short: 50, long: 200 }
     }
 }
 
@@ -543,7 +551,37 @@ impl Field {
         let a = self.to as f32 * std::f32::consts::FRAC_PI_4;
         Vec2::new(a.sin(), -a.cos()) * self.wind
     }
+    /// Between these the ring can be.
+    pub fn reach(&self) -> (u16, u16) {
+        let whole = |v: u16| v.clamp(range::FAR.0, range::FAR.1);
+        if self.every == 0 { range::FAR } else { (whole(self.short.min(self.long)), whole(self.long)) }
+    }
+    pub fn target(&self, u: Units) -> Target {
+        let (short, long) = self.reach();
+        match self.goal {
+            Goal::Flag => Target::Flag(self.flag),
+            Goal::Ring => Target::ring(self.far.clamp(short, long), u),
+            Goal::Lane => Target::lane(self.wide.clamp(range::WIDE.0, range::WIDE.1), u),
+        }
+    }
+    /// The arrows: another flag of so many, the ring farther away, or the fairway wider.
+    pub fn step(&mut self, by: i32, flags: usize) {
+        let to = |v: u16, (a, b): (u16, u16)| (v.clamp(a, b) as i32 + by * range::STEP as i32).clamp(a as i32, b as i32) as u16;
+        match self.goal {
+            Goal::Flag => self.flag = (self.flag as i32 + by).rem_euclid(flags as i32) as usize,
+            Goal::Ring => self.far = to(self.far, self.reach()),
+            Goal::Lane => self.wide = to(self.wide, range::WIDE),
+        }
+    }
+    /// The same ground, light and air.
+    pub fn same_place(&self, o: &Field) -> bool {
+        (self.light, self.wind, self.to) == (o.light, o.wind, o.to)
+    }
 }
+
+/// The balls of a club on the range from above: where its name stands on the screen, on which side of them (1 is the right),
+/// and how far it carries.
+pub type Patch = (Club, Vec2, f32, f64);
 
 /// What to play. Insert it, then go to [`Screen::Play`].
 #[derive(Resource, Clone, Debug, Default)]
@@ -838,6 +876,10 @@ pub struct Hud {
     pub by_club: bool,
     /// Seen from above, where a finger moves the target.
     pub above: bool,
+    /// What lies painted on the range, or which flag is played at.
+    pub target: Target,
+    /// The whole range from above: the clubs that have hit enough balls.
+    pub patches: Vec<Patch>,
     /// The kind of shot, and how often the way of a putt may still be shown.
     pub kind: ShotKind,
     pub previews: u8,
@@ -936,6 +978,8 @@ pub struct Struck {
     pub at: Option<i64>,
     /// What it told about its club, while it is out.
     pub gone: Option<(Option<Club>, ClubShot)>,
+    /// The painted target it was played at, and whether it was good.
+    pub aimed: Option<(Target, bool)>,
 }
 
 impl Struck {
@@ -966,6 +1010,16 @@ impl Round {
     /// The balls with this club on this hole.
     pub fn struck(&self, club: Club) -> impl Iterator<Item = &Struck> + Clone {
         self.balls().filter(move |s| s.hole == self.hole && s.shot.club == club)
+    }
+    /// How many balls were good at this painted target, and of how many: with one club or with all.
+    pub fn good(&self, at: Target, club: Option<Club>) -> (usize, usize) {
+        let all = self.balls().filter(|s| club.is_none_or(|c| c == s.shot.club));
+        let all = all.filter_map(|s| s.aimed).filter(|a| a.0 == at);
+        all.fold((0, 0), |n, a| (n.0 + a.1 as usize, n.1 + 1))
+    }
+    /// So many balls in a row were played at it, up to the last one.
+    pub fn row(&self, at: Target) -> usize {
+        self.shots.iter().rev().take_while(|s| s.aimed.is_some_and(|a| a.0 == at)).count()
     }
     /// How they lie on the ground.
     pub fn pattern(&self, club: Club) -> Pattern {

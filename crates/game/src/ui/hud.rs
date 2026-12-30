@@ -18,9 +18,11 @@ use bevy::prelude::{State, *};
 use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     Club, Shown, Surface, Value,
+    bag::CLUBS,
     bests::Size,
     games::{Contest, POINTS, Sport},
     house::Again,
+    range::Target,
     round::{Outcome, par_text},
     swing::{Contact, ShotKind},
     units::{Units, YARD},
@@ -606,6 +608,64 @@ fn markers(p: &mut Kids, t: &Theme) {
             None => String::new(),
         },
     );
+    patches(p, t);
+}
+
+/// How the balls at a painted target went.
+fn painted(s: &See) -> String {
+    match s.h.target {
+        Target::Lane(_) => {
+            let (good, all) = s.r.good(s.h.target, s.h.club);
+            if all == 0 {
+                "Stay between the lines".into()
+            } else {
+                format!("{good} of {all} on it, {:.0} %", good as f64 * 100.0 / all as f64)
+            }
+        }
+        _ => {
+            let (good, all) = s.r.good(s.h.target, None);
+            match s.r.near {
+                Some(d) if all > 0 => format!("{} off, {good} of {all} in it", s.u().putt(d as f64)),
+                _ if all > 0 => format!("{good} of {all} in it"),
+                _ => "Land or stop in it".into(),
+            }
+        }
+    }
+}
+
+/// The names of the clubs on the whole range from above, each in its colour.
+fn patches(p: &mut Kids, t: &Theme) {
+    fn at<const I: usize>(s: &See) -> Option<Vec2> {
+        let p = s.h.patches.iter().find(|p| p.0 == Club::ALL[I]).filter(|_| s.aiming())?;
+        // Its middle is half its width away from the balls.
+        Some(p.1 + Vec2::X * p.2 * 44.0 * s.t.unit)
+    }
+    fn ink<const I: usize>(_: &See) -> Color {
+        crate::app::club_ink(Club::ALL[I])
+    }
+    fn words<const I: usize>(s: &See) -> String {
+        let far = s.h.patches.iter().find(|p| p.0 == Club::ALL[I]).map_or(0.0, |p| p.3);
+        format!("{} {:.0}", Club::ALL[I].spec().code, s.u().distance(far))
+    }
+    type Tag = (fn(&See) -> Option<Vec2>, fn(&See) -> Color, fn(&See) -> String);
+    macro_rules! tags {
+        ($($i:literal)*) => { [$((at::<$i>, ink::<$i>, words::<$i>)),*] };
+    }
+    let all: [Tag; CLUBS] = tags!(0 1 2 3 4 5 6 7 8 9 10 11 12 13);
+    for (i, (at, ink, words)) in all.into_iter().enumerate() {
+        p.spawn((
+            pinned(Node { padding: UiRect::axes(px(9), px(2)), border_radius: round(12.0), ..row(5.0) }),
+            Spot(at),
+            Drift { order: NAMES + i as u8, ..default() },
+            UiTransform { translation: Val2::percent(-50.0, -100.0), ..default() },
+            glass(),
+        ))
+        .with_children(|p| {
+            let dot = Node { width: px(10), height: px(10), border_radius: round(5.0), flex_shrink: 0.0, ..default() };
+            p.spawn((dot, BackgroundColor(Color::WHITE), Tint(ink)));
+            live(p, t, SMALL, Face::Bold, Color::WHITE, words);
+        });
+    }
 }
 
 fn on_range(s: &See) -> bool {
@@ -646,13 +706,18 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
             slope(0xFF7467, 0xF2463A),
         ))
         .with_children(|p| {
-            // On the range the number of the flag.
+            // On the range the number of the flag, or a sign for what is painted there.
+            let sign: fn(&See) -> bool = |s| on_range(s) && s.r.contest.is_none() && !matches!(s.h.target, Target::Flag(_));
+            p.spawn((row(0.0), When(sign))).with_children(|p| _ = icon(p, t, Icon::Target, 40.0, Color::WHITE));
             live(p, t, 34.0, Face::Slant, Color::WHITE, |s| match on_range(s) {
                 true if s.r.contest.is_some() => match game(s) {
                     Some(c) if c.sport == Sport::Boats => c.score(s.r.turn).unwrap_or(0.0).to_string(),
                     _ => (nth(s) + 1).to_string(),
                 },
-                true => (s.r.plan.field.flag + 1).to_string(),
+                true => match s.h.target {
+                    Target::Flag(_) => (s.r.plan.field.flag + 1).to_string(),
+                    _ => String::new(),
+                },
                 _ => s.h.hole.to_string(),
             });
         });
@@ -661,6 +726,11 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
             let size = if flags || sport.is_some() { LEAD * (1.1 / t.text).min(1.0) } else { LEAD };
             live(p, t, size, Face::Heavy, Color::WHITE, |s| match on_range(s) {
                 true if s.r.contest.is_some() => aim_words(s),
+                true if !matches!(s.h.target, Target::Flag(_)) => match s.h.target {
+                    Target::Lane(l) => format!("Fairway of {}", s.far(l.wide)),
+                    Target::Ring(r) => format!("Ring at {}", s.far(r.mid.length())),
+                    Target::Flag(_) => String::new(),
+                },
                 true if s.h.stage == Stage::Aim => format!("Flag at {}", s.far(s.h.to_pin)),
                 true => s.h.hole_name.clone(),
                 _ => format!("Par {}  \u{b7}  {}", s.h.par, s.far(s.h.length)),
@@ -674,6 +744,9 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
                         Some(n) => format!("{}, ball {} of {n}", c.grade.label(), nth(s) + 1),
                         None => format!("{}, boats sunk", c.grade.label()),
                     };
+                }
+                if !matches!(s.h.target, Target::Flag(_)) {
+                    return painted(s);
                 }
                 let best = s.me.flags[s.real() as usize].get(s.r.plan.field.flag).copied().flatten();
                 match (s.r.near, best) {
@@ -1179,9 +1252,12 @@ pub fn said(w: &mut World) -> [Option<Rect>; 2] {
     })
 }
 
+const NAMES: u8 = 10;
+
 /// How a tag gives way. It stays on its side for as long as it needs one.
 #[derive(Component, Default)]
 struct Drift {
+    /// From [`NAMES`] on they are names of clubs, which say nothing far from their balls.
     order: u8,
     way: Option<usize>,
     off: Vec2,
@@ -2444,7 +2520,9 @@ fn range(p: &mut Kids, t: &Theme) {
         glass(),
         When(|s| {
             let on = s.h.stage == Stage::Aim || s.h.stage == Stage::Rest && beside_tip(s);
-            s.r.plan.mode == Mode::Range && (s.r.balls().next().is_some() || s.r.fitting.is_some()) && on
+            // On a phone the whole field from above has the numbers of all clubs where their balls lie.
+            let there = s.t.tall && !s.h.patches.is_empty();
+            s.r.plan.mode == Mode::Range && (s.r.balls().next().is_some() || s.r.fitting.is_some()) && on && !there
         }),
     ))
     .with_children(|p| {
@@ -2824,7 +2902,16 @@ fn follow(
         let tag = Rect::from_corners(p - Vec2::new(size.x * 0.5, size.y), p + Vec2::X * size.x * 0.5);
         let to = drift.aim(tag, &blocks, room);
         // The flag keeps its tag until the swing, but not where the caddie leaves no room for it.
-        let far = to.is_none_or(|o| o.length() > if drift.lost { 90.0 } else { 130.0 });
+        let far = to.is_none_or(|o| {
+            o.length()
+                > if drift.order >= NAMES {
+                    60.0
+                } else if drift.lost {
+                    90.0
+                } else {
+                    130.0
+                }
+        });
         drift.lost = far && (drift.order > 1 || hud.stage == Stage::Swing || hud.caddie.is_some())
             || drift.lost && hud.stage == Stage::Swing
             // An upright picture may have no place at all for it.

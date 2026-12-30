@@ -12,6 +12,7 @@ use fairwhirl_content::{HoleMap, course::file_name};
 use fairwhirl_core::{
     Ground,
     games::{Contest, FLEET, Lane, Rings, SINKS, Sport},
+    range::{Ring, Target},
 };
 use glam::DVec2;
 use std::f64::consts::TAU;
@@ -30,11 +31,19 @@ impl Plugin for TargetsPlugin {
 pub enum Paint {
     Rings(Rings),
     Lane(Lane),
+    /// Only one, wherever somebody wants it.
+    Ring(Ring),
 }
 
 /// What this round has painted for the next ball.
 pub fn on_the_grass(g: &Game, r: &Round) -> Option<Paint> {
-    let c = r.contest.as_ref()?;
+    let Some(c) = &r.contest else {
+        return match g.target {
+            Target::Ring(ring) => Some(Paint::Ring(ring)),
+            Target::Lane(l) => Some(Paint::Lane(l)),
+            Target::Flag(_) => None,
+        };
+    };
     match c.sport {
         Sport::Rings => {
             // The ball that has just come down lies in its own rings until the next one is up.
@@ -109,6 +118,19 @@ fn draw(map: &HoleMap, what: Paint, from: DVec2) -> Strip {
     // As thick as it has to be to be seen from there.
     let thick = |far: f64| (far * 0.003).clamp(0.12, 0.8);
     match what {
+        Paint::Ring(r) => {
+            let far = r.mid.distance(from);
+            let at = |x: f64, z: f64, up: f32| on(r.mid + DVec2::new(x, z), up);
+            let [a, b, c] = INKS[0];
+            let steps = (r.radius / 3.0).ceil() as usize;
+            for k in 0..steps {
+                let part = |k: usize| r.radius * k as f64 / steps as f64;
+                circle(&mut s, 0.0, part(k + 1), part(k), OVER, at, [a, b, c, 0.36]);
+            }
+            // Alone it has to be found between all the balls.
+            let high = OVER + (far * 0.009).clamp(0.2, 2.2) as f32;
+            circle(&mut s, high, r.radius, r.radius - thick(far) * 1.4, OVER + 0.01, at, [1.0, 1.0, 1.0, 0.95]);
+        }
         Paint::Rings(r) => {
             let far = r.mid.distance(from);
             let at = |x: f64, z: f64, up: f32| on(r.mid + DVec2::new(x, z), up);
@@ -324,6 +346,9 @@ mod tests {
             let r = Rings::at(grade.rings().1, 0.05, grade);
             let far = painted(Paint::Rings(r)).iter().map(|p| p.distance(r.mid)).fold(0.0, f64::max);
             assert!((far - r.radii[2]).abs() < 0.01, "{grade:?}: painted to {far}, worth points to {}", r.radii[2]);
+            let one = Ring::at(grade.rings().1);
+            let far = painted(Paint::Ring(one)).iter().map(|p| p.distance(one.mid)).fold(0.0, f64::max);
+            assert!((far - one.radius).abs() < 0.01, "{grade:?}: painted to {far}, good to {}", one.radius);
             let l = Lane::new(grade.lane());
             let all = painted(Paint::Lane(l));
             let wide = all.iter().map(|p| p.x.abs()).fold(0.0, f64::max);

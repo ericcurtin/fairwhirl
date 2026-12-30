@@ -19,6 +19,7 @@ use fairwhirl_core::{
     Club, Measured, Surface, Value,
     games::{Grade, Sport},
     progress::Gain,
+    range::Target,
     round::{Card, HoleResult, Outcome},
     tips::{Cause, Fault, Tip},
 };
@@ -116,7 +117,7 @@ pub fn struck(club: Club, i: usize) -> crate::app::Struck {
         all: default(),
     };
     let to = Vec3::new(104.0 + i as f32, 0.0, -255.0);
-    crate::app::Struck { shot: last, hole: 0, path: vec![Vec3::ZERO, to], out: false, at: None, gone: None }
+    crate::app::Struck { shot: last, hole: 0, path: vec![Vec3::ZERO, to], out: false, at: None, gone: None, aimed: None }
 }
 
 /// How everybody in the round sees real shots.
@@ -560,6 +561,23 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
                 outside(&mut app, size, &format!("range, {stage:?}, monitor {sensor}, near {near:?}"), &mut bad);
             }
         }
+        // A painted ring and a painted fairway, before the first ball at them and after some.
+        let units = app.world().resource::<Profile>().settings.units;
+        for target in [Target::ring(280, units), Target::lane(60, units)] {
+            for (stage, near) in [(Stage::Aim, None), (Stage::Rest, Some(123.4)), (Stage::Aim, Some(123.4))] {
+                let mut r = app.world_mut().resource_mut::<Round>();
+                r.near = near;
+                r.shots.iter_mut().for_each(|s| s.aimed = near.map(|_| (target, true)));
+                app.insert_resource(Hud { target, ..hud(stage, logical, false, sensor) });
+                outside(&mut app, size, &format!("range, {target:?}, {stage:?}, monitor {sensor}, near {near:?}"), &mut bad);
+            }
+        }
+        // All clubs on the whole field from above.
+        let on = |i: usize| logical * Vec2::new(0.5, 0.2 + 0.04 * i as f32);
+        let patches = (0..14).map(|i| (Club::ALL[i], on(i), if i % 2 == 0 { 1.0 } else { -1.0 }, 210.0)).collect();
+        app.insert_resource(Hud { above: true, patches, ..hud(Stage::Aim, logical, false, sensor) });
+        outside(&mut app, size, &format!("range, from above, monitor {sensor}"), &mut bad);
+        app.insert_resource(hud(Stage::Aim, logical, false, sensor));
         // The clubs one after the other, before the first ball and after some.
         for from in [20, 40] {
             app.world_mut().resource_mut::<Round>().fitting = Some(from);
@@ -567,9 +585,13 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         }
         app.world_mut().resource_mut::<Round>().fitting = None;
         // Light, wind and where it blows to are chosen on the pause page.
-        app.world_mut().resource_mut::<Profile>().settings.field = Field { flag: 6, light: 3, wind: 8.0, to: 3 };
+        app.world_mut().resource_mut::<Profile>().settings.field = Field { flag: 6, light: 3, wind: 8.0, to: 3, ..default() };
         app.world_mut().resource_mut::<Hud>().paused = true;
-        outside(&mut app, size, &format!("range, pause, monitor {sensor}"), &mut bad);
+        for (goal, every) in [(Goal::Flag, 0), (Goal::Lane, 0), (Goal::Ring, 0), (Goal::Ring, 10)] {
+            let f = &mut app.world_mut().resource_mut::<Profile>().settings.field;
+            (f.goal, f.every) = (goal, every);
+            outside(&mut app, size, &format!("range, pause, {goal:?}, {every}, monitor {sensor}"), &mut bad);
+        }
         app.world_mut().resource_mut::<Round>().shots[39].out = true;
         app.world_mut().resource_mut::<Hud>().balls = true;
         for of in [None, Some(Club::Hybrid4)] {

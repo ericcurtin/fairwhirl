@@ -222,3 +222,17 @@ fn the_manual_names_what_is_on_the_pages() {
     go(&mut app, Screen::Sensor);
     check("\n### The monitor page", labels(&mut app, |_: &Dial| true));
 }
+
+#[test]
+fn the_manual_knows_the_painted_targets() {
+    use fairwhirl_core::range::{EVERY, FAR, STEP, WIDE};
+    let [never, one, a, b, c] = EVERY;
+    assert_eq!((never, one), (0, 1));
+    for words in [
+        format!("at any distance from {} to {} yards or metres, in steps of {STEP}", FAR.0, FAR.1),
+        format!("{} to {} yards or metres wide", WIDE.0, WIDE.1),
+        format!("after each ball, or after {a}, {b} or {c} balls"),
+    ] {
+        assert!(BOOK.contains(&words), "docs/manual.md does not say: {words}");
+    }
+}

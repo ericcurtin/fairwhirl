@@ -33,6 +33,7 @@ use fairwhirl_core::{
     ground::Lies,
     house::{Spot, Turns},
     progress::{Fact, Filed, Gain, Stamp},
+    range::Target,
     round::{HolePlay, Outcome},
     swing::{Contact, Gesture, Intent, ShotKind, Strike},
     tips::{Coach, Tip},
@@ -356,6 +357,9 @@ pub struct Game {
     kept: bool,
     /// The range with another flag to play to, being made beside the game.
     pub turning: Option<Task<Arc<HoleMap>>>,
+    /// What is played at there, and what will be once that is ready.
+    pub target: Target,
+    next: Option<Target>,
     pub grid: bool,
     pub pointer: input::Pointer,
     /// The bar of a swing with a button, and whether it empties. The boost loaded without a drag, 0 to 1.

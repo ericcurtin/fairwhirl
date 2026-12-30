@@ -17,6 +17,7 @@ use fairwhirl_core::{
     bests::{Feat, Kind, What},
     games::Sport,
     progress::{Gain, Unlock},
+    range::Goal,
     round::{HoleResult, par_text, score_name, tees_for},
 };
 
@@ -834,8 +835,31 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     if let Some(s) = sport {
                         super::menus::note(p, t, s.note());
                     } else if r.plan.course == RANGE_AT {
-                        use super::Opt::{FieldTo, FieldWind, Light};
-                        let f = c.me.settings.field;
+                        use super::Opt::{FieldEvery, FieldGoal, FieldLong, FieldShort, FieldTo, FieldWind, Light};
+                        let (f, u) = (c.me.settings.field, c.me.settings.units.short());
+                        let (goal, note) = match f.goal {
+                            Goal::Flag => ("Aim at: flags", "The arrows at the upper left choose one."),
+                            Goal::Ring => ("Aim at: a painted ring", "The arrows at the upper left move it."),
+                            Goal::Lane => {
+                                ("Aim at: a painted fairway", "The arrows at the upper left make it wider or narrower.")
+                            }
+                        };
+                        pick(p, t, goal, note, Tap::Set(FieldGoal, -1), Tap::Set(FieldGoal, 1));
+                        if f.goal == Goal::Ring {
+                            let every = match f.every {
+                                0 => "Another distance: when you choose it".into(),
+                                1 => "Another distance: after each ball".into(),
+                                n => format!("Another distance: after {n} balls"),
+                            };
+                            pick(p, t, &every, "The ring can move by itself.", Tap::Set(FieldEvery, -1), Tap::Set(FieldEvery, 1));
+                            if f.every > 0 {
+                                let (short, long) = f.reach();
+                                let near = format!("Not nearer than {short} {u}");
+                                pick(p, t, &near, "", Tap::Set(FieldShort, -1), Tap::Set(FieldShort, 1));
+                                let far = format!("Not farther than {long} {u}");
+                                pick(p, t, &far, "", Tap::Set(FieldLong, -1), Tap::Set(FieldLong, 1));
+                            }
+                        }
                         let light = format!("Light: {}", LIGHTS[f.light % LIGHTS.len()].1.to_lowercase());
                         pick(p, t, &light, "The range is made anew for it.", Tap::Set(Light, -1), Tap::Set(Light, 1));
                         let speed = c.me.settings.units.speed(f.wind as f64);

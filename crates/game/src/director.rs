@@ -13,7 +13,7 @@ use crate::{
     world::Loaded,
 };
 use bevy::prelude::*;
-use fairwhirl_content::{HoleMap, golfers::Golfer};
+use fairwhirl_content::{HoleMap, course::RANGE_AT, golfers::Golfer};
 use fairwhirl_core::{
     BallEvent, Club, Ground, Surface,
     bests::Size,
@@ -439,6 +439,23 @@ fn from_above(ball: Vec3, end: Vec3, wide: f32) -> View {
     heights.map(from).take_while(fits).last().unwrap_or(from(3.5 * long))
 }
 
+/// So far the range is played, metres.
+const FIELD: f32 = 290.0;
+
+/// The whole range as on a map, from the tee below to its last flags above.
+fn whole_field(tee: Vec3, wide: f32) -> View {
+    const TILT: f32 = 0.1;
+    let (under, over) = if upright(wide) { (low(wide) + 0.04, 0.56) } else { (0.86, 0.86) };
+    let back = ((lens(0.80, wide) * 0.5).tan() * under).atan() - TILT;
+    let from = |h: f32| {
+        let eye = tee + Vec3::new(0.0, h, -h * back.tan());
+        View { eye, look: eye + Vec3::new(0.0, -h, -h * TILT.tan()), fov: 0.80 }
+    };
+    let fits = |v: &View| v.sees(tee + Vec3::NEG_Z * FIELD, wide).is_some_and(|p| p.y < over);
+    let heights = (10..80).rev().map(|i| i as f32 * 0.05 * FIELD);
+    heights.map(from).take_while(fits).last().unwrap_or(from(4.0 * FIELD))
+}
+
 /// Room for a camera: not over water, and not in a tree, a building or a wall.
 fn free(map: &HoleMap, p: Vec3) -> bool {
     map.water(p.x as f64, p.z as f64).is_none() && clear_of(map, p)
@@ -846,6 +863,9 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
         Stage::Flyover if calm => (Kind::Address, base, 0.0),
         Stage::Flyover => (Kind::Fly, flyover(&g.map, g.clock / 7.4, base), 0.0),
         Stage::Aim | Stage::Swing | Stage::Loading => match g.view {
+            1 if round.plan.course == RANGE_AT && round.contest.is_none() => {
+                (Kind::Above, whole_field(g.play(turn).ball.as_vec3(), d.aspect), 7.0)
+            }
             1 => {
                 let ball = g.play(turn).ball.as_vec3();
                 let end = g.reach.map_or(ball + g.aim_dir() * 100.0, |r| r.end.as_vec3());
@@ -1214,6 +1234,24 @@ mod tests {
     use super::*;
     use fairwhirl_core::{Air, Launch, Rng, Sim, flight::STEP};
     use glam::Vec3Swizzles;
+
+    /// From above the whole range is in the picture, on every screen, from the tee to the longest drives and well to both
+    /// sides, and as large as that allows.
+    #[test]
+    fn the_whole_field_is_in_the_picture() {
+        let map = HoleMap::new(&fairwhirl_content::course::the_range().holes[0], 0, 0);
+        let on = |x: f64, d: f64| Vec3::new(x as f32, map.height(x, -d).max(0.0) as f32, -d as f32);
+        for wide in [1080.0 / 2460.0, 0.5625, 0.625, 1.0, 1.333, 1.6, 1.778, 2.28, 3.5].into_iter().filter(|w| OPEN || *w >= 0.8)
+        {
+            let v = whole_field(on(0.0, 0.0), wide);
+            for (x, d) in [(0.0, 0.0), (-40.0, 230.0), (40.0, 230.0), (0.0, FIELD as f64)] {
+                let p = v.sees(on(x, d), wide).expect("before the camera");
+                assert!(p.x.abs() < 0.97 && (-0.9..0.9).contains(&p.y), "{wide}: {x} {d} at {p}");
+            }
+            let (low, high) = (v.sees(on(0.0, 0.0), wide).unwrap().y, v.sees(on(0.0, FIELD as f64), wide).unwrap().y);
+            assert!(high - low > if upright(wide) { 0.8 } else { 1.6 }, "{wide}: small, {low} to {high}");
+        }
+    }
 
     /// Whoever is looked at after a shot has a head, also where leaves or a wall send the camera nearer.
     #[test]

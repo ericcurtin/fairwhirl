@@ -367,8 +367,12 @@ Not a friend of putting? You do not have to:
 **Practice** on the first page takes you to a field above the bay: ball after ball from one place, with any club, and nothing counts for a round.
 
 - **Seven flags** at 50, 75, 100, 125, 150, 200 and 250 yards. The arrows at the upper left choose one, with a launch monitor also 9 and 0. Your aim turns to it.
+- **A painted ring** instead of the flags, at any distance from 30 to 280 yards or metres, in steps of 5. A ball that comes down or stops in it counts. How far it was off is measured from the middle of the ring.
+- **A painted fairway**, 15 to 60 yards or metres wide, for the driver: you see how many of the balls of your club stopped on it.
+- Choose between them on the pause page. The arrows at the upper left then move the ring or make the fairway wider. Neither keeps a best mark.
 - After the ball you read how far it lies from the flag. The nearest one to each flag is kept, on the screen and with real clubs apart.
 - **The balls stay.** The last ten show how they flew, all show where they came down, and from five balls on an oval holds about two of three of the club in your hand.
+- **From above** (V, or the eye) you see the whole field with the balls of all your clubs, each club in its colour. From five balls on a name stands beside its oval, with how far it carries, wherever there is room.
 - **The list** has your last shots. Below it stands how far the club carries on average, and after the **±** how much that changes from ball to ball. The smaller, the steadier.
 - **Your balls**, on the pause page, are all of them with their numbers, the newest first. Choose one club to see its averages.
   - **Delete** takes a ball out that says nothing about you, and **Back in** returns it. A ball taken out is gone from the averages, the oval, the marks on the grass and the table. It leaves the numbers of [your clubs](#your-clubs) as well. The nearest ball to a flag stays.
@@ -379,6 +383,8 @@ On the pause page:
 | | |
 | --- | --- |
 | Camera | **Goes with the ball**, or **stays at the ball** and only looks after it. Then the next one is ready at once |
+| Aim at | The flags, a painted ring or a painted fairway |
+| Another distance | The ring moves when you choose it, or by itself after each ball, or after 3, 5 or 10 balls. Then you also choose how near and how far it may be |
 | Light | Day, evening, dusk or a grey sky |
 | Wind | None at the start, up to 18 mph, and where it blows to. Real balls feel it, too |
 | To the first tee | Begins the round you last chose on the course page, with everybody who plays. No ball of the range counts in it |

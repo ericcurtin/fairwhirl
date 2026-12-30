@@ -58,6 +58,7 @@ use bevy::{
 use fairwhirl_core::{
     Club, Ground, Surface,
     bests::Scene,
+    range::Goal,
     round::{Outcome, PuttRule, Putting},
     swing::Assist,
     units::Units,
@@ -833,7 +834,11 @@ fn run(
                     _ => Mode::Stroke,
                 },
                 players,
-                field: crate::app::Field { flag, ..profile.settings.field },
+                field: crate::app::Field {
+                    flag,
+                    goal: if sport.is_some() { Goal::Flag } else { profile.settings.field.goal },
+                    ..profile.settings.field
+                },
                 fit: words.contains(&"fit"),
                 seed: knum("seed").map_or(7, |s| s as u64),
                 duel: key("rival").is_some(),
@@ -1275,6 +1280,16 @@ fn run(
             // The range: `set flag=2 light=1 gust=4 to=3`, before `play course=range mode=range`.
             let f = &mut s.field;
             f.flag = knum("flag").map_or(f.flag, |n| n as usize);
+            // A painted ring or fairway: `set ring=150`, `set lane=30`, `set every=3 near=60 long=120`.
+            if let Some(n) = knum("ring") {
+                (f.goal, f.far) = (Goal::Ring, n as u16);
+            }
+            if let Some(n) = knum("lane") {
+                (f.goal, f.wide) = (Goal::Lane, n as u16);
+            }
+            f.every = knum("every").map_or(f.every, |n| n as u8);
+            f.short = knum("near").map_or(f.short, |n| n as u16);
+            f.long = knum("long").map_or(f.long, |n| n as u16);
             f.light = knum("light").map_or(f.light, |n| n as usize);
             f.wind = knum("gust").map_or(f.wind, |n| n as f32);
             f.to = knum("to").map_or(f.to, |n| n as u8);
@@ -1366,6 +1381,7 @@ fn run(
                             out: false,
                             at: None,
                             gone: None,
+                            aimed: None,
                         }
                     })
                     .collect();

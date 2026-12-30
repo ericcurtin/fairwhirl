@@ -72,6 +72,7 @@ use fairwhirl_core::{
     help::{Curve, Power},
     house::{Again, Blow, CLOCKS, Circle, Flag, House, Soil, Turns},
     names,
+    range::{EVERY, FAR, Goal, STEP},
     round::{GIMMES, Limit, ONES, PuttRule, Putting, TWOS, Tees},
     swing::Assist,
     units::Units,
@@ -200,6 +201,10 @@ pub enum Opt {
     Light,
     FieldWind,
     FieldTo,
+    FieldGoal,
+    FieldEvery,
+    FieldShort,
+    FieldLong,
     Assist,
     Quality,
     Window,
@@ -1561,7 +1566,7 @@ fn serve(
                     seed: fresh(&time),
                     house: House { bare: me.settings.house.bare, ..default() },
                     // Nobody wins by a gust.
-                    field: Field { wind: 0.0, flag, ..me.settings.field },
+                    field: Field { wind: 0.0, flag, goal: Goal::Flag, ..me.settings.field },
                     contest: Some((desk.sport, desk.grade)),
                     ..default()
                 });
@@ -1694,6 +1699,18 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::Light => s.field.light = (s.field.light as i32 + by).rem_euclid(LIGHTS.len() as i32) as usize,
         Opt::FieldWind => s.field.wind = ((s.field.wind / GUST).round() + by as f32).clamp(0.0, 9.0) * GUST,
         Opt::FieldTo => s.field.to = (s.field.to as i32 + by).rem_euclid(8) as u8,
+        Opt::FieldGoal => s.field.goal = step(&Goal::ALL, s.field.goal, by),
+        Opt::FieldEvery => s.field.every = step(&EVERY, s.field.every, by),
+        // Neither goes past the other.
+        Opt::FieldShort | Opt::FieldLong => {
+            let f = &mut s.field;
+            let (short, long) = f.reach();
+            let by = by * STEP as i32;
+            (f.short, f.long) = match o {
+                Opt::FieldShort => ((short as i32 + by).clamp(FAR.0 as i32, long as i32) as u16, long),
+                _ => (short, (long as i32 + by).clamp(short as i32, FAR.1 as i32) as u16),
+            };
+        }
         Opt::Line => s.line = ((s.line * 50.0).round() + by as f32).clamp(-10.0, 10.0) / 50.0,
         Opt::Stays => s.stays = !s.stays,
         Opt::Camera => s.camera = step(&[SensorView::Eyes, SensorView::Behind], s.camera, by),

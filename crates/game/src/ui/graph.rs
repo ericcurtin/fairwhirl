@@ -640,6 +640,89 @@ fn every_flag_of_the_range() {
     assert_eq!(app.world().resource::<Round>().near, None);
 }
 
+/// A painted ring or fairway instead of the flags: the arrows move it, the balls at it are counted, no flag gets a mark,
+/// and if wanted the ring goes somewhere else by itself.
+#[test]
+fn painted_targets_of_the_range() {
+    use fairwhirl_core::range::{Goal, Target};
+    use finger::By::Keys;
+    let mut app = hole(Mode::Range, Scheme::Left);
+    wait(&mut app, Stage::Aim);
+    let units = app.world().resource::<Profile>().settings.units;
+    let settled = |app: &mut App| {
+        let began = std::time::Instant::now();
+        while began.elapsed().as_secs() < 60 {
+            app.update();
+            std::thread::sleep(Duration::from_millis(1));
+            let g = app.world().resource::<Game>();
+            if g.turning.is_none() && g.thinking.is_none() {
+                return (g.target, g.plays[0].to_pin(), app.world().resource::<Hud>().target);
+            }
+        }
+        panic!("never turned");
+    };
+    let choose = |app: &mut App, goal: Goal, every: u8| {
+        hand(app, Keys, "key Escape");
+        let f = &mut app.world_mut().resource_mut::<Profile>().settings.field;
+        (f.goal, f.every, f.short, f.long) = (goal, every, 60, 100);
+        hand(app, Keys, "key Escape");
+        wait(app, Stage::Aim);
+        settled(app)
+    };
+    let hit = |app: &mut App| {
+        for _ in 0..3 {
+            hand(app, Keys, "key Space");
+            (0..20).for_each(|_| app.update());
+        }
+        wait(app, Stage::Rest);
+        let r = app.world().resource::<Round>();
+        let seen = (r.near, r.shots.last().and_then(|s| s.aimed));
+        wait(app, Stage::Aim);
+        seen
+    };
+    let place = app.world().resource::<Loaded>().order;
+    let (at, far, told) = choose(&mut app, Goal::Ring, 0);
+    assert_eq!((at, told), (Target::ring(150, units), at));
+    assert!((far - 150.0 * 0.9144).abs() < 1.0, "the caddie and the camera go by the ring: {far}");
+    app.world_mut().write_message(Act::Hole(-1));
+    app.update();
+    let (at, ..) = settled(&mut app);
+    assert_eq!((at, app.world().resource::<Profile>().settings.field.far), (Target::ring(145, units), 145));
+    let (near, aimed) = hit(&mut app);
+    let (near, (played, good)) = (near.expect("it lies on the field"), aimed.expect("it was played at the ring"));
+    let Target::Ring(ring) = at else { panic!() };
+    assert_eq!((played, good), (at, near as f64 <= ring.radius));
+    let r = app.world().resource::<Round>();
+    assert_eq!((r.good(at, None), r.row(at)), ((good as usize, 1), 1));
+    // Several quick steps: only the last one counts.
+    (0..3).for_each(|_| _ = app.world_mut().write_message(Act::Hole(1)));
+    app.update();
+    app.world_mut().write_message(Act::Hole(1));
+    assert_eq!(settled(&mut app).0, Target::ring(165, units));
+    // A fairway: how far the ball lies from something says nothing there.
+    assert_eq!(choose(&mut app, Goal::Lane, 0).0, Target::lane(30, units));
+    app.world_mut().write_message(Act::Hole(1));
+    app.update();
+    let (at, ..) = settled(&mut app);
+    assert_eq!(at, Target::lane(35, units));
+    let (near, aimed) = hit(&mut app);
+    assert!(near.is_none() && aimed.is_some_and(|a| a.0 == at));
+    // By itself, always between the two and never the same again. What was chosen stays as it was.
+    let mut at = choose(&mut app, Goal::Ring, 1).0;
+    assert_eq!(at, Target::ring(100, units), "no farther than the longest");
+    for _ in 0..3 {
+        let (_, aimed) = hit(&mut app);
+        assert_eq!(aimed.map(|a| a.0), Some(at));
+        let new = settled(&mut app).0;
+        assert!(new != at && (60..=100).step_by(5).any(|f| new == Target::ring(f, units)), "{at:?} {new:?}");
+        at = new;
+    }
+    assert_eq!(app.world().resource::<Profile>().settings.field.far, 165);
+    assert_eq!(choose(&mut app, Goal::Flag, 0).0, Target::Flag(3));
+    assert!(app.world().resource::<Profile>().flags.iter().flatten().all(|f| f.is_none()), "nothing was played at a flag");
+    assert!(app.world().resource::<Loaded>().order == place, "the place was never made anew");
+}
+
 /// Light and wind are chosen on the pause page. The place is made anew, and the balls stay in the list.
 #[test]
 fn light_and_wind_of_the_range() {
