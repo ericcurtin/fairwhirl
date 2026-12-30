@@ -3,6 +3,7 @@
 
 pub mod binds;
 pub mod contest;
+pub mod cup;
 pub mod friends;
 pub mod input;
 pub mod kept;

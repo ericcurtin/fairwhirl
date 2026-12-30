@@ -11,6 +11,7 @@ extern crate std;
 pub mod bag;
 pub mod bests;
 pub mod club;
+pub mod cup;
 pub mod flight;
 pub mod games;
 pub mod ground;

@@ -138,6 +138,7 @@ impl Ended {
 pub fn again(r: &Round, me: &Profile) -> Plan {
     let mut plan = r.plan.clone();
     let mut golfer = plan.rival.take().map(|(g, _)| g);
+    plan.cup = None;
     if let Some(e) = &r.ended {
         (plan.holes, plan.duel) = (e.holes, true);
         golfer = (plan.players.len() == 1).then(|| e.golfer.clone());
@@ -295,8 +296,8 @@ impl Game {
         let Some(i) = seat(r).filter(|i| self.up_next() == Some(*i)) else { return Asked::No };
         let name = r.players[i].name.split(' ').next().unwrap_or_default().to_string();
         let me = &self.plays[1 - i];
-        // He cannot even halve the hole any more.
-        if me.finished.is_some() && self.plays[i].score() + 1 > me.score() {
+        // He cannot even halve the hole any more. Where strokes count he plays on.
+        if r.plan.duel && me.finished.is_some() && self.plays[i].score() + 1 > me.score() {
             self.plays[i].strokes = me.score() + 1 - self.plays[i].penalties;
             self.plays[i].finished = Some(Outcome::PickedUp);
             return Asked::Told(format!("{name} picks up"), true);
@@ -358,21 +359,30 @@ const KIND: f64 = 1.5;
 
 /// How he will play against this player, and a word for it.
 pub fn fit(p: &Profile, golfer: &str, sensor: bool) -> (Bot, &'static str) {
-    let table = SCORES.iter().find(|s| s.0 == golfer).map_or(SCORES[0].1, |s| s.1);
+    let table = table(golfer);
     let edge = p.duels.get(golfer).map_or(0.0, |d| d.edge as f64);
     let me = usual(p, sensor);
     // Nobody knows a new player yet: an easy one.
     let goal = me.map_or(30.0, |v| v + KIND - edge).clamp(table[4], table[0]);
-    let i = (0..3).find(|i| goal >= table[i + 1]).unwrap_or(3);
-    let part = (table[i] - goal) / (table[i] - table[i + 1]);
-    let form = FORMS[i] + (FORMS[i + 1] - FORMS[i]) * part.clamp(0.0, 1.0);
     let word = match me.map(|v| goal - v) {
         None => "Easy",
         Some(d) if d > 4.0 => "Easy",
         Some(d) if d < -1.0 => "Tough today",
         _ => "Even match",
     };
-    (Bot { form, level: LEVEL }, word)
+    (form(golfer, goal), word)
+}
+
+fn table(golfer: &str) -> [f64; 5] {
+    SCORES.iter().find(|s| s.0 == golfer).map_or(SCORES[0].1, |s| s.1)
+}
+
+/// Somebody who needs so many strokes over par in 18 holes, as near as they can.
+pub fn form(golfer: &str, goal: f64) -> Bot {
+    let table = table(golfer);
+    let i = (0..3).find(|i| goal >= table[i + 1]).unwrap_or(3);
+    let part = (table[i] - goal) / (table[i] - table[i + 1]);
+    Bot { form: FORMS[i] + (FORMS[i + 1] - FORMS[i]) * part.clamp(0.0, 1.0), level: LEVEL }
 }
 
 /// Matches against one golfer.

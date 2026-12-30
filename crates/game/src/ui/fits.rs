@@ -421,6 +421,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         (Rules, 1),
         (Games, 1),
         (Drills, 1),
+        (Cup, 1),
         (Results, 1),
         (Progress, 4),
         (Settings, 5),
@@ -528,6 +529,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
             outside(&mut app, size, &format!("pause, {players} players, {sensor}"), &mut bad);
         }
     }
+    a_cup(&mut app, size, logical, &mut bad);
     several(&mut app, size, logical, &mut bad);
     // A match: who against whom, how it stands, every hole and the end.
     use crate::play::rival::{Duel, Ended, Tally};
@@ -668,12 +670,53 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
     }
     for feat in [Size::Short, Size::Biggest] {
         let line = |a: &str| party::Line { title: a.into(), new: "262 yd".into(), old: "was 255 yd".into(), size: feat };
-        let c = Cheer { who: Some(("Sam".into(), 2)), lines: vec![line("Longest drive"), line("New best on hole 18")] };
+        let c =
+            Cheer { who: Some(("Sam".into(), 2)), lines: vec![line("Longest drive"), line("New best on hole 18")], late: false };
         let t = app.world().resource::<Theme>().clone();
         party::build(&mut app.world_mut().commands(), &t, &c, feat == Size::Short);
         outside(&mut app, size, &format!("banner {feat:?}"), &mut bad);
     }
     bad
+}
+
+/// The cup before, during and after it, and where it shows in play.
+fn a_cup(app: &mut App, size: UVec2, logical: Vec2, bad: &mut Vec<String>) {
+    use crate::play::cup;
+    let before = app.world().resource::<Profile>().clone();
+    for (holes, over) in [(0, 0), (5, 1), (18, 0), (18, 9), (26, 0), (27, -1), (27, 0), (27, 9)] {
+        let name = format!("the cup after {holes} holes, {over}");
+        app.world_mut().resource_scope(|w, mut me: Mut<Profile>| {
+            me.name = "WWWWWWWWWWWW".into();
+            cup::made_up(&mut me, w.resource::<Book>(), 3, holes, over);
+        });
+        for s in [Screen::Home, Screen::Cup] {
+            go(app, s);
+            outside(app, size, &format!("{s:?}, {name}"), bad);
+        }
+        app.world_mut().resource_mut::<Desk>().sure = Some(CUP);
+        outside(app, size, &format!("another one, {name}"), bad);
+        app.world_mut().resource_mut::<Desk>().sure = None;
+        round(app, 9, 1, false, Mode::Stroke);
+        let mut r = app.world_mut().resource_mut::<Round>();
+        r.plan.cup = Some(cup::Leg { seed: 3, from: 0 });
+        let (me, r) = (app.world().resource::<Profile>(), app.world().resource::<Round>());
+        let stand = cup::stand(me, r, None);
+        assert_eq!(stand.is_some(), holes > 0);
+        go(app, Screen::Play);
+        for stage in [Stage::Flyover, Stage::Aim, Stage::Flight, Stage::HoleOver] {
+            app.insert_resource(Hud { cup: stand.clone(), ..hud(stage, logical, false, false) });
+            outside(app, size, &format!("{stage:?}, {name}"), bad);
+        }
+        app.insert_resource(Hud::default());
+        go(app, Screen::Results);
+        outside(app, size, &format!("results, {name}"), bad);
+    }
+    go(app, Screen::Play);
+    let t = app.world().resource::<Theme>().clone();
+    let c = Cheer { who: None, lines: vec![cup::banner(-11)], late: true };
+    party::build(&mut app.world_mut().commands(), &t, &c, false);
+    outside(app, size, "the banner of the cup", bad);
+    app.insert_resource(before);
 }
 
 /// Up to eight people: the line-up, their teams, and all that is said between them.

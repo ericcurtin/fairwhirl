@@ -39,6 +39,8 @@ pub struct Cheer {
     /// Named when several people play.
     pub who: Option<(String, u8)>,
     pub lines: Vec<Line>,
+    /// For what only the end of the hole has settled: it goes on beside the card.
+    pub late: bool,
 }
 
 impl Cheer {
@@ -90,7 +92,7 @@ pub fn judge(feats: &[Feat], me: &Profile, crew: &Roster, at: &Scene, group: boo
         })
         .collect();
     lines.sort_by_key(|l| std::cmp::Reverse(l.size));
-    (!lines.is_empty()).then(|| Cheer { who: group.then(|| (me.called().to_string(), me.colour)), lines })
+    (!lines.is_empty()).then(|| Cheer { who: group.then(|| (me.called().to_string(), me.colour)), lines, late: false })
 }
 
 #[derive(Resource, Default)]
@@ -136,6 +138,7 @@ fn begin(
                 s.lines.retain(|l| !c.lines.iter().any(|n| n.title == l.title));
                 s.lines.extend(c.lines.iter().cloned());
                 s.lines.sort_by_key(|l| std::cmp::Reverse(l.size));
+                s.late |= c.late;
             }
             s => *s = Some(c.clone()),
         }
@@ -173,7 +176,7 @@ fn run(
     mut touches: MessageReader<TouchInput>,
 ) {
     let touched = touches.read().any(|t| t.phase == TouchPhase::Started);
-    let Some(size) = party.show.as_ref().map(Cheer::size) else { return };
+    let Some((size, late)) = party.show.as_ref().map(|c| (c.size(), c.late)) else { return };
     party.age += time.delta_secs();
     let pressed = touched
         || keys.get_just_pressed().next().is_some()
@@ -182,6 +185,7 @@ fn run(
     let on = game.as_ref().is_some_and(|g| match g.stage {
         Stage::Rest | Stage::Replay => true,
         Stage::Flight => size == Size::Short,
+        Stage::HoleOver => late,
         _ => false,
     });
     if party.age > party.long || !on || (pressed && party.age > 0.25) {

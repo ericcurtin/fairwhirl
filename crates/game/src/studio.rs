@@ -899,6 +899,7 @@ fn run(
                 "friends" => Screen::Friends,
                 "games" => Screen::Games,
                 "drills" => Screen::Drills,
+                "cup" => Screen::Cup,
                 "results" => Screen::Results,
                 "progress" => Screen::Progress,
                 "settings" => Screen::Settings,
@@ -1350,6 +1351,21 @@ fn run(
             commands.queue(move |w: &mut World| crew(w, n));
             reel.settle = 3;
         }
+        // A cup with so many holes played, so much over par on every third: `cup 18 seed=3 over=1`, or its last day: `cup late`.
+        "cup" => {
+            let (holes, seed) = (num(1).unwrap_or(0.0) as usize, knum("seed").map_or(3, |s| s as u64));
+            let (over, late) = (knum("over").map_or(0, |n| n as i32), words.contains(&"late"));
+            commands.queue(move |w: &mut World| {
+                w.resource_scope(|w, mut me: Mut<Profile>| {
+                    let book = w.resource::<crate::app::Book>();
+                    crate::play::cup::made_up(&mut me, book, seed, holes, over);
+                    if late {
+                        me.cup = crate::play::cup::new(&me, book, seed, true);
+                    }
+                });
+            });
+            reel.settle = 3;
+        }
         // A course record, wherever the round is.
         "cheer" => commands.queue(|w: &mut World| {
             use fairwhirl_core::bests::Size;
@@ -1364,7 +1380,7 @@ fn run(
                 line("Best back nine", "34", "was 36", Size::Big),
                 line("New best on hole 18", "4", "was 5", Size::Big),
             ];
-            w.write_message(crate::party::Cheer { who: Some(("Sam".into(), 2)), lines });
+            w.write_message(crate::party::Cheer { who: Some(("Sam".into(), 2)), lines, late: false });
             w.write_message(crate::play::Moment::Cheer(Size::Biggest));
             if let Some(mut g) = w.get_resource_mut::<Game>() {
                 g.cheer = Some(Size::Biggest);

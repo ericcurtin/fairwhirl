@@ -1231,6 +1231,7 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
                     text(p, t, format!("{}  ({})", par_text(card.to_par()), card.total()), LEAD, Face::Heavy, hue(INK));
                 });
             }
+            super::cup::stands(p, c, r);
             if r.players.len() == 1 {
                 marks(p, c, &o.gain.feats);
             }
@@ -1271,6 +1272,17 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
     });
 }
 
+/// The main button after a round: the same again, or the board of the cup.
+fn once_more(p: &mut Kids, t: &Theme, r: &Round) -> Entity {
+    let e = if r.plan.cup.is_some() {
+        button(p, t, Style::Main, Some(Icon::Trophy), "The board", Tap::Go(Screen::Cup))
+    } else {
+        button(p, t, Style::Main, Some(Icon::Replay), "Play again", Tap::Again)
+    };
+    p.commands_mut().entity(e).insert(Begin);
+    e
+}
+
 pub fn results(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let Some(r) = c.round else { return };
@@ -1281,8 +1293,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
     p.spawn(Node { width: percent(100), height: percent(100), padding: margins(t), ..col(12.0) }).with_children(|p| {
         top(p, t, "Round over", |p| {
             if t.tall {
-                let e = button(p, t, Style::Main, Some(Icon::Replay), "Play again", Tap::Again);
-                p.commands_mut().entity(e).insert(Begin);
+                let e = once_more(p, t, r);
                 fill(p, e);
             } else {
                 level_chip(p, c);
@@ -1320,18 +1331,24 @@ pub fn results(p: &mut Kids, c: &Ctx) {
             ))
             .with_children(|p| {
                 let first = &r.players[r.winner()];
-                let tally = r.tally();
+                let tally = r.tally().filter(|_| r.plan.cup.is_none());
                 p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(16.0) }).with_children(|p| {
-                    p.spawn(row(14.0)).with_children(|p| {
+                    let rest = |n: Node| Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..n };
+                    p.spawn(rest(row(14.0))).with_children(|p| {
                         badge(p, c, &first.golfer, first.colour, if t.small || t.tall { 54.0 } else { 74.0 });
-                        p.spawn(col(1.0)).with_children(|p| {
+                        p.spawn(rest(col(1.0))).with_children(|p| {
                             let head = match &r.ended {
                                 Some(e) if e.duel.up == 0 => "Halved".into(),
                                 Some(e) if e.duel.up < 0 => format!("{} wins {}", first_name(&e.name), e.duel.result()),
                                 Some(e) => format!("{} wins {}", first_name(&r.players[0].name), e.duel.result()),
                                 None => tally.as_ref().map_or(first.name.clone(), |y| super::friends::head(r, y)),
                             };
-                            text(p, t, head, if t.small || t.tall { 26.0 } else { 34.0 }, Face::Slant, hue(INK));
+                            let size = if t.small || t.tall { 26.0 } else { 34.0 };
+                            if r.ended.is_some() {
+                                text(p, t, head, size, Face::Slant, hue(INK));
+                            } else {
+                                name_line(p, t, &head, size, Face::Slant, hue(INK));
+                            }
                             text(
                                 p,
                                 t,
@@ -1342,7 +1359,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                             );
                         });
                     });
-                    p.spawn(Node { align_items: AlignItems::End, ..col(0.0) }).with_children(|p| {
+                    p.spawn(Node { align_items: AlignItems::End, flex_shrink: 0.0, ..col(0.0) }).with_children(|p| {
                         let d = first.card.to_par();
                         let special = tally.as_ref().filter(|_| r.special());
                         text(
@@ -1370,6 +1387,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                     },
                     |p| {
                         let card = &first.card;
+                        super::cup::stands(p, c, r);
                         super::friends::table(p, c, r);
                         let card_of = if t.small { halves } else { scorecard };
                         card_of(p, c, &pars(c), &r.players);
@@ -1432,8 +1450,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                 }
                 p.spawn(Node { justify_content: JustifyContent::End, ..row(12.0) }).with_children(|p| {
                     button(p, t, Style::Light, Some(Icon::Home), "Home", Tap::Go(Screen::Home));
-                    let e = button(p, t, Style::Main, Some(Icon::Replay), "Play again", Tap::Again);
-                    p.commands_mut().entity(e).insert(Begin);
+                    once_more(p, t, r);
                 });
             });
         });

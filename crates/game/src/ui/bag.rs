@@ -461,6 +461,12 @@ fn two(p: &mut Kids, c: &Ctx, k: &Known) {
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/// "3 Nov 2026"
+pub fn date(day: Day) -> String {
+    let (y, m) = calendar(day);
+    format!("{} {} {y}", day - fairwhirl_core::bag::month_of(day) + 1, MONTHS[(m as usize - 1) % 12])
+}
+
 /// The day of a week or the name of a month.
 fn called(from: Day, months: bool) -> String {
     let (_, m) = calendar(from);

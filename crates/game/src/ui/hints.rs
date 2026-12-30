@@ -61,7 +61,7 @@ fn page(s: Screen, (paused, back): (bool, bool), focus: &Focus, desk: &Desk) -> 
                 None => "To the course",
             },
         )),
-        Screen::Games | Screen::Drills => v.push((&[Start], "Play")),
+        Screen::Games | Screen::Drills | Screen::Cup => v.push((&[Start], "Play")),
         _ => {}
     }
     v

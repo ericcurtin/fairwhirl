@@ -43,7 +43,7 @@
     (id: "full_bag", name: "Full Bag", text: "Use {} different clubs", metric: ClubsUsed, tiers: [5, 10, 14]),
     (id: "windswept", name: "Windswept", text: "Finish {} rounds in strong wind", metric: WindyRounds, tiers: [1, 5, 20]),
     (id: "comeback", name: "Never Give Up", text: "Finish under par after a bad front nine, {} times", metric: Comebacks, tiers: [1, 5]),
-    (id: "tour_win", name: "Trophy Shelf", text: "Win {} Tour events", metric: TourWins, tiers: [1, 5, 15]),
+    (id: "tour_win", name: "Trophy Shelf", text: "Win {} cups", metric: TourWins, tiers: [1, 5, 15]),
     (id: "match_win", name: "Head to Head", text: "Win {} matches", metric: MatchWins, tiers: [1, 10, 40]),
     (id: "daily", name: "Daily Post", text: "Finish {} daily events", metric: DailyEvents, tiers: [1, 10, 50, 200]),
     (id: "photo", name: "Say Cheese", text: "Take {} photos", metric: Photos, tiers: [1, 10]),
@@ -63,6 +63,6 @@
     (id: "quest", name: "Side Quest", text: "Complete {} weekly challenges", metric: ChallengesDone, tiers: [100, 200]),
     (id: "legend", name: "Local Legend", text: "Reach level {}", metric: Level, tiers: [75, 100]),
     (id: "fearless", name: "Fearless", text: "Win {} matches", metric: MatchWins, tiers: [100]),
-    (id: "dynasty", name: "Dynasty", text: "Win {} Tour events", metric: TourWins, tiers: [40]),
+    (id: "dynasty", name: "Dynasty", text: "Win {} cups", metric: TourWins, tiers: [40]),
     (id: "everyday", name: "Every Single Day", text: "Finish {} daily events", metric: DailyEvents, tiers: [365]),
 ]

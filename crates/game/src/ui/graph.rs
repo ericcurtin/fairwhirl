@@ -1051,6 +1051,7 @@ fn the_back_of_a_phone() {
         (Screen::Who, Screen::Home),
         (Screen::Games, Screen::Home),
         (Screen::Drills, Screen::Home),
+        (Screen::Cup, Screen::Home),
         (Screen::Courses, Screen::Who),
         (Screen::Home, Screen::Title),
     ] {
@@ -1776,6 +1777,58 @@ fn a_match_against_the_computer() {
     let up = ended.expect("it is decided").duel.up;
     assert_eq!((t.won == 1, me.progress.value(Metric::MatchWins) == 1.0), (up > 0, up > 0));
     assert!(his < 25.0 * holes as f32, "he takes {his:.0} s in {holes} holes");
+}
+
+/// The end of the last day, from the page of the cup to the board and home, with a golfer of the game beside the player.
+#[test]
+fn the_last_day_of_a_cup() {
+    use crate::play::cup;
+    use fairwhirl_core::cup::{CUT, HOLES};
+    let mut app = table(UVec2::new(1280, 720));
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 60.0)))
+        .add_systems(PostUpdate, land);
+    crate::play::round(&mut app);
+    app.world_mut().remove_resource::<Round>();
+    app.insert_resource(Roster::default());
+    let mut me = Profile { id: 5, name: "Eric".into(), golfer: "saige".into(), taught: true, ..default() };
+    let book = app.world().resource::<Book>();
+    let near = |seed: &u64| cup::new(&me, book, *seed, true).is_some_and(|c| c.beside().is_some());
+    let seed = (0..200).find(near).expect("somebody of the game next to the player");
+    me.cup = cup::new(&me, book, seed, true);
+    let c = me.cup.as_mut().unwrap();
+    (CUT..HOLES - 2).for_each(|at| c.play(at, c.par(at)));
+    let seed = c.seed;
+    app.insert_resource(me);
+    go(&mut app, Screen::Cup);
+    (0..4).for_each(|_| app.update());
+    order(&mut app, "go Go on, day 3");
+    order(&mut app, "play");
+    let mut n = 0;
+    while *app.world().resource::<State<Screen>>().get() != Screen::Results {
+        app.update();
+        n += 1;
+        assert!(n < 200_000, "the day never ended");
+        if app.world().get_resource::<Round>().is_some_and(crate::play::rival::his) {
+            std::thread::sleep(Duration::from_micros(300));
+        }
+    }
+    let (me, r) = (app.world().resource::<Profile>(), app.world().resource::<Round>());
+    let c = me.cup.as_ref().unwrap();
+    let who = c.beside().or(c.told.first().map(|t| t.who)).expect("somebody played beside the player");
+    assert_eq!((c.seed, c.mine.len(), c.told.len()), (seed, HOLES, 2));
+    for i in 0..2 {
+        assert_eq!(c.score(0, HOLES - 2 + i), r.players[0].card.holes[i].score);
+        assert_eq!(c.score(who, HOLES - 2 + i), r.players[1].card.holes[i].score);
+    }
+    assert_eq!((me.progress.value(Metric::Holes), me.duels.len(), r.ended.is_some()), (2.0, 0, false));
+    assert_eq!(me.progress.value(Metric::TourWins), 0.0, "one day is not enough for a medal");
+    assert_eq!((me.cups.len(), c.settled), (usize::from(c.decided()), c.decided()));
+    (0..90).for_each(|_| app.update());
+    order(&mut app, "go The board");
+    assert_eq!(*app.world().resource::<State<Screen>>().get(), Screen::Cup);
 }
 
 /// The same seed, the same shots, whatever the others do; and he gets every ball in, on every hole.

@@ -10,6 +10,7 @@ Golf in 3D on a cliff above the sea. Pull down, flick up, and watch the ball go:
 - **Three golfers with a story.** Juno measures everything. Saige films everything. Crappy Gilmoor played hockey for fourteen years, and it shows.
 - **Real physics.** Wind, slope, spin, bounce and lie are worked out for every shot, and checked against published numbers.
 - **Your own clubs, too.** Hit real balls into a [launch monitor](docs/sensors.md), and they fly here as they were measured.
+- **A cup to win.** Three days against a field about as good as you, with a board that moves at every hole.
 - **Friends on one device.** Up to eight take turns, alone or in teams, each with their own records, medals and level.
 - **No accounts, no adverts, nothing to buy.** Everything stays on your device.
 

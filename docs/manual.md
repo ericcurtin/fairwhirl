@@ -47,6 +47,7 @@ The game picks the picture quality itself. On a computer it fills the screen; F1
 | **Games** | Four small games on the range, for one to eight players |
 | **Practice** | The range, a green to chip and putt, and four drills with points |
 | **Golfers** | Choose one, and what to wear |
+| **Seven Lanterns Cup** | Three days against a field of invented players |
 | **Players** | Everybody who plays on this device, with their numbers |
 | **Progress** | Rings, medals, records and clubs |
 | **Settings** | Swing help, units, picture, sound, comfort, daily goals |
@@ -548,6 +549,18 @@ On the course page, **Against nobody** changes to one of the other golfers. You 
 - Two players on one device can play **Against each other**.
 - With a launch monitor his shots are only told, so that you can hit when you like.
 
+### The cup
+
+The **Seven Lanterns Cup** on the first page goes over three days. Three days of nine holes: the front nine, the back nine and the front nine again, stroke by stroke. Play a day whenever you like, also years later. The game keeps the board.
+
+- **The field:** 24 on the board: you, the other golfers of the game, and 21 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
+- **After two days** the first twelve go on, with everybody level with the last of them. If you go home, the cup is over for you, but **Finish for your card** lets you play the last nine holes all the same.
+- **The last day:** if one of the other golfers stands next to you on the board, they play beside you, as in [a match](#a-match). Only the board hears of their shots.
+- **Level at the end?** A play-off, one hole at a time on the ninth. Whoever needs more strokes than the best is out.
+- **All three days** begins a new cup, and so does **Only the last day**: nine holes, and you are close to the lead. The one you are playing then is lost, so the game asks first.
+- **What you win:** the cup with its day on the first page, the loudest applause there is, and a line under **Your cups**. A cup won over all three days also counts for the medals Trophy Shelf and Dynasty. There is nothing to buy, and nothing runs out.
+- Your days are rounds like all others: your rules, your clubs or the screen, your records and your medals. The holes of a play-off are too.
+
 ## The golfers
 
 The first number is level 1, the second level 20. Golfers get better when you finish rounds with them.
@@ -972,6 +985,7 @@ There are 64 medals. The numbers are the steps from bronze upwards.
 | Full Bag | Use … different clubs | 5, 10, 14 |
 | Windswept | Finish … rounds in strong wind | 1, 5, 20 |
 | Never Give Up | Finish under par after a bad front nine, … times | 1, 5 |
+| Trophy Shelf | Win … cups | 1, 5, 15 |
 | Drained It | Hole … putts | 1, 50, 300 |
 | Across the County | Hole a putt from … | 20 ft, 39 ft, 66 ft |
 | One and Done | … one-putt greens in a row | 2, 4, 8 |
@@ -989,10 +1003,11 @@ There are 64 medals. The numbers are the steps from bronze upwards.
 | Local Legend | Reach level … | 75, 100 |
 | Head to Head | Win … matches | 1, 10, 40 |
 | Fearless | Win … matches | 100 |
+| Dynasty | Win … cups | 40 |
 
 </details>
 
-**Range Regular** counts balls hit in Practice and on the practice range. **Windswept** needs a wind of 16 mph, which only a launch monitor player can set. Five medals wait for things the game does not have yet: Trophy Shelf, Daily Post, Say Cheese, Dynasty and Every Single Day.
+**Range Regular** counts balls hit in Practice and on the practice range. **Windswept** needs a wind of 16 mph, which only a launch monitor player can set. Three medals wait for things the game does not have yet: Daily Post, Say Cheese and Every Single Day.
 
 ## Credits
 

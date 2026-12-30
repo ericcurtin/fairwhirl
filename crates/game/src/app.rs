@@ -54,6 +54,8 @@ pub enum Screen {
     Games,
     /// The range, a green to chip and putt, and drills.
     Drills,
+    /// Three days against a field: the board, and what is played next.
+    Cup,
     Play,
     /// After the last hole.
     Results,
@@ -128,6 +130,9 @@ pub struct Profile {
     pub duels: std::collections::BTreeMap<String, crate::play::rival::Tally>,
     /// Their best in the games on the range.
     pub games: Bests,
+    /// The cup that is played now, or was last, and those that are over, newest first.
+    pub cup: Option<fairwhirl_core::cup::Cup>,
+    pub cups: Vec<crate::play::cup::Past>,
 }
 
 impl Profile {
@@ -621,6 +626,8 @@ pub struct Plan {
     pub chip: bool,
     /// One of the games on the range.
     pub contest: Option<(Sport, Grade)>,
+    /// It is a day of a cup.
+    pub cup: Option<crate::play::cup::Leg>,
 }
 
 impl Plan {
@@ -693,7 +700,7 @@ impl Player {
 pub const PREVIEWS: u8 = 3;
 
 /// The round being played, or the last one played.
-#[derive(Resource, Clone, Debug)]
+#[derive(Resource, Clone, Debug, Default)]
 pub struct Round {
     /// Rises by one for each round since the game started.
     pub id: u64,
@@ -969,6 +976,8 @@ pub struct Hud {
     pub watches: bool,
     /// How the match stands.
     pub duel: Option<crate::play::rival::Duel>,
+    /// Where the player stands in the cup, after the first hole of it.
+    pub cup: Option<crate::play::cup::Stand>,
     /// How a group stands.
     pub tally: Option<Tally>,
     /// On the tee: the small contest of this hole, and who leads it.

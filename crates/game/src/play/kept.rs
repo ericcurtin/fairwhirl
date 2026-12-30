@@ -8,7 +8,11 @@
 //!
 //! What is new in here needs `#[serde(default)]`: a round begun with one version goes on in the next.
 
-use super::{Game, steps};
+use super::{
+    Game,
+    cup::{self, Leg},
+    steps,
+};
 use crate::{
     app::{Book, Bot, Mode, Past, Plan, Player, Profile, ROUNDS_KEPT, Round, Seat, Stage, Toast},
     roster::Roster,
@@ -70,6 +74,8 @@ pub struct Kept {
     pub duel: bool,
     #[serde(default)]
     pub ended: Option<super::rival::Ended>,
+    #[serde(default)]
+    pub cup: Option<Leg>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -204,6 +210,7 @@ impl Kept {
             over,
             duel: round.plan.duel && !decided,
             ended: round.ended.clone(),
+            cup: round.plan.cup,
         }
     }
 
@@ -236,6 +243,7 @@ impl Kept {
             seed,
             duel,
             rival,
+            cup: self.cup,
             ..default()
         })
     }
@@ -432,6 +440,9 @@ pub fn redo(p: &mut Profile, k: &Kept, awards: &[Achievement]) {
             p.history.insert(0, Past { day: at.day, course, golfer, card, sensor: scene.sensor, help: scene.help });
             p.history.truncate(ROUNDS_KEPT);
         }
+    }
+    if let Some(leg) = k.cup.filter(|_| k.players[0].who == p.id) {
+        cup::note(p, leg, k.players.iter().map(|o| (o.bot.is_some(), o.golfer.as_str(), &o.card)));
     }
 }
 

@@ -475,6 +475,11 @@ fn ways(p: &mut Kids, c: &Ctx, high: f32) {
         item(p, Icon::Target, "Games", Tap::Go(Screen::Games));
         item(p, Icon::Star, "Golfers", Tap::Go(Screen::Golfers));
     });
+    // On a short upright screen it waits until the question about the clubs is answered.
+    let room = if t.tall { t.size.y > HIGH || !c.me.progress.clubs_in_doubt() } else { !t.small };
+    if room {
+        super::cup::door(p, c, Node { flex_basis: auto(), ..small.clone() });
+    }
     p.spawn(row(gap)).with_children(|p| {
         item(p, Icon::Person, "Players", Tap::Go(Screen::Players));
         item(p, Icon::Chart, "Progress", Tap::Go(Screen::Progress));
@@ -542,10 +547,18 @@ pub fn home(p: &mut Kids, c: &Ctx) {
             .with_children(|p| if c.me.progress.clubs_in_doubt() { clubs_card(p, t) } else { today_card(p, c) });
         });
         p.spawn((
-            Node { width: percent(100), justify_content: JustifyContent::Center, ..row(0.0) },
+            Node { width: percent(100), justify_content: JustifyContent::Center, ..row(12.0) },
             Enter(Vec2::new(0.0, 30.0), 0.12),
         ))
-        .with_children(|p| playing(p, c));
+        .with_children(|p| {
+            // There is no room for another row above.
+            if t.small {
+                let pad = UiRect::axes(px(18), px(3));
+                super::cup::door(p, c, Node { width: px(300), min_height: px(50), padding: pad, flex_shrink: 0.0, ..row(12.0) });
+            }
+            p.spawn(Node { flex_grow: 1.0, justify_content: JustifyContent::Center, ..row(0.0) })
+                .with_children(|p| playing(p, c));
+        });
     });
 }
 

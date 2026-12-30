@@ -42,6 +42,10 @@ impl Round {
     }
     /// Who stands on the podium: of a match, a game, a team or the best card.
     pub fn winner(&self) -> usize {
+        // A day of a cup is about the player, whoever came along.
+        if self.plan.cup.is_some() {
+            return 0;
+        }
         let total = |i: &usize| self.players[*i].card.total();
         if let Some(e) = &self.ended {
             return usize::from(e.duel.up < 0 && self.players.len() > 1);

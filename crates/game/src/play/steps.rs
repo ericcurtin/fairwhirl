@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::contest;
+use super::cup;
 use super::kept::{Resume, Unfinished};
 use super::put::{Put, Then};
 use super::rival::{self, Asked, Duel, Ended};
@@ -2128,6 +2129,39 @@ fn settle_match(round: &mut Round, desk: &mut Desk) {
     round.turn = turn;
 }
 
+/// From the cards to the board of the cup, and what there is to say about it.
+fn settle_cup(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut MessageWriter<Moment>) {
+    for n in cup::note_round(desk.profile, round) {
+        let x = match n {
+            cup::News::Through(place) => {
+                let title = format!("Through to the last day, {place}");
+                desk.toasts.write(Toast { kind: ToastKind::Challenge, title, text: "The lower half goes home.".into() });
+                continue;
+            }
+            cup::News::Over(x) => x,
+        };
+        if !x.won {
+            let (title, text) = if x.out {
+                ("You go home after two days", "You may play the last day for your card.")
+            } else {
+                ("The cup is over", "The board has the rest.")
+            };
+            let title = format!("{title}: {}", x.place);
+            desk.toasts.write(Toast { kind: ToastKind::Challenge, title, text: text.into() });
+            continue;
+        }
+        // One day is not enough for a medal.
+        if !x.late {
+            desk.add(round, &Fact::TourWin);
+        }
+        g.cheer = Some(Size::Biggest);
+        (g.feeling, g.way) = (Feeling::Record, 0);
+        g.motion = Motion::Feel(Feeling::Record, 0.0);
+        moments.write(Moment::Cheer(Size::Biggest));
+        desk.cheers.write(Cheer { who: None, lines: vec![cup::banner(x.to_par)], late: true });
+    }
+}
+
 fn hole_over(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut MessageWriter<Moment>) {
     if let Some(i) = rival::seat(round) {
         // The card is about whoever plays, and so is the picture.
@@ -2145,6 +2179,7 @@ fn hole_over(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Mes
         }
     }
     settle_match(round, desk);
+    settle_cup(g, round, desk, moments);
     let p = g.play(round.turn);
     let given = match p.finished {
         Some(Outcome::Conceded(n)) => Some(n),
@@ -2278,6 +2313,7 @@ pub fn report(
         lead.map_or(small.label().into(), by)
     });
     h.duel = Duel::of(&round).map(|d| if round.turn == 1 { Duel { up: -d.up, ..d } } else { d });
+    h.cup = cup::stand(&profile, &round, h.cup.take());
     h.lie_keeps = if round.real() { round.lies(Some(&*profile), g.lies).keeps(play.lie).0 } else { play.lie.feel().speed };
     h.wind = g.air.wind.length();
     h.wind_turn = g.air.wind.x.atan2(-g.air.wind.y) - g.heading;

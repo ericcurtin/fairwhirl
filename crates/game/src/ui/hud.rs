@@ -821,10 +821,13 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         let e = live(p, t, BODY / few, Face::Heavy, Color::WHITE, |s| match s.h.duel {
             Some(d) if s.t.tall => d.short(),
             Some(d) => d.words(),
+            None if let Some(k) = s.h.cup.as_ref().filter(|_| s.r.turn == 0) => format!("{}, {}", k.place, par_text(k.to_par)),
             None => s.h.tally.as_ref().map_or(par_text(s.h.to_par), |y| y.count.short(y.worth[y.side(s.r.turn)])),
         });
         let ink = |s: &See| {
+            let cup = s.h.cup.as_ref().filter(|_| s.r.turn == 0);
             let par = s.h.tally.as_ref().map_or(s.h.to_par, |y| y.under(s.r.turn));
+            let par = cup.map_or(par, |k| k.to_par);
             if s.h.duel.map_or(par < 0, |d| d.up > 0) { hue(0xFF8A7F) } else { Color::WHITE }
         };
         p.commands_mut().entity(e).insert(Tint(ink));

@@ -3,6 +3,7 @@
 
 pub mod bag;
 mod course;
+mod cup;
 pub mod draw;
 #[cfg(test)]
 pub mod fits;
@@ -164,6 +165,9 @@ pub enum Tap {
     Contest,
     /// The round that was not over, or no more of it.
     CarryOn,
+    /// The next day of the cup, and another cup, all of it or only the last day.
+    Cup,
+    NewCup(bool),
     LeaveIt,
     Lesson,
     Again,
@@ -549,6 +553,7 @@ pub struct Waiting(pub Vec<Toast>);
 
 /// In the place of a player who is asked about: the round to carry on with.
 pub const ROUND: u64 = u64::MAX;
+pub const CUP: u64 = u64::MAX - 1;
 
 #[derive(Resource, Default)]
 struct Finger {
@@ -1059,7 +1064,7 @@ fn pages(
         || g.is_changed()
         || live
         || (matches!(s, Screen::Title | Screen::Settings) && versions.is_changed())
-        || (s == Screen::Home && left.is_changed())
+        || (matches!(s, Screen::Home | Screen::Cup) && left.is_changed())
         || (s == Screen::Shelf && shop.is_changed())
         || round_new)
     {
@@ -1102,6 +1107,7 @@ fn pages(
         Screen::Friends => friends::friends,
         Screen::Games => games::games,
         Screen::Drills => games::drills,
+        Screen::Cup => cup::cup,
         Screen::Results => course::results,
         Screen::Progress => progress::progress,
         Screen::Settings => menus::settings,
@@ -1160,13 +1166,16 @@ fn serve(
 ) {
     if screen.is_changed() {
         *came = time.elapsed_secs();
-        if desk.sure == Some(ROUND) {
+        if matches!(desk.sure, Some(ROUND | CUP)) {
             desk.sure = None;
         }
     }
     for Tapped(tap) in taps.read().copied() {
         // It stands where the last card had its button: a second press there must not skip the results.
-        if tap == Tap::Again && *screen.get() == Screen::Results && time.elapsed_secs() - *came < 1.0 {
+        if matches!(tap, Tap::Again | Tap::Go(Screen::Cup))
+            && *screen.get() == Screen::Results
+            && time.elapsed_secs() - *came < 1.0
+        {
             continue;
         }
         let mut go = |s: Screen| next.set(s);
@@ -1647,6 +1656,21 @@ fn serve(
                     commands.insert_resource(plan);
                     commands.insert_resource(Resume(k));
                     go(Screen::Play);
+                }
+            }
+            Tap::Cup => {
+                sound = "ui_go";
+                if let Some(plan) = crate::play::cup::plan(&me, &book) {
+                    commands.insert_resource(plan);
+                    go(Screen::Play);
+                }
+            }
+            Tap::NewCup(late) => {
+                // Asked once more, for the one that is played now does not come back.
+                if desk.sure != Some(CUP) && me.cup.as_ref().is_some_and(cup::going) {
+                    (desk.sure, sound) = (Some(CUP), "ui_back");
+                } else if let Some(new) = crate::play::cup::new(&me, &book, fresh(&time), late) {
+                    (me.cup, desk.sure, focus.tap) = (Some(new), None, Some(Tap::Cup));
                 }
             }
             Tap::LeaveIt => {

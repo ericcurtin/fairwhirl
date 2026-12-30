@@ -60,7 +60,7 @@ fn the_manual_has_the_numbers_of_the_game() {
         want.push(format!("| {} | {:.0}% |", s.label(), (1.0 - s.feel().speed) * 100.0));
     }
     want.extend(Putting::CHOICES.map(|p| format!("| {} | {} |", p.label(), p.rule(Units::Yards))));
-    let never = [Metric::TourWins, Metric::DailyEvents, Metric::Photos];
+    let never = [Metric::DailyEvents, Metric::Photos];
     let medals = fairwhirl_content::awards::achievements();
     for a in medals.iter().filter(|a| !never.contains(&a.metric)) {
         let tiers = a.tiers.iter().map(|t| progress::amount(a.metric, *t, Units::Yards)).collect::<Vec<_>>();
@@ -229,6 +229,26 @@ fn the_manual_names_what_is_on_the_pages() {
     app.world_mut().resource_mut::<Profile>().settings.sensor = SensorKind::R10;
     go(&mut app, Screen::Sensor);
     check("\n### The monitor page", labels(&mut app, |_: &Dial| true));
+}
+
+#[test]
+fn the_manual_knows_the_cup() {
+    use crate::play::cup::NAME;
+    use fairwhirl_core::cup::{DAYS, FIELD, NINE, STAY};
+    let others = fairwhirl_content::golfers().len() - 1;
+    assert_eq!((DAYS, NINE, FIELD, STAY), (3, 9, 24, 12), "the words below");
+    for words in [
+        format!("**{NAME}**"),
+        "Three days of nine holes".into(),
+        "24 on the board".into(),
+        format!("{} invented players", FIELD - 1 - others),
+        "the first twelve go on".into(),
+        "**All three days**".into(),
+        "**Only the last day**".into(),
+        "**Finish for your card**".into(),
+    ] {
+        assert!(BOOK.contains(&words), "docs/manual.md does not say: {words}");
+    }
 }
 
 #[test]
