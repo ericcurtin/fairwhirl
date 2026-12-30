@@ -67,6 +67,12 @@ pub struct Director {
     /// The view behind the menus.
     pub menu: Option<View>,
     land: Option<View>,
+    /// Where a ball will be watched from as it comes down, and where that is.
+    next: Option<(Vec3, View)>,
+    /// Seconds a ball is on its way: it has to stay well inside the picture.
+    keeps: Option<f32>,
+    /// What was shown last, and what it would have been without the turn that kept the ball inside.
+    loose: Option<(View, View)>,
     sun: Vec3,
     /// Metres tall, the golfer whose turn it is.
     tall: f32,
@@ -417,10 +423,19 @@ fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
     // Near enough for a ball of real size.
     let t = l.sim.time as f32;
     let back = (3.5 + t * 3.0).min(8.0);
-    let eye = above(map, p - dir * back + Vec3::Y * (1.1 + t * 0.5).min(2.2), 1.6);
+    let stands = |p: Vec3| above(map, p - dir * back + Vec3::Y * (1.1 + t * 0.5).min(2.2), 1.6);
     // Over the trees on the way.
-    let clear = |up: f32| [-2.0, 0.0, 2.0, 5.0, 9.0].iter().all(|on| free(map, eye + dir * *on + Vec3::Y * up));
-    let eye = eye + Vec3::Y * (0..9).map(|i| i as f32).find(|up| clear(*up)).unwrap_or(0.0);
+    let over = |eye: Vec3| {
+        let clear = |up: f32| [-2.0, 0.0, 2.0, 5.0, 9.0].iter().all(|on| free(map, eye + dir * *on + Vec3::Y * up));
+        (0..9).map(|i| i as f32).find(|up| clear(*up)).unwrap_or(0.0)
+    };
+    // And over those it is about to come down on, in time.
+    let soon = |i: usize| {
+        let on = i as f32 * 0.1;
+        let at = l.when.partition_point(|w| *w < t + on);
+        l.way.get(at).filter(|_| t + on < l.land_time as f32).map_or(0.0, |p| over(stands(*p)) - (on - 0.3).max(0.0) * 5.0)
+    };
+    let eye = stands(p) + Vec3::Y * (1..8).map(soon).fold(over(stands(p)), f32::max);
     View { eye, look: p + dir * 10.0 - Vec3::Y * (t * 0.6).min(1.5), fov: 0.86 }
 }
 
@@ -525,7 +540,8 @@ fn in_sight(map: &HoleMap, eye: Vec3, ball: Vec3) -> Vec3 {
 }
 
 /// The place nearest to `eye` with a free view of the ball where it is and where it stops, if there is one.
-fn both_in_sight(map: &HoleMap, eye: Vec3, now: Vec3, end: Vec3) -> Option<Vec3> {
+/// The ball does not rush past it faster than `swift`.
+fn both_in_sight(map: &HoleMap, l: &Live, eye: Vec3, now: Vec3, end: Vec3, swift: f32) -> Option<Vec3> {
     let from = (eye - end).with_y(0.0).normalize_or(Vec3::Z);
     let reach = (now - end).with_y(0.0).length();
     let way = [0.0, 0.33, 0.67, 1.0].map(|k| above(map, now.lerp(end, k).with_y(f32::MIN), 0.02));
@@ -534,7 +550,7 @@ fn both_in_sight(map: &HoleMap, eye: Vec3, now: Vec3, end: Vec3) -> Option<Vec3>
             for up in [2.5, 5.0, 9.0] {
                 let p = end + Quat::from_rotation_y(turn) * from * (far + reach * 0.4) + Vec3::Y * up;
                 let p = above(map, p, 1.5);
-                if free(map, p) && way.iter().all(|w| sees_well(map, p, *w)) {
+                if free(map, p) && way.iter().all(|w| sees_well(map, p, *w)) && passes(l, p) < swift {
                     return Some(p);
                 }
             }
@@ -568,7 +584,8 @@ fn over_the_land(v: View, ball: Vec3, pin: Vec3, wide: f32) -> View {
     let (to_ball, to_pin) = (flat(ball), flat(pin));
     let turn = to_ball.cross(to_pin).y.atan2(to_ball.dot(to_pin));
     let most = (half * wide * 0.55).atan();
-    let turn = if turn.abs() < 1.7 { turn.clamp(-most, most) } else { 0.0 };
+    // One that is behind the camera counts less and less.
+    let turn = turn.clamp(-most, most) * ((2.3 - turn.abs()) / 1.0).clamp(0.0, 1.0);
     let up = -below(v.eye, ball);
     // Nearly level, but for a ball that is high up, or when it or a flag before it is close by.
     let foot = up.min(-below(v.eye, pin));
@@ -578,6 +595,56 @@ fn over_the_land(v: View, ball: Vec3, pin: Vec3, wide: f32) -> View {
     View { look: v.eye + Quat::from_rotation_y(turn) * to_ball * pitch.cos() + Vec3::Y * pitch.sin(), ..v }
 }
 
+/// How fast the camera goes round a ball, and how fast a ball may pass it where it lands, in radians a second.
+const SWING: f32 = 0.9;
+const SWIFT: f32 = 1.7;
+
+/// A share of the way from one place beside the ball to another, round it, and by no more than `most` radians.
+fn round(from: Vec3, to: Vec3, share: f32, most: f32) -> Vec3 {
+    let turn = from.x.atan2(from.z) - to.x.atan2(to.z);
+    let turn = -turn.sin().atan2(turn.cos());
+    let far = from.xz().length();
+    let flat = Quat::from_rotation_y((turn * share).clamp(-most, most)) * from.with_y(0.0).normalize_or(Vec3::Z);
+    flat * (far + (to.xz().length() - far) * share) + Vec3::Y * (from.y + (to.y - from.y) * share)
+}
+
+/// How fast the ball goes past a camera there, at most, from now or a little before it lands: radians a second.
+fn passes(l: &Live, eye: Vec3) -> f32 {
+    let from = l.when.partition_point(|t| *t < (l.land_time as f32 - 1.5).max(l.sim.time as f32));
+    let ways = l.way[from..].windows(4).zip(l.when[from..].windows(4)).step_by(2);
+    ways.map(|(w, t)| (w[0] - eye).angle_between(w[3] - eye) / (t[3] - t[0]).max(0.01)).fold(0.0, f32::max)
+}
+
+/// Further from the way of the ball, if it would rush past the camera.
+fn beside_its_way(map: &HoleMap, l: &Live, eye: Vec3, land: Vec3, end: Vec3) -> Vec3 {
+    let mut best = (passes(l, eye), eye);
+    if best.0 < SWIFT {
+        return eye;
+    }
+    let h = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
+    let side = Vec3::new(-h.z, 0.0, h.x);
+    let side = if (eye - land).dot(side) < 0.0 { -side } else { side };
+    // Over water, as for a ball in the sea, only if it was there before. A ball in a bush is not seen from there either.
+    let dry = map.water(eye.x as f64, eye.z as f64).is_none();
+    let shown = [land, end].map(|p| (p, sees_well(map, eye, p)));
+    for far in [4.0, 7.0, 10.0, 14.0, 18.0] {
+        for way in [side, side + h, -side, h - side, h] {
+            let p = above(map, eye + way.normalize() * far + Vec3::Y * far * 0.12, 1.7);
+            if (if dry { free(map, p) } else { clear_of(map, p) }) && shown.iter().all(|(b, seen)| !seen || sees_well(map, p, *b))
+            {
+                let swift = passes(l, p);
+                if swift < SWIFT {
+                    return p;
+                }
+                if swift < best.0 {
+                    best = (swift, p);
+                }
+            }
+        }
+    }
+    both_in_sight(map, l, eye, land, end, SWIFT).unwrap_or(best.1)
+}
+
 fn rolling(d: &Director, map: &HoleMap, l: &Live, dt: f32) -> Option<View> {
     let h = Vec3::new(l.heading.sin() as f32, 0.0, -l.heading.cos() as f32);
     let p = l.pos();
@@ -585,9 +652,9 @@ fn rolling(d: &Director, map: &HoleMap, l: &Live, dt: f32) -> Option<View> {
     let h = pin.map_or(h, |pin| (pin - p).with_y(0.0).normalize_or(h));
     let (back, up) = if pin.is_some() { (6.0, 2.0) } else { (4.6, 1.3) };
     let usual = above(map, p - h * back + Vec3::Y * up, up * 0.77);
-    // From where it was seen before, slowly back to the usual place.
+    // From where it was seen before, slowly round it to the usual place, and not over it.
     let before = d.ball.filter(|_| d.kind == Kind::Follow).map_or(usual - p, |b| d.goal.eye - b);
-    let eye = above(map, p + before.lerp(usual - p, 1.0 - (-dt * 1.5).exp()), 1.0);
+    let eye = above(map, p + round(before, usual - p, 1.0 - (-dt * 1.5).exp(), dt * SWING), 1.0);
     let on = (p - eye).with_y(0.0).normalize_or(h);
     let v = View { eye, look: p + on * 5.0 + Vec3::Y * 0.3, fov: 0.80 };
     (clear_of(map, eye) && sees_well(map, eye, p)).then(|| match pin {
@@ -623,6 +690,8 @@ fn outlook(map: &HoleMap, l: &Live, eye: Vec3) -> Vec3 {
                         lost > 1
                     });
                     let long = if sees(map, p, way[0]) { long.unwrap_or(way.len()) } else { 0 };
+                    // One that the ball rushes past is only half as good.
+                    let long = if long > best.0 && passes(l, p) > SWIFT { long / 2 } else { long };
                     if long > best.0 && free(map, p) {
                         best = (long, Some(p));
                         if long == way.len() {
@@ -676,7 +745,8 @@ fn landing(map: &HoleMap, l: &Live, wide: f32) -> View {
     }
     let eye = in_sight(map, eye, end);
     // From where the ball lands to where it stops, if there is such a place.
-    let eye = if sees_well(map, eye, land) { eye } else { both_in_sight(map, eye, land, end).unwrap_or(eye) };
+    let eye = if sees_well(map, eye, land) { eye } else { both_in_sight(map, l, eye, land, end, f32::MAX).unwrap_or(eye) };
+    let eye = beside_its_way(map, l, eye, land, end);
     View { eye, look: l.pos(), fov: 0.72 }
 }
 
@@ -960,14 +1030,63 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
 /// Units of the interface that the hole and the word for the strike take at the top.
 const TEXTS: f32 = 245.0;
 
-/// How far the look has to follow a ball so that it stays under what stands at the top. No more, for the golfer
-/// would leave an upright picture.
-fn just_enough(base: View, ball: Vec3, wide: f32) -> f32 {
-    let seen = |k: f32| {
-        let v = View { look: base.look.lerp(ball, k), ..base };
-        v.sees(ball, wide).is_some_and(|p| p.y < 1.0 - 2.0 * TEXTS * wide / across(wide) && p.x.abs() < 0.8)
+/// How far from the middle a ball in flight may be before the camera turns after it, and where it never gets past:
+/// to the sides, up and down, of the way to the edge.
+fn room(kind: Kind, t: f32, wide: f32) -> [(f32, f32); 3] {
+    // At address the ball lies lower.
+    let down = |usual| if kind == Kind::Address { (low(wide) + 0.07, low(wide) + 0.15) } else { usual };
+    if upright(wide) {
+        let top = 1.0 - 2.0 * TEXTS * wide / across(wide);
+        [(0.35, 0.55), (top - 0.25, top - 0.03), down((0.35, 0.55))]
+    } else {
+        // Under the word for the strike, but not in a hurry.
+        let top = if kind == Kind::Address { (0.1, 0.28 + 0.4 * (1.0 - t * 1.8).max(0.0)) } else { (0.3, 0.5) };
+        [(0.4, 0.6), top, down((0.35, 0.5))]
+    }
+}
+
+/// The same view, turned just so far that the ball is well inside the picture. It gives way softly.
+fn inside(v: View, ball: Vec3, room: [(f32, f32); 3], wide: f32) -> View {
+    let half = (lens(v.fov, wide) * 0.5).tan();
+    let q = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y).to_matrix().inverse().transform_point3(ball);
+    if q.length() < 0.3 {
+        return v;
+    }
+    let soft = |x: f32, (from, most): (f32, f32)| {
+        let over = x.abs() - from;
+        if over > 0.0 { (from + (most - from) * (over / (most - from)).tanh()).copysign(x) } else { x }
     };
-    (0..=20).map(|i| i as f32 * 0.05).find(|k| seen(*k)).unwrap_or(1.0)
+    // One beside or behind the camera counts as far out.
+    let x = q.x.atan2(-q.z).clamp(-1.5, 1.5).tan() / (half * wide);
+    let sx = soft(x, room[0]);
+    let tx = sx * half * wide;
+    let y = q.y / q.xz().length().max(0.01) * (1.0 + tx * tx).sqrt() / half;
+    let sy = soft(y, if y > 0.0 { room[1] } else { room[2] });
+    if (sx, sy) == (x, y) {
+        return v;
+    }
+    // Looks up or down, then to the side, until the ball is there.
+    let ty = sy * half;
+    let to = (ball - v.eye).normalize();
+    let up = (to.y * (1.0 + tx * tx + ty * ty).sqrt() / (1.0 + ty * ty).sqrt()).clamp(-1.0, 1.0).asin() - ty.atan();
+    let up = up.clamp(-1.4, 1.4);
+    let side = tx.atan2(up.cos() - ty * up.sin());
+    let flat = Quat::from_rotation_y(side) * to.with_y(0.0).normalize_or(Vec3::NEG_Z);
+    View { look: v.eye + (flat * up.cos() + Vec3::Y * up.sin()) * v.eye.distance(v.look), ..v }
+}
+
+/// Whether the ball would be in the picture from where it is watched as it comes down.
+fn seen_from_there(d: &mut Director, map: &HoleMap, l: &Live) -> bool {
+    let land = l.land.as_vec3();
+    let v = match d.next {
+        Some((at, v)) if at.distance(land) < 1.0 => v,
+        _ => landing(map, l, d.aspect),
+    };
+    d.next = Some((land, v));
+    let v = View { look: l.pos(), ..v };
+    let v = onward(map, l).map_or(v, |pin| over_the_land(v, l.pos(), pin, d.aspect));
+    let [side, up, down] = room(Kind::Landing, 9.0, d.aspect);
+    v.sees(l.pos(), d.aspect).is_some_and(|p| p.x.abs() < side.1 && p.y < up.1 && p.y > -down.1)
 }
 
 /// The camera of a ball on its way, and how fast it goes there.
@@ -976,6 +1095,14 @@ fn in_flight(d: &mut Director, map: &HoleMap, l: &Live, base: View, left: bool, 
     let putt = l.club == Club::Putter;
     let air = l.land_time as f32;
     let run = l.end.distance(l.before) as f32;
+    d.keeps = Some(t);
+    if t < 1.0 {
+        d.next = None;
+    }
+    // The camera at the landing waits until it has the ball. With the hole still ahead the one behind the ball stays.
+    let along = d.kind == Kind::Follow && onward(map, l).is_some();
+    let last = if along { air } else { air - 0.15 };
+    let comes = t >= air - 1.5 && (air < 1.4 || t > last || d.kind == Kind::Landing || !along && seen_from_there(d, map, l));
     if putt {
         // Beside a short one the camera would cut the golfer in half: it stays behind them.
         if t < 0.35 || run < SHORT {
@@ -984,16 +1111,16 @@ fn in_flight(d: &mut Director, map: &HoleMap, l: &Live, base: View, left: bool, 
             d.went = true;
             (Kind::Address, follow(map, l, left), 3.2)
         }
-    } else if t < 1.15 || (air < 1.4 && run < 12.0) || (air < 3.9 && t < air - 1.5) {
+    } else if t < 1.15 || (air < 1.4 && run < 12.0) || (air < 3.9 && !comes) {
         // Stay with the golfer and lift the eyes after the ball.
         let p = l.pos();
         let away = (p - base.eye).length();
-        let k = (t * 1.6).min(0.85);
-        let k = if upright(d.aspect) { k.min(just_enough(base, p, d.aspect)) } else { k };
+        // Upright it stays with the golfer for a moment, and then goes with the ball.
+        let k = if upright(d.aspect) { ((t - 0.3) * 1.4).clamp(0.0, 0.85) } else { (t * 1.6).min(0.85) };
         let look = base.look.lerp(p, k);
         let v = View { eye: base.eye + Vec3::Y * 0.1, look, fov: base.fov - (away * 0.0008).min(0.12) };
         (Kind::Address, v, 8.0)
-    } else if !d.moved && t < air + 0.5 && (t < air - 1.5 || air < 1.4) {
+    } else if !d.moved && t < air + 0.5 && (!comes || air < 1.4) {
         // A thin shot that runs along the ground too: from the tee it would be too small to see.
         (Kind::Follow, follow(map, l, left), 5.0)
     } else {
@@ -1005,7 +1132,9 @@ fn in_flight(d: &mut Director, map: &HoleMap, l: &Live, base: View, left: bool, 
             }
             d.blind = 1.0;
         }
-        let mut v = *d.land.get_or_insert_with(|| if d.blind < 1.0 { landing(map, l, d.aspect) } else { d.now });
+        let mut v = *d
+            .land
+            .get_or_insert_with(|| if d.blind < 1.0 { d.next.map_or_else(|| landing(map, l, d.aspect), |n| n.1) } else { d.now });
         let hidden = t > air && !sees(map, v.eye, l.pos());
         d.blind = if hidden || d.blind >= 1.0 { d.blind + dt } else { 0.0 };
         if d.blind > 0.4 {
@@ -1042,26 +1171,37 @@ fn go_to(d: &mut Director, map: &HoleMap, kind: Kind, want: View, speed: f32, ba
     }
     let cut = kind != d.kind && !(d.kind == Kind::Fly && kind == Kind::Address);
     d.kind = kind;
+    let was = d.loose.filter(|l| l.0 == d.now).map_or(d.now, |l| l.1);
+    let v = glide(d, map, was, want, if cut { 0.0 } else { speed }, ball, dt);
+    let (Some(t), Some(ball)) = (d.keeps.take(), ball) else { return v };
+    let kept = inside(v, ball, room(kind, t, d.aspect), d.aspect);
+    d.loose = Some((kept, v));
+    kept
+}
+
+/// From what was shown to what is wanted, at once without a speed.
+fn glide(d: &mut Director, map: &HoleMap, now: View, want: View, speed: f32, ball: Option<Vec3>, dt: f32) -> View {
     let from = d.goal;
     let gone = ball.zip(d.ball).map_or(Vec3::ZERO, |(b, a)| b - a);
     (d.goal, d.ball) = (want, ball);
-    if cut || speed == 0.0 {
+    if speed == 0.0 {
         return want;
     }
-    if kind == Kind::Follow {
+    if d.kind == Kind::Follow {
         // Goes with the ball, and is slow only to turn round it.
         let with = |v: View| View { eye: v.eye + gone, look: v.look + gone, ..v };
-        let v = chase(with(d.now), with(from), want, dt, speed);
+        let v = chase(with(now), with(from), want, dt, speed);
         let lost = |v: View| ball.is_some_and(|b| !sees(map, v.eye, b));
-        let v = if lost(v) && !lost(want) { chase(with(d.now), with(from), want, dt, speed * 5.0) } else { v };
-        // Somewhere else, or something in the way: a cut.
-        if with(from).eye.distance(want.eye) > 2.5 || !clear_of(map, v.eye) && clear_of(map, want.eye) {
+        let v = if lost(v) && !lost(want) { chase(with(now), with(from), want, dt, speed * 5.0) } else { v };
+        // Somewhere else, or something in the way: a cut. Down again behind a tree it goes slowly.
+        let hop = want.eye - with(from).eye;
+        if hop.xz().length() > 2.5 || hop.y > 2.5 || hop.y < -5.0 || !clear_of(map, v.eye) && clear_of(map, want.eye) {
             return want;
         }
         // Not through the ground on the way.
         return View { eye: above(map, v.eye, 0.7), ..v };
     }
-    chase(d.now, from, want, dt, speed)
+    chase(now, from, want, dt, speed)
 }
 
 /// A record: golfer and caddie side by side, with room for the banner on the left.
@@ -1234,6 +1374,9 @@ pub fn replay_index(l: &Live, t: f32) -> f32 {
     let span = (l.times[j] - l.times[i]).max(1e-4);
     i as f32 + ((t.max(0.0) - l.times[i]) / span).clamp(0.0, 1.0)
 }
+
+#[cfg(test)]
+mod framing;
 
 #[cfg(test)]
 mod tests {

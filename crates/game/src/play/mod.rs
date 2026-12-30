@@ -278,6 +278,16 @@ impl Live {
         (self.sim.time + if self.sim.ball.phase.done() { 0.0 } else { self.spare }) as f32
     }
 
+    /// Lets time go on as the game does.
+    #[cfg(test)]
+    pub fn go_on(&mut self, map: &HoleMap, dt: f32) {
+        self.spare += (dt * self.pace()) as f64;
+        while self.spare >= fairwhirl_core::flight::STEP && !self.sim.ball.phase.done() {
+            self.spare -= fairwhirl_core::flight::STEP;
+            self.sim.step(map, &mut |_| {});
+        }
+    }
+
     pub fn pos(&self) -> Vec3 {
         // Between two fixed steps.
         let p = self.sim.ball.pos + self.sim.ball.vel * if self.sim.ball.phase.done() { 0.0 } else { self.spare };
