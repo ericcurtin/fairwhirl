@@ -202,7 +202,7 @@ pub fn deliver(
         && let Some(shot) = monitor.waiting.pop_front()
     {
         let style = book.golfer(&r.players[r.turn].golfer).style;
-        let guess = guess(&shot, g, r.turn, profile.progress.pace);
+        let guess = guess(&shot, g, r.turn, profile.progress.pace, r.fitting.is_some());
         let (strike, reading) = convert(&shot, &guess);
         if guess.club != Club::Putter {
             profile.progress.pace_from(guess.share);
@@ -222,15 +222,16 @@ pub fn deliver(
 }
 
 /// The club this shot was most likely hit with. A club chosen by hand counts, unless the
-/// numbers cannot be its.
-fn guess(shot: &Shot, g: &Game, turn: usize, pace: Option<f64>) -> Guess {
+/// numbers cannot be its. While the clubs are hit one after the other it is the one that was asked for.
+fn guess(shot: &Shot, g: &Game, turn: usize, pace: Option<f64>, asked: bool) -> Guess {
     let play = g.play(turn);
     let green = matches!(play.lie, Surface::Green | Surface::Fringe);
-    let clues = Clues { pace, lie: Some(play.lie), drive: play.lie == Surface::Tee && play.facts.par > 3 };
+    let out = g.bag(turn).habits().map_or_else(Default::default, |h| h.out);
+    let clues = Clues { pace, lie: Some(play.lie), drive: play.lie == Surface::Tee && play.facts.par > 3, out };
     let likely = shot.likely(&clues);
     let told = g.chosen.filter(|c| match c {
         Club::Putter => shot.putt,
-        c => !shot.putt && likely.chances[*c as usize] > 0.02,
+        c => !shot.putt && (asked || likely.chances[*c as usize] > 0.02),
     });
     // On the range the same club is hit again and again: it is only another one if that is clearly more likely.
     let most = likely.chances.iter().copied().fold(0.0, f64::max);

@@ -8,6 +8,7 @@
 //! ball and hole interact", American Journal of Physics 59 (1991).
 
 use crate::{Ground, Launch, Surface, ground::Wall};
+use alloc::vec::Vec;
 use glam::{DVec2, DVec3};
 use serde::{Deserialize, Serialize};
 
@@ -637,10 +638,24 @@ pub fn yardage(launch: Launch, air: Air) -> (f64, f64) {
     (s.carry(), s.total())
 }
 
+/// Distance and height of a straight ball until it lands, at so many places on its way.
+pub fn curve(launch: Launch, air: Air, places: usize) -> Vec<(f64, f64)> {
+    let level = crate::ground::Flat(Surface::Fairway);
+    let mut s = Sim::new(DVec3::ZERO, launch, 0.0, Air { wind: DVec2::ZERO, ..air }, None);
+    let mut all = alloc::vec![(0.0, 0.0)];
+    while s.landed.is_none() && !s.ball.phase.done() {
+        s.step(&level, &mut |_| {});
+        all.push((libm::hypot(s.ball.pos.x, s.ball.pos.z), s.ball.pos.y.max(0.0)));
+    }
+    let last = all.len() - 1;
+    (0..=places).map(|i| all[last * i / places.max(1)]).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
+        Club,
         ground::Flat,
         units::{MPH, YARD},
     };
@@ -651,6 +666,15 @@ mod tests {
         let mut s = Sim::new(DVec3::ZERO, l, 0.0, Air::at(0.0, 25.0, DVec2::ZERO), None);
         s.finish(&Flat(Surface::Fairway));
         s
+    }
+
+    #[test]
+    fn the_curve_ends_where_the_ball_lands() {
+        let l = Club::Iron7.usual(0.8);
+        let all = curve(l, Air::default(), 24);
+        assert_eq!((all.len(), all[0]), (25, (0.0, 0.0)));
+        assert!((all[24].0 - yardage(l, Air::default()).0).abs() < 1.0 && all[24].1 < 0.5, "{:?}", all[24]);
+        assert!(all.windows(2).all(|w| w[1].0 > w[0].0) && all[14].1 > 15.0);
     }
 
     #[test]

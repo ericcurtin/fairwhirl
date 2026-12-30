@@ -27,6 +27,8 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **The range is a place of its own.** "Practice" on the first page leads to a field above the bay with seven flags from 50 to 250 yards. Choose a flag, light and wind; after each ball you see how far it lies from the flag. The balls stay: the last ten show how they flew, all show where they came down, an oval shows how far apart those of one club lie, and beside it stand its averages. The pause page lists every ball: take out the one that slipped, or save them all as a table. The camera can stay at the ball, and from there you walk straight to the first tee. It has not been measured on a phone yet.
 
+**Know your clubs.** On the range the game takes you through your bag, five balls with each club. Then you see how far each one goes, where two do the same and where a distance is missing: as a list, from above, from the side, two clubs beside each other, and week by week. With real balls the caddie goes by your own distances. Clubs you do not carry can be left out, in three bags. Tried with made-up shots only, not with a real monitor yet.
+
 **Your line, where you stand.** With a launch monitor the line of the ball can be moved to a side of the screen, for whoever does not stand before its middle. Tried in pictures only.
 
 **Auto-putt with a launch monitor.** Whoever hits real balls now starts with auto-putt: the hole ends on the green and the putts are added by the distance to the hole. On the screen everybody still putts. Both can be changed for each player and stay as chosen.

@@ -112,8 +112,14 @@ fn explore(app: &mut App, at: &str, open: &dyn Fn(&mut App), bad: &mut Vec<Strin
     let mut todo = VecDeque::from([first.clone()]);
     let mut known = BTreeSet::from([first.clone()]);
     let mut all = BTreeSet::new();
+    let picture = app.world().resource::<Desk>().picture;
     while let Some(n) = todo.pop_front() {
         for dir in ["up", "down", "left", "right"] {
+            // Sideways goes on to the next picture of the clubs, which is a page of its own.
+            if app.world().resource::<Desk>().picture != picture {
+                app.world_mut().resource_mut::<Desk>().picture = picture;
+                (0..3).for_each(|_| app.update());
+            }
             // What was chosen before may have changed the page.
             if !stand(app, &n) {
                 fresh(app);
@@ -186,6 +192,8 @@ enum Page {
     Pause,
     /// The balls of the range, more than have room.
     Balls,
+    /// What the clubs do.
+    Clubs(bag::Picture),
     Over,
     /// The first page with a round to carry on with.
     Left,
@@ -196,12 +204,17 @@ fn long(p: &Page) -> bool {
     matches!(p, Page::Keyboard | Page::Tab(Screen::Progress, 1 | 2))
 }
 
+fn of_clubs(p: &Page) -> bool {
+    matches!(p, Page::Clubs(_) | Page::Tab(Screen::Progress, 3))
+}
+
 fn all_pages() -> Vec<Page> {
     use Screen::*;
     let one = [Title, Home, Golfers, Who, Name, Players, Courses, Shelf, Results, Sensor].map(|s| Page::Tab(s, 0));
     let tabs = (0..4).map(|t| Page::Tab(Progress, t)).chain((0..5).map(|t| Page::Tab(Settings, t)));
     let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over, Page::Left, Page::Balls]);
-    one.into_iter().chain(tabs).chain(more).collect()
+    let clubs = bag::Picture::ALL.map(Page::Clubs);
+    one.into_iter().chain(tabs).chain(more).chain(clubs).collect()
 }
 
 fn open(app: &mut App, page: Page, size: UVec2) {
@@ -231,6 +244,14 @@ fn open(app: &mut App, page: Page, size: UVec2) {
             app.insert_resource(Hud { paused: true, balls: true, ..hud(Stage::Aim, size.as_vec2(), false, true) });
             Screen::Play
         }
+        Page::Clubs(picture) => {
+            let times = bag::made_up(&mut app.world_mut().resource_mut::<Profile>());
+            let mut d = app.world_mut().resource_mut::<Desk>();
+            (d.picture, d.times) = (picture, Some(times));
+            round(app, 1, 1, true, Mode::Range);
+            app.insert_resource(Hud { paused: true, clubs: true, ..hud(Stage::Aim, size.as_vec2(), false, true) });
+            Screen::Play
+        }
         Page::Pause | Page::Over => {
             let paused = matches!(page, Page::Pause);
             let stage = if paused { Stage::Aim } else { Stage::HoleOver };
@@ -254,7 +275,22 @@ fn reach(size: UVec2, pages: impl Fn(&Page) -> bool) {
 // Several tests, so that they run side by side.
 #[test]
 fn a_controller_reaches_everything() {
-    reach(UVec2::new(1280, 720), |p| !long(p));
+    reach(UVec2::new(1280, 720), |p| !long(p) && !of_clubs(p));
+}
+
+#[test]
+fn a_controller_reaches_every_picture_of_the_clubs() {
+    reach(UVec2::new(1280, 720), of_clubs);
+}
+
+#[test]
+fn a_controller_reaches_every_picture_of_the_clubs_on_large_screens() {
+    reach(UVec2::new(1920, 1080), of_clubs);
+}
+
+#[test]
+fn a_controller_reaches_every_picture_of_the_clubs_on_wide_screens() {
+    reach(UVec2::new(2560, 1080), of_clubs);
 }
 
 #[test]
@@ -264,12 +300,12 @@ fn a_controller_reaches_everything_in_long_lists() {
 
 #[test]
 fn a_controller_reaches_everything_on_large_screens() {
-    reach(UVec2::new(1920, 1080), |p| !long(p));
+    reach(UVec2::new(1920, 1080), |p| !long(p) && !of_clubs(p));
 }
 
 #[test]
 fn a_controller_reaches_everything_on_wide_screens() {
-    reach(UVec2::new(2560, 1080), |p| !long(p));
+    reach(UVec2::new(2560, 1080), |p| !long(p) && !of_clubs(p));
 }
 
 /// Another golfer while a story is read that has to be scrolled: on to the button that chooses.

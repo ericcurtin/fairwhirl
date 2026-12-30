@@ -7,7 +7,11 @@
 //!
 //! What is new in here needs `#[serde(default)]`, and a name of a letter or two: there are many lines.
 
-use crate::{Club, Measured, Surface, round::Outcome};
+use crate::{
+    Club, Measured, Surface, Value,
+    progress::{ClubShot, Day},
+    round::Outcome,
+};
 use alloc::{
     collections::BTreeMap,
     format,
@@ -133,6 +137,18 @@ impl RealShot {
     /// Its line in the book.
     pub fn line(&self) -> serde_json::Result<String> {
         Ok(serde_json::to_string(self)?.to_string() + "\n")
+    }
+    /// What the numbers of a club need of it. `zone` is local time in seconds from the usual one.
+    pub fn club_shot(&self, zone: i64) -> Option<ClubShot> {
+        let of = |v| self.all.get(v).map(|x| x.0 as f32);
+        Some(ClubShot {
+            day: (self.at + zone).div_euclid(86_400) as Day,
+            carry: of(Value::Carry)?,
+            offline: of(Value::Offline)?,
+            good: true,
+            real: true,
+            all: self.all,
+        })
     }
 }
 

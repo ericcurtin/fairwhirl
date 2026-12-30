@@ -6,7 +6,7 @@ use super::{
     draw::{Icon, metric_icon},
     kit::*,
     menus::{challenge, face, margins, ring_list, section, shade, sheet, tabs, top},
-    numbers,
+    numbers as say,
     players::{cell_width, hole_line},
 };
 use crate::app::{Past, today};
@@ -37,7 +37,7 @@ pub fn progress(p: &mut Kids, c: &Ctx) {
             0 => activity(p, c),
             1 => medals(p, c),
             2 => records(p, c),
-            _ => clubs(p, c),
+            _ => sheet(p, t, "clubs", 1000.0, |p| super::bag::clubs(p, c, 1000.0, false)),
         }
     });
 }
@@ -496,100 +496,99 @@ pub fn trends(pr: &Progress) -> Vec<Value> {
     Value::ALL.iter().copied().filter(there).collect()
 }
 
-fn clubs(p: &mut Kids, c: &Ctx) {
+/// The last shots of each club, one number at a time.
+pub fn numbers(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let pr = &c.me.progress;
     let u = c.me.settings.units;
-    sheet(p, t, "clubs", 1000.0, |p| {
-        if pr.trends.values().all(|v| v.is_empty()) && pr.loose.is_empty() {
-            text(p, t, "Hit some shots and every club gets its own line here.", BODY, Face::Regular, hue(MUTED));
-        }
-        let offered = trends(pr);
-        let value = if offered.contains(&c.desk.trend) { c.desk.trend } else { Value::Carry };
-        if offered.len() > 1 {
-            let note = "Of your real shots, the last ones at the right.";
-            stepper(p, t, "Show", note, numbers::name(value).0, Tap::Trend(-1), Tap::Trend(1));
-        }
-        let of = |v: &[ClubShot]| -> Vec<(f64, bool, bool)> {
-            v.iter().filter_map(|s| s.get(value).map(|(x, guess)| (x, guess, s.good))).collect()
-        };
-        let every = pr.trends.values().flatten().chain(&pr.loose).filter_map(|s| s.get(value));
-        let most = every.map(|x| x.0.abs()).fold(if value == Value::Carry { 50.0 } else { 0.01 }, f64::max);
-        let sure = Club::ALL.into_iter().filter(|c| *c != Club::Putter).filter_map(|c| Some((c.name(), pr.trends.get(&c)?)));
-        // Measured shots whose club nobody confirmed.
-        for (name, v) in sure.chain([("Any club", &pr.loose)]).filter(|x| !x.1.is_empty()) {
-            let seen = of(v);
-            // Upright the numbers go below.
-            let lines = Node { flex_wrap: if t.tall { FlexWrap::Wrap } else { FlexWrap::NoWrap }, row_gap: px(6), ..row(16.0) };
-            p.spawn(card(Node { padding: UiRect::axes(px(16), px(10)), ..lines })).with_children(|p| {
-                p.spawn(Node { width: px(150.0 * t.text), ..col(0.0) }).with_children(|p| {
-                    text(p, t, name, BODY, Face::Heavy, hue(INK));
-                    let n = seen.len();
-                    let of = if n < v.len() { format!("{n} of {}", v.len()) } else { n.to_string() };
-                    text(p, t, format!("{of} shot{}", if v.len() == 1 { "" } else { "s" }), SMALL, Face::Semi, hue(MUTED));
-                });
-                // Last shots as bars, oldest first. To the left or down below the middle.
-                p.spawn(Node {
-                    flex_grow: 1.0,
-                    flex_basis: if t.tall { percent(45) } else { auto() },
-                    height: px(46),
-                    align_items: AlignItems::End,
-                    ..row(3.0)
-                })
-                .with_children(|p| {
-                    for (x, _, good) in &seen[seen.len().saturating_sub(24)..] {
-                        let h = ((x.abs() / most) as f32).clamp(0.05, 1.0) * 100.0;
-                        let ink = if *good { hue(TEAL) } else { hue(0xC2CAD8) };
-                        if value.sided() {
-                            let place = Node { flex_grow: 1.0, max_width: px(14), height: percent(100), ..default() };
-                            let (top, bottom) = if *x < 0.0 { (percent(50), auto()) } else { (auto(), percent(50)) };
-                            let bar = Node { top, bottom, width: percent(100), height: percent(h * 0.5), ..default() };
-                            p.spawn(place).with_children(|p| _ = p.spawn((pinned(bar), BackgroundColor(ink))));
-                            continue;
-                        }
-                        p.spawn((
-                            Node {
-                                flex_grow: 1.0,
-                                max_width: px(14),
-                                height: percent(h),
-                                border_radius: BorderRadius::top(px(4)),
-                                ..default()
-                            },
-                            BackgroundColor(ink),
-                        ));
+    if pr.trends.values().all(|v| v.is_empty()) && pr.loose.is_empty() {
+        text(p, t, "Hit some shots and every club gets its own line here.", BODY, Face::Regular, hue(MUTED));
+    }
+    let offered = trends(pr);
+    let value = if offered.contains(&c.desk.trend) { c.desk.trend } else { Value::Carry };
+    if offered.len() > 1 {
+        let note = "Of your real shots, the last ones at the right.";
+        stepper(p, t, "Show", note, say::name(value).0, Tap::Trend(-1), Tap::Trend(1));
+    }
+    let of = |v: &[ClubShot]| -> Vec<(f64, bool, bool)> {
+        v.iter().filter_map(|s| s.get(value).map(|(x, guess)| (x, guess, s.good))).collect()
+    };
+    let every = pr.trends.values().flatten().chain(&pr.loose).filter_map(|s| s.get(value));
+    let most = every.map(|x| x.0.abs()).fold(if value == Value::Carry { 50.0 } else { 0.01 }, f64::max);
+    let sure = Club::ALL.into_iter().filter(|c| *c != Club::Putter).filter_map(|c| Some((c.name(), pr.trends.get(&c)?)));
+    // Measured shots whose club nobody confirmed.
+    for (name, v) in sure.chain([("Any club", &pr.loose)]).filter(|x| !x.1.is_empty()) {
+        let seen = of(v);
+        // Upright the numbers go below.
+        let lines = Node { flex_wrap: if t.tall { FlexWrap::Wrap } else { FlexWrap::NoWrap }, row_gap: px(6), ..row(16.0) };
+        p.spawn(card(Node { padding: UiRect::axes(px(16), px(10)), ..lines })).with_children(|p| {
+            p.spawn(Node { width: px(150.0 * t.text), ..col(0.0) }).with_children(|p| {
+                text(p, t, name, BODY, Face::Heavy, hue(INK));
+                let n = seen.len();
+                let of = if n < v.len() { format!("{n} of {}", v.len()) } else { n.to_string() };
+                text(p, t, format!("{of} shot{}", if v.len() == 1 { "" } else { "s" }), SMALL, Face::Semi, hue(MUTED));
+            });
+            // Last shots as bars, oldest first. To the left or down below the middle.
+            p.spawn(Node {
+                flex_grow: 1.0,
+                flex_basis: if t.tall { percent(45) } else { auto() },
+                height: px(46),
+                align_items: AlignItems::End,
+                ..row(3.0)
+            })
+            .with_children(|p| {
+                for (x, _, good) in &seen[seen.len().saturating_sub(24)..] {
+                    let h = ((x.abs() / most) as f32).clamp(0.05, 1.0) * 100.0;
+                    let ink = if *good { hue(TEAL) } else { hue(0xC2CAD8) };
+                    if value.sided() {
+                        let place = Node { flex_grow: 1.0, max_width: px(14), height: percent(100), ..default() };
+                        let (top, bottom) = if *x < 0.0 { (percent(50), auto()) } else { (auto(), percent(50)) };
+                        let bar = Node { top, bottom, width: percent(100), height: percent(h * 0.5), ..default() };
+                        p.spawn(place).with_children(|p| _ = p.spawn((pinned(bar), BackgroundColor(ink))));
+                        continue;
                     }
-                });
-                let cell = |p: &mut Kids, a: String, b: &str| {
-                    let n = if t.tall {
-                        Node { width: percent(28), align_items: AlignItems::Center, ..col(0.0) }
-                    } else {
-                        Node { width: px(92.0 * t.text), align_items: AlignItems::End, ..col(0.0) }
-                    };
-                    p.spawn(n).with_children(|p| {
-                        text(p, t, a, LEAD, Face::Slant, hue(INK));
-                        text(p, t, b, SMALL, Face::Semi, hue(MUTED));
-                    });
-                };
-                let mean = |f: &dyn Fn(f64) -> f64| seen.iter().map(|x| f(x.0)).sum::<f64>() / seen.len() as f64;
-                let good = v.iter().filter(|s| s.good).count() as f32 / v.len() as f32;
-                if value == Value::Carry {
-                    let off = v.iter().map(|s| s.offline.abs()).sum::<f32>() / v.len() as f32;
-                    cell(p, numbers::whole(value, mean(&|x| x), u), "carry");
-                    cell(p, format!("{:.0} {}", u.distance(off as f64), u.short()), "off line");
-                    cell(p, format!("{:.0}%", good * 100.0), "good");
-                } else if seen.is_empty() {
-                    cell(p, numbers::MISSING.into(), "not measured");
-                } else {
-                    let about = if seen.iter().any(|x| x.1) { numbers::ABOUT } else { "" };
-                    let middle = mean(&|x| x);
-                    let most = seen.iter().map(|x| x.0).fold(f64::MIN, f64::max);
-                    let least = seen.iter().map(|x| x.0).fold(f64::MAX, f64::min);
-                    let short = |x: f64| numbers::bare(value, x, u);
-                    cell(p, format!("{about}{}", short(middle)), "usual");
-                    cell(p, short(least), "from");
-                    cell(p, short(most), "to");
+                    p.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            max_width: px(14),
+                            height: percent(h),
+                            border_radius: BorderRadius::top(px(4)),
+                            ..default()
+                        },
+                        BackgroundColor(ink),
+                    ));
                 }
             });
-        }
-    });
+            let cell = |p: &mut Kids, a: String, b: &str| {
+                let n = if t.tall {
+                    Node { width: percent(28), align_items: AlignItems::Center, ..col(0.0) }
+                } else {
+                    Node { width: px(92.0 * t.text), align_items: AlignItems::End, ..col(0.0) }
+                };
+                p.spawn(n).with_children(|p| {
+                    text(p, t, a, LEAD, Face::Slant, hue(INK));
+                    text(p, t, b, SMALL, Face::Semi, hue(MUTED));
+                });
+            };
+            let mean = |f: &dyn Fn(f64) -> f64| seen.iter().map(|x| f(x.0)).sum::<f64>() / seen.len() as f64;
+            let good = v.iter().filter(|s| s.good).count() as f32 / v.len() as f32;
+            if value == Value::Carry {
+                let off = v.iter().map(|s| s.offline.abs()).sum::<f32>() / v.len() as f32;
+                cell(p, say::whole(value, mean(&|x| x), u), "carry");
+                cell(p, format!("{:.0} {}", u.distance(off as f64), u.short()), "off line");
+                cell(p, format!("{:.0}%", good * 100.0), "good");
+            } else if seen.is_empty() {
+                cell(p, say::MISSING.into(), "not measured");
+            } else {
+                let about = if seen.iter().any(|x| x.1) { say::ABOUT } else { "" };
+                let middle = mean(&|x| x);
+                let most = seen.iter().map(|x| x.0).fold(f64::MIN, f64::max);
+                let least = seen.iter().map(|x| x.0).fold(f64::MAX, f64::min);
+                let short = |x: f64| say::bare(value, x, u);
+                cell(p, format!("{about}{}", short(middle)), "usual");
+                cell(p, short(least), "from");
+                cell(p, short(most), "to");
+            }
+        });
+    }
 }

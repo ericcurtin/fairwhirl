@@ -811,6 +811,7 @@ fn run(
                 },
                 players,
                 field: profile.settings.field,
+                fit: words.contains(&"fit"),
                 seed: knum("seed").map_or(7, |s| s as u64),
                 duel: key("rival").is_some(),
                 rival: key("rival").map(|g| {
@@ -915,6 +916,14 @@ fn run(
         "resume" => _ = acts.write(Act::Resume),
         // The balls of the range on the pause page, and one of them out: `out 3`.
         "listed" => _ = acts.write(Act::Balls),
+        // What the clubs do, some balls with each one, and which picture: `picture 2`.
+        "clubs" => _ = acts.write(Act::Clubs),
+        "fit" => _ = acts.write(Act::Fit),
+        "known" => commands.queue(|w: &mut World| {
+            let times = ui::bag::made_up(&mut w.resource_mut::<Profile>());
+            w.resource_mut::<ui::Desk>().times = Some(times);
+        }),
+        "picture" => _ = commands.write_message(ui::Tapped(ui::Tap::Picture(num(1).unwrap_or(1.0) as i32))),
         "out" => _ = acts.write(Act::Out(num(1).unwrap_or(1.0).max(1.0) as usize - 1)),
         // The next club, `club -1` the one before, or by name: `club iron`.
         "club" => {
@@ -1322,6 +1331,7 @@ fn run(
                             path: (0..20).map(|i| at(i as f64 / 19.0)).collect(),
                             out: false,
                             at: None,
+                            gone: None,
                         }
                     })
                     .collect();

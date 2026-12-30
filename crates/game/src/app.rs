@@ -10,8 +10,9 @@ use fairwhirl_content::{
 };
 use fairwhirl_core::{
     Club, Measured, Shown, Surface,
+    bag::{Habits, Sets},
     ground::Lies,
-    progress::{Achievement, Day, Fact, Gain, Metric, Progress, Stamp},
+    progress::{Achievement, ClubShot, Day, Fact, Gain, Metric, Progress, Stamp},
     range::{self, Hit, Pattern},
     round::{Card, PuttRule, Putting, Tees},
     shots::RealShot,
@@ -116,6 +117,10 @@ pub struct Profile {
 }
 
 impl Profile {
+    /// What a caddie knows about how they hit real balls.
+    pub fn habits(&self) -> Habits {
+        self.progress.habits(&self.settings.sets)
+    }
     /// Not one hole played and no name given.
     pub fn blank(&self) -> bool {
         self.name.is_empty() && self.progress.xp == 0 && self.history.is_empty()
@@ -246,6 +251,8 @@ pub struct Settings {
     /// Metres above the sea where you play, for a monitor that wants it.
     pub altitude: f64,
     pub conditions: Conditions,
+    /// The clubs they bring, and those that stay at home.
+    pub sets: Sets,
     /// What stands on the screen after a real shot.
     pub numbers: Shown,
     /// A word about the swing after one that did not go well.
@@ -373,6 +380,7 @@ impl Default for Settings {
             tee_distance: None,
             altitude: 0.0,
             conditions: Conditions::default(),
+            sets: default(),
             numbers: default(),
             tips: true,
             updates: default(),
@@ -536,6 +544,8 @@ pub struct Plan {
     pub rival: Option<(String, Bot)>,
     /// What the range is like.
     pub field: Field,
+    /// Some balls with each club, right from the first one.
+    pub fit: bool,
 }
 
 /// One player's round so far.
@@ -600,7 +610,12 @@ pub struct Round {
     /// How the match in it ended, once it has.
     pub ended: Option<crate::play::rival::Ended>,
     pub log: Log,
+    /// On the range some balls are hit with each club, from this shot on.
+    pub fitting: Option<usize>,
 }
+
+/// Balls with each club until its distance is known.
+pub const FIT: usize = 5;
 
 /// Real shots on their way to the players' books.
 #[derive(Clone, Debug, Default)]
@@ -639,6 +654,15 @@ impl Log {
 }
 
 impl Round {
+    /// Balls with this club since the clubs are hit one after the other.
+    pub fn fitted(&self, c: Club) -> usize {
+        self.shots.iter().skip(self.fitting.unwrap_or(0)).filter(|s| !s.out && s.shot.club == c).count()
+    }
+    /// Which club is next: the one in the hand until it has its balls, then the longer ones, then what was left out.
+    pub fn due(&self, now: Club, clubs: impl Iterator<Item = Club>) -> Option<Club> {
+        let left: Vec<Club> = clubs.filter(|c| self.fitted(*c) < FIT).collect();
+        left.iter().rfind(|c| **c <= now).or(left.last()).copied()
+    }
     /// Nobody stands at the ball: whose turn it is sees with their own eyes, and swings before the screen.
     pub fn bare(&self) -> bool {
         self.real() && self.players.get(self.turn).is_some_and(|p| p.view == SensorView::Eyes)
@@ -687,6 +711,13 @@ pub enum Stage {
     Replay,
 }
 
+impl Hud {
+    /// No page is open any more.
+    pub fn play_on(&mut self) {
+        (self.paused, self.help, self.balls, self.clubs, self.quick) = Default::default();
+    }
+}
+
 /// What the player sees during a round. Written every frame by the round.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Hud {
@@ -698,6 +729,8 @@ pub struct Hud {
     pub help: bool,
     /// The pause page shows the balls of the range.
     pub balls: bool,
+    /// Or what the clubs do.
+    pub clubs: bool,
     /// They were asked for in the middle of play, and lead back there.
     pub quick: bool,
     /// The player wants to see nothing but the picture, or no sign at the flag.
@@ -843,6 +876,8 @@ pub struct Struck {
     pub out: bool,
     /// Its place in the book of real shots.
     pub at: Option<i64>,
+    /// What it told about its club, while it is out.
+    pub gone: Option<(Option<Club>, ClubShot)>,
 }
 
 impl Struck {
@@ -965,6 +1000,10 @@ pub enum Act {
     Help,
     /// The balls of the range on the pause page, and back.
     Balls,
+    /// What the clubs do, there or in the middle of play.
+    Clubs,
+    /// Some balls with each club, or enough of that.
+    Fit,
     /// Takes this ball out of the list, or in again.
     Out(usize),
     /// The hole before or after, on the range.
@@ -999,6 +1038,11 @@ pub struct Play(pub &'static str);
 /// Today in local time.
 pub fn today() -> Day {
     (now() + here().zone()).div_euclid(86_400) as Day
+}
+
+/// How far the clock on the wall is ahead of the one of the world, seconds.
+pub fn zone() -> i64 {
+    here().zone()
 }
 
 /// Seconds since 1970.

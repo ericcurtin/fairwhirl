@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | **Start here** | [Welcome](#welcome) · [Getting started](#getting-started) · [The main menu](#the-main-menu) |
-| **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The controls](#the-controls) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [The range](#the-range) · [Rounds and rules](#rounds-and-rules) |
+| **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The controls](#the-controls) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [The range](#the-range) · [Your clubs](#your-clubs) · [Rounds and rules](#rounds-and-rules) |
 | **Who and where** | [The golfers](#the-golfers) · [The caddies](#the-caddies) · [The course](#the-course) |
 | **Keep going** | [Progress](#progress) · [Records](#records) · [Playing together](#playing-together) · [Launch monitor](#playing-with-a-launch-monitor) |
 | **At the back** | [Settings](#settings) · [Ten tips](#ten-tips) · [If something goes wrong](#if-something-goes-wrong) · [Golf words](#golf-words) · [All medals](#all-medals) · [Credits](#credits) |
@@ -314,7 +314,7 @@ How far a new golfer carries each club with a full, clean swing, in yards, on le
 | Sand wedge | 85 | 113 | 84 |
 | Lob wedge | 68 | 92 | 67 |
 
-Then the ball rolls: a driver up to 30 yards, a wedge hardly at all.
+Then the ball rolls: a driver up to 30 yards, a wedge hardly at all. What your own clubs do stands under [Your clubs](#your-clubs).
 
 - **Woods** go far and run. The driver belongs on the tee; from the grass it loses distance.
 - **Irons** are for finding the green.
@@ -367,7 +367,7 @@ Not a friend of putting? You do not have to:
 - **The balls stay.** The last ten show how they flew, all show where they came down, and from five balls on an oval holds about two of three of the club in your hand.
 - **The list** has your last shots. Below it stands how far the club carries on average, and after the **±** how much that changes from ball to ball. The smaller, the steadier.
 - **Your balls**, on the pause page, are all of them with their numbers, the newest first. Choose one club to see its averages.
-  - **Delete** takes a ball out that says nothing about you, and **Back in** returns it. A ball taken out is gone from the averages, the oval, the marks on the grass and the table. The nearest ball to a flag and the numbers of your clubs in **Progress** keep it.
+  - **Delete** takes a ball out that says nothing about you, and **Back in** returns it. A ball taken out is gone from the averages, the oval, the marks on the grass and the table. It leaves the numbers of [your clubs](#your-clubs) as well. The nearest ball to a flag stays.
   - **Save as a table** writes what is listed to a file for a spreadsheet, into your documents, and says where. It has every number your launch monitor sent. What it did not send stays empty, the last column names what was estimated, and right is plus, left is minus.
 
 On the pause page:
@@ -378,6 +378,27 @@ On the pause page:
 | Light | Day, evening, dusk or a grey sky |
 | Wind | None at the start, up to 18 mph, and where it blows to. Real balls feel it, too |
 | To the first tee | Begins the round you last chose on the course page, with everybody who plays. No ball of the range counts in it |
+| Your clubs | What each of your clubs does, in pictures |
+
+## Your clubs
+
+How far does your 7 iron really go? Hit five balls with it, and you know. **Hit 5 balls with each club** takes you through the whole bag on the range, from the lob wedge to the driver. The game says which club is next and counts, so with a launch monitor it does not have to guess. Take out a ball that went wrong, under **Your balls**, and hit it again. Stop whenever you like with **Enough of measuring**; what you have is kept.
+
+The pictures are on the pause page of the range, and under **Progress**, **Clubs**. Everything in them comes from your last 20 balls with a club, on the range and in rounds. As soon as there are real shots, only those count.
+
+| Picture | What it shows |
+| --- | --- |
+| Gaps | The carry of every club and what lies between two of them. Clubs that do the same are named, and so is a distance you have no club for |
+| From above | Where two of three balls of each club come down |
+| From the side | The usual flight of every club |
+| Two clubs | All their numbers beside each other. With enough balls a club also stands beside itself, as it was before |
+| Over time | One club week by week, after three months month by month. For real shots whose club was certain |
+| Numbers | Every number of the last shots, as bars |
+| Your bag | Three bags to choose from. A club you leave out is not suggested, not guessed, and not asked for |
+
+**Steadiness** goes from 0 to 100, where 100 means every ball on the same spot. It is measured against the distance, so a wedge and a driver can be compared. Your best with each club is kept.
+
+**Your caddie knows them too.** With real balls he goes by how far *you* hit each club. For a club you have not hit yet he goes by its neighbours. Your shots fly as they were measured, whatever he thinks.
 
 ## Rounds and rules
 
@@ -458,7 +479,7 @@ Crappy and Saige have three outfits each. Clothes change nothing but the mood.
 
 ## The caddies
 
-Before every shot your caddie tries dozens in his head, in today's wind, and sets the club, the line and the power he likes best. That is usually the safe way. If you have changed things and want his idea back, press **Caddie**.
+Before every shot your caddie tries dozens in his head, in today's wind, and sets the club, the line and the power he likes best. That is usually the safe way. For real balls he goes by [your clubs](#your-clubs). If you have changed things and want his idea back, press **Caddie**.
 
 **Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself.
 

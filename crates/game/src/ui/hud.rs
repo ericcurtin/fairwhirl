@@ -9,7 +9,7 @@ use super::{
     numbers::{ABOUT, MISSING, bare, label, say, sided},
 };
 use crate::{
-    app::{Act, Book, CREW, Hud, MeterSide, Mode, Monitor, Profile, Round, Scheme, Screen, SensorKind, Stage},
+    app::{Act, Book, CREW, FIT, Hud, MeterSide, Mode, Monitor, Profile, Round, Scheme, Screen, SensorKind, Stage},
     insets::Insets,
     play::{Feeling, Moment},
     roster::Roster,
@@ -2234,11 +2234,11 @@ fn range(p: &mut Kids, t: &Theme) {
             let tip = s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare() || moved(s.t));
             let after = !tip && !(s.t.line > RIGHT && s.r.bare());
             let on = s.h.stage == Stage::Aim || s.h.stage == Stage::Rest && after;
-            s.r.plan.mode == Mode::Range && s.r.balls().next().is_some() && on
+            s.r.plan.mode == Mode::Range && (s.r.balls().next().is_some() || s.r.fitting.is_some()) && on
         }),
     ))
     .with_children(|p| {
-        p.spawn(row(if t.text > 1.15 { 6.0 } else { 14.0 })).with_children(|p| {
+        p.spawn((row(if t.text > 1.15 { 6.0 } else { 14.0 }), When(|s| s.r.balls().next().is_some()))).with_children(|p| {
             let columns: [(&str, fn(&See) -> String); 4] = [
                 ("Club", |s| listed(s, |_, l| l.club.name().into())),
                 ("Carry", |s| listed(s, |s, l| format!("{:.0}", s.u().distance(l.carry)))),
@@ -2263,6 +2263,13 @@ fn range(p: &mut Kids, t: &Theme) {
             live(p, t, SMALL, Face::Semi, hue(SUN), |s| {
                 let Some(club) = lying(s) else { return String::new() };
                 let (l, d) = (s.r.pattern(club), |m: f64| s.u().distance(m));
+                if s.r.fitting.is_some() {
+                    let so_far = format!("{}, {} of {}", club.name(), s.r.fitted(club).min(FIT), FIT);
+                    return match l.balls {
+                        0 | 1 => so_far,
+                        _ => format!("{so_far}: {:.0} \u{b1} {:.0} {}", d(l.carry), d(l.carry_off), s.u().short()),
+                    };
+                }
                 match l.balls {
                     0 | 1 => format!("{}, {} ball", club.name(), l.balls.max(1)),
                     n => format!("{}, {n} balls: {:.0} \u{b1} {:.0} {}", club.name(), d(l.carry), d(l.carry_off), s.u().short()),
@@ -2287,6 +2294,9 @@ fn range(p: &mut Kids, t: &Theme) {
 
 /// The club whose balls are told about: the one in the hand if it has hit any here, else the last one.
 fn lying(s: &See) -> Option<Club> {
+    if s.r.fitting.is_some() && s.h.club.is_some() {
+        return s.h.club;
+    }
     s.h.club.filter(|c| s.r.struck(*c).next().is_some()).or(s.r.balls().last().map(|l| l.shot.club))
 }
 

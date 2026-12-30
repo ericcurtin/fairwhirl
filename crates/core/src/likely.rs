@@ -58,6 +58,8 @@ pub struct Clues {
     pub lie: Option<Surface>,
     /// Off the tee of a par 4 or 5.
     pub drive: bool,
+    /// Clubs that stayed at home.
+    pub out: [bool; CLUBS],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,6 +89,9 @@ impl Numbers {
         let speed = self.speed.max(0.05);
         let logs: [f64; CLUBS] = core::array::from_fn(|i| {
             let c = Club::ALL[i];
+            if clues.out[i] {
+                return f64::NEG_INFINITY;
+            }
             let share = speed / (c.spec().speed * MPH);
             let u = c.usual(share);
             let mut l = swing(c, share, clues.pace) + place(c, clues);
@@ -242,6 +247,19 @@ mod tests {
                     / n as f64;
             assert!((sum - pace).abs() < 0.08, "{pace}: {sum:.2}");
         }
+    }
+
+    #[test]
+    fn a_club_that_stayed_at_home_was_not_hit() {
+        let l = Club::Iron7.usual(0.8);
+        let shot = Numbers { speed: l.speed, angle: Some(l.angle), spin: Some(l.spin), club_speed: None };
+        let mut out = [false; CLUBS];
+        out[Club::Iron7 as usize] = true;
+        let clues = Clues { pace: Some(0.8), out, ..Default::default() };
+        let (all, less) = (shot.likely(&Clues { out: [false; CLUBS], ..clues }), shot.likely(&clues));
+        assert_eq!(all.club().0, Club::Iron7);
+        assert!(matches!(less.club().0, Club::Iron6 | Club::Iron8) && less.chances[Club::Iron7 as usize] == 0.0);
+        assert!((less.chances.iter().sum::<f64>() - 1.0).abs() < 1e-9);
     }
 
     #[test]

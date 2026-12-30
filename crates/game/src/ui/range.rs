@@ -233,7 +233,7 @@ mod tests {
             measured: None,
             all,
         };
-        Struck { shot, hole: 0, path: vec![], out: false, at: None }
+        Struck { shot, hole: 0, path: vec![], out: false, at: None, gone: None }
     }
 
     #[test]

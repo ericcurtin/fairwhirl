@@ -2,7 +2,7 @@
 use super::kept::{Resume, Unfinished};
 use super::rival::{self, Asked, Duel, Ended};
 use super::*;
-use crate::app::{Conditions, Field, Here, LIGHTS, PREVIEWS, Past, ROUNDS_KEPT, Struck};
+use crate::app::{Conditions, FIT, Field, Here, LIGHTS, PREVIEWS, Past, ROUNDS_KEPT, Struck};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
 use crate::people::act::{calm, draw, says, stay};
@@ -13,6 +13,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     Ground, STEP, Value,
+    bag::{CLUBS, Habits},
     bests::{Feat, Scene, Size, rule_key},
     likely::{Clues, Numbers, USUAL_PACE},
     progress::ClubShot,
@@ -71,6 +72,7 @@ pub fn begin(
             near: None,
             ended: k.ended.clone(),
             log: default(),
+            fitting: None,
             plan: plan.clone(),
         });
         commands.remove_resource::<Game>();
@@ -134,6 +136,7 @@ pub fn begin(
         near: None,
         ended: None,
         log: default(),
+        fitting: plan.fit.then_some(0),
         plan: plan.clone(),
     });
     commands.remove_resource::<Game>();
@@ -300,14 +303,19 @@ fn make_game(
     let map = loaded.map.clone();
     let course = book.course(round.plan.course);
     // For the caddie's advice only, from the player's own shots: a real shot is never changed.
-    let real =
-        |who: Option<&Profile>| (who.and_then(|o| o.progress.pace).unwrap_or(USUAL_PACE), profile.settings.conditions.lies);
+    let real = |who: Option<&Profile>| (who.map_or_else(Habits::default, Profile::habits), profile.settings.conditions.lies);
     let owners = round.players.iter().map(|p| (p, roster.find(profile, p.who)));
     let measured: Vec<_> = owners.clone().map(|(p, who)| (round.with_sensor && p.real).then(|| real(who))).collect();
     let skills: Vec<_> = owners
         .map(|(p, who)| {
             book.golfer(&p.golfer).skill(p.bot.map_or_else(|| who.map_or(1, |o| o.progress.golfer_level(&p.golfer)), |b| b.level))
         })
+        .collect();
+    // The golfer on the screen leaves the same clubs at home. A rival brings all of his.
+    let out: Vec<_> = round
+        .players
+        .iter()
+        .map(|p| roster.find(profile, p.who).map_or([false; CLUBS], |o| o.settings.sets.left_out()))
         .collect();
     let wind = DVec2::new(loaded.order.wind.x as f64, loaded.order.wind.y as f64);
     let hit: u32 = balls.iter().flatten().map(|b| b.0.strokes).sum();
@@ -320,9 +328,9 @@ fn make_game(
     let conditions = round.with_sensor.then_some(profile.settings.conditions);
     let (range, flag) = (round.plan.course == RANGE_AT, round.plan.field.flag);
     AsyncComputeTaskPool::get().spawn(async move {
-        let bags = measured.into_iter().zip(skills).map(|(m, skill)| match m {
-            Some((pace, lies)) => Bag::real(pace, lies),
-            None => Bag::new(skill),
+        let bags = measured.into_iter().zip(skills).zip(out).map(|((m, skill), out)| match m {
+            Some((habits, lies)) => Bag::real(habits, lies),
+            None => Bag::new(skill).without(out),
         });
         let map = if range { Arc::new(map.toward(flag)) } else { map };
         let mut game = Game::new(map, bags.collect(), &tees, air, rng);
@@ -429,10 +437,10 @@ impl Game {
     }
 
     /// Sets up the next shot of whoever is furthest from the hole.
-    fn next_shot(&mut self, round: &mut Round, pace: impl Fn(u64) -> Option<f64>, moments: &mut MessageWriter<Moment>) {
+    fn next_shot(&mut self, round: &mut Round, habits: impl Fn(u64) -> Option<Habits>, moments: &mut MessageWriter<Moment>) {
         let Some(turn) = self.up_next() else { return };
         round.turn = turn;
-        self.set_up(round, pace, moments);
+        self.set_up(round, habits, moments);
     }
 
     /// The first shot is worked out before the hole opens, so that nothing turns once everybody stands there.
@@ -493,14 +501,29 @@ impl Game {
     }
 
     /// The next ball lies on the tee, and club and line are those of the last one.
-    fn range_ball(&mut self, round: &mut Round, moments: &mut MessageWriter<Moment>) {
+    fn range_ball(&mut self, round: &mut Round, habits: impl Fn(u64) -> Option<Habits>, moments: &mut MessageWriter<Moment>) {
         let (club, heading) = (self.club, self.heading);
         let told = self.guess.filter(|q| q.told && q.club != Club::Putter).map(|q| q.club);
         self.plays[round.turn] = HolePlay::new(self.plays[round.turn].facts);
-        self.next_shot(round, |_| None, moments);
+        self.next_shot(round, habits, moments);
         (self.club, self.heading, self.kept) = (club, heading, true);
         // What the player said about it holds for the next ones.
         (self.chosen, self.same) = (told, (club != Club::Putter).then_some(club));
+        self.fit(round, club);
+    }
+
+    /// While the clubs are hit one after the other: the one whose turn it is.
+    fn fit(&mut self, round: &Round, now: Club) {
+        if round.fitting.is_some()
+            && let Some(due) = round.due(now, self.clubs(round.turn))
+        {
+            (self.club, self.chosen, self.same) = (due, Some(due), None);
+        }
+    }
+
+    fn clubs(&self, turn: usize) -> impl Iterator<Item = Club> {
+        let bag = self.bag(turn);
+        Club::ALL[..CLUBS].iter().copied().filter(|c| bag.carries(*c))
     }
 
     /// Plays to another flag of the range, once its map is made.
@@ -514,7 +537,7 @@ impl Game {
     }
 
     /// Whoever's turn it is walks up to the ball.
-    fn set_up(&mut self, round: &Round, pace: impl Fn(u64) -> Option<f64>, moments: &mut MessageWriter<Moment>) {
+    fn set_up(&mut self, round: &Round, habits: impl Fn(u64) -> Option<Habits>, moments: &mut MessageWriter<Moment>) {
         let turn = round.turn;
         let play = &self.plays[turn];
         let (ball, lie) = (play.ball, play.lie);
@@ -545,15 +568,17 @@ impl Game {
             self.thinking = None;
         } else if self.club != Club::Putter {
             let (map, bag, air, full) = (self.map.clone(), self.bag(turn).clone(), self.air, round.real());
-            let pace = pace(round.players[turn].who).filter(|p| full && (p - bag.skill.strength).abs() > 0.015);
+            let habits = habits(round.players[turn].who).filter(|h| full && !bag.habits().is_some_and(|b| b.like(h)));
             let lies = self.lies;
             self.thinking = Some(AsyncComputeTaskPool::get().spawn(async move {
-                let new = pace.map(|p| Bag::real(p, lies));
+                let new = habits.map(|h| Bag::real(h, lies));
                 (bot::plan(&map, ball, lie, new.as_ref().unwrap_or(&bag), air, full), new)
             }));
         } else {
             self.thinking = None;
         }
+        // The short ones are kind to somebody who has not warmed up yet.
+        self.fit(round, Club::Lob);
         self.go(Stage::Aim);
         moments.write(Moment::Setup);
     }
@@ -645,7 +670,10 @@ pub fn acts(
     };
     // Nobody plays for the rival.
     let own = |a: &Act| {
-        matches!(a, Act::Next | Act::Pause | Act::Resume | Act::Leave | Act::Rule(_) | Act::Help | Act::View | Act::Balls)
+        matches!(
+            a,
+            Act::Next | Act::Pause | Act::Resume | Act::Leave | Act::Rule(_) | Act::Help | Act::View | Act::Balls | Act::Clubs
+        )
     };
     let acts = acts.into_iter().filter(|a| own(a) || !rival::his(&round) || g.stage == Stage::HoleOver).collect::<Vec<_>>();
     for a in acts {
@@ -654,13 +682,9 @@ pub fn acts(
             Act::Club(by) if aiming => {
                 if g.play(round.turn).lie == Surface::Green {
                     // Chipping from the green is allowed, by asking for it.
-                    g.club = if g.club == Club::Putter { Club::Lob } else { Club::Putter };
-                } else if g.club == Club::Putter {
-                    g.club = if by < 0 { Club::Lob } else { Club::Driver };
-                } else if by > 0 && g.club == Club::Lob {
-                    g.club = Club::Putter;
+                    g.club = if g.club == Club::Putter { g.bag(round.turn).next(Club::Putter, -1) } else { Club::Putter };
                 } else {
-                    g.club = g.club.step(by);
+                    g.club = g.bag(round.turn).next(g.club, by);
                 }
                 g.chosen = Some(g.club);
                 g.kind = g.kind.with(g.club);
@@ -691,26 +715,58 @@ pub fn acts(
                 g.again = true;
             }
             Act::Putter if aiming => {
-                let back = g.advice.map(|p| p.club).filter(|c| *c != Club::Putter).unwrap_or(Club::Sand);
+                let bag = g.bag(round.turn);
+                let sand = if bag.carries(Club::Sand) { Club::Sand } else { bag.next(Club::Putter, -1) };
+                let back = g.advice.map(|p| p.club).filter(|c| *c != Club::Putter).unwrap_or(sand);
                 g.club = if g.club == Club::Putter { back } else { Club::Putter };
                 g.chosen = Some(g.club);
             }
             Act::Help => {
                 if hud.quick {
-                    (hud.paused, hud.help, hud.balls, hud.quick) = default();
+                    hud.play_on();
                     continue;
                 }
                 hud.quick = !hud.paused;
                 hud.help = !(hud.paused && hud.help);
-                (hud.paused, hud.balls) = (true, false);
+                (hud.paused, hud.balls, hud.clubs) = (true, false, false);
             }
-            Act::Balls => (hud.balls, hud.help, hud.quick) = (hud.paused && !hud.balls, false, false),
+            Act::Balls => (hud.balls, hud.clubs, hud.help, hud.quick) = (hud.paused && !hud.balls, false, false, false),
+            Act::Clubs => {
+                if hud.quick {
+                    hud.play_on();
+                    continue;
+                }
+                hud.quick = !hud.paused;
+                hud.clubs = !(hud.paused && hud.clubs);
+                (hud.paused, hud.balls, hud.help) = (true, false, false);
+            }
+            Act::Fit if round.plan.mode == Mode::Range => {
+                if round.fitting.take().is_some() {
+                    // Enough of it, or done: this is what came out.
+                    (hud.paused, hud.clubs, hud.balls, hud.help, hud.quick) = (true, true, false, false, true);
+                    continue;
+                }
+                hud.play_on();
+                round.fitting = Some(round.shots.len());
+                g.bags[round.turn].leave_out(profile.settings.sets.left_out());
+                if aiming {
+                    g.fit(&round, Club::Lob);
+                }
+            }
             Act::Out(i) if round.plan.mode == Mode::Range => {
                 let r = &mut *round;
                 let Some(s) = r.shots.get_mut(i) else { continue };
                 s.out = !s.out;
                 if let Some(at) = s.at {
                     r.log.out(at, s.out);
+                }
+                if profile.id == r.players[r.turn].who {
+                    let me = &mut profile.progress;
+                    if s.out {
+                        s.gone = me.take_out(s.shot.club, s.shot.carry, s.shot.offline);
+                    } else if let Some((club, shot)) = s.gone.take() {
+                        me.put_back(club.map(|_| s.shot.club), shot);
+                    }
                 }
             }
             Act::Hole(by) if round.plan.course == RANGE_AT => {
@@ -747,7 +803,7 @@ pub fn acts(
                     s.shot.club = q.club;
                 }
                 let me = &mut profile.progress;
-                if let Some(f) = &mut q.filed {
+                if let Some(f) = q.filed.as_mut().filter(|_| !round.shots.last().is_some_and(|s| s.out)) {
                     // The marks stay quiet here: the ball has long stopped.
                     me.refile(f, q.club);
                 }
@@ -794,7 +850,7 @@ pub fn acts(
             },
             Act::Replay if matches!(g.stage, Stage::Rest | Stage::HoleOver) && g.tape.is_some() => g.go(Stage::Replay),
             Act::Pause => hud.paused = true,
-            Act::Resume => (hud.paused, hud.help, hud.balls, hud.quick) = default(),
+            Act::Resume => hud.play_on(),
             Act::Rule(_) | Act::OtherRule => {
                 let rule = if let Act::Rule(r) = a {
                     r
@@ -859,16 +915,16 @@ pub fn acts(
                 (g.clean[turn], round.players[turn].whole) = (false, false);
                 g.over = None;
                 g.guess = None;
-                g.next_shot(&mut round, |who| roster.find(&profile, who).and_then(|o| o.progress.pace), &mut moments);
+                g.next_shot(&mut round, |who| roster.find(&profile, who).map(Profile::habits), &mut moments);
             }
             Act::Drop if aiming || g.stage == Stage::Rest => {
                 let map = g.map.clone();
                 if g.plays[round.turn].swap_drop(&*map) && aiming {
-                    g.set_up(&round, |who| roster.find(&profile, who).and_then(|o| o.progress.pace), &mut moments);
+                    g.set_up(&round, |who| roster.find(&profile, who).map(Profile::habits), &mut moments);
                 }
             }
             Act::Hurry => {
-                (hud.paused, hud.help, hud.balls, hud.quick) = default();
+                hud.play_on();
                 match g.stage {
                     Stage::Flyover | Stage::Rest | Stage::HoleOver => g.clock = 99.0,
                     Stage::Flight => g.finish_flight(),
@@ -1056,6 +1112,7 @@ pub fn advance(
     mut moments: MessageWriter<Moment>,
     (mut toasts, mut cheers): (MessageWriter<Toast>, MessageWriter<Cheer>),
     lesson: Option<Res<lesson::Lesson>>,
+    mut acts: MessageWriter<Act>,
 ) {
     let (Some(mut g), Some(mut round)) = (game, round) else { return };
     if hud.paused {
@@ -1074,6 +1131,10 @@ pub fn advance(
         commands.insert_resource(order(&round.plan, 0));
         return;
     }
+    if round.plan.mode == Mode::Range {
+        // The bag can be packed anew while it pauses.
+        g.bags[round.turn].leave_out(profile.settings.sets.left_out());
+    }
     let dt = time.delta_secs();
     g.clock += dt;
     if g.turning.is_some() && g.stage == Stage::Aim {
@@ -1086,12 +1147,12 @@ pub fn advance(
             if g.clock > long && !g.again && !rivals_turn(&mut g, &mut round, &mut desk!()) {
                 return;
             }
-            let pace = |who| roster.find(&profile, who).and_then(|o| o.progress.pace);
+            let habits = |who| roster.find(&profile, who).map(Profile::habits);
             if g.clock > long && std::mem::take(&mut g.again) {
                 // Seen again: club and line are as they were.
                 g.go(Stage::Aim);
             } else if g.clock > long || round.plan.mode == Mode::Lesson || round.plan.course == RANGE_AT {
-                g.next_shot(&mut round, pace, &mut moments);
+                g.next_shot(&mut round, habits, &mut moments);
             }
         }
         // The rival stands there for a moment, and hits it.
@@ -1164,7 +1225,17 @@ pub fn advance(
             let wait = wait.max(g.cheer.map_or(0.0, crate::party::length));
             if g.clock > wait {
                 if range {
-                    g.range_ball(&mut round, &mut moments);
+                    let before = g.club;
+                    g.range_ball(&mut round, |who| roster.find(&profile, who).map(Profile::habits), &mut moments);
+                    if round.fitting.is_some() {
+                        if round.due(before, g.clubs(round.turn)).is_none() {
+                            acts.write(Act::Fit);
+                        } else if g.club != before {
+                            let title = format!("Now the {}", g.club.name().to_lowercase());
+                            let text = format!("{} balls, as you always hit them.", FIT - round.fitted(g.club));
+                            toasts.write(Toast { kind: ToastKind::Note, title, text });
+                        }
+                    }
                 } else if g.plays.iter().all(|p| p.finished.is_some()) {
                     // What was won goes into the book of whoever plays, not into the rival's.
                     if let Some(i) = rival::seat(&round) {
@@ -1179,8 +1250,8 @@ pub fn advance(
                     if !rivals_turn(&mut g, &mut round, &mut desk!()) {
                         return;
                     }
-                    let pace = |who| roster.find(&profile, who).and_then(|o| o.progress.pace);
-                    g.next_shot(&mut round, pace, &mut moments);
+                    let habits = |who| roster.find(&profile, who).map(Profile::habits);
+                    g.next_shot(&mut round, habits, &mut moments);
                     if step == Some(1) {
                         g.lesson_club();
                     }
@@ -1510,7 +1581,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         desk.add(round, &Fact::Active { seconds });
     }
     let shot = last_shot(&l, g.plays[turn].shots.last().map_or(0.0, |s| s.offline));
-    round.shots.push(Struck { shot, hole: round.hole, path: trail(&l), out: false, at: booked });
+    round.shots.push(Struck { shot, hole: round.hole, path: trail(&l), out: false, at: booked, gone: None });
     round.near = None;
     let lies = l.club != Club::Putter && !matches!(outcome, Outcome::Water | Outcome::OutOfBounds);
     // Another flag was chosen just before the hit: how far it lies from the old one says nothing.
@@ -2038,6 +2109,7 @@ pub mod tests {
             near: None,
             ended: None,
             log: default(),
+            fitting: None,
             plan,
         });
         let map = Arc::new(HoleMap::new(&book.courses[0].holes[0], 3, 0));
@@ -2603,6 +2675,44 @@ pub mod tests {
         a.world_mut().write_message(Act::Out(9));
         a.update();
         assert_eq!(state(&a), before);
+    }
+
+    /// Some balls with each club, from the shortest to the longest; what is not in the bag is left out.
+    #[test]
+    fn the_clubs_are_hit_one_after_the_other() {
+        let mut a = app(true, None);
+        a.world_mut().resource_mut::<Round>().plan.mode = Mode::Range;
+        // Two clubs are enough to see it.
+        let bag = &mut a.world_mut().resource_mut::<Profile>().settings.sets;
+        for c in Club::ALL.into_iter().filter(|c| !matches!(c, Club::Putter | Club::Iron7 | Club::Lob)) {
+            bag.turn(c);
+        }
+        a.world_mut().write_message(Act::Fit);
+        a.update();
+        let mut hit = Vec::new();
+        for _ in 0..2 * FIT + 1 {
+            let now = a.world().resource::<Game>().club;
+            // A lazy swing with either: what is asked for is believed.
+            real(&mut a, numbers(60.0, 30.0, 6000.0, 50.0));
+            to_rest(&mut a);
+            let of = a.world().resource::<Round>().shots.last().unwrap().shot.club;
+            assert_eq!(of, now);
+            hit.push(of);
+            for _ in 0..4000 {
+                if stage(&a) == Stage::Aim {
+                    break;
+                }
+                a.update();
+            }
+            (0..3).for_each(|_| a.update());
+            if a.world().resource::<Round>().fitting.is_none() {
+                break;
+            }
+        }
+        assert_eq!(hit, [[Club::Lob; FIT], [Club::Iron7; FIT]].concat());
+        // And then there is the picture of them.
+        let h = a.world().resource::<Hud>();
+        assert!(h.paused && h.clubs && h.quick);
     }
 
     #[test]

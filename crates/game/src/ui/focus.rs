@@ -404,6 +404,7 @@ pub fn nav(
             out.write(Tapped(match () {
                 _ if hud.help => Tap::Help,
                 _ if hud.balls => Tap::Act(Act::Balls),
+                _ if hud.clubs => Tap::Act(Act::Clubs),
                 _ => Tap::Act(Act::Resume),
             }));
         }

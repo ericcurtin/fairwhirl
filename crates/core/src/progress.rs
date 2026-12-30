@@ -5,6 +5,7 @@
 //! and a rising number, so applying the same fact twice does nothing. The date
 //! is always passed in, so results never depend on the clock.
 
+use crate::bag::{self, Habits, Own, Sets};
 use crate::bests::{self, Bests, Feat, Hit, Scene};
 use crate::{
     Air, Club, Measured, Rng, Surface, Value, flight::yardage, likely::USUAL_PACE, round::Card, round::HoleResult,
@@ -301,6 +302,8 @@ pub struct Progress {
     pub trends: BTreeMap<Club, Vec<ClubShot>>,
     /// Shots with real clubs that nobody is sure of.
     pub loose: Vec<ClubShot>,
+    /// The best mark of each real club for steadiness.
+    pub steady: BTreeMap<Club, u8>,
     /// The numbers of each club are to be trusted. Older versions wrote measured shots
     /// under the club on the screen, which need not be the one in the hands.
     clubs_checked: bool,
@@ -493,6 +496,39 @@ impl Progress {
         if list.len() > most {
             list.remove(0);
         }
+        if let Some(c) = club.filter(|_| shot.real)
+            && let Some(own) = Own::of(bag::latest(&self.trends[&c], true)).filter(|o| o.balls >= bag::MARK)
+            && let Some(now) = own.steady()
+        {
+            let best = self.steady.entry(c).or_default();
+            *best = now.max(*best);
+        }
+    }
+
+    /// A ball that was taken out counts for nothing, for its club or among those nobody is sure of.
+    pub fn take_out(&mut self, club: Club, carry: f64, offline: f64) -> Option<(Option<Club>, ClubShot)> {
+        let is = |s: &ClubShot| (s.carry, s.offline) == (carry as f32, offline as f32);
+        if let Some(list) = self.trends.get_mut(&club)
+            && let Some(i) = list.iter().rposition(is)
+        {
+            let shot = list.remove(i);
+            if list.is_empty() {
+                self.trends.remove(&club);
+            }
+            return Some((Some(club), shot));
+        }
+        let i = self.loose.iter().rposition(is)?;
+        Some((None, self.loose.remove(i)))
+    }
+
+    /// And back in, as the last one.
+    pub fn put_back(&mut self, club: Option<Club>, shot: ClubShot) {
+        self.write_down(club, shot);
+    }
+
+    /// What the caddie goes by when this player hits real balls.
+    pub fn habits(&self, sets: &Sets) -> Habits {
+        Habits::of(self.pace, &self.trends, sets)
     }
 
     /// Whether an older version may have written measured shots under wrong clubs.
@@ -521,6 +557,7 @@ impl Progress {
         all.drain(..all.len().saturating_sub(LOOSE));
         self.loose = all;
         self.clubs.clear();
+        self.steady.clear();
         self.counts.remove(&Metric::ClubsUsed);
         self.pace = self.reach().map(pace_of);
     }
@@ -1063,6 +1100,48 @@ mod tests {
             [Club::Iron6; 3]
         );
         assert_eq!(p.bests.sensor.any_carry, Some(120.0));
+    }
+
+    #[test]
+    fn a_ball_that_is_taken_out_leaves_the_club_and_comes_back() {
+        let mut p = Progress::default();
+        for (n, carry) in [120.0, 124.0, 122.0].into_iter().enumerate() {
+            let mut f = real(carry);
+            if let Fact::Shot { sure, .. } = &mut f {
+                *sure = n != 2;
+            }
+            p.apply(at(n as u32, 9), &f, &[]);
+        }
+        let all = p.clone();
+        let offline = p.trends[&Club::Iron7][0].offline as f64;
+        let (club, shot) = p.take_out(Club::Iron7, 124.0, offline).unwrap();
+        assert_eq!((club, shot.carry, p.trends[&Club::Iron7].len()), (Some(Club::Iron7), 124.0, 1));
+        assert!(p.take_out(Club::Iron7, 124.0, offline).is_none(), "only once");
+        p.put_back(club, shot);
+        assert_eq!(p, all);
+        let (club, shot) = p.take_out(Club::Iron7, 122.0, offline).unwrap();
+        assert!(club.is_none() && p.loose.is_empty());
+        p.put_back(club, shot);
+        assert_eq!(p, all);
+    }
+
+    #[test]
+    fn the_steadiest_a_club_ever_was_is_kept() {
+        let mut p = Progress::default();
+        let hit = |p: &mut Progress, n: u32, carry: f64| {
+            let mut f = real(carry);
+            if let Fact::Shot { shot, sure, .. } = &mut f {
+                (shot.offline, *sure) = (0.0, true);
+            }
+            p.apply(at(n, 9), &f, &[]);
+        };
+        (0..9).for_each(|n| hit(&mut p, n, 120.0));
+        assert!(p.steady.is_empty(), "too few balls");
+        hit(&mut p, 9, 120.0);
+        assert_eq!(p.steady[&Club::Iron7], 100);
+        (10..30).for_each(|n| hit(&mut p, n, if n % 2 == 0 { 110.0 } else { 130.0 }));
+        let now = Own::of(bag::latest(&p.trends[&Club::Iron7], true)).unwrap().steady().unwrap();
+        assert!(now < 80 && p.steady[&Club::Iron7] == 100, "{now}");
     }
 
     #[test]

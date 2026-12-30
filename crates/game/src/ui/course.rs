@@ -765,6 +765,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     match () {
                         _ if c.hud.help => "Controls",
                         _ if c.hud.balls => "Your balls",
+                        _ if c.hud.clubs => "Your clubs",
                         _ => "Paused",
                     },
                     size,
@@ -775,6 +776,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     let (icon, words, tap) = match () {
                         _ if c.hud.help => (Icon::Left, "Back", Tap::Help),
                         _ if c.hud.balls => (Icon::Left, "Back", Tap::Act(Act::Balls)),
+                        _ if c.hud.clubs => (Icon::Left, "Back", Tap::Act(Act::Clubs)),
                         _ => (Icon::Lesson, "Controls", Tap::Help),
                     };
                     button(p, t, Style::Light, Some(icon), words, tap);
@@ -803,6 +805,13 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                 }
                 return;
             }
+            if c.hud.clubs {
+                soft_scroller(p, t, "bag", 9.0, |p| super::bag::clubs(p, c, 1000.0, true));
+                if t.tall {
+                    p.spawn(Node { flex_shrink: 0.0, ..row(0.0) }).with_children(|p| carry_on(p, t));
+                }
+                return;
+            }
             soft_scroller(p, t, "pause", if t.small { 9.0 } else { 14.0 }, |p| {
                 if r.plan.mode == Mode::Stroke {
                     scorecard(p, c, &pars(c), &r.players);
@@ -816,6 +825,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     if !r.shots.is_empty() {
                         button(p, t, Style::Light, Some(Icon::Chart), "Your balls", Tap::Act(Act::Balls));
                     }
+                    button(p, t, Style::Light, Some(Icon::Swing), "Your clubs", Tap::Act(Act::Clubs));
                     let (how, note) = if c.me.settings.stays {
                         ("Camera: stays at the ball", "It only looks after it, and the next ball is ready at once.")
                     } else {

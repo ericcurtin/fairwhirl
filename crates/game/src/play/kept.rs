@@ -197,7 +197,7 @@ impl Kept {
         let rival = self.players.iter().find_map(|p| Some((p.golfer.clone(), p.bot?)));
         let course = self.place(book)?;
         let (first, holes, seed, duel) = (self.first, self.holes, self.seed, self.duel);
-        Some(Plan { course, first, holes, mode: Mode::Stroke, players, seed, duel, rival, field: default() })
+        Some(Plan { course, first, holes, mode: Mode::Stroke, players, seed, duel, rival, ..default() })
     }
 
     pub fn order(&self, course: usize) -> Order {

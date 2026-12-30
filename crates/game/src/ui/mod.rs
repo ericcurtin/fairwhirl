@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The interface: theme, pointer, keyboard and controller navigation, screens.
 
+pub mod bag;
 mod course;
 pub mod draw;
 #[cfg(test)]
@@ -153,6 +154,15 @@ pub enum Tap {
     Number(Option<Value>),
     /// Another number for each club.
     Trend(i32),
+    /// Another picture of the clubs, and the clubs that are held against each other.
+    Picture(i32),
+    First(i32),
+    Second(i32),
+    /// Another set of clubs, and one of them in or out.
+    Bag(i32),
+    Carried(fairwhirl_core::Club),
+    /// To the range, for some balls with each club.
+    Fit,
     /// Another club on the list of the range, or all.
     Of(i32),
     /// The list as a file for a spreadsheet.
@@ -252,6 +262,13 @@ pub struct Desk {
     pub rule: u8,
     /// The number that is shown for each club.
     pub trend: Value,
+    /// What is shown of the clubs.
+    pub picture: bag::Picture,
+    pub first: Option<fairwhirl_core::Club>,
+    /// The other club, or the same one as it was before.
+    pub second: Option<(fairwhirl_core::Club, bool)>,
+    /// Read from the book of real shots while somebody looks at it.
+    pub times: Option<bag::Times>,
     /// Whose balls the list of the range shows. None: of all clubs.
     pub of: Option<fairwhirl_core::Club>,
     /// Where the last table went.
@@ -375,6 +392,10 @@ impl Default for Desk {
             sure: None,
             rule: 0,
             trend: Value::Carry,
+            picture: default(),
+            first: None,
+            second: None,
+            times: None,
             of: None,
             saved: String::new(),
             files: vec![],
@@ -457,6 +478,7 @@ impl Plugin for UiPlugin {
                     unplugged,
                     serve,
                     gallery::stock,
+                    bag::look_back,
                     pages,
                     enter,
                     feel,
@@ -900,11 +922,11 @@ fn pages(
     (round, versions, left, shop): (Option<Res<Round>>, Res<News>, Res<Unfinished>, Res<Shop>),
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
-    mut last: Local<(Option<Screen>, [bool; 3], u8)>,
+    mut last: Local<(Option<Screen>, [bool; 4], u8)>,
 ) {
     let s = *screen.get();
     let paused = s == Screen::Play && hud.paused;
-    let news = last.0 != Some(s) || last.1 != [paused, hud.help, hud.balls];
+    let news = last.0 != Some(s) || last.1 != [paused, hud.help, hud.balls, hud.clubs];
     let live = matches!(s, Screen::Sensor) && monitor.is_changed();
     let round_new = paused && round.as_ref().is_some_and(|r| r.is_changed());
     if !(news
@@ -926,7 +948,7 @@ fn pages(
     }
     let _t = crate::pace::took("page");
     let other = last.2 != desk.tab;
-    *last = (Some(s), [paused, hud.help, hud.balls], desk.tab);
+    *last = (Some(s), [paused, hud.help, hud.balls, hud.clubs], desk.tab);
     for e in &old {
         commands.entity(e).despawn();
     }
@@ -1359,7 +1381,7 @@ fn serve(
                 });
                 go(Screen::Play);
             }
-            Tap::Range => {
+            Tap::Range | Tap::Fit => {
                 sound = "ui_go";
                 commands.insert_resource(Plan {
                     course: RANGE_AT,
@@ -1368,6 +1390,7 @@ fn serve(
                     players: vec![Seat { who: me.id, golfer: me.golfer.clone() }],
                     seed: me.rounds.wrapping_mul(7919) ^ crate::app::today() as u64,
                     field: me.settings.field,
+                    fit: tap == Tap::Fit,
                     ..default()
                 });
                 go(Screen::Play);
@@ -1426,6 +1449,14 @@ fn serve(
                 let all = progress::trends(&me.progress);
                 desk.trend = step(&all, desk.trend, by);
             }
+            Tap::Picture(by) => desk.picture = step(&bag::Picture::ALL, desk.picture, by),
+            Tap::First(by) => bag::step_first(&me, &mut desk, by),
+            Tap::Second(by) => bag::step_second(&me, &mut desk, by),
+            Tap::Bag(by) => {
+                let sets = &mut me.settings.sets;
+                sets.now = (sets.now as i32 + by).rem_euclid(fairwhirl_core::bag::SETS as i32) as usize;
+            }
+            Tap::Carried(club) => me.settings.sets.turn(club),
             Tap::Of(by) => {
                 if let Some(r) = &round {
                     (desk.of, desk.saved) = (range::step(r, desk.of, by), String::new());

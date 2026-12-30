@@ -158,7 +158,7 @@ pub fn show(
     } else if pads.gone {
         vec![(&[] as &[Sign], "The controller is gone. Connect it again, or play on with something else.")]
     } else if s != Screen::Play || hud.paused || focus.on {
-        page(s, (hud.paused, hud.help || hud.balls), &focus, &desk)
+        page(s, (hud.paused, hud.help || hud.balls || hud.clubs), &focus, &desk)
     } else {
         shot(&hud, monitor.kind != SensorKind::Off && round.is_some_and(|r| r.real()), &keys, me.settings.with)
     };

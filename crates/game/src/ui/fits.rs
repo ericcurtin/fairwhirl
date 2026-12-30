@@ -115,7 +115,7 @@ pub fn struck(club: Club, i: usize) -> crate::app::Struck {
         all: default(),
     };
     let to = Vec3::new(104.0 + i as f32, 0.0, -255.0);
-    crate::app::Struck { shot: last, hole: 0, path: vec![Vec3::ZERO, to], out: false, at: None }
+    crate::app::Struck { shot: last, hole: 0, path: vec![Vec3::ZERO, to], out: false, at: None, gone: None }
 }
 
 /// How everybody in the round sees real shots.
@@ -179,6 +179,7 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
         shots: vec![],
         near: None,
         log: default(),
+        fitting: None,
         ended: None,
         plan,
     });
@@ -389,6 +390,23 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
             outside(&mut app, size, &format!("{s:?} {tab}"), &mut bad);
         }
     }
+    // What the clubs do, from the menu and in the middle of the range.
+    let before = app.world().resource::<Profile>().clone();
+    let times = bag::made_up(&mut app.world_mut().resource_mut::<Profile>());
+    app.world_mut().resource_mut::<Desk>().tab = 3;
+    for there in [false, true] {
+        round(&mut app, 1, 1, true, Mode::Range);
+        app.insert_resource(Hud { paused: there, clubs: there, ..hud(Stage::Aim, size.as_vec2(), false, true) });
+        go(&mut app, if there { Play } else { Progress });
+        for picture in bag::Picture::ALL {
+            let mut d = app.world_mut().resource_mut::<Desk>();
+            (d.picture, d.times) = (picture, Some(times.clone()));
+            outside(&mut app, size, &format!("{picture:?} of the clubs, {there}"), &mut bad);
+        }
+    }
+    app.world_mut().remove_resource::<Round>();
+    app.insert_resource(Hud::default());
+    app.insert_resource(before);
     for (n, sure) in [(1, false), (4, false), (4, true)] {
         go(&mut app, Loading);
         (0..2).for_each(|_| app.update());
@@ -498,6 +516,12 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
                 outside(&mut app, size, &format!("range, {stage:?}, monitor {sensor}, near {near:?}"), &mut bad);
             }
         }
+        // The clubs one after the other, before the first ball and after some.
+        for from in [20, 40] {
+            app.world_mut().resource_mut::<Round>().fitting = Some(from);
+            outside(&mut app, size, &format!("range, clubs from {from}, monitor {sensor}"), &mut bad);
+        }
+        app.world_mut().resource_mut::<Round>().fitting = None;
         // Light, wind and where it blows to are chosen on the pause page.
         app.world_mut().resource_mut::<Profile>().settings.field = Field { flag: 6, light: 3, wind: 8.0, to: 3 };
         app.world_mut().resource_mut::<Hud>().paused = true;
@@ -1206,7 +1230,8 @@ fn the_middle_is_free_for_a_real_ball() {
                 round(&mut app, 1, 1, true, Mode::Range);
                 sees(&mut app, SensorView::Eyes);
                 app.world_mut().resource_mut::<Round>().shots = (0..9).map(|i| struck(Club::Hybrid4, i)).collect();
-                for stage in [Stage::Aim, Stage::Rest] {
+                for (stage, fitting) in [(Stage::Aim, None), (Stage::Rest, None), (Stage::Aim, Some(0))] {
+                    app.world_mut().resource_mut::<Round>().fitting = fitting;
                     let mut h = hud(stage, logical, false, true);
                     (h.club, h.golfer, h.flag, h.mark, h.best_line, h.pole) = (Some(Club::Hybrid4), None, None, None, None, None);
                     h.by_club = true;

@@ -134,6 +134,16 @@ fn the_manual_knows_the_kinds_of_shot() {
     }
 }
 
+#[test]
+fn the_manual_shows_the_pictures_of_the_clubs() {
+    let bad = missing(super::bag::Picture::ALL.map(|p| format!("| {} | ", p.words().0)));
+    assert!(bad.is_empty(), "docs/manual.md needs these lines:\n{bad}");
+    for words in [format!("**Hit {} balls with each club**", crate::app::FIT), "**Enough of measuring**".into()] {
+        assert!(BOOK.contains(&words), "docs/manual.md does not say: {words}");
+    }
+    assert!(BOOK.contains(&format!("your last {} balls with a club", fairwhirl_core::bag::LATEST)));
+}
+
 /// The first words in everything of one kind that can be chosen on the page.
 fn labels<C: Component>(app: &mut App, keep: impl Fn(&C) -> bool) -> Vec<String> {
     (0..3).for_each(|_| app.update());

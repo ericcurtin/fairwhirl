@@ -5,6 +5,7 @@ use crate::{shape::sq, terrain::HoleMap};
 use alloc::{vec, vec::Vec};
 use fairwhirl_core::{
     Air, Club, Ground, Launch, Phase, Rng, Sim, Surface,
+    bag::{CLUBS, Habits},
     flight::{Turf, yardage},
     ground::Lies,
     round::{HolePlay, HoleResult, PuttRule},
@@ -21,19 +22,32 @@ pub struct Bag {
     total: Vec<[f64; 8]>,
     pub skill: Skill,
     /// Real clubs, and what a bad lie costs them.
-    real: Option<Lies>,
+    real: Option<(Habits, Lies)>,
+    /// Clubs that stayed at home.
+    out: [bool; CLUBS],
 }
 
 impl Bag {
     pub fn new(skill: Skill) -> Self {
         Self::fill(skill, None)
     }
-    /// The clubs of somebody who hits real balls, `pace` times as fast as a tour player.
-    pub fn real(pace: f64, lies: Lies) -> Self {
-        Self::fill(Skill { strength: pace, recovery: 0.0, ..Skill::default() }, Some(lies))
+    /// The clubs of somebody who hits real balls, each as far as they hit it.
+    pub fn real(habits: Habits, lies: Lies) -> Self {
+        let skill = Skill { strength: habits.pace, recovery: 0.0, ..Skill::default() };
+        Self::fill(skill, Some((habits, lies))).without(habits.out)
     }
-    fn fill(skill: Skill, real: Option<Lies>) -> Self {
-        let mut bag = Self { carry: Vec::new(), total: Vec::new(), skill, real };
+    /// The same with some clubs left out.
+    pub fn without(self, out: [bool; CLUBS]) -> Self {
+        Self { out, ..self }
+    }
+    pub fn leave_out(&mut self, out: [bool; CLUBS]) {
+        self.out = out;
+    }
+    pub fn habits(&self) -> Option<&Habits> {
+        self.real.as_ref().map(|r| &r.0)
+    }
+    fn fill(skill: Skill, real: Option<(Habits, Lies)>) -> Self {
+        let mut bag = Self { carry: Vec::new(), total: Vec::new(), skill, real, out: [false; CLUBS] };
         for c in &Club::ALL[..14] {
             let y = POWERS.map(|p| yardage(bag.level(*c, p), Air::default()));
             bag.carry.push(y.map(|y| y.0));
@@ -42,19 +56,19 @@ impl Bag {
         bag
     }
     fn level(&self, club: Club, power: f64) -> Launch {
-        match self.real {
-            Some(_) => club.usual(power * self.skill.strength),
+        match &self.real {
+            Some((h, _)) => h.launch(club, power),
             None => club.launch(power, self.skill.strength),
         }
     }
     /// Share of ball speed left from a lie.
     pub fn keeps(&self, lie: Surface) -> f64 {
-        self.real.map_or(lie.feel().speed, |l| l.keeps(lie).0)
+        self.real.as_ref().map_or(lie.feel().speed, |r| r.1.keeps(lie).0)
     }
     /// The launch to expect. The slope under a mat is level, so it only counts on screen.
     pub fn launch(&self, club: Club, power: f64, lie: Surface, stance: Stance) -> Launch {
-        match self.real {
-            Some(l) => l.play(self.level(club, power), lie),
+        match &self.real {
+            Some((_, l)) => l.play(self.level(club, power), lie),
             None => expected(club, power, lie, self.skill, stance),
         }
     }
@@ -77,17 +91,36 @@ impl Bag {
         }
         1.0
     }
-    /// The shortest club that carries this far, from a lie.
+    pub fn carries(&self, club: Club) -> bool {
+        self.out.get(club as usize).is_none_or(|out| !out)
+    }
+    /// The next shorter (1) or longer (-1) club that is there, and the putter after the last one.
+    pub fn next(&self, club: Club, by: i32) -> Club {
+        let mut all = Club::ALL[..CLUBS].iter().copied().filter(|c| self.carries(*c));
+        let next = match (club, by < 0) {
+            (Club::Putter, true) => all.next_back(),
+            (Club::Putter, false) => all.next(),
+            (_, true) => all.rfind(|c| *c < club).or(Some(club)),
+            (_, false) => all.find(|c| *c > club).or(Some(Club::Putter)),
+        };
+        next.unwrap_or(club)
+    }
+    /// The shortest club that carries this far, from a lie. If none does, the one that goes farthest.
     pub fn club_for(&self, carry: f64, lie: Surface) -> Club {
         let keep = self.keeps(lie);
-        let first = if lie == Surface::Tee { 0 } else { 1 };
         let longest = match lie {
+            Surface::Tee => Club::Driver,
             Surface::Sand => Club::Iron8,
             Surface::DeepRough => Club::Iron6,
             Surface::Rough => Club::Hybrid4,
-            _ => Club::ALL[first],
+            _ => Club::Wood3,
         };
-        (longest as usize..14).rev().map(|i| Club::ALL[i]).find(|c| self.carry(*c, 1.0) * keep >= carry * 1.01).unwrap_or(longest)
+        let all = || Club::ALL[..CLUBS].iter().copied().filter(|c| self.carries(*c));
+        let fits = || all().filter(|c| *c >= longest);
+        let far = |a: &Club, b: &Club| self.total(*a, 1.0).total_cmp(&self.total(*b, 1.0));
+        let enough = fits().rfind(|c| self.carry(*c, 1.0) * keep >= carry * 1.01);
+        // Whoever left out all that suit the lie takes the shortest there is.
+        enough.or_else(|| fits().rev().max_by(far)).or_else(|| all().next_back()).unwrap_or(longest)
     }
 }
 
@@ -150,6 +183,7 @@ pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air, full:
     let pin = map.pin;
     let left = at.distance(pin);
     let long = bag.club_for(1e9, lie);
+    let shortest = bag.next(Club::Putter, -1);
     let reach = bag.total(long, 1.0) * bag.keeps(lie);
     let mut goals = vec![pin];
     if left > reach * 0.96 {
@@ -164,12 +198,13 @@ pub fn plan(map: &HoleMap, ball: DVec3, lie: Surface, bag: &Bag, air: Air, full:
         let rise = map.height(goal.x, goal.y) - ball.y;
         let want = (d + rise * 0.9 - if d > 60.0 { 4.0 } else { 1.0 }).max(3.0);
         let first = bag.club_for(want, lie);
-        let clubs = if full { vec![first] } else { vec![first, first.step(-1), first.step(1)] };
+        let aside = |by| Some(bag.next(first, by)).filter(|c| *c != Club::Putter).unwrap_or(first);
+        let clubs = if full { vec![first] } else { vec![first, aside(-1), aside(1)] };
         for club in clubs {
             if lie != Surface::Tee && club == Club::Driver {
                 continue;
             }
-            let power = if full && club != Club::Lob { 1.0 } else { bag.power_for(club, want / bag.keeps(lie)) };
+            let power = if full && club != shortest { 1.0 } else { bag.power_for(club, want / bag.keeps(lie)) };
             // Close to a steep bank the power for the distance is too little to get over it.
             let harder: &[f64] = if left < 60.0 && rise > d * 0.12 { &[1.0, 1.3, 1.7] } else { &[1.0] };
             for (more, turn) in harder.iter().flat_map(|m| [0.0, -2.5, 2.5, -6.0, 6.0, -11.0, 11.0].map(|t| (*m, t))) {
@@ -434,6 +469,55 @@ mod strength {
                 });
             }
         });
+    }
+
+    #[test]
+    fn the_caddie_knows_what_this_player_does_with_each_club() {
+        let usual = Bag::real(Habits::default(), Lies::default());
+        let mut habits = Habits::default();
+        // Slow with the 7 iron, and hits it high.
+        let seven = Club::Iron7.usual(0.6);
+        habits.own[Club::Iron7 as usize] = Some(Launch { angle: seven.angle + 4.0, ..seven });
+        habits.own[Club::Iron5 as usize] = Some(Club::Iron5.usual(0.9));
+        let own = Bag::real(habits, Lies::default());
+        let far = |b: &Bag, c| b.carry(c, 1.0);
+        assert!(far(&own, Club::Iron7) < far(&usual, Club::Iron7) - 20.0);
+        assert!(far(&own, Club::Iron5) > far(&usual, Club::Iron5) + 8.0);
+        // The distance the 7 iron had: now it takes a longer club.
+        let d = far(&usual, Club::Iron7) * 0.98;
+        assert_eq!(usual.club_for(d, Surface::Fairway), Club::Iron7);
+        assert!(own.club_for(d, Surface::Fairway) < Club::Iron7);
+        for c in [Club::Driver, Club::Iron7, Club::Lob] {
+            assert!((own.power_for(c, own.carry(c, 0.75)) - 0.75).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn nobody_is_told_to_take_a_club_that_stayed_at_home() {
+        let mut out = [false; CLUBS];
+        for c in [Club::Driver, Club::Iron7, Club::Lob] {
+            out[c as usize] = true;
+        }
+        let bag = Bag::real(Habits { out, ..Habits::default() }, Lies::default());
+        let all = Bag::real(Habits::default(), Lies::default());
+        for lie in [Surface::Tee, Surface::Fairway, Surface::Rough, Surface::DeepRough, Surface::Sand] {
+            for d in (5..300).step_by(3) {
+                let c = bag.club_for(d as f64, lie);
+                assert!(bag.carries(c), "{c:?} for {d} from {lie:?}");
+                let usual = all.club_for(d as f64, lie);
+                assert!(c == usual || !bag.carries(usual), "{c:?} instead of {usual:?} for {d} from {lie:?}");
+            }
+        }
+        // Up and down through what is there, the putter behind the last.
+        let way = |from, by| std::iter::successors(Some(from), |c| Some(bag.next(*c, by))).take(14).collect::<Vec<_>>();
+        let down = way(Club::Wood3, 1);
+        assert_eq!((down[6], down[10], down[11], down[12]), (Club::Iron8, Club::Sand, Club::Putter, Club::Wood3));
+        assert!(!down.contains(&Club::Iron7));
+        assert_eq!((way(Club::Putter, -1)[1], *way(Club::Putter, -1).last().unwrap()), (Club::Sand, Club::Wood3));
+        // Even from the sand with nothing but a driver.
+        let mut only = [true; CLUBS];
+        only[0] = false;
+        assert_eq!(Bag::new(Skill::default()).without(only).club_for(60.0, Surface::Sand), Club::Driver);
     }
 
     /// Of forty putts from each distance, how many go in, and how many it takes.

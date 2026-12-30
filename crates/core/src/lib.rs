@@ -8,6 +8,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+pub mod bag;
 pub mod bests;
 pub mod club;
 pub mod flight;
