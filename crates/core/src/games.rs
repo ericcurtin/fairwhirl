@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Four small games on the range: rings, the longest drive, closest to the pin, and boats to sink.
+//! Four small games on the range: rings, the longest drive, closest to the pin, and boats to sink. And four drills, where
+//! each ball lies somewhere else and is worth up to a hundred points.
 
-use crate::Rng;
+use crate::{Rng, ground::Surface, units::YARD};
 use alloc::{vec, vec::Vec};
 use core::f64::consts::FRAC_PI_2;
 use glam::DVec2;
@@ -14,6 +15,10 @@ pub enum Sport {
     Drive,
     Pin,
     Boats,
+    Approach,
+    Zone,
+    Chips,
+    Putts,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,7 +30,12 @@ pub enum Grade {
 }
 
 impl Sport {
-    pub const ALL: [Sport; 4] = [Sport::Rings, Sport::Boats, Sport::Pin, Sport::Drive];
+    pub const GAMES: [Sport; 4] = [Sport::Rings, Sport::Boats, Sport::Pin, Sport::Drive];
+    pub const DRILLS: [Sport; 4] = [Sport::Approach, Sport::Zone, Sport::Chips, Sport::Putts];
+
+    pub fn is_drill(self) -> bool {
+        Self::DRILLS.contains(&self)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -33,6 +43,10 @@ impl Sport {
             Sport::Drive => "Longest drive",
             Sport::Pin => "Closest to the pin",
             Sport::Boats => "Sink the boats",
+            Sport::Approach => "Approach shots",
+            Sport::Zone => "Scoring zone",
+            Sport::Chips => "Around the green",
+            Sport::Putts => "Putts",
         }
     }
     pub fn note(self) -> &'static str {
@@ -41,12 +55,16 @@ impl Sport {
             Sport::Drive => "Five balls. The longest one that stops on the painted fairway counts.",
             Sport::Pin => "Five balls at one flag. The nearest one counts.",
             Sport::Boats => "Hit as many boats as you can before the time is up.",
+            Sport::Approach => "Ten balls from the fairway, each to another flag. The nearer, the more points.",
+            Sport::Zone => "Ten balls from close by, where scores are made.",
+            Sport::Chips => "Ten balls from beside the green, later also from the rough and the sand.",
+            Sport::Putts => "Ten putts, long and short. The nearer to the hole, the more points.",
         }
     }
     /// How many balls everybody has. None where the time ends it.
     pub fn balls(self) -> Option<usize> {
         match self {
-            Sport::Rings => Some(10),
+            Sport::Rings | Sport::Approach | Sport::Zone | Sport::Chips | Sport::Putts => Some(10),
             Sport::Drive | Sport::Pin => Some(5),
             Sport::Boats => None,
         }
@@ -67,7 +85,7 @@ impl Grade {
             Grade::Hard => "Hard",
         }
     }
-    fn of<T>(self, easy: T, medium: T, hard: T) -> T {
+    pub fn of<T>(self, easy: T, medium: T, hard: T) -> T {
         match self {
             Grade::Easy => easy,
             Grade::Medium => medium,
@@ -86,6 +104,25 @@ impl Grade {
     pub fn flag(self) -> (usize, u32) {
         self.of((1, 75), (3, 125), (5, 200))
     }
+    /// Metres between which the balls of a drill lie from the flag.
+    pub fn way(self, drill: Sport) -> (f64, f64) {
+        let yards = |near: f64, far: f64| (near * YARD, far * YARD);
+        match drill {
+            Sport::Zone => self.of(yards(30.0, 60.0), yards(30.0, 80.0), yards(30.0, 100.0)),
+            Sport::Chips => self.of((10.0, 16.0), (10.0, 22.0), (12.0, 28.0)),
+            Sport::Putts => self.of((1.5, 6.0), (2.0, 10.0), (3.0, 14.0)),
+            _ => self.of(yards(80.0, 130.0), yards(100.0, 170.0), yards(120.0, 210.0)),
+        }
+    }
+    /// A ball of a drill that stops so far from the hole is worth nothing.
+    pub fn reach(self, drill: Sport, far: f64) -> f64 {
+        match drill {
+            Sport::Zone => far * self.of(0.4, 0.3, 0.2),
+            Sport::Chips => self.of(8.0, 6.0, 5.0),
+            Sport::Putts => self.of(3.0, 2.0, 1.5),
+            _ => far * self.of(0.3, 0.22, 0.15),
+        }
+    }
     /// So close to its middle a ball sinks a boat, metres.
     pub fn hull(self) -> f64 {
         self.of(14.0, 10.0, 7.0)
@@ -97,6 +134,37 @@ impl Grade {
     /// Metres from the ball between which boats lie.
     pub fn boats(self) -> (f64, f64) {
         self.of((50.0, 100.0), (60.0, 140.0), (70.0, 180.0))
+    }
+}
+
+/// How far the greens of the range lie from the middle of its tee, in yards.
+pub const GREENS: [u32; 7] = [50, 75, 100, 125, 150, 200, 250];
+
+/// One ball of a drill: where the flag stands and where the ball lies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drill {
+    /// Which green of the range, and where on it: -1 to 1 are its edges.
+    pub green: usize,
+    pub spot: DVec2,
+    /// So many metres from the flag, and so far round it from straight before it.
+    pub far: f64,
+    pub turn: f64,
+    pub on: Surface,
+    /// A ball that stops so far from the hole is worth nothing.
+    pub reach: f64,
+}
+
+/// What a ball in the hole is worth in a drill.
+pub const FULL: u32 = 100;
+
+impl Drill {
+    /// Points of a ball that stopped so far from the hole.
+    pub fn points(&self, left: f64) -> u32 {
+        libm::round(FULL as f64 * (1.0 - left / self.reach)).max(0.0) as u32
+    }
+    /// Rings to paint round the flag: 75 points, 50, and where they end.
+    pub fn rings(&self, flag: DVec2) -> Rings {
+        Rings { mid: flag, radii: [0.25, 0.5, 1.0].map(|s| s * self.reach) }
     }
 }
 
@@ -227,17 +295,56 @@ impl Contest {
         let left = (0..self.sheets.len()).filter(|i| !self.done(*i));
         if self.sport == Sport::Boats { left.min() } else { left.min_by_key(|i| self.sheets[*i].balls.len()) }
     }
-    /// The rings for a ball, counted from 0: the same ones for everybody.
-    pub fn rings(&self, ball: usize) -> Rings {
-        let mut r = Rng::new(self.seed).fork(ball as u64 + 31);
-        let (near, far) = self.grade.rings();
-        // Not the same distance twice in a row: the ten lie in ten parts of the way, mixed up.
+    /// How far a ball goes. Not the same distance twice in a row: the ten lie in ten parts of the way, mixed up.
+    fn far(&self, ball: usize, (near, far): (f64, f64), r: &mut Rng) -> f64 {
         let mut order: [usize; 10] = core::array::from_fn(|i| i);
         let mut mix = Rng::new(self.seed).fork(7);
         (1..10).rev().for_each(|i| order.swap(i, mix.below(i + 1)));
-        let part = (order[ball % 10] as f64 + r.unit()) / 10.0;
-        let far = libm::round((near + (far - near) * part) / self.step) * self.step;
+        near + (far - near) * (order[ball % 10] as f64 + r.unit()) / 10.0
+    }
+    /// The rings for a ball, counted from 0: the same ones for everybody.
+    pub fn rings(&self, ball: usize) -> Rings {
+        let mut r = Rng::new(self.seed).fork(ball as u64 + 31);
+        let far = libm::round(self.far(ball, self.grade.rings(), &mut r) / self.step) * self.step;
         Rings::at(far, r.range(-0.08, 0.08), self.grade)
+    }
+    /// Flag and place for a ball of a drill, counted from 0: the same ones for everybody.
+    pub fn drill(&self, ball: usize) -> Option<Drill> {
+        use Surface::{Fairway, Green, Rough, Sand};
+        let (g, mut r) = (self.grade, Rng::new(self.seed).fork(ball as u64 + 900));
+        if !self.sport.is_drill() {
+            return None;
+        }
+        let mut far = self.far(ball, g.way(self.sport), &mut r);
+        let full = matches!(self.sport, Sport::Approach | Sport::Zone);
+        if full {
+            far = libm::round(far / self.step) * self.step;
+        }
+        let on = match self.sport {
+            Sport::Putts => Green,
+            Sport::Chips => {
+                g.of([Fairway; 5], [Fairway, Rough, Fairway, Sand, Fairway], [Rough, Sand, Fairway, Sand, Rough])[ball % 5]
+            }
+            _ => Fairway,
+        };
+        // Grass before it to play from, a bunker or some rough beside it, or room for a long putt.
+        let fits = |i: &usize| match self.sport {
+            Sport::Putts => *i >= 3,
+            Sport::Chips if on == Sand => *i >= 4,
+            Sport::Chips if on == Rough => [1, 3].contains(i),
+            Sport::Chips => true,
+            _ => GREENS[*i] as f64 * YARD > far + 15.0,
+        };
+        let greens: Vec<usize> = (0..GREENS.len()).filter(fits).collect();
+        let edge = g.of(0.25, 0.45, 0.6);
+        Some(Drill {
+            green: greens[r.below(greens.len())],
+            spot: DVec2::new(r.range(-edge, edge), r.range(-edge, edge)),
+            far,
+            turn: if full { r.range(-0.3, 0.3) } else { r.range(-2.6, 2.6) },
+            on,
+            reach: g.reach(self.sport, far),
+        })
     }
     pub fn lane(&self) -> Lane {
         Lane::new(self.grade.lane())
@@ -295,8 +402,10 @@ impl Contest {
     pub fn score(&self, player: usize) -> Option<f64> {
         let balls = self.sheets[player].balls.iter();
         match self.sport {
-            Sport::Rings | Sport::Boats => Some(balls.map(|b| b.points).sum::<u32>() as f64),
-            _ => balls.filter_map(|b| b.metres).reduce(|a, b| if self.sport.better(b, a) { b } else { a }),
+            Sport::Pin | Sport::Drive => {
+                balls.filter_map(|b| b.metres).reduce(|a, b| if self.sport.better(b, a) { b } else { a })
+            }
+            _ => Some(balls.map(|b| b.points).sum::<u32>() as f64),
         }
     }
     /// Everybody, the best first, each with their place. Those who are level share it.
@@ -361,7 +470,7 @@ mod tests {
 
     #[test]
     fn everybody_has_the_same_number_of_balls_and_then_it_is_over() {
-        for sport in [Sport::Rings, Sport::Drive, Sport::Pin] {
+        for sport in [Sport::Rings, Sport::Drive, Sport::Pin].into_iter().chain(Sport::DRILLS) {
             let mut c = game(sport, Grade::Easy, 3);
             let mut seen = vec![];
             while let Some(i) = c.turn() {
@@ -396,6 +505,27 @@ mod tests {
             let (least, most) = far.iter().fold((1e9f64, 0.0f64), |a, f| (a.0.min(*f), a.1.max(*f)));
             assert!(most - least > 0.7 * (long - near), "{grade:?} {far:?}");
         }
+    }
+
+    #[test]
+    fn every_ball_of_a_drill_is_another_one_and_alike_for_all() {
+        for (sport, grade) in Sport::DRILLS.into_iter().flat_map(|s| Grade::ALL.map(|g| (s, g))) {
+            let c = game(sport, grade, 1);
+            let all: Vec<Drill> = (0..10).map(|i| c.drill(i).unwrap()).collect();
+            for (i, d) in all.iter().enumerate() {
+                assert_eq!(game(sport, grade, 4).drill(i), Some(*d));
+                assert!(d.spot.abs().max_element() < 0.61 && d.reach > 1.0 && d.reach < d.far.max(8.1), "{d:?}");
+                assert!(all[..i].iter().all(|o| (o.far, o.green, o.spot) != (d.far, d.green, d.spot)));
+                assert_eq!((d.points(0.0), d.points(d.reach * 0.5), d.points(d.reach), d.points(400.0)), (FULL, 50, 0, 0));
+            }
+            assert!(all.iter().any(|d| d.green != all[0].green), "{sport:?} {grade:?}");
+            assert_eq!(all.iter().any(|d| d.on == Surface::Sand), sport == Sport::Chips && grade != Grade::Easy);
+        }
+        assert!(game(Sport::Rings, Grade::Easy, 1).drill(0).is_none());
+        // All balls in the hole.
+        let mut c = game(Sport::Putts, Grade::Easy, 1);
+        c.sheets[0].balls = vec![ball(FULL, Some(0.0)); 10];
+        assert_eq!(c.score(0), Some(1000.0));
     }
 
     #[test]

@@ -6,6 +6,7 @@ use crate::{
     camera::Eye,
     director,
     play::{Game, Moment},
+    targets::flag_is_played,
     world::{Loaded, sites::Yard, water::MAIN_ONLY},
 };
 use bevy::{
@@ -26,7 +27,7 @@ impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Bits>()
             .add_systems(Startup, setup)
-            .add_systems(Update, (furnish, burst).run_if(in_state(Screen::Play)))
+            .add_systems(Update, (furnish, moved, burst).chain().run_if(in_state(Screen::Play)))
             .add_systems(PostUpdate, (ball, trace, field, marks, best_line, given, bits).before(TransformSystems::Propagate))
             .add_systems(PostUpdate, flag.after(director::direct).before(TransformSystems::Propagate));
     }
@@ -166,6 +167,39 @@ pub fn tee_markers(map: &HoleMap, tee: usize) -> [DVec2; 2] {
     [-1.0, 1.0].map(|k| at + ahead.perp() * MARKERS.x * k + ahead * MARKERS.y)
 }
 
+/// What belongs to a hole in the green, by where it always is, and how far below the grass.
+#[derive(Component)]
+struct Stands(Vec3, f32);
+
+/// Somebody has moved a flag to practise: it goes there with its hole, and home again when another one is played at.
+fn moved(
+    game: Option<Res<Game>>,
+    round: Option<Res<Round>>,
+    loaded: Option<Res<Loaded>>,
+    mut q: Query<(&Stands, &mut Transform)>,
+    mut grounds: ResMut<Assets<crate::world::land::GroundMaterial>>,
+    mut was: Local<Option<(Entity, Vec2)>>,
+) {
+    let Some(l) = loaded else { return };
+    let pin =
+        game.zip(round).filter(|(g, r)| g.stage != Stage::Loading && flag_is_played(g, r)).map_or(l.map.pin, |(g, _)| g.map.pin);
+    let now = Some((l.root, pin.as_vec2()));
+    if *was == now || q.is_empty() {
+        return;
+    }
+    *was = now;
+    let at = Vec3::new(pin.x as f32, l.map.height(pin.x, pin.y) as f32, pin.y as f32);
+    let far = |s: &Stands| s.0.xz().distance(at.xz());
+    let nearest = q.iter().map(|x| far(x.0)).fold(f32::MAX, f32::min);
+    for (s, mut t) in &mut q {
+        let to = if far(s) <= nearest { at } else { s.0 };
+        t.translation = to - Vec3::Y * s.1;
+    }
+    if let Some(mut m) = grounds.get_mut(&l.fields.ground) {
+        m.extension.look.cup = pin.as_vec2();
+    }
+}
+
 /// Puts the flag, tee markers and ball on a new hole.
 fn furnish(
     mut commands: Commands,
@@ -206,7 +240,7 @@ fn furnish(
     for pin in &pins {
         let place = Transform::from_translation(*pin).with_rotation(Quat::from_rotation_y(turn));
         if let Some(e) = yard.put(&mut commands, l.root, "flagstick", place) {
-            commands.entity(e).try_insert(Flag);
+            commands.entity(e).try_insert((Flag, Stands(*pin, 0.0)));
         }
     }
     // The cup: a dark sleeve with a white rim.
@@ -224,12 +258,14 @@ fn furnish(
             Mesh3d(sleeve.clone()),
             MeshMaterial3d(white.clone()),
             Transform::from_translation(pin - Vec3::Y * 0.105),
+            Stands(pin, 0.105),
             ChildOf(l.root),
         ));
         commands.spawn((
             Mesh3d(hole.clone()),
             MeshMaterial3d(dark.clone()),
             Transform::from_translation(pin - Vec3::Y * 0.13).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+            Stands(pin, 0.13),
             ChildOf(l.root),
         ));
     }
@@ -413,7 +449,7 @@ fn field(
     let show = game.zip(round).filter(|(g, r)| {
         let on = matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight | Stage::Rest);
         // A ball at a ring or a boat says nothing about the next one.
-        let on = on && !r.contest.as_ref().is_some_and(|c| matches!(c.sport, Sport::Rings | Sport::Boats));
+        let on = on && !r.contest.as_ref().is_some_and(|c| !matches!(c.sport, Sport::Pin | Sport::Drive));
         on && r.plan.mode == crate::app::Mode::Range && r.balls().any(|s| s.hole == r.hole)
     });
     let (Some((g, r)), Ok(eye)) = (show, eye.single()) else {

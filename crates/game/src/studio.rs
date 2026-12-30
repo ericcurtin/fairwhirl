@@ -814,6 +814,10 @@ fn run(
                 Some("boats") => Some(Sport::Boats),
                 Some("pin") => Some(Sport::Pin),
                 Some("drive") => Some(Sport::Drive),
+                Some("approach") => Some(Sport::Approach),
+                Some("zone") => Some(Sport::Zone),
+                Some("chips") => Some(Sport::Chips),
+                Some("putts") => Some(Sport::Putts),
                 _ => None,
             };
             let contest = sport.map(|s| (s, grade));
@@ -823,7 +827,10 @@ fn run(
                 _ => profile.settings.field.flag,
             };
             commands.insert_resource(Plan {
-                course: key("course").map_or(if sport.is_some() { fairwhirl_content::course::RANGE_AT } else { 0 }, course),
+                course: key("course").map_or(
+                    if sport.is_some() || key("mode") == Some("range") { fairwhirl_content::course::RANGE_AT } else { 0 },
+                    course,
+                ),
                 first: knum("hole").map_or(0, |h| (h as usize).clamp(1, 18) - 1),
                 holes: knum("holes").map_or(1, |h| (h as usize).clamp(1, 18)),
                 mode: match key("mode") {
@@ -840,6 +847,7 @@ fn run(
                     ..profile.settings.field
                 },
                 fit: words.contains(&"fit"),
+                chip: words.contains(&"chip"),
                 seed: knum("seed").map_or(7, |s| s as u64),
                 duel: key("rival").is_some(),
                 rival: key("rival").map(|g| {
@@ -873,6 +881,7 @@ fn run(
                 }
                 "rules" => Screen::Rules,
                 "games" => Screen::Games,
+                "drills" => Screen::Drills,
                 "results" => Screen::Results,
                 "progress" => Screen::Progress,
                 "settings" => Screen::Settings,
@@ -1382,6 +1391,7 @@ fn run(
                             at: None,
                             gone: None,
                             aimed: None,
+                            off: false,
                         }
                     })
                     .collect();

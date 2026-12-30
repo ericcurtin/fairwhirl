@@ -7,6 +7,7 @@ pub mod input;
 pub mod kept;
 pub mod lesson;
 pub mod pointer;
+pub mod put;
 pub mod rival;
 pub mod steps;
 pub use input::NUDGED;
@@ -360,6 +361,8 @@ pub struct Game {
     /// What is played at there, and what will be once that is ready.
     pub target: Target,
     next: Option<Target>,
+    /// Where the flag stands if nobody moves it.
+    home: DVec2,
     pub grid: bool,
     pub pointer: input::Pointer,
     /// The bar of a swing with a button, and whether it empties. The boost loaded without a drag, 0 to 1.
@@ -501,11 +504,17 @@ impl Game {
     }
     /// Who will play once the ball in the air lies still, from where and with what. A real ball that is hit before that
     /// belongs to them.
-    fn foresee(&mut self, turn: usize, rule: fairwhirl_core::round::PuttRule) {
+    fn foresee(&mut self, round: &Round) {
+        let (turn, rule) = (round.turn, round.rule_of(round.turn));
         let Some(l) = &self.live else { return };
         let (mut sim, mut plays) = (l.sim.clone(), self.plays.clone());
         sim.finish(&*self.map);
         plays[turn].apply(&sim, l.club, &l.launch, l.heading, &*self.map, rule);
+        if round.loose() {
+            let (lie, club) = self.next_free(round, &plays[turn]);
+            self.after = Some(Some((turn, lie, club)));
+            return;
+        }
         self.after = Some(self.next_of(&plays).map(|t| (t, plays[t].lie, self.club_at(t, &plays[t]))));
     }
     /// Whether the last shot may be taken again.

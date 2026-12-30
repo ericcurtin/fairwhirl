@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four games of the range: which one, how hard and who plays, and the card at the end.
+//! The games of the range and the places to practise: which one, how hard and who plays, and the card at the end.
 
 use super::{
     Begin, Ctx, Opt, Style, Tap,
@@ -21,11 +21,11 @@ use fairwhirl_core::{
 pub fn score(u: Units, sport: Sport, v: Option<f64>) -> String {
     match (sport, v) {
         (_, None) => "\u{2013}".into(),
-        (Sport::Rings, Some(v)) => format!("{v:.0} point{}", if v == 1.0 { "" } else { "s" }),
         (Sport::Boats, Some(v)) => format!("{v:.0} boat{}", if v == 1.0 { "" } else { "s" }),
         (Sport::Drive, Some(v)) => format!("{:.0} {}", u.distance(v), u.short()),
         (Sport::Pin, Some(0.0)) => "Holed".into(),
         (Sport::Pin, Some(v)) => u.putt(v),
+        (_, Some(v)) => format!("{v:.0} point{}", if v == 1.0 { "" } else { "s" }),
     }
 }
 
@@ -57,23 +57,55 @@ fn sign(s: Sport) -> Icon {
         Sport::Boats => Icon::Boat,
         Sport::Pin => Icon::Flag,
         Sport::Drive => Icon::Wood,
+        Sport::Approach => Icon::Iron,
+        Sport::Zone => Icon::Wedge,
+        Sport::Chips => Icon::Hybrid,
+        Sport::Putts => Icon::Putter,
     }
 }
 
+/// The page a game was chosen on, and what the way back to it is called.
+pub fn page_of(s: Sport) -> (&'static str, Screen) {
+    if s.is_drill() { ("Practice", Screen::Drills) } else { ("Games", Screen::Games) }
+}
+
+/// The places to practise that are no drill.
+pub const PLACES: [(Icon, &str, &str); 2] = [
+    (Icon::Swing, "The range", "As many balls as you like: at flags, at a painted ring or down a fairway."),
+    (Icon::Flag, "Chip and putt", "Beside a green. Play until the ball is in, then again from another place."),
+];
+
 pub fn games(p: &mut Kids, c: &Ctx) {
+    let one = |(i, s): (usize, Sport)| (sign(s), s.label(), s.note(), Tap::Sport(i), c.desk.sport == s);
+    page(p, c, "Games", Sport::GAMES.into_iter().enumerate().map(one).collect(), Some(c.desk.sport));
+}
+
+pub fn drills(p: &mut Kids, c: &Ctx) {
+    let drills = Sport::DRILLS.map(|s| (sign(s), s.label(), s.note()));
+    let one = |(i, (icon, label, note))| (icon, label, note, Tap::Place(i), c.desk.place == i);
+    page(p, c, "Practice", PLACES.into_iter().chain(drills).enumerate().map(one).collect(), c.desk.drill());
+}
+
+/// What can be chosen, and below it all that belongs to a game with points.
+fn page(p: &mut Kids, c: &Ctx, title: &str, tiles: Vec<(Icon, &str, &str, Tap, bool)>, sport: Option<Sport>) {
     let t = c.t;
     let s = &c.me.settings;
     let real = s.hits_real(c.desk.line.len());
     shade(p, t, Side::Top, 0.5, 60.0);
     full(p, t, Node { ..col(14.0) }, |p| {
-        top(p, t, "Games", |p| {
-            let e = button(p, t, Style::Main, Some(Icon::Play), "Play", Tap::Contest);
+        top(p, t, title, |p| {
+            let go = match (sport, c.desk.place) {
+                (Some(_), _) => Tap::Contest,
+                (None, 0) => Tap::Range,
+                _ => Tap::Green,
+            };
+            let e = button(p, t, Style::Main, Some(Icon::Play), "Play", go);
             p.commands_mut().entity(e).insert(Begin);
             if t.tall {
                 fill(p, e);
             }
         });
-        sheet(p, t, "games", 860.0, |p| {
+        sheet(p, t, if title == "Games" { "games" } else { "drills" }, 860.0, |p| {
             let part = |wide: f32| Node {
                 width: percent(if t.tall { 100.0 } else { wide }),
                 flex_grow: 1.0,
@@ -83,18 +115,18 @@ pub fn games(p: &mut Kids, c: &Ctx) {
             };
             let wrap = Node { flex_wrap: FlexWrap::Wrap, row_gap: px(8), flex_shrink: 0.0, ..row(8.0) };
             p.spawn(Node { align_items: AlignItems::Stretch, ..wrap }).with_children(|p| {
-                for (i, sport) in Sport::ALL.into_iter().enumerate() {
-                    let on = c.desk.sport == sport;
+                for (sign, label, words, tap, on) in tiles {
                     let ink = if on { Color::WHITE } else { hue(INK) };
-                    pad(p, if on { Style::On } else { Style::Light }, part(48.0), Tap::Sport(i), |p| {
-                        icon(p, t, sign(sport), 34.0, ink);
+                    pad(p, if on { Style::On } else { Style::Light }, part(48.0), tap, |p| {
+                        icon(p, t, sign, 34.0, ink);
                         p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(1.0) }).with_children(|p| {
-                            text(p, t, sport.label(), LEAD, Face::Heavy, ink);
-                            text(p, t, sport.note(), SMALL, Face::Semi, ink.with_alpha(0.78));
+                            text(p, t, label, LEAD, Face::Heavy, ink);
+                            text(p, t, words, SMALL, Face::Semi, ink.with_alpha(0.78));
                         });
                     });
                 }
             });
+            let Some(sport) = sport else { return };
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
                 for (i, grade) in Grade::ALL.into_iter().enumerate() {
                     let on = c.desk.grade == grade;
@@ -112,15 +144,14 @@ pub fn games(p: &mut Kids, c: &Ctx) {
                     };
                     pad(p, if on { Style::On } else { Style::Light }, n, Tap::Grade(i), |p| {
                         text(p, t, grade.label(), LEAD, Face::Heavy, ink);
-                        let best = c.me.games.of(c.desk.sport, grade, real);
-                        let words =
-                            best.map_or("No mark yet".into(), |b| format!("Best {}", score(s.units, c.desk.sport, Some(b))));
+                        let best = c.me.games.of(sport, grade, real);
+                        let words = best.map_or("No mark yet".into(), |b| format!("Best {}", score(s.units, sport, Some(b))));
                         let e = text(p, t, words, SMALL, Face::Semi, ink.with_alpha(0.78));
                         p.commands_mut().entity(e).insert(TextLayout::justify(Justify::Center));
                     });
                 }
             });
-            note(p, t, &differs(s.units, c.desk.sport, c.desk.grade));
+            note(p, t, &differs(s.units, sport, c.desk.grade));
             let n = Node { padding: UiRect::axes(px(12), px(8)), min_height: px(60), border_radius: round(18.0), ..row(10.0) };
             pad(p, Style::Off, Node { flex_shrink: 0.0, ..n }, Tap::Go(Screen::Who), |p| {
                 for s in &c.desk.line {
@@ -163,13 +194,32 @@ fn differs(u: Units, sport: Sport, grade: Grade) -> String {
             Grade::Medium => "Boats that move slowly, and further out.".into(),
             Grade::Hard => "Fast boats, far out. Aim a little ahead of them.".into(),
         },
+        Sport::Approach | Sport::Zone => {
+            let (near, long) = grade.way(sport);
+            format!("From {} to {} {}.", five(near), five(long), u.short())
+        }
+        Sport::Chips => {
+            let from =
+                grade.of("From the fairway", "From the fairway, the rough and the sand", "Mostly from the rough and the sand");
+            format!("{from}. {}", worth(u, grade.reach(sport, 0.0)))
+        }
+        Sport::Putts => {
+            let (near, long) = grade.way(sport);
+            format!("From {} to {}. {}", u.putt(near), u.putt(long), worth(u, grade.reach(sport, 0.0)))
+        }
     }
+}
+
+/// How near a ball has to stop for a point.
+fn worth(u: Units, m: f64) -> String {
+    format!("Points for a ball within {}.", u.putt(m))
 }
 
 /// The card at the end of a game.
 pub fn results(p: &mut Kids, c: &Ctx, r: &Round) {
     let t = c.t;
     let Some(k) = &r.contest else { return };
+    let (other, page) = page_of(k.sport);
     let u = c.me.settings.units;
     let low = t.small || t.tall;
     shade(p, t, Side::Right, 0.5, 70.0);
@@ -180,7 +230,7 @@ pub fn results(p: &mut Kids, c: &Ctx, r: &Round) {
                 p.commands_mut().entity(e).insert(Begin);
                 fill(p, e);
             } else {
-                button(p, t, Style::Light, Some(Icon::Target), "Games", Tap::Go(Screen::Games));
+                button(p, t, Style::Light, Some(Icon::Target), other, Tap::Go(page));
             }
         });
         p.spawn(Node {
@@ -247,6 +297,10 @@ pub fn results(p: &mut Kids, c: &Ctx, r: &Round) {
                                         Sport::Rings => format!("{hits} of {balls} in the rings"),
                                         Sport::Drive => format!("{hits} of {balls} on the fairway"),
                                         Sport::Pin => format!("{hits} of {balls} on dry land"),
+                                        _ => {
+                                            let holed = sheet.balls.iter().filter(|b| b.metres == Some(0.0)).count();
+                                            format!("{holed} of {balls} holed")
+                                        }
                                     };
                                     text(p, t, words, SMALL, Face::Semi, hue(MUTED));
                                     if sheet.helped {
@@ -273,7 +327,7 @@ pub fn results(p: &mut Kids, c: &Ctx, r: &Round) {
                 let e = p.spawn(Node { justify_content: JustifyContent::End, flex_shrink: 0.0, ..row(12.0) }).id();
                 p.commands_mut().entity(e).with_children(|p| {
                     if t.tall {
-                        let e = button(p, t, Style::Light, Some(Icon::Target), "Games", Tap::Go(Screen::Games));
+                        let e = button(p, t, Style::Light, Some(Icon::Target), other, Tap::Go(page));
                         fill(p, e);
                         return;
                     }

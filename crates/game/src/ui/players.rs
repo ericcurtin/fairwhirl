@@ -68,7 +68,11 @@ fn small_button(p: &mut Kids, t: &Theme, i: Icon, tap: Tap) {
 pub fn who(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     // They may be chosen for a round, or for a game on the range.
-    let (on, to) = if c.desk.game { ("To the games", Screen::Games) } else { ("To the course", Screen::Courses) };
+    let (on, to) = match c.desk.game {
+        Some(Screen::Drills) => ("To practice", Screen::Drills),
+        Some(s) => ("To the games", s),
+        None => ("To the course", Screen::Courses),
+    };
     shade(p, t, Side::Top, 0.5, 60.0);
     frame(p, t, |p| {
         top(p, t, "Who's playing?", |p| {

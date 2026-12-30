@@ -1049,6 +1049,7 @@ fn the_back_of_a_phone() {
         (Screen::Sensor, Screen::Home),
         (Screen::Who, Screen::Home),
         (Screen::Games, Screen::Home),
+        (Screen::Drills, Screen::Home),
         (Screen::Courses, Screen::Who),
         (Screen::Home, Screen::Title),
     ] {
@@ -2075,9 +2076,15 @@ fn the_games_of_the_range_with_a_controller() {
     let at = |app: &App| *app.world().resource::<State<Screen>>().get();
     go(&mut app, Screen::Home);
     app.update();
-    order(&mut app, "go Games");
-    for sport in Sport::ALL {
-        assert_eq!(at(&app), Screen::Games);
+    let mut on = Screen::Home;
+    for sport in Sport::GAMES.into_iter().chain(Sport::DRILLS) {
+        let (door, page) = if sport.is_drill() { ("go Practice", Screen::Drills) } else { ("go Games", Screen::Games) };
+        if on != page {
+            go(&mut app, Screen::Home);
+            order(&mut app, door);
+            on = page;
+        }
+        assert_eq!(at(&app), page);
         order(&mut app, &format!("go {}", sport.label()));
         order(&mut app, "go Medium");
         order(&mut app, "start");
@@ -2105,9 +2112,9 @@ fn the_games_of_the_range_with_a_controller() {
                 assert_eq!(at(&app), Screen::Play);
             }
         }
-        assert_ne!(seeds[0], seeds[1], "the same rings again");
+        assert_ne!(seeds[0], seeds[1], "the same places again");
         assert!(app.world().resource::<Profile>().games.of(sport, Grade::Medium, false).is_some());
-        order(&mut app, "go Games");
+        order(&mut app, door);
     }
     let me = app.world().resource::<Profile>();
     assert!(me.progress.courses.is_empty() && me.history.is_empty(), "a game is no round");
@@ -2115,7 +2122,7 @@ fn the_games_of_the_range_with_a_controller() {
     app.world_mut().write_message(Tapped(Tap::Go(Screen::Who)));
     (0..3).for_each(|_| app.update());
     order(&mut app, "start");
-    assert_eq!(at(&app), Screen::Games);
+    assert_eq!(at(&app), Screen::Drills);
     order(&mut app, "east");
     assert_eq!(at(&app), Screen::Home);
 }

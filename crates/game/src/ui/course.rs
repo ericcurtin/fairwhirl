@@ -9,11 +9,15 @@ use super::{
     players::{badge, name_line},
     rules,
 };
-use crate::app::{Act, LIGHTS, Mode, Player, Scheme, Screen, Seat, SensorKind};
-use crate::play::binds::{Do, REAL, Real, TABLE};
+use crate::app::{Act, LIGHTS, Mode, Player, Round, Scheme, Screen, Seat, SensorKind};
+use crate::play::{
+    binds::{Do, REAL, Real, TABLE},
+    put::{PARTS, Place, Then},
+};
 use bevy::prelude::*;
 use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
+    Surface,
     bests::{Feat, Kind, What},
     games::Sport,
     progress::{Gain, Unlock},
@@ -819,7 +823,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     pick(p, t, &how, note, Tap::Set(super::Opt::Line, -1), Tap::Set(super::Opt::Line, 1));
                 }
                 if r.plan.mode == Mode::Range {
-                    if !r.shots.is_empty() {
+                    if !r.shots.is_empty() && !r.contest.as_ref().is_some_and(|k| k.sport.is_drill()) {
                         button(p, t, Style::Light, Some(Icon::Chart), "Your balls", Tap::Act(Act::Balls));
                     }
                     button(p, t, Style::Light, Some(Icon::Swing), "Your clubs", Tap::Act(Act::Clubs));
@@ -845,6 +849,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                             }
                         };
                         pick(p, t, goal, note, Tap::Set(FieldGoal, -1), Tap::Set(FieldGoal, 1));
+                        places(p, c, r);
                         if f.goal == Goal::Ring {
                             let every = match f.every {
                                 0 => "Another distance: when you choose it".into(),
@@ -885,6 +890,7 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                         };
                         pick(p, t, &at, "Between the markers, for another line.", side(-1), side(1));
                     }
+                    places(p, c, r);
                     let rule = r.rule();
                     pick(
                         p,
@@ -899,8 +905,12 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     }
                 }
             });
-            let mut all = if r.contest.is_some() {
-                vec![(Icon::Target, "Another game", Tap::Go(Screen::Games)), (Icon::Home, "Leave the game", Tap::Act(Act::Leave))]
+            let mut all = if let Some(k) = &r.contest {
+                let (another, page) = match super::games::page_of(k.sport) {
+                    (_, Screen::Drills) => ("Practice", Screen::Drills),
+                    (_, page) => ("Another game", page),
+                };
+                vec![(Icon::Target, another, Tap::Go(page)), (Icon::Home, "Leave the game", Tap::Act(Act::Leave))]
             } else if r.plan.mode == Mode::Range {
                 let tee = if c.desk.hole == 0 { "To the first tee" } else { "To the tee" };
                 vec![(Icon::Flag, tee, Tap::Tee), (Icon::Home, "Leave the range", Tap::Act(Act::Leave))]
@@ -934,6 +944,44 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
             }
         });
     });
+}
+
+/// Where ball and flag are, and where the next ball comes from.
+fn places(p: &mut Kids, c: &Ctx, r: &Round) {
+    if !c.hud.puts {
+        return;
+    }
+    let (t, u, h) = (c.t, c.me.settings.units, c.hud);
+    let to = |f: fn(i32) -> Place, by| Tap::Act(Act::Put(f(by)));
+    let tee = h.lie == Surface::Tee;
+    let far = if h.lie == Surface::Green { u.putt(h.to_pin) } else { format!("{:.0} {}", u.distance(h.to_pin), u.short()) };
+    let ball = if tee { format!("Distance: on the tee, {far} from the flag") } else { format!("Distance: {far} from the flag") };
+    pick(p, t, &ball, "Or look from above, and put it where the mark is.", to(Place::Far, -1), to(Place::Far, 1));
+    if !tee {
+        let on = format!("It lies on: {}", h.lie.label().to_lowercase());
+        pick(p, t, &on, "At the nearest place that has such ground.", to(Place::On, -1), to(Place::On, 1));
+    }
+    let at = match (r.put.flag, r.put.part) {
+        (Some(_), None) => "where you put it",
+        (_, part) => PARTS[part.unwrap_or(0)].0,
+    };
+    let flag = format!("Flag: {at}");
+    pick(p, t, &flag, "On its green, as you see it from the tee.", to(Place::Part, -1), to(Place::Part, 1));
+    if r.players.len() == 1 {
+        let moved = r.put.ball.is_some() || r.plan.chip;
+        let (then, note) = match r.put.then {
+            Then::Again if r.chips() => ("a new one", "Somewhere beside the green."),
+            Then::Again => ("the same place", "One ball after the other from there."),
+            Then::On => ("play on", "From where it stops, until it is in."),
+            Then::Chance if moved => ("another place", "By chance, about as far from the flag."),
+            Then::Chance if r.plan.course == RANGE_AT => ("another flag", "By chance, from the tee."),
+            Then::Chance => ("another place", "By chance, once your ball is not on the tee."),
+        };
+        pick(p, t, &format!("After each ball: {then}"), note, to(Place::Then, -1), to(Place::Then, 1));
+    }
+    if r.put.ball.is_some() || r.put.flag.is_some() {
+        button(p, t, Style::Light, Some(Icon::Replay), "Ball and flag back", Tap::Act(Act::Put(Place::Back)));
+    }
 }
 
 fn carry_on(p: &mut Kids, t: &Theme) {

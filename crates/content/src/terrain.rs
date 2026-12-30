@@ -1073,6 +1073,32 @@ impl HoleMap {
         map.pin = self.hole.targets.get(flag).map_or_else(own, first_pin);
         map
     }
+    /// Where a flag can stand on one of the greens of the range, `at` so far from its middle to its edges, each -1 to 1.
+    pub fn place_on(&self, green: usize, at: DVec2) -> DVec2 {
+        let own = (self.land.green_at(), self.land.green_size());
+        let (mid, size) = self.hole.targets.get(green).map_or(own, |g| (world(g.at), DVec2::new(g.size.0, g.size.1)));
+        self.settle_pin(mid + at.clamp_length_max(1.0) * (size.min_element() - 3.0).max(0.0))
+    }
+    /// Where a flag can stand close to this place. None beside a green or at its very edge.
+    pub fn flag_near(&self, at: DVec2) -> Option<DVec2> {
+        if self.surface(at.x, at.y) != Surface::Green {
+            return None;
+        }
+        // From the edge a little towards the middle.
+        let ring =
+            |r: usize| (0..16).map(move |i| at + DVec2::from_angle(i as f64 * core::f64::consts::TAU / 16.0) * r as f64 * 0.5);
+        (0..=6).flat_map(ring).find(|p| self.spot(p.x, p.y).green < -1.2)
+    }
+    /// The place with this ground that is nearest to so far from the flag and so far round it, from straight before it.
+    /// `back` is the way from the flag to the tee, `more` how much nearer or farther it may be.
+    pub fn lie_near(&self, back: DVec2, far: f64, turn: f64, on: Surface, more: usize) -> Option<DVec2> {
+        let aways = (0..=more * 2).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 } * i.div_ceil(2) as f64);
+        aways.filter(|a| far + a > 1.0).find_map(|a| {
+            let turns = (0..60).map(|i| turn + if i % 2 == 0 { 1.0 } else { -1.0 } * (i / 2) as f64 * 0.04);
+            let mut all = turns.map(|t| self.pin + DVec2::from_angle(t).rotate(back) * (far + a));
+            all.find(|p| self.surface(p.x, p.y) == on)
+        })
+    }
     /// The same ground with something else to aim at.
     pub fn aimed(&self, at: DVec2) -> Self {
         Self { pin: at, ..self.clone() }

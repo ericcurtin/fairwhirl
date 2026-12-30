@@ -45,6 +45,7 @@ The game picks the picture quality itself. On a computer it fills the screen; F1
 | **Play golf** | Who plays, which holes, which rules, tee off |
 | **Lesson** | Eight short steps, from the first swing to a putt. After each ball it says what was right and what was not. The button says Learn until you have done it |
 | **Games** | Four small games on the range, for one to four players |
+| **Practice** | The range, a green to chip and putt, and four drills with points |
 | **Golfers** | Choose one, and what to wear |
 | **Players** | Everybody who plays on this device, with their numbers |
 | **Progress** | Rings, medals, records and clubs |
@@ -364,7 +365,7 @@ Not a friend of putting? You do not have to:
 
 ## The range
 
-**Practice** on the first page takes you to a field above the bay: ball after ball from one place, with any club, and nothing counts for a round.
+**Practice** on the first page, then **The range**, takes you to a field above the bay: ball after ball from one place, with any club, and nothing counts for a round.
 
 - **Seven flags** at 50, 75, 100, 125, 150, 200 and 250 yards. The arrows at the upper left choose one, with a launch monitor also 9 and 0. Your aim turns to it.
 - **A painted ring** instead of the flags, at any distance from 30 to 280 yards or metres, in steps of 5. A ball that comes down or stops in it counts. How far it was off is measured from the middle of the ring.
@@ -384,11 +385,46 @@ On the pause page:
 | --- | --- |
 | Camera | **Goes with the ball**, or **stays at the ball** and only looks after it. Then the next one is ready at once |
 | Aim at | The flags, a painted ring or a painted fairway |
+| Distance, flag, after each ball | Where they are, see [Places to practise](#places-to-practise) |
 | Another distance | The ring moves when you choose it, or by itself after each ball, or after 3, 5 or 10 balls. Then you also choose how near and how far it may be |
 | Light | Day, evening, dusk or a grey sky |
 | Wind | None at the start, up to 18 mph, and where it blows to. Real balls feel it, too |
 | To the first tee | Begins the round you last chose on the course page, with everybody who plays. No ball of the range counts in it |
 | Your clubs | What each of your clubs does, in pictures |
+
+## Places to practise
+
+**Practice** on the first page has more than the range: a green to chip and putt, and four drills. And wherever you practise, ball and flag go where you like.
+
+**Chip and putt** puts you beside a green. Play until the ball is in, then the next one lies somewhere else round it.
+
+**Ball and flag where you like**, on the range, at chip and putt and on any hole that you play as practice:
+
+- **From above** (V, or the eye) aim with the mark, then press **Ball here** or **Flag here**. A ball needs grass or sand under it, a flag stands on a green.
+- **On the pause page** you choose how far the ball lies from the flag, from 2 to 250 yards or metres, and what it lies on: fairway, rough, sand, fringe or green, whichever is nearest. The flag can stand in front, on the left, at the back, on the right or in the middle of its green.
+- **After each ball**: the same place again, play on until it is in, or another place. On the range from the tee that is another flag each time.
+- **Ball and flag back** puts both where they always are.
+- Balls that are not hit from the tee are not in the list of the range, in no oval and no mark for a flag. Real balls still count for [your clubs](#your-clubs).
+
+**The drills** are for one to four people, ball by ball, on the screen, with real clubs or mixed. A ball in the hole is worth 100 points, one that stops halfway to the outer ring 50. Everybody gets the same places, and each time you play they are others.
+
+| Drill | |
+| --- | --- |
+| Approach shots | Ten balls from the fairway, each to another flag |
+| Scoring zone | Ten balls from close by, where scores are made |
+| Around the green | Ten balls from beside the green, medium and hard also from the rough and the sand |
+| Putts | Ten putts, long and short. With real clubs the putts are played as your rules say, but never only counted |
+
+Everybody can choose how hard it is:
+
+| | Easy | Medium | Hard |
+| --- | --- | --- | --- |
+| Approach | 80 to 130 yd | 100 to 170 yd | 120 to 210 yd |
+| Zone | 30 to 60 yd | 30 to 80 yd | 30 to 100 yd |
+| Points, chips | within 8 m | within 6 m | within 5 m |
+| Points, putts | within 3 m | within 2 m | within 1.5 m |
+
+Best marks, wind, help and records are as in the [games](#games-on-the-range).
 
 ## Games on the range
 
@@ -441,7 +477,7 @@ The pictures are on the pause page of the range, and under **Progress**, **Clubs
 On the course page you choose:
 
 - **Stroke play**, where every shot counts.
-- **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back.
+- **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back, and [ball and flag](#places-to-practise) go where you want them.
 - **18, 9, 3 holes or 1 hole**, from any hole on the left. After them come all **short holes** (par 3), all **long holes** (par 5), and **your own choice**: press the holes you want.
 - **Back, middle or front tees.** The whole course is 6627, 6024 or 5495 yards long.
 - **Putting.** You can change it during the round, on the pause page.
@@ -716,7 +752,7 @@ You stand at the ball and see what your own eyes would see there, along your lin
 
 **In a group** the course page has a line for each player: **real balls** or **on the screen**. Everybody keeps their own view. Hit a real ball while somebody on the screen is to play, and it is kept for the next real turn.
 
-**Warming up:** choose **Practice** on the first page, see [The range](#the-range).
+**Warming up:** choose **Practice** on the first page and there **The range**, see [The range](#the-range).
 
 **You do not stand before the middle of the screen?** With **Line** on the pause page you move the line of your ball to the left or to the right, up to 20% of the width, until it runs straight away from the ball at your feet. Nothing is distorted, and the numbers make room. On a phone, and with the line far to the left, a shot tip then says only what to try. It is kept for this device, not for the player, and there is none when the screen is held upright.
 

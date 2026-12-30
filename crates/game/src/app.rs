@@ -49,6 +49,8 @@ pub enum Screen {
     Rules,
     /// The games on the range.
     Games,
+    /// The range, a green to chip and putt, and drills.
+    Drills,
     Play,
     /// After the last hole.
     Results,
@@ -605,6 +607,8 @@ pub struct Plan {
     pub field: Field,
     /// Some balls with each club, right from the first one.
     pub fit: bool,
+    /// The first ball lies beside the green, and each is played until it is in.
+    pub chip: bool,
     /// One of the games on the range.
     pub contest: Option<(Sport, Grade)>,
 }
@@ -701,6 +705,8 @@ pub struct Round {
     pub fitting: Option<usize>,
     /// A game on the range, and how it stands.
     pub contest: Option<Contest>,
+    /// Where somebody put ball and flag.
+    pub put: crate::play::put::Put,
 }
 
 /// Balls with each club until its distance is known.
@@ -967,6 +973,8 @@ pub struct Hud {
     pub teeing: Option<f32>,
     /// Somebody else may play first.
     pub lets: bool,
+    /// Ball and flag can be moved.
+    pub puts: bool,
     /// After a ball in the water: whether the other place to drop is the one past the water.
     pub drop: Option<bool>,
     /// The longest drive so far, drawn across the fairway: where on screen, how long,
@@ -1009,6 +1017,8 @@ pub struct Struck {
     pub gone: Option<(Option<Club>, ClubShot)>,
     /// The painted target it was played at, and whether it was good.
     pub aimed: Option<(Target, bool)>,
+    /// On the range, but not from its tee: it says nothing about how far a club goes there.
+    pub off: bool,
 }
 
 impl Struck {
@@ -1032,9 +1042,9 @@ impl Round {
     pub fn lies(&self, who: Option<&Profile>, all: Lies) -> Lies {
         self.helps(who).lies.unwrap_or(all)
     }
-    /// The balls that were not taken out.
+    /// The balls from the tee that were not taken out.
     pub fn balls(&self) -> impl DoubleEndedIterator<Item = &Struck> + Clone {
-        self.shots.iter().filter(|s| !s.out)
+        self.shots.iter().filter(|s| !s.out && !s.off)
     }
     /// The balls with this club on this hole.
     pub fn struck(&self, club: Club) -> impl Iterator<Item = &Struck> + Clone {
@@ -1163,6 +1173,8 @@ pub enum Act {
     Out(usize),
     /// The hole before or after, on the range.
     Hole(i32),
+    /// The ball or the flag to another place, to practise.
+    Put(crate::play::put::Place),
     /// Everything on the screen but the picture, and the sign at the flag: away, and back.
     Hide,
     Sign,

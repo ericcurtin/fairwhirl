@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four games of the range, on top of a round there: what a ball is aimed at, what it is worth and who comes next.
+//! The games and drills of the range, on top of a round there: what a ball is aimed at, what it is worth and who comes next.
 //! The rules themselves are in `fairwhirl_core::games`.
 
 use super::{Feeling, Game, Live, Moment, Stage};
@@ -16,7 +16,7 @@ use fairwhirl_core::{
     Club, Sim, Surface,
     bag::CLUBS,
     flight::Air,
-    games::{Best, Contest, Grade, SHORE, Sport, Try},
+    games::{Best, Contest, Drill, FULL, Grade, SHORE, Sport, Try},
     ground::Ground,
     round::{HolePlay, Outcome},
 };
@@ -49,21 +49,31 @@ pub fn begin(what: Option<(Sport, Grade)>, players: &[Player], with_sensor: bool
     what.map(|(sport, grade)| Contest::new(sport, grade, &real, seed, step))
 }
 
-/// The range with what this player aims at next. None if that is where they aim already.
-fn ground(map: &HoleMap, c: &Contest, turn: usize) -> Option<HoleMap> {
-    match c.sport {
-        Sport::Rings => {
-            let mid = c.rings(c.sheets[turn].balls.len()).mid;
-            (map.pin.distance(mid) > 0.01).then(|| map.aimed(mid))
-        }
+/// Where this player aims at next. None if they aim there already.
+fn mark(map: &HoleMap, c: &Contest, turn: usize) -> Option<DVec2> {
+    let ball = c.sheets[turn].balls.len();
+    let at = match c.sport {
+        Sport::Rings => c.rings(ball).mid,
         Sport::Boats => {
             let (near, far) = c.grade.boats();
-            let mid = SHORE - DVec2::X * (near + far) * 0.5;
-            (map.pin.distance(mid) > 0.01).then(|| map.aimed(mid))
+            SHORE - DVec2::X * (near + far) * 0.5
         }
         // Their flags are those of the range.
-        Sport::Pin | Sport::Drive => None,
-    }
+        Sport::Pin | Sport::Drive => return None,
+        Sport::Approach | Sport::Zone | Sport::Chips | Sport::Putts => {
+            let d = c.drill(ball)?;
+            map.place_on(d.green, d.spot)
+        }
+    };
+    (map.pin.distance(at) > 0.01).then_some(at)
+}
+
+/// Where the ball of a drill lies, on a map with its flag.
+fn lies(map: &HoleMap, d: &Drill) -> (DVec3, Surface) {
+    let back = -map.pin.normalize_or(DVec2::NEG_Y);
+    let on = |s: Surface, more: usize| map.lie_near(back, d.far, d.turn, s, more);
+    let p = on(d.on, 14).or_else(|| on(Surface::Fairway, 14)).unwrap_or(map.pin + back * d.far);
+    (DVec3::new(p.x, map.height(p.x, p.y), p.y), map.surface(p.x, p.y))
 }
 
 /// Club, power and line for a ball that is to come down on a place that lies much lower. Real balls are hit in full.
@@ -161,6 +171,9 @@ impl Game {
             facts.pin = self.map.pin;
         }
         let mut play = HolePlay::new(facts);
+        if let Some(d) = c.drill(c.sheets[turn].balls.len()) {
+            (play.ball, play.lie) = lies(&self.map, &d);
+        }
         self.bout.aim(c, &mut play);
         self.plays[turn] = play;
     }
@@ -168,10 +181,10 @@ impl Game {
     /// The first ball of a game, on the ground as it was made.
     pub fn enter(&mut self, c: &Contest) {
         let turn = c.turn().unwrap_or(0);
-        if let Some(map) = ground(&self.map, c, turn) {
-            self.map = Arc::new(map);
+        if let Some(at) = mark(&self.map, c, turn) {
+            self.map = Arc::new(self.map.aimed(at));
         }
-        self.bout = Bout { next: Some(c.turn()), open: c.sport != Sport::Pin, ..default() };
+        self.bout = Bout { next: Some(c.turn()), open: c.sport != Sport::Pin && !c.sport.is_drill(), ..default() };
         (0..self.plays.len()).for_each(|i| self.tee_up(c, i));
     }
 
@@ -179,8 +192,11 @@ impl Game {
     pub fn foresee_game(&mut self, round: &Round) {
         let Some(mut c) = round.contest.clone() else { return };
         c.sheets[round.turn].balls.push(Try::default());
-        let lie = Surface::Tee;
-        self.after = Some(c.turn().map(|t| (t, lie, self.bag(t).club_for(self.plays[t].to_pin(), lie))));
+        self.after = Some(c.turn().map(|t| {
+            let next = c.drill(c.sheets[t].balls.len());
+            let (far, lie) = next.map_or((self.plays[t].to_pin(), Surface::Tee), |d| (d.far, d.on));
+            (t, lie, self.bag(t).club_for(far, lie))
+        }));
     }
 
     /// Time goes on for the boats, and for whoever shoots at them.
@@ -247,6 +263,14 @@ impl Game {
             Sport::Drive => Try { points: 0, metres: (!lost && c.lane().holds(end)).then(|| end.distance(l.before.xz())) },
             Sport::Pin if outcome == Outcome::Holed => Try { points: 0, metres: Some(0.0) },
             Sport::Pin => Try { points: 0, metres: (!lost).then(|| end.distance(self.map.pin)) },
+            Sport::Approach | Sport::Zone | Sport::Chips | Sport::Putts => {
+                let left = end.distance(self.map.pin);
+                match c.drill(c.sheets[turn].balls.len()) {
+                    _ if outcome == Outcome::Holed => Try { points: FULL, metres: Some(0.0) },
+                    Some(d) if !lost => Try { points: d.points(left), metres: Some(left) },
+                    _ => Try::default(),
+                }
+            }
         };
         let before = c.score(turn);
         c.sheets[turn].balls.push(ball);
@@ -257,6 +281,12 @@ impl Game {
             (Sport::Rings, 25, _) => Feeling::Pleased,
             (Sport::Rings, 0, _) => Feeling::Cross,
             (Sport::Rings | Sport::Boats, ..) => Feeling::Calm,
+            (s, points, _) if s.is_drill() => match points {
+                0 => Feeling::Cross,
+                80.. => Feeling::Thrilled,
+                50.. => Feeling::Pleased,
+                _ => Feeling::Calm,
+            },
             (_, _, None) => Feeling::Cross,
             _ if c.score(turn) == before => Feeling::Calm,
             _ if first && before.is_some() => Feeling::Thrilled,
@@ -302,12 +332,8 @@ impl Game {
 }
 
 fn ground_later(map: &Arc<HoleMap>, c: &Contest, turn: usize) -> Option<bevy::tasks::Task<Arc<HoleMap>>> {
-    let mid = matches!(c.sport, Sport::Rings).then(|| c.rings(c.sheets[turn].balls.len()).mid)?;
-    if map.pin.distance(mid) < 0.01 {
-        return None;
-    }
-    let map = map.clone();
-    Some(AsyncComputeTaskPool::get().spawn(async move { Arc::new(map.aimed(mid)) }))
+    let (map, at) = (map.clone(), mark(map, c, turn)?);
+    Some(AsyncComputeTaskPool::get().spawn(async move { Arc::new(map.aimed(at)) }))
 }
 
 /// It is over: whoever was never better has a new best mark.
@@ -425,6 +451,33 @@ mod tests {
         assert!(sum > 100.0, "the caddie knows the way: {sum}");
         assert!(c.sheets[0].best);
         assert_eq!(a.world().resource::<Profile>().games.of(Sport::Rings, Grade::Easy, false), Some(sum));
+    }
+
+    /// Each ball of a drill lies on what was asked for, as far from the flag as it should, and everybody can hit it there.
+    #[test]
+    fn the_balls_of_a_drill_lie_well() {
+        let land = land();
+        let (mut all, mut on) = (0, 0);
+        for sport in Sport::DRILLS {
+            for grade in Grade::ALL {
+                for seed in 0..6 {
+                    let c = Contest::new(sport, grade, &[false], seed, 5.0);
+                    for i in 0..10 {
+                        let d = c.drill(i).unwrap();
+                        let map = land.aimed(land.place_on(d.green, d.spot));
+                        assert_eq!(map.surface(map.pin.x, map.pin.y), Surface::Green, "{sport:?} {grade:?} {seed} {i}");
+                        let (at, lie) = lies(&map, &d);
+                        let far = at.xz().distance(map.pin);
+                        assert!((far - d.far).abs() < 14.5, "{sport:?} {grade:?} {seed} {i}: {far} for {}", d.far);
+                        assert!(!matches!(lie, Surface::Water | Surface::Path | Surface::Rock), "{lie:?}");
+                        assert!(!map.out_of_bounds(at.x, at.z) && (sport == Sport::Putts) == (lie == Surface::Green), "{lie:?}");
+                        all += 1;
+                        on += (lie == d.on) as usize;
+                    }
+                }
+            }
+        }
+        assert!(on * 20 > all * 19, "{on} of {all} on the ground they are meant for");
     }
 
     #[test]

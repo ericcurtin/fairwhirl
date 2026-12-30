@@ -35,23 +35,31 @@ pub enum Paint {
     Ring(Ring),
 }
 
+/// A flag is played at now, wherever it stands.
+pub fn flag_is_played(g: &Game, r: &Round) -> bool {
+    match &r.contest {
+        Some(c) => c.sport == Sport::Pin || c.sport.is_drill(),
+        None => matches!(g.target, Target::Flag(_) | Target::Place(_)),
+    }
+}
+
 /// What this round has painted for the next ball.
 pub fn on_the_grass(g: &Game, r: &Round) -> Option<Paint> {
     let Some(c) = &r.contest else {
         return match g.target {
             Target::Ring(ring) => Some(Paint::Ring(ring)),
             Target::Lane(l) => Some(Paint::Lane(l)),
-            Target::Flag(_) => None,
+            Target::Flag(_) | Target::Place(_) => None,
         };
     };
+    // The ball that has just come down lies in its own rings until the next one is up.
+    let n = c.sheets.get(r.turn)?.balls.len();
+    let ball = if g.stage == Stage::Rest { n.saturating_sub(1) } else { n }.min(9);
     match c.sport {
-        Sport::Rings => {
-            // The ball that has just come down lies in its own rings until the next one is up.
-            let n = c.sheets.get(r.turn)?.balls.len();
-            Some(Paint::Rings(c.rings(if g.stage == Stage::Rest { n.saturating_sub(1) } else { n }.min(9))))
-        }
+        Sport::Rings => Some(Paint::Rings(c.rings(ball))),
         Sport::Drive => Some(Paint::Lane(c.lane())),
-        Sport::Pin | Sport::Boats => None,
+        Sport::Pin | Sport::Boats | Sport::Putts => None,
+        Sport::Approach | Sport::Zone | Sport::Chips => Some(Paint::Rings(c.drill(ball)?.rings(g.map.pin))),
     }
 }
 
@@ -192,7 +200,7 @@ fn paint(
     round: Option<Res<Round>>,
     mut q: Query<(&Mesh3d, &mut Visibility), With<Painted>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut made: Local<Option<Paint>>,
+    mut made: Local<Option<(Paint, DVec2)>>,
 ) {
     let Ok((mesh, mut vis)) = q.single_mut() else { return };
     let what = game.as_ref().zip(round.as_ref()).filter(|(g, _)| g.stage != Stage::Loading);
@@ -201,13 +209,22 @@ fn paint(
         return;
     };
     vis.set_if_neq(Visibility::Visible);
-    // There is one range, and everybody tees off from the same place: only another target makes it anew.
-    if *made == Some(what) {
+    // Everybody tees off from the same place, but the balls of a drill lie anywhere.
+    let play = g.play(turn);
+    let drill = round.is_some_and(|r| r.contest.as_ref().is_some_and(|c| c.sport.is_drill()));
+    let from = if drill && g.stage != Stage::Aim {
+        made.map_or(play.ball.xz(), |m| m.1)
+    } else if drill {
+        play.ball.xz()
+    } else {
+        play.facts.tee.xz()
+    };
+    if *made == Some((what, from)) {
         return;
     }
     let Some(mut m) = meshes.get_mut(&mesh.0) else { return };
-    *made = Some(what);
-    draw(&g.map, what, g.play(turn).facts.tee.xz()).fill(&mut m);
+    *made = Some((what, from));
+    draw(&g.map, what, from).fill(&mut m);
 }
 
 /// The kinds of boats, each with its share of its size: the small ones are easier to see so.

@@ -149,6 +149,9 @@ pub enum Tap {
     Tee,
     /// To the range.
     Range,
+    /// To the green beside it, to chip and putt, and which place to practise is chosen.
+    Green,
+    Place(usize),
     /// One of the games there, how hard it is, and off it goes.
     Sport(usize),
     Grade(usize),
@@ -278,10 +281,13 @@ pub struct Desk {
     pub length: usize,
     /// The holes picked one by one, in the order of the course.
     pub picked: Vec<usize>,
-    /// The game on the range, and whether players are chosen for one.
+    /// The game on the range.
     pub sport: Sport,
     pub grade: Grade,
-    pub game: bool,
+    /// Where to practise: the range, the green beside it, and after them the drills.
+    pub place: usize,
+    /// The page of the games or drills, while players are chosen for one.
+    pub game: Option<Screen>,
     /// The new player a short and easy first round was chosen for.
     pub eased: Option<u64>,
     pub mode: Mode,
@@ -391,6 +397,10 @@ impl Desk {
     }
 
     /// Drops seats of people who are gone, and never leaves the line-up empty.
+    /// The drill that is chosen as the place to practise.
+    pub fn drill(&self) -> Option<Sport> {
+        Sport::DRILLS.get(self.place.checked_sub(games::PLACES.len())?).copied()
+    }
     fn tidy(&mut self, me: &Profile, crew: &Roster, last: &[u64]) {
         let there = |id: u64| crew.find(me, id).filter(|p| p.gone.is_none() && (p.guest || !p.name.is_empty()));
         if self.line.is_empty() && last.contains(&me.id) {
@@ -467,7 +477,8 @@ impl Default for Desk {
             picked: vec![],
             sport: default(),
             grade: default(),
-            game: false,
+            place: 0,
+            game: None,
             eased: None,
             mode: Mode::Stroke,
             line: vec![],
@@ -1013,14 +1024,15 @@ fn pages(
     (round, versions, left, shop): (Option<Res<Round>>, Res<News>, Res<Unfinished>, Res<Shop>),
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
-    mut last: Local<(Option<Screen>, [bool; 4], u8, Option<i32>)>,
+    mut last: Local<(Option<Screen>, [bool; 4], u8, Option<(i32, i32, fairwhirl_core::Surface)>)>,
 ) {
     let s = *screen.get();
     let paused = s == Screen::Play && hud.paused;
     let news = last.0 != Some(s) || last.1 != [paused, hud.help, hud.balls, hud.clubs];
     let live = matches!(s, Screen::Sensor) && monitor.is_changed();
-    // The ball on the tee can be moved from here.
-    let aside = hud.teeing.filter(|_| paused).map(|m| (m * 10.0) as i32);
+    // The ball can be moved from here, on the tee or anywhere.
+    let aside = (paused && (hud.teeing.is_some() || hud.puts))
+        .then(|| ((hud.teeing.unwrap_or(0.0) * 10.0) as i32, (hud.to_pin * 10.0) as i32, hud.lie));
     let round_new = paused && (round.as_ref().is_some_and(|r| r.is_changed()) || last.3 != aside);
     if !(news
         || t.is_changed()
@@ -1071,6 +1083,7 @@ fn pages(
         Screen::Shelf => shelf::shelf,
         Screen::Rules => rules::rules,
         Screen::Games => games::games,
+        Screen::Drills => games::drills,
         Screen::Results => course::results,
         Screen::Progress => progress::progress,
         Screen::Settings => menus::settings,
@@ -1155,9 +1168,9 @@ fn serve(
                     desk.golfer = home(&me.golfer);
                 }
                 // Players are chosen for a game only on the way from its page.
-                desk.game = s == Screen::Games
-                    || desk.game && !matches!(s, Screen::Home | Screen::Courses) && *screen.get() != Screen::Home;
-                if matches!(s, Screen::Who | Screen::Courses | Screen::Games) {
+                let stays = !matches!(s, Screen::Home | Screen::Courses) && *screen.get() != Screen::Home;
+                desk.game = if matches!(s, Screen::Games | Screen::Drills) { Some(s) } else { desk.game.filter(|_| stays) };
+                if matches!(s, Screen::Who | Screen::Courses | Screen::Games | Screen::Drills) {
                     desk.tidy(&me, &crew, &line.0);
                     ease(&mut desk, &mut me);
                 }
@@ -1181,8 +1194,8 @@ fn serve(
                     Screen::Home => go(Screen::Title),
                     Screen::Title | Screen::Loading | Screen::Play => {}
                     Screen::Courses => go(Screen::Who),
-                    Screen::Who if desk.game => go(Screen::Games),
-                    Screen::Settings if desk.from == Screen::Games => go(Screen::Games),
+                    Screen::Who if desk.game.is_some() => go(desk.game.unwrap_or_default()),
+                    Screen::Settings if matches!(desk.from, Screen::Games | Screen::Drills) => go(desk.from),
                     Screen::Shelf if desk.doubt.is_some() => desk.doubt = None,
                     Screen::Shelf | Screen::Rules => go(Screen::Courses),
                     Screen::Name if me.name.is_empty() => go(Screen::Title),
@@ -1531,7 +1544,7 @@ fn serve(
                 });
                 go(Screen::Play);
             }
-            Tap::Range | Tap::Fit => {
+            Tap::Range | Tap::Fit | Tap::Green => {
                 sound = "ui_go";
                 commands.insert_resource(Plan {
                     course: RANGE_AT,
@@ -1539,7 +1552,12 @@ fn serve(
                     mode: Mode::Range,
                     players: vec![Seat { who: me.id, golfer: me.golfer.clone() }],
                     seed: me.rounds.wrapping_mul(7919) ^ crate::app::today() as u64,
-                    field: me.settings.field,
+                    // The last of its greens has the most room round it.
+                    field: match tap {
+                        Tap::Green => Field { flag: 6, goal: Goal::Flag, ..me.settings.field },
+                        _ => me.settings.field,
+                    },
+                    chip: tap == Tap::Green,
                     fit: tap == Tap::Fit,
                     ..default()
                 });
@@ -1547,7 +1565,11 @@ fn serve(
             }
             Tap::Sport(i) => {
                 sound = "ui_move";
-                desk.sport = Sport::ALL[i.min(3)];
+                desk.sport = Sport::GAMES[i.min(3)];
+            }
+            Tap::Place(i) => {
+                sound = "ui_move";
+                desk.place = i;
             }
             Tap::Grade(i) => {
                 sound = "ui_move";
@@ -1557,7 +1579,8 @@ fn serve(
                 sound = "ui_go";
                 desk.tidy(&me, &crew, &line.0);
                 line.0 = desk.line.iter().map(|s| s.who).collect();
-                let flag = if desk.sport == Sport::Pin { desk.grade.flag().0 } else { 6 };
+                let sport = if *screen.get() == Screen::Drills { desk.drill() } else { None }.unwrap_or(desk.sport);
+                let flag = if sport == Sport::Pin { desk.grade.flag().0 } else { 6 };
                 commands.insert_resource(Plan {
                     course: RANGE_AT,
                     holes: 1,
@@ -1567,7 +1590,7 @@ fn serve(
                     house: House { bare: me.settings.house.bare, ..default() },
                     // Nobody wins by a gust.
                     field: Field { wind: 0.0, flag, goal: Goal::Flag, ..me.settings.field },
-                    contest: Some((desk.sport, desk.grade)),
+                    contest: Some((sport, desk.grade)),
                     ..default()
                 });
                 go(Screen::Play);

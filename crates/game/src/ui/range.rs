@@ -27,7 +27,7 @@ const SHOWN: [Value; 7] =
 
 /// The balls of this hole with their places, the newest first, those taken out as well.
 pub fn listed(r: &Round, of: Option<Club>) -> impl Iterator<Item = (usize, &Struck)> + Clone {
-    r.shots.iter().enumerate().rev().filter(move |(_, s)| s.hole == r.hole && of.is_none_or(|c| s.shot.club == c))
+    r.shots.iter().enumerate().rev().filter(move |(_, s)| s.hole == r.hole && !s.off && of.is_none_or(|c| s.shot.club == c))
 }
 
 /// This club, if there are balls with it.
@@ -233,7 +233,7 @@ mod tests {
             measured: None,
             all,
         };
-        Struck { shot, hole: 0, path: vec![], out: false, at: None, gone: None, aimed: None }
+        Struck { shot, hole: 0, path: vec![], out: false, at: None, gone: None, aimed: None, off: false }
     }
 
     #[test]

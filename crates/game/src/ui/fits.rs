@@ -5,12 +5,16 @@ use super::*;
 use crate::{
     app::{Field, Here, HoleEnd, LastShot, Player},
     party::{self, Cheer},
-    play::Moment,
+    play::{
+        Moment,
+        put::{Put, Then},
+    },
     turn::OPEN,
 };
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget},
     log::LogPlugin,
+    math::DVec2,
     render::{RenderPlugin, render_resource::TextureFormat, settings::WgpuSettings},
     text::LineHeight,
     time::TimeUpdateStrategy,
@@ -117,7 +121,16 @@ pub fn struck(club: Club, i: usize) -> crate::app::Struck {
         all: default(),
     };
     let to = Vec3::new(104.0 + i as f32, 0.0, -255.0);
-    crate::app::Struck { shot: last, hole: 0, path: vec![Vec3::ZERO, to], out: false, at: None, gone: None, aimed: None }
+    crate::app::Struck {
+        shot: last,
+        hole: 0,
+        path: vec![Vec3::ZERO, to],
+        out: false,
+        at: None,
+        gone: None,
+        aimed: None,
+        off: false,
+    }
 }
 
 /// How everybody in the round sees real shots.
@@ -184,6 +197,7 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
         log: default(),
         fitting: None,
         contest: None,
+        put: default(),
         ended: None,
         agreed: false,
         plan,
@@ -197,7 +211,7 @@ fn contest(app: &mut App, sport: Sport, players: usize, sensor: bool) {
     let mut c = Contest::new(sport, Grade::Medium, &vec![sensor; players], 5, 5.0);
     for (i, s) in c.sheets.iter_mut().enumerate() {
         let metres = matches!(sport, Sport::Drive | Sport::Pin).then_some(188.0 + i as f64);
-        s.balls = vec![Try { points: if sport == Sport::Rings { 50 } else { 3 }, metres }; 4];
+        s.balls = vec![Try { points: if sport == Sport::Rings || sport.is_drill() { 50 } else { 3 }, metres }; 4];
         (s.helped, s.best) = (i % 2 == 1, i % 2 == 0);
     }
     app.world_mut().resource_mut::<Round>().contest = Some(c);
@@ -404,6 +418,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         (Shelf, 1),
         (Rules, 1),
         (Games, 1),
+        (Drills, 1),
         (Results, 1),
         (Progress, 4),
         (Settings, 5),
@@ -582,8 +597,18 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         // All clubs on the whole field from above.
         let on = |i: usize| logical * Vec2::new(0.5, 0.2 + 0.04 * i as f32);
         let patches = (0..14).map(|i| (Club::ALL[i], on(i), if i % 2 == 0 { 1.0 } else { -1.0 }, 210.0)).collect();
-        app.insert_resource(Hud { above: true, patches, ..hud(Stage::Aim, logical, false, sensor) });
+        app.insert_resource(Hud { above: true, puts: true, patches, ..hud(Stage::Aim, logical, false, sensor) });
         outside(&mut app, size, &format!("range, from above, monitor {sensor}"), &mut bad);
+        // Ball and flag where somebody put them.
+        let was = app.world().resource::<Round>().put;
+        app.world_mut().resource_mut::<Round>().put =
+            Put { ball: Some(DVec2::ONE), flag: Some(DVec2::ZERO), then: Then::Chance, ..was };
+        for (near, paused) in [(None, false), (Some(123.4), false), (None, true)] {
+            app.world_mut().resource_mut::<Round>().near = near;
+            app.insert_resource(Hud { above: !paused, puts: true, paused, ..hud(Stage::Aim, logical, false, sensor) });
+            outside(&mut app, size, &format!("range, ball put, {near:?}, paused {paused}, monitor {sensor}"), &mut bad);
+        }
+        app.world_mut().resource_mut::<Round>().put = was;
         app.insert_resource(hud(Stage::Aim, logical, false, sensor));
         // The clubs one after the other, before the first ball and after some.
         for from in [20, 40] {
@@ -609,7 +634,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         app.world_mut().resource_mut::<Desk>().saved.clear();
     }
     for (sport, players, sensor) in
-        Sport::ALL.into_iter().flat_map(|s| [(s, 1, false), (s, 1, true), (s, 4, false), (s, 4, true)])
+        Sport::GAMES.into_iter().chain(Sport::DRILLS).flat_map(|s| [(s, 1, false), (s, 1, true), (s, 4, false), (s, 4, true)])
     {
         contest(&mut app, sport, players, sensor);
         for stage in [Stage::Aim, Stage::Flight, Stage::Rest] {
@@ -1332,7 +1357,9 @@ fn the_middle_is_free_for_a_real_ball() {
                     (0..6).for_each(|_| app.update());
                     bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} {stage:?} on the range: {c}")));
                 }
-                for (sport, stage) in Sport::ALL.into_iter().flat_map(|s| [(s, Stage::Aim), (s, Stage::Rest)]) {
+                for (sport, stage) in
+                    Sport::GAMES.into_iter().chain(Sport::DRILLS).flat_map(|s| [(s, Stage::Aim), (s, Stage::Rest)])
+                {
                     contest(&mut app, sport, 4, true);
                     sees(&mut app, SensorView::Eyes);
                     let mut h =
@@ -1376,7 +1403,7 @@ fn the_word_in_a_game_is_not_on_the_score() {
         if x < y && !crate::turn::OPEN {
             continue;
         }
-        for (sport, players) in Sport::ALL.into_iter().flat_map(|s| [(s, 1), (s, 4)]) {
+        for (sport, players) in Sport::GAMES.into_iter().chain(Sport::DRILLS).flat_map(|s| [(s, 1), (s, 4)]) {
             let mut app = phone(size, scale, default());
             go(&mut app, Screen::Play);
             contest(&mut app, sport, players, false);

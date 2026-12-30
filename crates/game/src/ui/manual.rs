@@ -168,17 +168,23 @@ fn the_games_and_the_help_in_the_manual_are_those_of_the_game() {
         games::{Grade, POINTS, Sport, TIME},
         help::{Curve, PULLED, Power},
     };
-    assert_eq!(names("\n## Games on the range")[1..5], Sport::ALL.map(Sport::label));
+    assert_eq!(names("\n## Games on the range")[1..5], Sport::GAMES.map(Sport::label));
+    assert_eq!(names("\n**The drills**")[1..5], Sport::DRILLS.map(Sport::label));
     let row = |name: &str, f: &dyn Fn(Grade) -> String| {
         let [a, b, c] = Grade::ALL.map(f);
         format!("| {name} | {a} | {b} | {c} |")
     };
     let five = |m: f64| (m / YARD / 5.0).round() * 5.0;
+    let yards = |(near, far): (f64, f64)| format!("{} to {} yd", five(near), five(far));
     let want = [
         row("", &|g| g.label().into()),
         row("Rings", &|g| format!("{} to {} yd", five(g.rings().0), five(g.rings().1))),
         row("Flag", &|g| format!("{} yd", g.flag().1)),
         row("Fairway", &|g| format!("{:.0} yd wide", g.lane() / YARD)),
+        row("Approach", &|g| yards(g.way(Sport::Approach))),
+        row("Zone", &|g| yards(g.way(Sport::Zone))),
+        row("Points, chips", &|g| format!("within {} m", g.reach(Sport::Chips, 0.0))),
+        row("Points, putts", &|g| format!("within {} m", g.reach(Sport::Putts, 0.0))),
     ];
     let lost = missing(want.map(|w| w.replace("|  |", "| |")));
     assert!(lost.is_empty(), "docs/manual.md does not have:\n{lost}");

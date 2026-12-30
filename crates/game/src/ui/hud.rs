@@ -11,7 +11,7 @@ use super::{
 use crate::{
     app::{Act, Book, CREW, FIT, Hud, MeterSide, Mode, Monitor, Profile, Round, Scheme, Screen, SensorKind, Stage},
     insets::Insets,
-    play::{Feeling, Moment},
+    play::{Feeling, Moment, put},
     roster::Roster,
 };
 use bevy::prelude::{State, *};
@@ -224,6 +224,7 @@ fn aim_words(s: &See) -> String {
         },
         Sport::Pin => format!("Flag at {}", s.far(c.grade.flag().1 as f64 * YARD)),
         Sport::Drive => format!("Fairway of {}", s.far(c.lane().wide)),
+        _ => to_flag(s),
     }
 }
 
@@ -672,6 +673,17 @@ fn on_range(s: &See) -> bool {
     s.r.plan.course == RANGE_AT
 }
 
+/// How far the flag is, on the green as for a putt.
+fn to_flag(s: &See) -> String {
+    let far = if s.h.lie == Surface::Green { s.u().putt(s.h.to_pin) } else { s.far(s.h.to_pin) };
+    format!("Flag at {far}")
+}
+
+/// A flag is played at, and nothing painted.
+fn at_flag(s: &See) -> bool {
+    matches!(s.h.target, Target::Flag(_) | Target::Place(_))
+}
+
 fn corner(p: &mut Kids, t: &Theme, round: &Round) {
     // Which flag of the range, for a finger or a mouse. Keys and controllers have their own.
     let sport = round.contest.as_ref().map(|c| c.sport);
@@ -707,17 +719,15 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         ))
         .with_children(|p| {
             // On the range the number of the flag, or a sign for what is painted there.
-            let sign: fn(&See) -> bool = |s| on_range(s) && s.r.contest.is_none() && !matches!(s.h.target, Target::Flag(_));
+            let sign: fn(&See) -> bool = |s| on_range(s) && s.r.contest.is_none() && !at_flag(s);
             p.spawn((row(0.0), When(sign))).with_children(|p| _ = icon(p, t, Icon::Target, 40.0, Color::WHITE));
             live(p, t, 34.0, Face::Slant, Color::WHITE, |s| match on_range(s) {
                 true if s.r.contest.is_some() => match game(s) {
                     Some(c) if c.sport == Sport::Boats => c.score(s.r.turn).unwrap_or(0.0).to_string(),
                     _ => (nth(s) + 1).to_string(),
                 },
-                true => match s.h.target {
-                    Target::Flag(_) => (s.r.plan.field.flag + 1).to_string(),
-                    _ => String::new(),
-                },
+                true if at_flag(s) => (s.r.plan.field.flag + 1).to_string(),
+                true => String::new(),
                 _ => s.h.hole.to_string(),
             });
         });
@@ -726,12 +736,12 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
             let size = if flags || sport.is_some() { LEAD * (1.1 / t.text).min(1.0) } else { LEAD };
             live(p, t, size, Face::Heavy, Color::WHITE, |s| match on_range(s) {
                 true if s.r.contest.is_some() => aim_words(s),
-                true if !matches!(s.h.target, Target::Flag(_)) => match s.h.target {
+                true if !at_flag(s) => match s.h.target {
                     Target::Lane(l) => format!("Fairway of {}", s.far(l.wide)),
                     Target::Ring(r) => format!("Ring at {}", s.far(r.mid.length())),
-                    Target::Flag(_) => String::new(),
+                    _ => String::new(),
                 },
-                true if s.h.stage == Stage::Aim => format!("Flag at {}", s.far(s.h.to_pin)),
+                true if s.h.stage == Stage::Aim => to_flag(s),
                 true => s.h.hole_name.clone(),
                 _ => format!("Par {}  \u{b7}  {}", s.h.par, s.far(s.h.length)),
             });
@@ -745,8 +755,14 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
                         None => format!("{}, boats sunk", c.grade.label()),
                     };
                 }
-                if !matches!(s.h.target, Target::Flag(_)) {
+                if !at_flag(s) {
                     return painted(s);
+                }
+                if s.r.put.ball.is_some() || s.r.put.flag.is_some() || s.r.plan.chip {
+                    return match s.r.near {
+                        Some(d) => format!("{} off", s.u().putt(d as f64)),
+                        _ => "Ball and flag where you like".into(),
+                    };
                 }
                 let best = s.me.flags[s.real() as usize].get(s.r.plan.field.flag).copied().flatten();
                 match (s.r.near, best) {
@@ -909,6 +925,14 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
             s.aiming() && s.h.putting && s.h.previews > 0 && !s.real() && !s.h.alone
         });
         one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green && !s.h.alone);
+        // From above, with the mark where one of them is to go.
+        // A phone held sideways has no height left for one below the other.
+        let two = if t.small && !t.tall { row(8.0) } else { Node { align_items: AlignItems::End, ..col(10.0) } };
+        p.spawn((two, When(|s| s.h.puts && s.h.above))).with_children(|p| {
+            for (label, what) in [("Ball here", put::Place::Ball), ("Flag here", put::Place::Flag)] {
+                button(p, t, Style::Light, None, label, Tap::Act(Act::Put(what)));
+            }
+        });
         if !t.tall {
             // Seen from far away the numbers are there, and it goes to the other side.
             p.spawn((row(0.0), When(|s| !s.r.bare()))).with_children(|p| drops(p, t, Stage::Aim));
@@ -2982,14 +3006,15 @@ fn worth(r: &Round, me: &Profile) -> Option<(String, u32)> {
     let (ball, u) = (c.sheets[r.turn].balls.last()?, me.settings.units);
     let bad = 0xFFB4AD;
     Some(match (c.sport, ball.points, ball.metres) {
-        (Sport::Rings, 0, _) => ("No points".into(), bad),
-        (Sport::Rings, n, _) => (format!("{n} points!"), if n == POINTS[0] { SUN } else { WHITE }),
         (Sport::Boats, 0, _) => ("Missed".into(), bad),
         (Sport::Boats, ..) => ("Sunk!".into(), SUN),
         (Sport::Drive, _, Some(d)) => (format!("{:.0} {}", u.distance(d), u.short()), WHITE),
         (Sport::Drive, ..) => ("Off the fairway".into(), bad),
         (Sport::Pin, _, Some(d)) if d > 0.0 => (format!("{} away", u.putt(d)), WHITE),
         (Sport::Pin, ..) => return None,
+        (_, 0, _) => ("No points".into(), bad),
+        (_, 1, _) => ("1 point!".into(), WHITE),
+        (s, n, _) => (format!("{n} points!"), if n >= if s.is_drill() { 80 } else { POINTS[0] } { SUN } else { WHITE }),
     })
 }
 

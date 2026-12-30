@@ -469,7 +469,7 @@ fn ways(p: &mut Kids, c: &Ctx, high: f32) {
         } else {
             item(p, Icon::Lesson, if c.me.taught { "Lesson" } else { "Learn" }, Tap::Lesson);
         }
-        item(p, Icon::Swing, "Practice", Tap::Range);
+        item(p, Icon::Swing, "Practice", Tap::Go(Screen::Drills));
     });
     p.spawn(row(gap)).with_children(|p| {
         item(p, Icon::Target, "Games", Tap::Go(Screen::Games));

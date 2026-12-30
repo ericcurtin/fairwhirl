@@ -38,6 +38,8 @@ pub enum Target {
     Flag(usize),
     Ring(Ring),
     Lane(Lane),
+    /// A flag that somebody has moved.
+    Place(DVec2),
 }
 
 impl Default for Target {
@@ -57,7 +59,7 @@ impl Target {
     /// Whether a ball was good, from where it came down and where it stopped. A flag has no edge.
     pub fn holds(&self, land: DVec2, end: DVec2) -> Option<bool> {
         match self {
-            Target::Flag(_) => None,
+            Target::Flag(_) | Target::Place(_) => None,
             Target::Ring(r) => Some(r.off(land, end) <= r.radius),
             Target::Lane(l) => Some(l.holds(end)),
         }

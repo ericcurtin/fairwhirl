@@ -280,6 +280,10 @@ fn ready(g: Option<&Game>, r: &Round) -> (bool, Club, bool) {
     let over = (r.contest.is_none() && more(g.booked[0].is_none() as usize), Club::Driver, false);
     match g.stage {
         Stage::Aim => at(r.turn, g.play(r.turn).lie, g.club),
+        Stage::Rest if r.loose() => {
+            let (lie, club) = g.next_free(r, g.play(r.turn));
+            at(r.turn, lie, club)
+        }
         Stage::Rest | Stage::Replay | Stage::Flyover if g.over.is_none() => match g.up_next() {
             Some(t) => at(t, g.play(t).lie, g.first_club(t)),
             None => over,
