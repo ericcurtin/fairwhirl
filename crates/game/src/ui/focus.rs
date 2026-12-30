@@ -427,7 +427,8 @@ pub fn nav(
     }
     // Straight to the main button.
     let main = items.iter().find(|x| x.main());
-    let quick = [Screen::Title, Screen::Home, Screen::Who, Screen::Courses, Screen::Name, Screen::Golfers, Screen::Results];
+    use Screen::{Courses, Games, Golfers, Home, Name, Results, Title, Who};
+    let quick = [Title, Home, Who, Courses, Games, Name, Golfers, Results];
     if pads.just(B::Start)
         && quick.contains(&s)
         && let Some(x) = main

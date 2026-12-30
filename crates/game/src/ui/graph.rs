@@ -218,7 +218,7 @@ fn of_clubs(p: &Page) -> bool {
 
 fn all_pages() -> Vec<Page> {
     use Screen::*;
-    let one = [Title, Home, Golfers, Who, Name, Players, Courses, Shelf, Rules, Results, Sensor].map(|s| Page::Tab(s, 0));
+    let one = [Title, Home, Golfers, Who, Name, Players, Courses, Shelf, Rules, Games, Results, Sensor].map(|s| Page::Tab(s, 0));
     let tabs = (0..4).map(|t| Page::Tab(Progress, t)).chain((0..5).map(|t| Page::Tab(Settings, t)));
     let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over, Page::Left, Page::Balls]);
     let clubs = bag::Picture::ALL.map(Page::Clubs);
@@ -965,6 +965,7 @@ fn the_back_of_a_phone() {
         (Screen::Progress, Screen::Home),
         (Screen::Sensor, Screen::Home),
         (Screen::Who, Screen::Home),
+        (Screen::Games, Screen::Home),
         (Screen::Courses, Screen::Who),
         (Screen::Home, Screen::Title),
     ] {
@@ -1889,4 +1890,65 @@ fn a_match_that_is_decided_early() {
         let r = app.world().resource::<Round>();
         assert_eq!((r.players.len(), card(&app), r.plan.duel, r.ended.is_some()), (1, played, false, true));
     }
+}
+
+/// From the first page to each of the four games, through all of their balls to the card, and once more.
+#[test]
+fn the_games_of_the_range_with_a_controller() {
+    use fairwhirl_core::games::{Grade, Sport};
+    let mut app = table(UVec2::new(1280, 720));
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .add_systems(PostUpdate, land);
+    crate::play::round(&mut app);
+    app.insert_resource(Roster::default());
+    app.insert_resource(Profile { id: 5, name: "Zoe".into(), taught: true, ..default() });
+    app.world_mut().remove_resource::<Round>();
+    let at = |app: &App| *app.world().resource::<State<Screen>>().get();
+    go(&mut app, Screen::Home);
+    app.update();
+    order(&mut app, "go Games");
+    for sport in Sport::ALL {
+        assert_eq!(at(&app), Screen::Games);
+        order(&mut app, &format!("go {}", sport.label()));
+        order(&mut app, "go Medium");
+        order(&mut app, "start");
+        assert_eq!(at(&app), Screen::Play);
+        let mut seeds = vec![];
+        for again in [false, true] {
+            order(&mut app, "play");
+            let mut frames = 0;
+            while at(&app) != Screen::Results {
+                app.update();
+                frames += 1;
+                let hud = app.world().resource::<Hud>();
+                assert!(frames < 60_000, "{sport:?} still at {:?}", hud.stage);
+            }
+            order(&mut app, "play off");
+            let c = app.world().resource::<Round>().contest.clone().unwrap();
+            println!("{sport:?}: {:?} with {} balls, {frames} frames", c.score(0), c.sheets[0].balls.len());
+            assert_eq!((c.sport, c.grade), (sport, Grade::Medium));
+            assert!(c.score(0).is_some_and(|s| s > 0.0 || sport == Sport::Pin), "{sport:?}: {:?}", c.sheets[0]);
+            seeds.push(c.seed);
+            if !again {
+                // A press right after the last ball does nothing yet.
+                (0..70).for_each(|_| app.update());
+                order(&mut app, "start");
+                assert_eq!(at(&app), Screen::Play);
+            }
+        }
+        assert_ne!(seeds[0], seeds[1], "the same rings again");
+        assert!(app.world().resource::<Profile>().games.of(sport, Grade::Medium, false).is_some());
+        order(&mut app, "go Games");
+    }
+    let me = app.world().resource::<Profile>();
+    assert!(me.progress.courses.is_empty() && me.history.is_empty(), "a game is no round");
+    // Players are chosen on the page for it, and it leads back.
+    app.world_mut().write_message(Tapped(Tap::Go(Screen::Who)));
+    (0..3).for_each(|_| app.update());
+    order(&mut app, "start");
+    assert_eq!(at(&app), Screen::Games);
+    order(&mut app, "east");
+    assert_eq!(at(&app), Screen::Home);
 }

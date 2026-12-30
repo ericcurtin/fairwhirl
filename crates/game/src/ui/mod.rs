@@ -8,6 +8,7 @@ pub mod draw;
 pub mod fits;
 pub mod focus;
 pub mod gallery;
+mod games;
 #[cfg(test)]
 mod graph;
 pub mod hints;
@@ -30,7 +31,7 @@ use crate::display::PHONE;
 use crate::world::mips::blocks;
 use crate::{
     app::{
-        Act, Book, CREW, Colours, Hud, LIGHTS, MeterSide, Mode, Monitor, Plan, Play, Profile, Round, Scheme, Screen, Seat,
+        Act, Book, CREW, Colours, Field, Hud, LIGHTS, MeterSide, Mode, Monitor, Plan, Play, Profile, Round, Scheme, Screen, Seat,
         SensorKind, SensorView, Short, Stage, Toast, ToastKind, Updates,
     },
     camera::Front,
@@ -67,6 +68,8 @@ use fairwhirl_content::course::{Hole, RANGE_AT};
 use fairwhirl_core::{
     Value,
     bests::Size,
+    games::{Grade, Sport},
+    help::{Curve, Power},
     house::{Again, Blow, CLOCKS, Circle, Flag, House, Soil, Turns},
     names,
     round::{GIMMES, Limit, ONES, PuttRule, Putting, TWOS, Tees},
@@ -145,6 +148,10 @@ pub enum Tap {
     Tee,
     /// To the range.
     Range,
+    /// One of the games there, how hard it is, and off it goes.
+    Sport(usize),
+    Grade(usize),
+    Contest,
     /// The round that was not over, or no more of it.
     CarryOn,
     LeaveIt,
@@ -238,6 +245,10 @@ pub enum Opt {
     Two,
     Chip,
     Aims,
+    HelpCurve,
+    HelpPower,
+    HelpPutts,
+    HelpLies,
     /// All rules as they come out of the box.
     Usual,
 }
@@ -262,6 +273,10 @@ pub struct Desk {
     pub length: usize,
     /// The holes picked one by one, in the order of the course.
     pub picked: Vec<usize>,
+    /// The game on the range, and whether players are chosen for one.
+    pub sport: Sport,
+    pub grade: Grade,
+    pub game: bool,
     /// The new player a short and easy first round was chosen for.
     pub eased: Option<u64>,
     pub mode: Mode,
@@ -445,6 +460,9 @@ impl Default for Desk {
             hole: 0,
             length: 0,
             picked: vec![],
+            sport: default(),
+            grade: default(),
+            game: false,
             eased: None,
             mode: Mode::Stroke,
             line: vec![],
@@ -1047,6 +1065,7 @@ fn pages(
         Screen::Courses => course::courses,
         Screen::Shelf => shelf::shelf,
         Screen::Rules => rules::rules,
+        Screen::Games => games::games,
         Screen::Results => course::results,
         Screen::Progress => progress::progress,
         Screen::Settings => menus::settings,
@@ -1130,7 +1149,10 @@ fn serve(
                 if s == Screen::Golfers {
                     desk.golfer = home(&me.golfer);
                 }
-                if matches!(s, Screen::Who | Screen::Courses) {
+                // Players are chosen for a game only on the way from its page.
+                desk.game = s == Screen::Games
+                    || desk.game && !matches!(s, Screen::Home | Screen::Courses) && *screen.get() != Screen::Home;
+                if matches!(s, Screen::Who | Screen::Courses | Screen::Games) {
                     desk.tidy(&me, &crew, &line.0);
                     ease(&mut desk, &mut me);
                 }
@@ -1154,6 +1176,8 @@ fn serve(
                     Screen::Home => go(Screen::Title),
                     Screen::Title | Screen::Loading | Screen::Play => {}
                     Screen::Courses => go(Screen::Who),
+                    Screen::Who if desk.game => go(Screen::Games),
+                    Screen::Settings if desk.from == Screen::Games => go(Screen::Games),
                     Screen::Shelf if desk.doubt.is_some() => desk.doubt = None,
                     Screen::Shelf | Screen::Rules => go(Screen::Courses),
                     Screen::Name if me.name.is_empty() => go(Screen::Title),
@@ -1516,6 +1540,33 @@ fn serve(
                 });
                 go(Screen::Play);
             }
+            Tap::Sport(i) => {
+                sound = "ui_move";
+                desk.sport = Sport::ALL[i.min(3)];
+            }
+            Tap::Grade(i) => {
+                sound = "ui_move";
+                desk.grade = Grade::ALL[i.min(2)];
+            }
+            Tap::Contest => {
+                sound = "ui_go";
+                desk.tidy(&me, &crew, &line.0);
+                line.0 = desk.line.iter().map(|s| s.who).collect();
+                let flag = if desk.sport == Sport::Pin { desk.grade.flag().0 } else { 6 };
+                commands.insert_resource(Plan {
+                    course: RANGE_AT,
+                    holes: 1,
+                    mode: Mode::Range,
+                    players: desk.line.clone(),
+                    seed: fresh(&time),
+                    house: House { bare: me.settings.house.bare, ..default() },
+                    // Nobody wins by a gust.
+                    field: Field { wind: 0.0, flag, ..me.settings.field },
+                    contest: Some((desk.sport, desk.grade)),
+                    ..default()
+                });
+                go(Screen::Play);
+            }
             Tap::CarryOn => {
                 sound = "ui_go";
                 if let Some(k) = left.open().cloned()
@@ -1551,7 +1602,9 @@ fn serve(
             Tap::Again => {
                 sound = "ui_go";
                 if let Some(r) = &round {
-                    commands.insert_resource(Plan { seed: me.rounds.wrapping_mul(7919) ^ 0x51, ..rival::again(r, &me) });
+                    // Games are not counted, and the rings lie somewhere else each time.
+                    let seed = if r.contest.is_some() { fresh(&time) } else { me.rounds.wrapping_mul(7919) ^ 0x51 };
+                    commands.insert_resource(Plan { seed, ..rival::again(r, &me) });
                     go(Screen::Play);
                 }
             }
@@ -1619,6 +1672,11 @@ fn serve(
         }
         sounds.write(Play(sound));
     }
+}
+
+/// Another number for each game, today and tomorrow.
+fn fresh(time: &Time<Real>) -> u64 {
+    time.elapsed().as_nanos() as u64 ^ (crate::app::today() as u64).wrapping_mul(0x9E37_79B9)
 }
 
 fn set(me: &mut Profile, o: Opt, by: i32) {
@@ -1695,6 +1753,13 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::Two => s.rule.two = Some(nudge(&TWOS, s.rule.two(), by)),
         Opt::Chip => s.rule.chip = !s.rule.chip,
         Opt::Aims => s.aims = !s.aims,
+        Opt::HelpCurve => s.help.curve = step(&Curve::ALL, s.help.curve, by),
+        Opt::HelpPower => s.help.power = step(&Power::ALL, s.help.power, by),
+        Opt::HelpPutts => s.help.putts = !s.help.putts,
+        Opt::HelpLies => {
+            use fairwhirl_core::ground::Lies;
+            s.help.lies = step(&[None, Some(Lies::Realistic), Some(Lies::Light), Some(Lies::Off)], s.help.lies, by);
+        }
         Opt::Usual => s.house = House::default(),
         Opt::Goal(i) => {
             let g = &mut me.progress.goals;

@@ -163,6 +163,41 @@ fn labels<C: Component>(app: &mut App, keep: impl Fn(&C) -> bool) -> Vec<String>
 }
 
 #[test]
+fn the_games_and_the_help_in_the_manual_are_those_of_the_game() {
+    use fairwhirl_core::{
+        games::{Grade, POINTS, Sport, TIME},
+        help::{Curve, PULLED, Power},
+    };
+    assert_eq!(names("\n## Games on the range")[1..5], Sport::ALL.map(Sport::label));
+    let row = |name: &str, f: &dyn Fn(Grade) -> String| {
+        let [a, b, c] = Grade::ALL.map(f);
+        format!("| {name} | {a} | {b} | {c} |")
+    };
+    let five = |m: f64| (m / YARD / 5.0).round() * 5.0;
+    let want = [
+        row("", &|g| g.label().into()),
+        row("Rings", &|g| format!("{} to {} yd", five(g.rings().0), five(g.rings().1))),
+        row("Flag", &|g| format!("{} yd", g.flag().1)),
+        row("Fairway", &|g| format!("{:.0} yd wide", g.lane() / YARD)),
+    ];
+    let lost = missing(want.map(|w| w.replace("|  |", "| |")));
+    assert!(lost.is_empty(), "docs/manual.md does not have:\n{lost}");
+    let [first, second, third] = POINTS;
+    let [screen, real] = TIME;
+    let [half, most] = [Curve::Half, Curve::Most].map(Curve::label);
+    let [some, more] = [Power::Some, Power::More].map(Power::label);
+    for words in [
+        format!("worth {first} points, then {second} and {third}"),
+        format!("{screen} seconds on the screen, {real} with real balls"),
+        format!("**{}**, **{half}** or **{most}**", Curve::Off.label()),
+        format!("**{}**, **{some}** or **{more}**", Power::Off.label()),
+        format!("up to {PULLED} degrees off line"),
+    ] {
+        assert!(BOOK.contains(&words), "docs/manual.md does not say: {words}");
+    }
+}
+
+#[test]
 fn the_manual_names_what_is_on_the_pages() {
     let mut app = phone(UVec2::new(1920, 1080), 1.0, default());
     app.world_mut().resource_mut::<Profile>().taught = true;

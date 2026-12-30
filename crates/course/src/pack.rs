@@ -180,6 +180,7 @@ pub fn course(f: &Folder) -> Result<Course, String> {
             sky: scene.sky,
             targets: vec![],
             tee: None,
+            ledge: None,
             sun: scene.sun.map(|s| (s - heading + 540.0).rem_euclid(360.0) - 180.0),
             wind: (scene.wind[0], (scene.wind[1] - heading + 540.0).rem_euclid(360.0) - 180.0),
             place: Some(Place {

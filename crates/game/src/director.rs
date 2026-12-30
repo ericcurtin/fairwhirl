@@ -801,8 +801,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
     let bare = round.bare();
     let stays = round.stays(profile);
     let base = if bare {
-        let (p, ball) = (g.map.pin, g.play(turn).ball.as_vec3());
-        let pin = Vec3::new(p.x as f32, g.map.height(p.x, p.y) as f32, p.y as f32);
+        let (pin, ball) = (g.goal().as_vec3(), g.play(turn).ball.as_vec3());
         eyes::address(&g.map, ball, pin, g.aim_dir(), g.club == Club::Putter)
     } else {
         address(g, turn, left, d.aspect)
@@ -860,9 +859,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
                 (Kind::Above, v, 7.0)
             }
             2 => {
-                let p = g.map.pin;
-                let pin = Vec3::new(p.x as f32, g.map.height(p.x, p.y) as f32, p.y as f32);
-                let ball = g.play(turn).ball.as_vec3();
+                let (pin, ball) = (g.goal().as_vec3(), g.play(turn).ball.as_vec3());
                 let back = (ball - pin).with_y(0.0).normalize_or(Vec3::Z);
                 let a = (d.clock * 0.16).sin() * 0.7;
                 let dir = Quat::from_rotation_y(a) * back;

@@ -801,18 +801,39 @@ fn run(
                     p.settings.thumb = i + 1 == reel.thumb;
                 }
             }
+            // One of the games of the range.
+            use fairwhirl_core::games::{Grade, Sport};
+            let grade = match key("grade") {
+                Some("hard") => Grade::Hard,
+                Some("medium") => Grade::Medium,
+                _ => Grade::Easy,
+            };
+            let sport = match key("game") {
+                Some("rings") => Some(Sport::Rings),
+                Some("boats") => Some(Sport::Boats),
+                Some("pin") => Some(Sport::Pin),
+                Some("drive") => Some(Sport::Drive),
+                _ => None,
+            };
+            let contest = sport.map(|s| (s, grade));
+            let flag = match sport {
+                Some(Sport::Pin) => grade.flag().0,
+                Some(_) => 6,
+                _ => profile.settings.field.flag,
+            };
             commands.insert_resource(Plan {
-                course: key("course").map_or(0, course),
+                course: key("course").map_or(if sport.is_some() { fairwhirl_content::course::RANGE_AT } else { 0 }, course),
                 first: knum("hole").map_or(0, |h| (h as usize).clamp(1, 18) - 1),
                 holes: knum("holes").map_or(1, |h| (h as usize).clamp(1, 18)),
                 mode: match key("mode") {
                     Some("practice") => Mode::Practice,
                     Some("range") => Mode::Range,
                     Some("lesson") => Mode::Lesson,
+                    _ if sport.is_some() => Mode::Range,
                     _ => Mode::Stroke,
                 },
                 players,
-                field: profile.settings.field,
+                field: crate::app::Field { flag, ..profile.settings.field },
                 fit: words.contains(&"fit"),
                 seed: knum("seed").map_or(7, |s| s as u64),
                 duel: key("rival").is_some(),
@@ -821,6 +842,7 @@ fn run(
                     (g.to_string(), knum("form").map_or(fit, |form| crate::app::Bot { form, ..fit }))
                 }),
                 house: profile.settings.house,
+                contest,
                 ..default()
             });
             next.set(Screen::Play);
@@ -845,6 +867,7 @@ fn run(
                     Screen::Shelf
                 }
                 "rules" => Screen::Rules,
+                "games" => Screen::Games,
                 "results" => Screen::Results,
                 "progress" => Screen::Progress,
                 "settings" => Screen::Settings,
@@ -1261,6 +1284,11 @@ fn run(
             // Who of the group swings on the screen, by place: `set thumb=2`, before `play`.
             if let Some(n) = knum("thumb") {
                 reel.thumb = n as usize;
+            }
+            // Most of the help for real balls: `set helped=1`.
+            if knum("helped") == Some(1.0) {
+                use fairwhirl_core::help::{Curve, Help, Power};
+                s.help = Help { curve: Curve::Most, power: Power::ALL[Power::ALL.len() - 1], putts: true, lies: None };
             }
             if key("sensor") == Some("open") {
                 s.sensor = crate::app::SensorKind::OpenConnect;

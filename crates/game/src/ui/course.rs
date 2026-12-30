@@ -15,6 +15,7 @@ use bevy::prelude::*;
 use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     bests::{Feat, Kind, What},
+    games::Sport,
     progress::{Gain, Unlock},
     round::{HoleResult, par_text, score_name, tees_for},
 };
@@ -160,7 +161,7 @@ fn another(p: &mut Kids, c: &Ctx) {
 }
 
 /// The way to another page.
-fn door(p: &mut Kids, t: &Theme, name: &str, note: &str, tap: Tap) {
+pub fn door(p: &mut Kids, t: &Theme, name: &str, note: &str, tap: Tap) {
     let n = Node {
         padding: UiRect::axes(px(14), px(9)),
         min_height: px(if t.tall { 60.0 } else { 0.0 }),
@@ -826,8 +827,13 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     } else {
                         ("Camera: goes with the ball", "Until the ball lies still.")
                     };
-                    pick(p, t, how, note, Tap::Set(super::Opt::Stays, -1), Tap::Set(super::Opt::Stays, 1));
-                    if r.plan.course == RANGE_AT {
+                    let sport = r.contest.as_ref().map(|c| c.sport);
+                    if sport != Some(Sport::Boats) {
+                        pick(p, t, how, note, Tap::Set(super::Opt::Stays, -1), Tap::Set(super::Opt::Stays, 1));
+                    }
+                    if let Some(s) = sport {
+                        super::menus::note(p, t, s.note());
+                    } else if r.plan.course == RANGE_AT {
                         use super::Opt::{FieldTo, FieldWind, Light};
                         let f = c.me.settings.field;
                         let light = format!("Light: {}", LIGHTS[f.light % LIGHTS.len()].1.to_lowercase());
@@ -869,7 +875,9 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     }
                 }
             });
-            let mut all = if r.plan.mode == Mode::Range {
+            let mut all = if r.contest.is_some() {
+                vec![(Icon::Target, "Another game", Tap::Go(Screen::Games)), (Icon::Home, "Leave the game", Tap::Act(Act::Leave))]
+            } else if r.plan.mode == Mode::Range {
                 let tee = if c.desk.hole == 0 { "To the first tee" } else { "To the tee" };
                 vec![(Icon::Flag, tee, Tap::Tee), (Icon::Home, "Leave the range", Tap::Act(Act::Leave))]
             } else {
@@ -1183,6 +1191,9 @@ pub fn hole_over(p: &mut Kids, c: &Ctx) {
 pub fn results(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let Some(r) = c.round else { return };
+    if r.contest.is_some() {
+        return super::games::results(p, c, r);
+    }
     shade(p, t, Side::Right, 0.5, 70.0);
     p.spawn(Node { width: percent(100), height: percent(100), padding: margins(t), ..col(12.0) }).with_children(|p| {
         top(p, t, "Round over", |p| {

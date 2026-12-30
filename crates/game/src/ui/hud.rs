@@ -19,10 +19,11 @@ use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     Club, Shown, Surface, Value,
     bests::Size,
+    games::{Contest, POINTS, Sport},
     house::Again,
     round::{Outcome, par_text},
     swing::{Contact, ShotKind},
-    units::Units,
+    units::{Units, YARD},
 };
 use fairwhirl_sensors::{State as Link, Status};
 
@@ -43,6 +44,8 @@ struct See<'a> {
     me: &'a Profile,
     r: &'a Round,
     m: &'a Monitor,
+    /// A word jumps out.
+    word: bool,
 }
 
 impl See<'_> {
@@ -198,6 +201,116 @@ const UNDER: f32 = 98.0;
 fn beside_wind(t: &Theme) -> f32 {
     t.size.x - t.edge * 2.0 - 92.0
 }
+fn game<'a>(s: &'a See) -> Option<&'a Contest> {
+    s.r.contest.as_ref()
+}
+
+/// Which ball of a game this is, counted from 0. One that lies still is on the sheet already.
+fn nth(s: &See) -> usize {
+    let n = game(s).map_or(0, |c| c.sheets[s.r.turn].balls.len());
+    if matches!(s.h.stage, Stage::Rest | Stage::HoleOver | Stage::Replay) { n.saturating_sub(1) } else { n }
+}
+
+/// What a ball of a game is played at.
+fn aim_words(s: &See) -> String {
+    let Some(c) = game(s) else { return String::new() };
+    match c.sport {
+        Sport::Rings => format!("Ring at {}", s.far(c.rings(nth(s)).mid.length())),
+        Sport::Boats => match s.h.stage {
+            Stage::Aim | Stage::Swing => format!("Boat at {}", s.far(s.h.to_pin)),
+            _ => c.sport.label().into(),
+        },
+        Sport::Pin => format!("Flag at {}", s.far(c.grade.flag().1 as f64 * YARD)),
+        Sport::Drive => format!("Fairway of {}", s.far(c.lane().wide)),
+    }
+}
+
+/// How everybody stands in a game, whoever plays now in bright letters. A name, and what it is worth.
+fn sheet(p: &mut Kids, t: &Theme, many: usize) {
+    fn ink<const I: usize>(s: &See) -> Color {
+        fade(WHITE, if s.r.turn == I { 1.0 } else { DIM })
+    }
+    fn dot<const I: usize>(s: &See) -> Color {
+        s.r.players.get(I).map_or(Color::NONE, |p| hue(CREW[p.colour as usize % CREW.len()]))
+    }
+    fn name<const I: usize>(s: &See) -> String {
+        let Some(p) = s.r.players.get(I) else { return String::new() };
+        let first = p.name.split(' ').next().unwrap_or(&p.name);
+        // Beside the clock and the wind there is little room.
+        first.chars().take(10).collect()
+    }
+    fn worth<const I: usize>(s: &See) -> String {
+        match (game(s), s.r.players.get(I)) {
+            (Some(c), Some(_)) => super::games::score(s.u(), c.sport, c.score(I)),
+            _ => String::new(),
+        }
+    }
+    // On a phone the numbers for real balls need the room before the shot.
+    fn there<const I: usize>(s: &See) -> bool {
+        let tight = s.t.small && s.h.stage != Stage::Rest;
+        s.r.turn == I || !(tight && s.r.bare() && s.r.players.len() > 2)
+    }
+    type Row = (fn(&See) -> Color, fn(&See) -> Color, fn(&See) -> String, fn(&See) -> String, fn(&See) -> bool);
+    let rows: [Row; 4] = [
+        (ink::<0>, dot::<0>, name::<0>, worth::<0>, there::<0>),
+        (ink::<1>, dot::<1>, name::<1>, worth::<1>, there::<1>),
+        (ink::<2>, dot::<2>, name::<2>, worth::<2>, there::<2>),
+        (ink::<3>, dot::<3>, name::<3>, worth::<3>, there::<3>),
+    ];
+    p.spawn((
+        Node { padding: UiRect::axes(px(14), px(9)), border_radius: super::kit::round(18.0), ..col(4.0) },
+        glass(),
+        When(|s| !talks(s) && beside_tip(s) && !worded(s)),
+    ))
+    .with_children(|p| {
+        for (ink, dot, name, worth, there) in rows.into_iter().take(many) {
+            p.spawn((row(8.0), When(there))).with_children(|p| {
+                if many > 1 {
+                    p.spawn((
+                        Node {
+                            width: px(12),
+                            height: px(12),
+                            border_radius: super::kit::round(6.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        BackgroundColor(Color::WHITE),
+                        Tint(dot),
+                    ));
+                    let e = live(p, t, SMALL, Face::Bold, Color::WHITE, name);
+                    p.commands_mut().entity(e).insert((Tint(ink), TextLayout::no_wrap()));
+                    p.spawn(Node { flex_grow: 1.0, min_width: px(6), ..default() });
+                }
+                let e = live(p, t, if many > 1 { BODY } else { LEAD }, Face::Heavy, Color::WHITE, worth);
+                p.commands_mut().entity(e).insert((Tint(ink), TextLayout::no_wrap()));
+            });
+        }
+        if many == 1 {
+            live(p, t, SMALL, Face::Semi, fade(WHITE, DIM), |s| {
+                let Some(c) = game(s) else { return String::new() };
+                match s.me.games.of(c.sport, c.grade, c.sheets[0].real) {
+                    Some(b) => format!("Best {}", super::games::score(s.u(), c.sport, Some(b))),
+                    None => "No mark yet".into(),
+                }
+            });
+        }
+    });
+}
+
+/// This ball flies with help from the game: nobody shall take it for what they hit.
+fn helped(p: &mut Kids, t: &Theme) {
+    p.spawn((
+        Node { padding: UiRect::axes(px(12), px(6)), border_radius: super::kit::round(18.0), ..row(8.0) },
+        glass(),
+        When(|s| s.h.helped && !talks(s) && !worded(s)),
+    ))
+    .with_children(|p| {
+        icon(p, t, Icon::Heart, 18.0, hue(SUN));
+        let e = text(p, t, "With help", BODY, Face::Bold, Color::WHITE);
+        p.commands_mut().entity(e).insert(TextLayout::no_wrap());
+    });
+}
+
 /// The seconds left for this shot, large for who stands far away, and red at the end.
 fn clock(p: &mut Kids, t: &Theme) {
     let ink = |s: &See| if s.h.left.is_some_and(|l| l <= 10.0) { hue(0xFF8A7F) } else { Color::WHITE };
@@ -208,11 +321,19 @@ fn clock(p: &mut Kids, t: &Theme) {
     ))
     .with_children(|p| {
         icon(p, t, Icon::Clock, 20.0, hue(SUN));
-        for (size, on) in [(LEAD, (|s| !s.r.bare()) as fn(&See) -> bool), (if t.small { 30.0 } else { 40.0 }, |s| s.r.bare())] {
+        // It stands still while a ball lies there, and nobody has to read it from far away.
+        let large: fn(&See) -> bool = |s| s.r.bare() && s.h.stage != Stage::Rest;
+        let usual: fn(&See) -> bool = |s| !(s.r.bare() && s.h.stage != Stage::Rest);
+        for (size, on) in [(LEAD, usual), (if t.small { 30.0 } else { 40.0 }, large)] {
             let e = live(p, t, size, Face::Heavy, Color::WHITE, |s| format!("{:.0} s", s.h.left.unwrap_or(0.0).ceil()));
             p.commands_mut().entity(e).insert((Tint(ink), When(on), TextLayout::no_wrap()));
         }
     });
+}
+
+/// Upright a word stands where the score of a game is.
+fn worded(s: &See) -> bool {
+    s.t.tall && s.word
 }
 
 /// Somebody speaks there, in the place of the score, or a record is celebrated.
@@ -277,7 +398,7 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
 /// All that may stand in a line.
 const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?%+-/'()\u{b7}\u{b0}\u{2019}";
 /// The same for the largest ones, which only `pop` and the length of a shot use.
-const LARGE: &str = "Perfct!GasikodplInthewbuOFM 0123456789ydm.WRL-";
+const LARGE: &str = "Perfct!GasikodplInthewbuOFM 0123456789ydm.WRL-SNg";
 
 /// Those letters in portions for one picture each. The larger a letter, the longer it takes.
 fn portions(font: &TextFont) -> Vec<String> {
@@ -493,7 +614,8 @@ fn on_range(s: &See) -> bool {
 
 fn corner(p: &mut Kids, t: &Theme, round: &Round) {
     // Which flag of the range, for a finger or a mouse. Keys and controllers have their own.
-    let flags = round.plan.course == RANGE_AT;
+    let sport = round.contest.as_ref().map(|c| c.sport);
+    let flags = round.plan.course == RANGE_AT && sport.is_none_or(|s| s == Sport::Boats);
     let turn = |p: &mut Kids, icon, by, on| {
         p.spawn((row(0.0), When(on))).with_children(|p| _ = knob(p, t, icon, t.touch(44.0), Tap::Act(Act::Hole(by))));
     };
@@ -526,14 +648,19 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         .with_children(|p| {
             // On the range the number of the flag.
             live(p, t, 34.0, Face::Slant, Color::WHITE, |s| match on_range(s) {
+                true if s.r.contest.is_some() => match game(s) {
+                    Some(c) if c.sport == Sport::Boats => c.score(s.r.turn).unwrap_or(0.0).to_string(),
+                    _ => (nth(s) + 1).to_string(),
+                },
                 true => (s.r.plan.field.flag + 1).to_string(),
                 _ => s.h.hole.to_string(),
             });
         });
         p.spawn(col(2.0)).with_children(|p| {
             // The words of the range are longer, so large letters grow less.
-            let size = if flags { LEAD * (1.1 / t.text).min(1.0) } else { LEAD };
+            let size = if flags || sport.is_some() { LEAD * (1.1 / t.text).min(1.0) } else { LEAD };
             live(p, t, size, Face::Heavy, Color::WHITE, |s| match on_range(s) {
+                true if s.r.contest.is_some() => aim_words(s),
                 true if s.h.stage == Stage::Aim => format!("Flag at {}", s.far(s.h.to_pin)),
                 true => s.h.hole_name.clone(),
                 _ => format!("Par {}  \u{b7}  {}", s.h.par, s.far(s.h.length)),
@@ -541,6 +668,12 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
             live(p, t, SMALL, Face::Semi, fade(WHITE, DIM), |s| {
                 if !on_range(s) {
                     return s.h.hole_name.clone();
+                }
+                if let Some(c) = game(s) {
+                    return match c.sport.balls() {
+                        Some(n) => format!("{}, ball {} of {n}", c.grade.label(), nth(s) + 1),
+                        None => format!("{}, boats sunk", c.grade.label()),
+                    };
                 }
                 let best = s.me.flags[s.real() as usize].get(s.r.plan.field.flag).copied().flatten();
                 match (s.r.near, best) {
@@ -600,7 +733,12 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         }
     });
     clock(p, t);
-    range(p, t);
+    if sport.is_some() {
+        sheet(p, t, round.players.len());
+    } else {
+        range(p, t);
+    }
+    helped(p, t);
     // The marks to beat, on the tee.
     p.spawn((
         Node { padding: UiRect::axes(px(12), px(6)), border_radius: super::kit::round(18.0), ..row(8.0) },
@@ -1502,7 +1640,12 @@ fn flight(p: &mut Kids, t: &Theme, low: f32) {
                 live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("Height {}", s.far(s.h.apex)));
                 live(p, t, SMALL, Face::Bold, Color::WHITE, |s| format!("Ball {}", s.u().speed(s.h.ball_speed)));
                 live(p, t, SMALL, Face::Bold, hue(0xFFB4AD), |s| {
-                    format!("To pin {}", if s.h.to_pin < 20.0 { s.u().putt(s.h.to_pin) } else { s.far(s.h.to_pin) })
+                    let to = match game(s).map(|c| c.sport) {
+                        Some(Sport::Boats) => "To boat",
+                        Some(Sport::Rings) => "To middle",
+                        _ => "To pin",
+                    };
+                    format!("{to} {}", if s.h.to_pin < 20.0 { s.u().putt(s.h.to_pin) } else { s.far(s.h.to_pin) })
                 });
             });
     });
@@ -2287,6 +2430,12 @@ pub fn state_ink(t: &Theme, s: Link) -> u32 {
 }
 
 /// The last balls on the range, the newest first, and how the club in the hand does on the whole.
+/// The tip has the place under the corner first, except where there is room for both.
+fn beside_tip(s: &See) -> bool {
+    let tip = s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare() || moved(s.t));
+    s.h.stage != Stage::Rest || !tip && !(s.t.line > RIGHT && s.r.bare())
+}
+
 fn range(p: &mut Kids, t: &Theme) {
     // Large letters turn over before they reach who speaks beside it.
     let wide = if t.text > 1.15 && !flat(t) && !t.tall { px(t.size.x * 0.25) } else { Val::Auto };
@@ -2294,10 +2443,7 @@ fn range(p: &mut Kids, t: &Theme) {
         Node { padding: UiRect::axes(px(14), px(9)), border_radius: super::kit::round(18.0), max_width: wide, ..col(5.0) },
         glass(),
         When(|s| {
-            // The tip has this place first, except where there is room for both.
-            let tip = s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare() || moved(s.t));
-            let after = !tip && !(s.t.line > RIGHT && s.r.bare());
-            let on = s.h.stage == Stage::Aim || s.h.stage == Stage::Rest && after;
+            let on = s.h.stage == Stage::Aim || s.h.stage == Stage::Rest && beside_tip(s);
             s.r.plan.mode == Mode::Range && (s.r.balls().next().is_some() || s.r.fitting.is_some()) && on
         }),
     ))
@@ -2595,10 +2741,10 @@ fn follow(
     mut turns: ParamSet<(Live<Turn, UiTransform>, Live<Dot, UiTransform>, Live<Flip, UiTransform>, Live<Place, UiTransform>)>,
     mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BackgroundColor>)>,
     mut icons: ParamSet<(Live<Glyph, ImageNode>, Query<&mut ImageNode, With<Portrait>>)>,
-    time: Res<Time>,
+    (time, word): (Res<Time>, Res<Word>),
 ) {
     let Some(r) = round else { return };
-    let s = See { h: &hud, t: &t, me: &me, r: &r, m: &m };
+    let s = See { h: &hud, t: &t, me: &me, r: &r, m: &m, word: word.0 };
     for (f, mut n) in &mut nodes.p0() {
         let d = if (f.0)(&s) { Display::Flex } else { Display::None };
         if n.display != d {
@@ -2743,6 +2889,23 @@ fn follow(
     }
 }
 
+/// What the last ball of a game was worth, in large letters. Nothing where the lie of the ball says it.
+fn worth(r: &Round, me: &Profile) -> Option<(String, u32)> {
+    let c = r.contest.as_ref()?;
+    let (ball, u) = (c.sheets[r.turn].balls.last()?, me.settings.units);
+    let bad = 0xFFB4AD;
+    Some(match (c.sport, ball.points, ball.metres) {
+        (Sport::Rings, 0, _) => ("No points".into(), bad),
+        (Sport::Rings, n, _) => (format!("{n} points!"), if n == POINTS[0] { SUN } else { WHITE }),
+        (Sport::Boats, 0, _) => ("Missed".into(), bad),
+        (Sport::Boats, ..) => ("Sunk!".into(), SUN),
+        (Sport::Drive, _, Some(d)) => (format!("{:.0} {}", u.distance(d), u.short()), WHITE),
+        (Sport::Drive, ..) => ("Off the fairway".into(), bad),
+        (Sport::Pin, _, Some(d)) if d > 0.0 => (format!("{} away", u.putt(d)), WHITE),
+        (Sport::Pin, ..) => return None,
+    })
+}
+
 fn pop(
     mut p: ResMut<Pop>,
     mut moments: MessageReader<Moment>,
@@ -2750,12 +2913,14 @@ fn pop(
     mut words: Query<(&mut Text, &mut TextColor)>,
     time: Res<Time>,
     t: Res<Theme>,
-    (monitor, round): (Res<Monitor>, Option<Res<Round>>),
+    (monitor, round, me): (Res<Monitor>, Option<Res<Round>>, Res<Profile>),
     mut word: ResMut<Word>,
 ) {
-    let (bare, real) = round.map_or((false, false), |r| (r.bare(), r.real()));
+    let (bare, real) = round.as_ref().map_or((false, false), |r| (r.bare(), r.real()));
     for m in moments.read() {
+        let worth = round.as_ref().filter(|_| matches!(m, Moment::Rest { .. })).and_then(|r| worth(r, &me));
         let (s, ink) = match m {
+            _ if let Some(w) = worth => w,
             // The numbers say it, and what was said about the ball before is over.
             Moment::Strike { .. } if bare => (String::new(), WHITE),
             Moment::Rest { outcome: Outcome::InPlay, .. } if bare => continue,
@@ -3011,6 +3176,14 @@ mod letters {
             "Free drop",
             "In the hole!",
             "What a shot!",
+            "50 points!",
+            "No points",
+            "Missed",
+            "Sunk!",
+            "230 yd",
+            "Off the fairway",
+            "12 ft away",
+            "3.7 m away",
         ];
         let said = said.into_iter().chain([Contact::Poor, Contact::Fair].map(Contact::label));
         let missing: String = said.flat_map(|s| s.chars()).filter(|c| !LARGE.contains(*c)).collect();

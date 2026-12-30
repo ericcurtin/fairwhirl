@@ -26,6 +26,8 @@
                 (at: (25.2, 181.1), size: (12, 10), turn: -15, lift: 1.1, tilt: (2.6, 185), pins: [(0, 0)]),
             ],
             tee: Some((15, 6.5)),
+            // The boats are played from here, see `games::SHORE`.
+            ledge: Some((-86, 165, 8, 9, 4)),
             bunkers: [
                 (24, 166, 9, 4, -10, 1.3), (42, 184, 5, 7, 10, 1.4),
                 (-31, 128, 4.5, 7, 15, 1.2), (-16, 121, 6, 3.5, -10, 1.2),
@@ -46,7 +48,8 @@
                 (mix: [Olive, Cypress, Pine], at: (30, 730), size: (150, 50), n: 60),
                 (mix: [Jacaranda], at: (78, 118), size: (8, 16), n: 4),
                 (mix: [Oleander, Bougainvillea], at: (72, 40), size: (5, 26), n: 14),
-                (mix: [Bush, Lavender, DryGrass], at: (-68, 160), size: (7, 90), n: 60),
+                (mix: [Bush, Lavender, DryGrass], at: (-68, 108), size: (7, 40), n: 28),
+                (mix: [Bush, Lavender, DryGrass], at: (-68, 214), size: (6, 32), n: 22),
                 (mix: [Flowers, Lavender], at: (26, 2), size: (4, 8), n: 14),
                 (mix: [Flowers, Lavender], at: (-26, 2), size: (4, 8), n: 14),
             ],

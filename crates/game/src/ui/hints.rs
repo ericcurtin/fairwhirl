@@ -53,7 +53,8 @@ fn page(s: Screen, (paused, back): (bool, bool), focus: &Focus, desk: &Desk) -> 
     match s {
         Screen::Name => v.push((&[Start], "Done")),
         Screen::Courses => v.push((&[Start], "Tee off")),
-        Screen::Who => v.push((&[Start], "To the course")),
+        Screen::Who => v.push((&[Start], if desk.game { "To the games" } else { "To the course" })),
+        Screen::Games => v.push((&[Start], "Play")),
         _ => {}
     }
     v

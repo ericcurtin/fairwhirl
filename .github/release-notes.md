@@ -31,6 +31,10 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Your rules.** One page for everything a round can be played by: who plays next, a clock for each shot, where a hole ends, the flag from Thursday to Sunday, wind, hard or soft ground, mulligans, and no help at all. Putts can be added from distances you choose, given from 2 to 20 feet with a ring on the green, or counted by yourself. Play only the short holes, only the long ones, or those you pick. With real balls it was tried with made-up shots only.
 
+**Four small games on the range.** "Games" on the first page: hit the painted rings, sink the boats before the time is up, come closest to the pin, or hit the longest drive. For one to four people, with real clubs or on the screen, each game easy, medium or hard and with your own best marks. With real balls they were tried with made-up shots only.
+
+**Help for real balls.** For whoever has only just begun: less curve, a little more power, putts pulled straight, and rough and sand that cost less. Each player has their own, it is off until you want it, a ball with help is marked and sets no record. One switch takes all help away from everybody. Tried with made-up shots only.
+
 **Your line, where you stand.** With a launch monitor the line of the ball can be moved to a side of the screen, for whoever does not stand before its middle. Tried in pictures only.
 
 **Auto-putt with a launch monitor.** Whoever hits real balls now starts with auto-putt: the hole ends on the green and the putts are added by the distance to the hole. On the screen everybody still putts. Both can be changed for each player and stay as chosen.

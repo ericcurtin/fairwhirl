@@ -340,7 +340,7 @@ fn home_tall(p: &mut Kids, c: &Ctx) {
             });
             p.spawn((Node { flex_shrink: 0.0, ..col(10.0) }, Enter(Vec2::new(0.0, 60.0), 0.04))).with_children(|p| {
                 play_golf(p, c, 88.0);
-                ways(p, c, 62.0, true);
+                ways(p, c, 62.0);
             });
         },
     );
@@ -445,8 +445,8 @@ fn carry_on(p: &mut Kids, c: &Ctx, k: &Kept, high: f32) {
     });
 }
 
-/// Everything else, two in a row. `pair` puts the last two beside each other as well.
-fn ways(p: &mut Kids, c: &Ctx, high: f32, pair: bool) {
+/// Everything else, two in a row.
+fn ways(p: &mut Kids, c: &Ctx, high: f32) {
     let t = c.t;
     let gap = if t.tall { 10.0 } else { 12.0 };
     let small = Node {
@@ -463,19 +463,6 @@ fn ways(p: &mut Kids, c: &Ctx, high: f32, pair: bool) {
             p.commands_mut().entity(e).insert(TextLayout::no_wrap());
         });
     };
-    let monitor = |p: &mut Kids| {
-        let on = c.me.settings.sensor != SensorKind::Off;
-        pad(p, Style::Light, small.clone(), Tap::Go(Screen::Sensor), |p| {
-            icon(p, t, Icon::Radar, 27.0, hue(INK));
-            p.spawn(Node { min_width: if pair { px(0) } else { auto() }, ..col(0.0) }).with_children(|p| {
-                text(p, t, "Launch monitor", BODY + if pair { 0.0 } else { 1.0 }, Face::Bold, hue(INK));
-                let words = if on { kind_name(c.me.settings.sensor) } else { "Play with your real clubs" };
-                if on || !pair {
-                    text(p, t, words, SMALL, Face::Semi, hue(MUTED));
-                }
-            });
-        });
-    };
     p.spawn(row(gap)).with_children(|p| {
         if new(c) || c.open.is_some() {
             item(p, Icon::Flag, "Play golf", Tap::Go(Screen::Who));
@@ -485,14 +472,22 @@ fn ways(p: &mut Kids, c: &Ctx, high: f32, pair: bool) {
         item(p, Icon::Swing, "Practice", Tap::Range);
     });
     p.spawn(row(gap)).with_children(|p| {
+        item(p, Icon::Target, "Games", Tap::Go(Screen::Games));
         item(p, Icon::Star, "Golfers", Tap::Go(Screen::Golfers));
-        item(p, Icon::Person, "Players", Tap::Go(Screen::Players));
     });
     p.spawn(row(gap)).with_children(|p| {
+        item(p, Icon::Person, "Players", Tap::Go(Screen::Players));
         item(p, Icon::Chart, "Progress", Tap::Go(Screen::Progress));
-        item(p, Icon::Gear, "Settings", Tap::Go(Screen::Settings));
     });
-    p.spawn(row(gap)).with_children(monitor);
+    p.spawn(Node { align_items: AlignItems::Stretch, ..row(gap) }).with_children(|p| {
+        item(p, Icon::Gear, "Settings", Tap::Go(Screen::Settings));
+        // Two short lines are as high as the others.
+        pad(p, Style::Light, small.clone(), Tap::Go(Screen::Sensor), |p| {
+            let on = c.me.settings.sensor != SensorKind::Off;
+            icon(p, t, Icon::Radar, 27.0, hue(if on { t.good() } else { INK }));
+            text(p, t, "Launch monitor", if t.tall { BODY } else { SMALL + 1.0 }, Face::Bold, hue(INK));
+        });
+    });
 }
 
 pub fn home(p: &mut Kids, c: &Ctx) {
@@ -531,7 +526,7 @@ pub fn home(p: &mut Kids, c: &Ctx) {
             ))
             .with_children(|p| {
                 play_golf(p, c, if t.small { 84.0 } else { 112.0 });
-                ways(p, c, if t.small { 50.0 } else { 62.0 }, false);
+                ways(p, c, if t.small { 50.0 } else { 62.0 });
             });
             // Today.
             p.spawn((
@@ -1069,6 +1064,7 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                     stepper(p, t, "Short putts given", &how, short, Tap::Set(Opt::Short, -1), Tap::Set(Opt::Short, 1));
                     if s.sensor != SensorKind::Off {
                         stepper(p, t, "Shot tips", TIPS, yes(s.tips), Tap::Set(Opt::Tips, -1), Tap::Set(Opt::Tips, 1));
+                        super::games::help(p, c);
                     }
                 }
                 1 => {

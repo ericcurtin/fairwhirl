@@ -11,7 +11,9 @@ use fairwhirl_content::{
 use fairwhirl_core::{
     Club, Measured, Shown, Surface,
     bag::{Habits, Sets},
+    games::{Bests, Contest, Grade, Sport},
     ground::Lies,
+    help::Help,
     house::House,
     progress::{Achievement, ClubShot, Day, Fact, Gain, Metric, Progress, Stamp},
     range::{self, Hit, Pattern},
@@ -45,6 +47,8 @@ pub enum Screen {
     Shelf,
     /// The rules for everybody.
     Rules,
+    /// The games on the range.
+    Games,
     Play,
     /// After the last hole.
     Results,
@@ -117,6 +121,8 @@ pub struct Profile {
     pub flags: [Vec<Option<f32>>; 2],
     /// Matches against each golfer.
     pub duels: std::collections::BTreeMap<String, crate::play::rival::Tally>,
+    /// Their best in the games on the range.
+    pub games: Bests,
 }
 
 impl Profile {
@@ -264,6 +270,8 @@ pub struct Settings {
     pub numbers: Shown,
     /// A word about the swing after one that did not go well.
     pub tips: bool,
+    /// What the game does to their real balls.
+    pub help: Help,
     pub updates: Updates,
     /// Phones fetch new versions only where it costs nothing.
     pub wifi_only: bool,
@@ -343,7 +351,7 @@ impl Settings {
         (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
         (self.meter, self.with, self.short) = (o.meter, o.with, o.short);
         (self.camera, self.thumb, self.putting_real) = (o.camera, o.thumb, o.putting_real);
-        (self.tips, self.aims) = (o.tips, o.aims);
+        (self.tips, self.aims, self.help) = (o.tips, o.aims, o.help);
         (self.stays, self.field) = (o.stays, o.field);
         self.outfits = o.outfits.clone();
     }
@@ -392,6 +400,7 @@ impl Default for Settings {
             sets: default(),
             numbers: default(),
             tips: true,
+            help: Help::default(),
             updates: default(),
             wifi_only: true,
             outfits: default(),
@@ -558,6 +567,8 @@ pub struct Plan {
     pub field: Field,
     /// Some balls with each club, right from the first one.
     pub fit: bool,
+    /// One of the games on the range.
+    pub contest: Option<(Sport, Grade)>,
 }
 
 impl Plan {
@@ -635,6 +646,8 @@ pub struct Round {
     pub log: Log,
     /// On the range some balls are hit with each club, from this shot on.
     pub fitting: Option<usize>,
+    /// A game on the range, and how it stands.
+    pub contest: Option<Contest>,
 }
 
 /// Balls with each club until its distance is known.
@@ -873,6 +886,8 @@ pub struct Hud {
     pub again: bool,
     /// Seconds left for this shot.
     pub left: Option<f32>,
+    /// The ball had help.
+    pub helped: bool,
     /// The player counts the putts, and how many it will be.
     pub count: Option<u32>,
     /// No advice and no marks.
@@ -932,7 +947,17 @@ impl Struck {
 impl Round {
     /// The camera does not go after the ball.
     pub fn stays(&self, who: Option<&Profile>) -> bool {
-        self.plan.mode == Mode::Range && who.is_some_and(|p| p.settings.stays)
+        // Boats sail on while the ball flies.
+        let boats = self.contest.as_ref().is_some_and(|c| c.sport == Sport::Boats);
+        boats || self.plan.mode == Mode::Range && who.is_some_and(|p| p.settings.stays)
+    }
+    /// What the game does to the real balls of this player.
+    pub fn helps(&self, who: Option<&Profile>) -> Help {
+        who.filter(|_| !self.plan.house.bare).map_or(default(), |p| p.settings.help)
+    }
+    /// What rough and sand cost them, where it is `all` for everybody.
+    pub fn lies(&self, who: Option<&Profile>, all: Lies) -> Lies {
+        self.helps(who).lies.unwrap_or(all)
     }
     /// The balls that were not taken out.
     pub fn balls(&self) -> impl DoubleEndedIterator<Item = &Struck> + Clone {

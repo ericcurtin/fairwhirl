@@ -17,6 +17,7 @@ use bevy::{
 };
 use fairwhirl_core::{
     Club, Measured, Surface, Value,
+    games::{Grade, Sport},
     progress::Gain,
     round::{Card, HoleResult, Outcome},
     tips::{Cause, Fault, Tip},
@@ -180,9 +181,27 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
         near: None,
         log: default(),
         fitting: None,
+        contest: None,
         ended: None,
         plan,
     });
+}
+
+/// A game on the range in the middle of it, with marks as long as they get.
+fn contest(app: &mut App, sport: Sport, players: usize, sensor: bool) {
+    use fairwhirl_core::games::{Best, Contest, Try};
+    round(app, 1, players, sensor, Mode::Range);
+    let mut c = Contest::new(sport, Grade::Medium, &vec![sensor; players], 5, 5.0);
+    for (i, s) in c.sheets.iter_mut().enumerate() {
+        let metres = matches!(sport, Sport::Drive | Sport::Pin).then_some(188.0 + i as f64);
+        s.balls = vec![Try { points: if sport == Sport::Rings { 50 } else { 3 }, metres }; 4];
+        (s.helped, s.best) = (i % 2 == 1, i % 2 == 0);
+    }
+    app.world_mut().resource_mut::<Round>().contest = Some(c);
+    let mut me = app.world_mut().resource_mut::<Profile>();
+    for real in [false, true] {
+        me.games.add(Best { sport, grade: Grade::Medium, real, score: 188.0 });
+    }
 }
 
 pub fn hud(stage: Stage, size: Vec2, putting: bool, sensor: bool) -> Hud {
@@ -381,6 +400,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         (Courses, 1),
         (Shelf, 1),
         (Rules, 1),
+        (Games, 1),
         (Results, 1),
         (Progress, 4),
         (Settings, 5),
@@ -559,6 +579,26 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         }
         app.world_mut().resource_mut::<Desk>().saved.clear();
     }
+    for (sport, players, sensor) in
+        Sport::ALL.into_iter().flat_map(|s| [(s, 1, false), (s, 1, true), (s, 4, false), (s, 4, true)])
+    {
+        contest(&mut app, sport, players, sensor);
+        for stage in [Stage::Aim, Stage::Flight, Stage::Rest] {
+            app.insert_resource(Hud { helped: true, left: Some(188.0), ..hud(stage, logical, false, sensor) });
+            outside(&mut app, size, &format!("{sport:?}, {stage:?}, {players} players, monitor {sensor}"), &mut bad);
+        }
+        app.world_mut().resource_mut::<Hud>().paused = true;
+        outside(&mut app, size, &format!("{sport:?}, pause, monitor {sensor}"), &mut bad);
+        app.insert_resource(Hud::default());
+        go(&mut app, Results);
+        outside(&mut app, size, &format!("{sport:?}, results of {players}, monitor {sensor}"), &mut bad);
+        app.world_mut().resource_mut::<Desk>().sport = sport;
+        app.world_mut().resource_mut::<Profile>().settings.sensor = if sensor { SensorKind::R10 } else { SensorKind::Off };
+        go(&mut app, Games);
+        outside(&mut app, size, &format!("{sport:?} to choose, monitor {sensor}"), &mut bad);
+        go(&mut app, Play);
+    }
+    app.world_mut().resource_mut::<Profile>().settings.sensor = SensorKind::Off;
     round(&mut app, 1, 1, false, Mode::Lesson);
     let mut h = hud(Stage::Aim, logical, false, false);
     let long = "That was only a touch. Take the club back much further. Let's go on, you can come back to it.";
@@ -1263,6 +1303,20 @@ fn the_middle_is_free_for_a_real_ball() {
                     (0..6).for_each(|_| app.update());
                     bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} {stage:?} on the range: {c}")));
                 }
+                for (sport, stage) in Sport::ALL.into_iter().flat_map(|s| [(s, Stage::Aim), (s, Stage::Rest)]) {
+                    contest(&mut app, sport, 4, true);
+                    sees(&mut app, SensorView::Eyes);
+                    let mut h =
+                        Hud { left: (sport == Sport::Boats).then_some(188.0), helped: true, ..hud(stage, logical, false, true) };
+                    (h.club, h.golfer, h.flag, h.mark, h.best_line, h.pole) = (Some(Club::Hybrid4), None, None, None, None, None);
+                    h.by_club = true;
+                    if sport == Sport::Boats {
+                        h.tip = None;
+                    }
+                    app.insert_resource(h);
+                    (0..6).for_each(|_| app.update());
+                    bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} {stage:?} {sport:?}: {c}")));
+                }
                 if line == 0.0 {
                     // And with a golfer on the screen, who speaks beside it.
                     round(&mut app, 1, 1, false, Mode::Range);
@@ -1278,6 +1332,38 @@ fn the_middle_is_free_for_a_real_ball() {
                     );
                 }
             }
+        }
+    }
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}
+
+/// What a ball of a game was worth does not stand on the score.
+#[test]
+fn the_word_in_a_game_is_not_on_the_score() {
+    let mut bad = vec![];
+    for (x, y, scale) in [(1280, 720, 1.0), (2460, 1080, 2.6), (1024, 768, 1.0), (1080, 2460, 2.75), (1080, 1920, 2.6)] {
+        let size = UVec2::new(x, y);
+        // A tall window has a layout of its own only in builds that can be held upright.
+        if x < y && !crate::turn::OPEN {
+            continue;
+        }
+        for (sport, players) in Sport::ALL.into_iter().flat_map(|s| [(s, 1), (s, 4)]) {
+            let mut app = phone(size, scale, default());
+            go(&mut app, Screen::Play);
+            contest(&mut app, sport, players, false);
+            let left = (sport == Sport::Boats).then_some(88.0);
+            let speech = None;
+            app.insert_resource(Hud { left, speech, ..hud(Stage::Rest, size.as_vec2() / scale, false, false) });
+            let feeling = crate::play::Feeling::Calm;
+            app.world_mut().write_message(crate::play::Moment::Rest { outcome: Outcome::InPlay, left: 9.0, feeling });
+            (0..12).for_each(|_| app.update());
+            let word = hud::said(app.world_mut())[1].expect("a word");
+            let firm = hud::tags(app.world_mut()).1;
+            bad.extend(
+                firm.iter()
+                    .filter(|f| !f.intersect(word).is_empty())
+                    .map(|f| format!("{size} {sport:?} {players}: {word:?} on {f:?}")),
+            );
         }
     }
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));

@@ -277,7 +277,7 @@ fn ready(g: Option<&Game>, r: &Round) -> (bool, Club, bool) {
         let waits = r.players[turn].real && !counted && (real || lie != Surface::Green || club != Club::Putter);
         (waits, club, real && matches!(lie, Surface::Green | Surface::Fringe))
     };
-    let over = (more(g.booked[0].is_none() as usize), Club::Driver, false);
+    let over = (r.contest.is_none() && more(g.booked[0].is_none() as usize), Club::Driver, false);
     match g.stage {
         Stage::Aim => at(r.turn, g.play(r.turn).lie, g.club),
         Stage::Rest | Stage::Replay | Stage::Flyover if g.over.is_none() => match g.up_next() {

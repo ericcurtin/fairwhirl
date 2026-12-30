@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | **Start here** | [Welcome](#welcome) · [Getting started](#getting-started) · [The main menu](#the-main-menu) |
-| **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The controls](#the-controls) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [The range](#the-range) · [Your clubs](#your-clubs) · [Rounds and rules](#rounds-and-rules) |
+| **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The controls](#the-controls) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [The range](#the-range) · [Games on the range](#games-on-the-range) · [Your clubs](#your-clubs) · [Rounds and rules](#rounds-and-rules) |
 | **Who and where** | [The golfers](#the-golfers) · [The caddies](#the-caddies) · [The course](#the-course) |
 | **Keep going** | [Progress](#progress) · [Records](#records) · [Playing together](#playing-together) · [Launch monitor](#playing-with-a-launch-monitor) |
 | **At the back** | [Settings](#settings) · [Ten tips](#ten-tips) · [If something goes wrong](#if-something-goes-wrong) · [Golf words](#golf-words) · [All medals](#all-medals) · [Credits](#credits) |
@@ -44,6 +44,7 @@ The game picks the picture quality itself. On a computer it fills the screen; F1
 | --- | --- |
 | **Play golf** | Who plays, which holes, which rules, tee off |
 | **Lesson** | Eight short steps, from the first swing to a putt. After each ball it says what was right and what was not. The button says Learn until you have done it |
+| **Games** | Four small games on the range, for one to four players |
 | **Golfers** | Choose one, and what to wear |
 | **Players** | Everybody who plays on this device, with their numbers |
 | **Progress** | Rings, medals, records and clubs |
@@ -383,6 +384,32 @@ On the pause page:
 | To the first tee | Begins the round you last chose on the course page, with everybody who plays. No ball of the range counts in it |
 | Your clubs | What each of your clubs does, in pictures |
 
+## Games on the range
+
+**Games** on the first page. Two of them are for whoever wants to win, and two a child understands at once. One to four people take turns, ball by ball; only with the boats everybody has all of their time in one go. On the screen and with real clubs, also mixed.
+
+| Game | |
+| --- | --- |
+| Rings | Ten balls, and another painted ring for each. The red middle is worth 50 points, then 25 and 10. Where the ball comes down or where it stops, the better place counts |
+| Sink the boats | Three boats lie in the bay. Come down close to one, and it sinks. Then the next one comes. The clock starts with your first ball and stands still while a ball flies: 90 seconds on the screen, 180 with real balls |
+| Closest to the pin | Five balls at one flag. The nearest one counts |
+| Longest drive | Five balls. The longest one that stops on the painted fairway counts |
+
+Everybody can choose how hard it is:
+
+| | Easy | Medium | Hard |
+| --- | --- | --- | --- |
+| Rings | 50 to 120 yd | 60 to 175 yd | 65 to 240 yd |
+| Boats | Lie still | Move slowly | Are fast, and far out |
+| Flag | 75 yd | 125 yd | 200 yd |
+| Fairway | 66 yd wide | 44 yd wide | 27 yd wide |
+
+- Your best mark is kept for each game and each of the three, on the screen and with real clubs apart. There are no medals here, and there is never any wind.
+- With the boats, the arrows at the upper left aim at another one. Your line follows it, and with fast ones you have to aim a little ahead.
+- In the other games your club and your line stay as they were with your last ball at the same place.
+- **No help for anybody** is one switch for all who play: no caddie, no marks, and no [help for real balls](#help-for-real-balls).
+- No ball of a game counts for a round or a record. For [your clubs](#your-clubs) real balls count as on the range, but not those at boats, which fall into the sea.
+
 ## Your clubs
 
 How far does your 7 iron really go? Hit five balls with it, and you know. **Hit 5 balls with each club** takes you through the whole bag on the range, from the lob wedge to the driver. The game says which club is next and counts, so with a launch monitor it does not have to guess. Take out a ball that went wrong, under **Your balls**, and hit it again. Stop whenever you like with **Enough of measuring**; what you have is kept.
@@ -698,6 +725,19 @@ You stand at the ball and see what your own eyes would see there, along your lin
 - **Shot tips** on the monitor page or in the settings turns them off, for each player.
 
 They are rules of thumb from the numbers of one shot. They do not replace a teacher, and if something hurts, stop.
+
+### Help for real balls
+
+Somebody in your group has only just begun? In the settings, under **Play**, there is help for real balls. Each player has their own, and it is off until you want it.
+
+| | |
+| --- | --- |
+| Curve | **As hit**, **Half** or **Hardly any** of a slice or a hook |
+| Power | **As hit**, **10 % more** or **20 % more** ball speed |
+| Putts pulled straight | A putt up to 2 degrees off line rolls where you aimed. More than that stays |
+| Rough and sand | What they cost you alone, if not **As for all** |
+
+While such a ball flies, **With help** stands on the screen. It sets no record and no best mark, and it does not go into the numbers of your clubs. Those you read after the shot are the measured ones. Whoever starts a round with **No help for anybody** has none of this.
 
 ### The monitor page
 

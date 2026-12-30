@@ -338,6 +338,9 @@ pub struct Hole {
     /// Half width and half depth of the back tee where it is not a usual one. There is no other tee then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tee: Option<At>,
+    /// A level place low by the sea, mown like a tee: (right, ahead, half width, half depth, height).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ledge: Option<(f64, f64, f64, f64, f64)>,
     /// Taken from the course when it is read.
     #[serde(skip)]
     pub country: Country,

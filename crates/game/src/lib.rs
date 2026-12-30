@@ -50,6 +50,7 @@ mod steps;
 mod still;
 mod store;
 mod studio;
+mod targets;
 mod threads;
 mod turn;
 mod ui;
@@ -159,6 +160,7 @@ pub fn run(platform: impl Platform) -> AppExit {
             play::PlayPlugin,
             director::DirectorPlugin,
             fx::FxPlugin,
+            targets::TargetsPlugin,
             party::PartyPlugin,
             people::PeoplePlugin,
             sensor::SensorPlugin,

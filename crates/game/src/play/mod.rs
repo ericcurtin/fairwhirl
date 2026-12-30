@@ -2,6 +2,7 @@
 //! The round: whose turn it is, the swing, the ball and what follows.
 
 pub mod binds;
+pub mod contest;
 pub mod input;
 pub mod kept;
 pub mod lesson;
@@ -215,6 +216,8 @@ pub struct Live {
     pub freeze: f32,
     /// A shot of the rival: the middle of its flight is left out, and it rolls out sooner.
     pub brief: bool,
+    /// The game has made it better than it was measured.
+    pub helped: bool,
 }
 
 impl Live {
@@ -261,6 +264,7 @@ impl Live {
             measured: None,
             spare: 0.0,
             brief: false,
+            helped: false,
             freeze: 0.0,
         }
     }
@@ -364,6 +368,8 @@ pub struct Game {
     ahead: Option<Task<Ahead>>,
     /// It has turned again since.
     stale: bool,
+    /// What a game on the range keeps in mind.
+    pub bout: contest::Bout,
     /// The last swing on screen.
     pub last: Option<Strike>,
     speech_left: f32,
@@ -476,7 +482,7 @@ impl Game {
     }
     /// Whose shot is next.
     pub fn up_next(&self) -> Option<usize> {
-        self.next_of(&self.plays)
+        self.bout.next.unwrap_or_else(|| self.next_of(&self.plays))
     }
     fn next_of(&self, plays: &[HolePlay]) -> Option<usize> {
         let ball = |p: &HolePlay| Spot { strokes: p.strokes, done: p.finished.is_some(), far: p.to_pin() };
@@ -501,7 +507,10 @@ impl Game {
     /// Whether the last shot may be taken again.
     pub fn can_undo(&self, round: &Round) -> bool {
         let allowed = round.plan.mode.free() || round.plan.mode == Mode::Stroke && round.plan.house.again.allows(round.real());
-        allowed && self.undo.is_some() && matches!(self.stage, Stage::Aim | Stage::Rest | Stage::HoleOver)
+        allowed
+            && round.contest.is_none()
+            && self.undo.is_some()
+            && matches!(self.stage, Stage::Aim | Stage::Rest | Stage::HoleOver)
     }
     /// Where the ball is drawn.
     pub fn ball(&self, turn: usize) -> Vec3 {

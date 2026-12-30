@@ -159,15 +159,16 @@ pub enum Icon {
     Clock,
     Bell,
     Heart,
+    Boat,
 }
 
 /// Every icon, in the order above.
-pub const ICONS: [Icon; 41] = {
+pub const ICONS: [Icon; 42] = {
     use Icon::*;
     [
         Flag, Play, Left, Right, Up, Down, Menu, Close, Check, Gear, Person, Trophy, Chart, Radar, Eye, Grid, Bulb, Star, Flame,
         Snow, Lock, Arrow, Replay, Wood, Iron, Wedge, Putter, Hybrid, Lesson, Bolt, Target, Drop, Swap, Minus, Plus, Home, Ruler,
-        Swing, Clock, Bell, Heart,
+        Swing, Clock, Bell, Heart, Boat,
     ]
 };
 
@@ -396,6 +397,12 @@ fn shape(i: Icon, p: Vec2) -> f32 {
         Heart => {
             let q = v(p.x.abs(), p.y);
             disc(q, v(0.34, -0.26), 0.38).min(poly(p, &[(-0.66, -0.06), (0.0, 0.74), (0.66, -0.06), (0.0, -0.30)]))
+        }
+        Boat => {
+            let hull = poly(p, &[(-0.78, 0.36), (0.78, 0.36), (0.48, 0.74), (-0.52, 0.74)]) - 0.04;
+            let sails = poly(p, &[(0.04, -0.80), (0.66, 0.16), (0.04, 0.16)])
+                .min(poly(p, &[(-0.14, -0.50), (-0.14, 0.16), (-0.60, 0.16)]));
+            hull.min(sails - 0.03)
         }
     }
 }

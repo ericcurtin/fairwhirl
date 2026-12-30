@@ -97,6 +97,8 @@ pub struct Land {
     terraced: bool,
     /// Level ground under big buildings, and how wide its banks are.
     pads: Vec<(TeeBox, f64)>,
+    /// A place to play from low by the sea.
+    ledge: Option<TeeBox>,
     /// The land of a packed course. Then nothing of the formula counts but the lines.
     baked: Option<Arc<Baked>>,
 }
@@ -300,6 +302,12 @@ impl Land {
             towns: Vec::new(),
             terraced: hole.undergrowth().is_some(),
             pads: Vec::new(),
+            ledge: hole.ledge.map(|l| TeeBox {
+                at: world((l.0, l.1)),
+                ahead: DVec2::NEG_Y,
+                half: DVec2::new(l.2, l.3),
+                height: l.4,
+            }),
             baked: None,
         };
         let (mut lo, mut hi) = (DVec2::splat(-60.0), DVec2::splat(60.0));
@@ -344,6 +352,7 @@ impl Land {
             height: land.base(DVec2::ZERO, 0.0) + 0.5,
         };
         land.tees = vec![back];
+        land.pads.extend(land.ledge.map(|l| (l, 17.0)));
         for shares in if hole.par == 3 { [(0.09, 0.22), (0.23, 0.40)] } else { [(0.07, 0.15), (0.17, 0.27)] } {
             let room = if hole.tee.is_none() { land.room_for_tee(shares) } else { None };
             let next = room.unwrap_or(land.tees[land.tees.len() - 1]);
@@ -635,7 +644,14 @@ impl Land {
         }
 
         // Shore.
-        let sea = self.sea.iter().map(|s| outline(s, p)).fold(f64::MAX, f64::min);
+        let ledge = self.ledge.map_or(f64::MAX, |l| l.distance(p));
+        let mut sea = self.sea.iter().map(|s| outline(s, p)).fold(f64::MAX, f64::min);
+        if let Some(l) = self.ledge.filter(|_| ledge < 25.0) {
+            // It lies in front of the cliff, with nothing higher beside it.
+            let low = mix(l.height, h, smooth(0.0, 14.0, sea));
+            h = mix(low, h, smooth(10.0, 25.0, ledge));
+            sea = sea.max(10.0 - ledge);
+        }
         let mut beach = 0.0f64;
         let mut shore = sea.min(999.0);
         if sea < 400.0 {
@@ -691,7 +707,7 @@ impl Land {
             fairway: fairway as f32,
             green: green as f32,
             bunker: bunker as f32,
-            tee: tee as f32,
+            tee: tee.min(ledge) as f32,
             path: path as f32,
             shore: shore as f32,
             side: f.side as f32,
@@ -1056,6 +1072,10 @@ impl HoleMap {
         let own = || self.land.green_at() + world(self.hole.green.pins[0]);
         map.pin = self.hole.targets.get(flag).map_or_else(own, first_pin);
         map
+    }
+    /// The same ground with something else to aim at.
+    pub fn aimed(&self, at: DVec2) -> Self {
+        Self { pin: at, ..self.clone() }
     }
     /// The point of the hole a player faces first on a tee.
     pub fn first_look(&self, tee: usize) -> DVec2 {

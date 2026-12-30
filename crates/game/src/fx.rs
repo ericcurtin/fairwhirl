@@ -17,7 +17,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use fairwhirl_content::HoleMap;
-use fairwhirl_core::{BallEvent, Club, Ground, Rng, Surface, house, round::Putting, swing::LONG_PUTT};
+use fairwhirl_core::{BallEvent, Club, Ground, Rng, Surface, games::Sport, house, round::Putting, swing::LONG_PUTT};
 use glam::DVec2;
 
 pub struct FxPlugin;
@@ -54,7 +54,7 @@ struct Cloud;
 #[derive(Component)]
 struct Flag;
 
-fn empty() -> Mesh {
+pub fn empty() -> Mesh {
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0f32; 3]; 3])
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; 3])
@@ -64,7 +64,7 @@ fn empty() -> Mesh {
 }
 
 #[derive(Default)]
-struct Strip {
+pub struct Strip {
     pos: Vec<[f32; 3]>,
     uv: Vec<[f32; 2]>,
     colour: Vec<[f32; 4]>,
@@ -72,14 +72,18 @@ struct Strip {
 }
 
 impl Strip {
-    fn quad(&mut self, p: [Vec3; 4], uv: [[f32; 2]; 4], c: [f32; 4]) {
+    pub fn quad(&mut self, p: [Vec3; 4], uv: [[f32; 2]; 4], c: [f32; 4]) {
         let i = self.pos.len() as u32;
         self.pos.extend(p.map(|v| v.to_array()));
         self.uv.extend(uv);
         self.colour.extend([c; 4]);
         self.index.extend([i, i + 1, i + 2, i + 2, i + 1, i + 3]);
     }
-    fn fill(self, mesh: &mut Mesh) {
+    #[cfg(test)]
+    pub fn places(&self) -> &[[f32; 3]] {
+        &self.pos
+    }
+    pub fn fill(self, mesh: &mut Mesh) {
         if self.pos.is_empty() {
             *mesh = empty();
             return;
@@ -108,9 +112,32 @@ fn dot(edge: f32) -> Image {
     Image::new(size, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD)
 }
 
-/// Everything made in [`setup`]: hidden until it is needed.
+/// Everything that is made at the start and hidden until it is needed.
 #[derive(Component)]
-struct Ours;
+pub struct Ours;
+
+/// Paint that shines through a little, in the colours of its shape times this one.
+pub fn painted(ink: Color) -> StandardMaterial {
+    glow(ink, None, 45.0)
+}
+
+fn glow(base_color: Color, tex: Option<Handle<Image>>, bias: f32) -> StandardMaterial {
+    StandardMaterial {
+        base_color,
+        base_color_texture: tex,
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        depth_bias: bias,
+        fog_enabled: false,
+        ..default()
+    }
+}
+
+/// Without a shadow, and not in the water's mirror.
+pub fn flat() -> impl Bundle {
+    (Ours, NotShadowCaster, NotShadowReceiver, NoFrustumCulling, RenderLayers::layer(MAIN_ONLY), Visibility::Hidden)
+}
 
 fn setup(
     mut commands: Commands,
@@ -119,35 +146,14 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
 ) {
     let soft = images.add(dot(0.35));
-    let glow = |mode, tex: Option<Handle<Image>>, bias: f32| StandardMaterial {
-        base_color: Color::WHITE,
-        base_color_texture: tex,
-        unlit: true,
-        alpha_mode: mode,
-        cull_mode: None,
-        depth_bias: bias,
-        fog_enabled: false,
-        ..default()
-    };
-    let common =
-        || (Ours, NotShadowCaster, NotShadowReceiver, NoFrustumCulling, RenderLayers::layer(MAIN_ONLY), Visibility::Hidden);
-    commands.spawn((Tracer, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 0.0))), common()));
-    let of = glow(AlphaMode::Blend, Some(soft.clone()), 40.0);
-    commands.spawn((Field, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(of)), common()));
-    commands.spawn((Marks, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 60.0))), common()));
-    commands.spawn((
-        BestLine,
-        Mesh3d(meshes.add(empty())),
-        MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 50.0))),
-        common(),
-    ));
-    commands.spawn((Given, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 45.0))), common()));
-    commands.spawn((
-        Cloud,
-        Mesh3d(meshes.add(empty())),
-        MeshMaterial3d(mats.add(glow(AlphaMode::Blend, Some(soft), 0.0))),
-        common(),
-    ));
+    let glow = |tex, bias| glow(Color::WHITE, tex, bias);
+    commands.spawn((Tracer, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(None, 0.0))), flat()));
+    let of = glow(Some(soft.clone()), 40.0);
+    commands.spawn((Field, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(of)), flat()));
+    commands.spawn((Marks, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(None, 60.0))), flat()));
+    commands.spawn((BestLine, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(None, 50.0))), flat()));
+    commands.spawn((Given, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(None, 45.0))), flat()));
+    commands.spawn((Cloud, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(Some(soft), 0.0))), flat()));
 }
 
 /// Metres to each side of the ball, and ahead of it: a ball may lie two clubs behind them.
@@ -300,7 +306,8 @@ fn ball(
     for (mut t, mut v) in &mut peg {
         let struck = g.play(round.turn).strokes > 0 || g.live.is_some();
         *v = if struck || !on_tee { Visibility::Hidden } else { Visibility::Inherited };
-        t.translation.y = g.play(round.turn).ball.y as f32 + lift - TEE_TOP;
+        // Under the ball, wherever that is played from.
+        t.translation = g.play(round.turn).ball.as_vec3() + Vec3::Y * (lift - TEE_TOP);
     }
 }
 
@@ -405,6 +412,8 @@ fn field(
     let Ok((mesh, mut vis)) = q.single_mut() else { return };
     let show = game.zip(round).filter(|(g, r)| {
         let on = matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight | Stage::Rest);
+        // A ball at a ring or a boat says nothing about the next one.
+        let on = on && !r.contest.as_ref().is_some_and(|c| matches!(c.sport, Sport::Rings | Sport::Boats));
         on && r.plan.mode == crate::app::Mode::Range && r.balls().any(|s| s.hole == r.hole)
     });
     let (Some((g, r)), Ok(eye)) = (show, eye.single()) else {
@@ -425,7 +434,7 @@ fn field(
     // The ground is asked only when there is a new ball, not whenever the camera moves.
     let ring = match made.take() {
         Some(m) if m.key == key => m.ring,
-        _ => r.pattern(club).ellipse.map(|e| {
+        _ => r.pattern(club).ellipse.filter(|_| r.contest.is_none()).map(|e| {
             let on = |p: DVec2| Vec3::new(p.x as f32, g.map.height(p.x, p.y).max(0.0) as f32, p.y as f32);
             (on(e.mid), e.long.length().max(1.0) as f32, (0..RING).map(|i| on(e.edge(i as f64 / RING as f64))).collect())
         }),

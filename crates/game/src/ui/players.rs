@@ -67,11 +67,13 @@ fn small_button(p: &mut Kids, t: &Theme, i: Icon, tap: Tap) {
 
 pub fn who(p: &mut Kids, c: &Ctx) {
     let t = c.t;
+    // They may be chosen for a round, or for a game on the range.
+    let (on, to) = if c.desk.game { ("To the games", Screen::Games) } else { ("To the course", Screen::Courses) };
     shade(p, t, Side::Top, 0.5, 60.0);
     frame(p, t, |p| {
         top(p, t, "Who's playing?", |p| {
             if t.tall {
-                let e = button(p, t, Style::Main, Some(Icon::Right), "To the course", Tap::Go(Screen::Courses));
+                let e = button(p, t, Style::Main, Some(Icon::Right), on, Tap::Go(to));
                 p.commands_mut().entity(e).insert(Begin);
                 fill(p, e);
             } else {
@@ -219,8 +221,8 @@ pub fn who(p: &mut Kids, c: &Ctx) {
                     border_radius: round(20.0),
                     ..row(12.0)
                 };
-                let e = pad(p, Style::Main, node, Tap::Go(Screen::Courses), |p| {
-                    text(p, t, "To the course", HEAD - 4.0, Face::Heavy, Color::WHITE);
+                let e = pad(p, Style::Main, node, Tap::Go(to), |p| {
+                    text(p, t, on, HEAD - 4.0, Face::Heavy, Color::WHITE);
                     icon(p, t, Icon::Right, 22.0, Color::WHITE);
                 });
                 p.commands_mut().entity(e).insert(Begin);
