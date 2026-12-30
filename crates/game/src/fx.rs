@@ -7,11 +7,17 @@ use crate::{
     director,
     play::{Game, Moment},
     targets::flag_is_played,
-    world::{Loaded, sites::Yard, water::MAIN_ONLY},
+    world::{
+        Loaded,
+        kit::{Kit, pieces},
+        sites::Yard,
+        water::MAIN_ONLY,
+    },
 };
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::{NoFrustumCulling, RenderLayers},
+    gltf::{Gltf, GltfMesh, GltfNode},
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
     prelude::*,
@@ -26,7 +32,9 @@ pub struct FxPlugin;
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Bits>()
+            .init_resource::<Cloth>()
             .add_systems(Startup, setup)
+            .add_systems(Update, cloth)
             .add_systems(Update, (furnish, moved, burst).chain().run_if(in_state(Screen::Play)))
             .add_systems(PostUpdate, (ball, trace, field, marks, best_line, given, bits).before(TransformSystems::Propagate))
             .add_systems(PostUpdate, flag.after(director::direct).before(TransformSystems::Propagate));
@@ -795,6 +803,42 @@ fn marks(
     }
 }
 
+/// The cloth of the flag, our own copy: a shape from a file must never be changed, `memory::forget` takes it apart.
+#[derive(Resource, Default)]
+struct Cloth {
+    model: Option<AssetId<Gltf>>,
+    /// The one in the file.
+    from: Option<AssetId<Mesh>>,
+    mesh: Handle<Mesh>,
+    rest: Vec<Vec3>,
+}
+
+/// Copies the cloth in the frame in which the model arrives, while it is still whole.
+fn cloth(
+    kit: Option<Res<Kit>>,
+    (gltfs, nodes, gmeshes): (Res<Assets<Gltf>>, Res<Assets<GltfNode>>, Res<Assets<GltfMesh>>),
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut cloth: ResMut<Cloth>,
+) {
+    let Some(h) = kit.as_ref().and_then(|k| k.models.get("props/flagstick")) else { return };
+    if cloth.model == Some(h.id()) {
+        return;
+    }
+    let Some(model) = gltfs.get(h) else { return };
+    let all = pieces(model, &nodes, &gmeshes);
+    let Some(p) = all.iter().find(|p| p.place.w_axis.y >= 1.0) else { return };
+    let Some(whole) = meshes.get(&p.mesh).cloned() else { return };
+    let Some(VertexAttributeValues::Float32x3(v)) = whole.attribute(Mesh::ATTRIBUTE_POSITION) else { return };
+    cloth.rest = v.iter().map(|p| Vec3::from(*p)).collect();
+    (cloth.model, cloth.from) = (Some(h.id()), Some(p.mesh.id()));
+    // Flags that stand already keep their handle.
+    if cloth.mesh == Handle::default() {
+        cloth.mesh = meshes.add(whole);
+    } else {
+        let _ = meshes.insert(&cloth.mesh, whole);
+    }
+}
+
 /// Where a point of the flag is in the wind. `x` runs from the pole outwards.
 /// The edge at the pole stays where it is, the rest hangs and flutters.
 fn blown(p: Vec3, speed: f32, t: f32) -> Vec3 {
@@ -816,10 +860,10 @@ fn blown(p: Vec3, speed: f32, t: f32) -> Vec3 {
 
 fn flag(
     mut q: Query<(&mut Transform, &Children), With<Flag>>,
-    parts: Query<(&Mesh3d, &Transform, &MeshMaterial3d<StandardMaterial>), Without<Flag>>,
+    mut parts: Query<(&mut Mesh3d, &MeshMaterial3d<StandardMaterial>), Without<Flag>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut flat: Local<Option<(AssetId<Mesh>, Vec<Vec3>)>>,
+    cloth: Res<Cloth>,
     time: Res<Time>,
     eye: Query<&Transform, (With<Eye>, Without<Flag>)>,
     loaded: Option<Res<Loaded>>,
@@ -842,26 +886,25 @@ fn flag(
         // After a real ball the camera may stop right beside it, with the cloth before its eyes.
         let there = !(taken || d.on_golfer() && far < 7.0 || d.after_ball() && far < 4.0 || d.after_putt() && far < 1.7);
         root.scale = Vec3::splat((far / 95.0).clamp(1.0, 2.6) * there as u32 as f32);
-        for (mesh, at, mat) in kids.iter().filter_map(|k| parts.get(k).ok()) {
-            if at.translation.y < 1.0 {
-                continue;
-            }
-            // The first time from anywhere: the moving cloth has a shader of its own.
-            if (!there || far > 90.0 || waved) && flat.as_ref().is_some_and(|f| f.0 == mesh.0.id()) {
-                continue;
-            }
-            let Some(mut m) = meshes.get_mut(&mesh.0) else { continue };
-            if flat.as_ref().is_none_or(|f| f.0 != mesh.0.id()) {
-                let Some(VertexAttributeValues::Float32x3(v)) = m.attribute(Mesh::ATTRIBUTE_POSITION) else { continue };
+        for kid in kids {
+            let Ok((mut mesh, mat)) = parts.get_mut(*kid) else { continue };
+            let new = Some(mesh.id()) == cloth.from;
+            if new {
+                mesh.0 = cloth.mesh.clone();
                 // Light comes through the cloth.
                 if let Some(mut m) = mats.get_mut(&mat.0) {
                     m.diffuse_transmission = 0.55;
                 }
-                *flat = Some((mesh.0.id(), v.iter().map(|p| Vec3::from(*p)).collect()));
+            } else if mesh.0 != cloth.mesh {
+                continue;
             }
-            let Some((_, rest)) = &*flat else { continue };
+            // The first time from anywhere: the moving cloth has a shader of its own.
+            if (!there || far > 90.0 || waved) && !new {
+                continue;
+            }
+            let Some(mut m) = meshes.get_mut(&cloth.mesh) else { continue };
             let (mut pos, mut up) = (vec![], vec![]);
-            for p in rest {
+            for p in &cloth.rest {
                 let b = |x: f32, y: f32| blown(*p + Vec3::new(x, y, 0.0), speed, t);
                 pos.push(b(0.0, 0.0).to_array());
                 up.push((b(0.01, 0.0) - b(0.0, 0.0)).cross(b(0.0, 0.01) - b(0.0, 0.0)).normalize_or(Vec3::Z).to_array());
@@ -1103,8 +1146,10 @@ fn bits(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::{ecs::system::RunSystemOnce, time::TimeUpdateStrategy};
     use fairwhirl_content::hole_seed;
     use fairwhirl_core::{Air, Launch, Phase, STEP, Sim};
+    use std::time::Duration;
 
     /// The middle of the model must be its origin, or the ball bobs as it turns.
     #[test]
@@ -1162,5 +1207,75 @@ mod tests {
                 last = p;
             }
         }
+    }
+
+    /// Its shape comes from a file and changes in every frame, so the card needs all of it each time.
+    #[test]
+    fn the_cloth_stays_whole_where_memory_is_saved() {
+        let folder = crate::bundle::folder();
+        // The bundle is not everywhere.
+        if !std::path::Path::new(&folder).join("props/flagstick.glb").exists() {
+            return;
+        }
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin { file_path: folder, ..default() }, bevy::image::ImagePlugin::default()));
+        app.add_plugins((TransformPlugin, bevy::mesh::MeshPlugin, bevy::world_serialization::WorldSerializationPlugin));
+        app.add_plugins(bevy::gltf::GltfPlugin::default()).init_asset::<StandardMaterial>().init_resource::<Kit>();
+        app.init_resource::<Cloth>().add_systems(Update, cloth);
+        app.finish();
+        app.cleanup();
+        let model = app.world().resource::<AssetServer>().load("props/flagstick.glb");
+        app.world_mut().resource_mut::<Kit>().models.insert("props/flagstick".into(), model.clone());
+        app.add_systems(Update, crate::memory::forget).insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+        let begin = std::time::Instant::now();
+        while !app.world().resource::<AssetServer>().is_loaded(&model) {
+            let state = app.world().resource::<AssetServer>().load_state(&model);
+            assert!(begin.elapsed().as_secs() < 60 && !state.is_failed(), "the flag does not come: {state:?}");
+            app.update();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        // The rest of the hole takes a phone longer than the shape stays.
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)));
+        (0..6).for_each(|_| app.update());
+        let take = |gltfs: Res<Assets<Gltf>>, nodes: Res<Assets<GltfNode>>, meshes: Res<Assets<GltfMesh>>, kit: Res<Kit>| {
+            pieces(gltfs.get(&kit.models["props/flagstick"]).unwrap(), &nodes, &meshes)
+        };
+        let parts = app.world_mut().run_system_once(take).unwrap();
+        let course = &fairwhirl_content::courses()[0];
+        let order = crate::world::Order { course: 0, hole: 0, pin: 0, wind: Vec2::new(4.0, 0.0), sky: None };
+        let map = std::sync::Arc::new(HoleMap::new(&course.holes[0], hole_seed(course, 0), 0));
+        let weather = crate::world::sky::Weather::new(map.hole.sky, 0.0);
+        app.insert_resource(Loaded { order, map, root: Entity::PLACEHOLDER, weather, fields: default() });
+        app.insert_resource(Book { courses: vec![], golfers: vec![], awards: vec![] });
+        app.init_resource::<Profile>().init_resource::<director::Director>().add_systems(PostUpdate, flag);
+        let w = app.world_mut();
+        w.spawn((Eye, Transform::from_xyz(0.0, 1.6, 6.0)));
+        let mat = w.resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
+        let flag = w.spawn((Flag, Transform::default())).id();
+        let kids: Vec<_> = parts
+            .iter()
+            .map(|p| {
+                w.spawn((Mesh3d(p.mesh.clone()), MeshMaterial3d(mat.clone()), Transform::from_matrix(p.place), ChildOf(flag)))
+                    .id()
+            })
+            .collect();
+        (0..3).for_each(|_| app.update());
+        let (mut cloths, mut poles) = (0, 0);
+        for (kid, p) in kids.iter().zip(&parts).rev() {
+            let id = app.world().get::<Mesh3d>(*kid).unwrap().0.id();
+            let m = app.world().resource::<Assets<Mesh>>().get(id).unwrap();
+            let drawn = [Mesh::ATTRIBUTE_NORMAL, Mesh::ATTRIBUTE_UV_0, Mesh::ATTRIBUTE_COLOR].map(|a| m.contains_attribute(a));
+            if p.place.w_axis.y > 1.0 {
+                cloths += 1;
+                assert_eq!((drawn, m.indices().is_some()), ([true; 3], true), "the card would get a cloth in shreds");
+                assert!(m.asset_usage.contains(RenderAssetUsages::RENDER_WORLD));
+            } else {
+                // What nobody changes is still lightened, and can never go to the card again like this.
+                poles += 1;
+                assert_eq!((drawn, m.indices().is_some()), ([false; 3], false));
+                assert!(!m.asset_usage.contains(RenderAssetUsages::RENDER_WORLD));
+            }
+        }
+        assert!(cloths == 1 && poles > 0, "{cloths} {poles}");
     }
 }

@@ -1059,6 +1059,18 @@ fn run(
             }
         }),
         "hold" => {
+            // `hold flag degrees,far,up,fov` goes round the flag. At 0 the wind blows away from the camera.
+            if let (Some(&"flag"), Some(w)) = (words.get(1), loaded.as_ref()) {
+                let n: Vec<f32> = words.get(2).unwrap_or(&"").split(',').filter_map(|x| x.parse().ok()).collect();
+                let n = |i: usize, or: f32| n.get(i).copied().unwrap_or(or);
+                let at = |p: Vec3| p.with_y(w.map.height(p.x as f64, p.z as f64).max(0.0) as f32);
+                let pin = at(Vec3::new(w.map.pin.x as f32, 0.0, w.map.pin.y as f32));
+                let blows = Vec3::new(w.order.wind.x, 0.0, w.order.wind.y).normalize_or(Vec3::X);
+                let eye = at(pin - Quat::from_rotation_y(n(0, 0.0).to_radians()) * blows * n(1, 6.0)) + Vec3::Y * n(2, 1.6);
+                director.hold = Some(View { eye, look: pin + Vec3::Y * 1.2, fov: n(3, camera::FOV) });
+                reel.settle = 4;
+                return;
+            }
             // `hold near x,y,z,...` counts from the ball: to the right, up, and back from the target.
             let near = words.get(1) == Some(&"near");
             let list = words.get(1 + near as usize).unwrap_or(&"");

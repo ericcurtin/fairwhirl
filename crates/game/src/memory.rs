@@ -4,6 +4,7 @@
 
 use crate::{studio::Args, world::Loaded};
 use bevy::{
+    asset::RenderAssetUsages,
     prelude::*,
     render::{
         Render, RenderApp,
@@ -48,7 +49,8 @@ impl Plugin for MemoryPlugin {
 
 /// Of a model's shape the game itself only needs to know where the corners are, and for people which bone moves
 /// them. The rest is on the graphics card by then. Nobody is told of this change, or it would be sent again.
-fn forget(
+/// Who wants to change such a shape while the game runs takes a copy when it arrives.
+pub fn forget(
     mut news: MessageReader<AssetEvent<Mesh>>,
     mut meshes: ResMut<Assets<Mesh>>,
     (server, time): (Res<AssetServer>, Res<Time<Real>>),
@@ -66,6 +68,8 @@ fn forget(
 }
 
 fn lighten(m: &mut Mesh) {
+    // What is left must never replace the whole one on the card.
+    m.asset_usage = RenderAssetUsages::MAIN_WORLD;
     let kept = [Mesh::ATTRIBUTE_POSITION, Mesh::ATTRIBUTE_JOINT_INDEX, Mesh::ATTRIBUTE_JOINT_WEIGHT].map(|a| a.id);
     let Ok(all) = m.try_attributes() else { return };
     let gone: Vec<_> = all.map(|(a, _)| a.id).filter(|a| !kept.contains(a)).collect();
@@ -197,7 +201,7 @@ pub fn largest(server: &AssetServer, card: Option<&RenderDevice>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::{asset::RenderAssetUsages, mesh::Indices, render::render_resource::PrimitiveTopology};
+    use bevy::{mesh::Indices, render::render_resource::PrimitiveTopology};
 
     #[test]
     fn a_shape_on_the_card_keeps_what_the_game_reads() {
@@ -215,6 +219,7 @@ mod tests {
         assert!(
             person.contains_attribute(Mesh::ATTRIBUTE_JOINT_INDEX) && person.contains_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT)
         );
+        assert!([&m, &person].map(|m| m.asset_usage) == [RenderAssetUsages::MAIN_WORLD; 2]);
         // The size of the whole is still known when it is set up again.
         assert!(bevy::camera::primitives::MeshAabb::get_aabb(&m).is_some());
     }
