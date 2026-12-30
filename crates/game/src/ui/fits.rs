@@ -101,7 +101,7 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
 }
 
 /// A long ball far to the right, with the longest numbers there are.
-fn struck(club: Club, i: usize) -> crate::app::Struck {
+pub fn struck(club: Club, i: usize) -> crate::app::Struck {
     let last = crate::app::LastShot {
         club,
         carry: 255.0 + i as f64,
@@ -115,7 +115,7 @@ fn struck(club: Club, i: usize) -> crate::app::Struck {
         all: default(),
     };
     let to = Vec3::new(104.0 + i as f32, 0.0, -255.0);
-    crate::app::Struck { shot: last, hole: 0, path: vec![Vec3::ZERO, to] }
+    crate::app::Struck { shot: last, hole: 0, path: vec![Vec3::ZERO, to], out: false, at: None }
 }
 
 /// How everybody in the round sees real shots.
@@ -502,6 +502,14 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         app.world_mut().resource_mut::<Profile>().settings.field = Field { flag: 6, light: 3, wind: 8.0, to: 3 };
         app.world_mut().resource_mut::<Hud>().paused = true;
         outside(&mut app, size, &format!("range, pause, monitor {sensor}"), &mut bad);
+        app.world_mut().resource_mut::<Round>().shots[39].out = true;
+        app.world_mut().resource_mut::<Hud>().balls = true;
+        for of in [None, Some(Club::Hybrid4)] {
+            let mut d = app.world_mut().resource_mut::<Desk>();
+            (d.of, d.saved) = (of, "Saved as /home/somebody/Documents/Fairwhirl range 12.csv".into());
+            outside(&mut app, size, &format!("range, balls of {of:?}, monitor {sensor}"), &mut bad);
+        }
+        app.world_mut().resource_mut::<Desk>().saved.clear();
     }
     round(&mut app, 1, 1, false, Mode::Lesson);
     let mut h = hud(Stage::Aim, logical, false, false);

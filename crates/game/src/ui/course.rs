@@ -481,7 +481,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
 }
 
 /// A choice with its explanation below.
-fn pick(p: &mut Kids, t: &Theme, value: &str, note: &str, down: Tap, up: Tap) {
+pub fn pick(p: &mut Kids, t: &Theme, value: &str, note: &str, down: Tap, up: Tap) {
     p.spawn((
         Node {
             padding: UiRect::axes(px(8), px(8)),
@@ -759,10 +759,25 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
         .with_children(|p| {
             p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(20.0) }).with_children(|p| {
                 let size = if t.tall { TITLE / t.text.max(1.0) } else { TITLE };
-                text(p, t, if c.hud.help { "Controls" } else { "Paused" }, size, Face::Slant, hue(INK));
+                text(
+                    p,
+                    t,
+                    match () {
+                        _ if c.hud.help => "Controls",
+                        _ if c.hud.balls => "Your balls",
+                        _ => "Paused",
+                    },
+                    size,
+                    Face::Slant,
+                    hue(INK),
+                );
                 p.spawn(row(10.0)).with_children(|p| {
-                    let (icon, words) = if c.hud.help { (Icon::Left, "Back") } else { (Icon::Lesson, "Controls") };
-                    button(p, t, Style::Light, Some(icon), words, Tap::Help);
+                    let (icon, words, tap) = match () {
+                        _ if c.hud.help => (Icon::Left, "Back", Tap::Help),
+                        _ if c.hud.balls => (Icon::Left, "Back", Tap::Act(Act::Balls)),
+                        _ => (Icon::Lesson, "Controls", Tap::Help),
+                    };
+                    button(p, t, Style::Light, Some(icon), words, tap);
                     if c.hud.help && !t.tall {
                         button(p, t, Style::Light, None, "Manual", Tap::Manual);
                     }
@@ -781,6 +796,13 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                 }
                 return;
             }
+            if c.hud.balls {
+                super::range::balls(p, c, r);
+                if t.tall {
+                    p.spawn(Node { flex_shrink: 0.0, ..row(0.0) }).with_children(|p| carry_on(p, t));
+                }
+                return;
+            }
             soft_scroller(p, t, "pause", if t.small { 9.0 } else { 14.0 }, |p| {
                 if r.plan.mode == Mode::Stroke {
                     scorecard(p, c, &pars(c), &r.players);
@@ -791,6 +813,9 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                     pick(p, t, &how, note, Tap::Set(super::Opt::Line, -1), Tap::Set(super::Opt::Line, 1));
                 }
                 if r.plan.mode == Mode::Range {
+                    if !r.shots.is_empty() {
+                        button(p, t, Style::Light, Some(Icon::Chart), "Your balls", Tap::Act(Act::Balls));
+                    }
                     let (how, note) = if c.me.settings.stays {
                         ("Camera: stays at the ball", "It only looks after it, and the next ball is ready at once.")
                     } else {

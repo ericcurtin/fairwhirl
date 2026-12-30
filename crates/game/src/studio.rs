@@ -913,6 +913,9 @@ fn run(
         "replay" => _ = acts.write(Act::Replay),
         "pause" => _ = acts.write(Act::Pause),
         "resume" => _ = acts.write(Act::Resume),
+        // The balls of the range on the pause page, and one of them out: `out 3`.
+        "listed" => _ = acts.write(Act::Balls),
+        "out" => _ = acts.write(Act::Out(num(1).unwrap_or(1.0).max(1.0) as usize - 1)),
         // The next club, `club -1` the one before, or by name: `club iron`.
         "club" => {
             let club = match words.get(1).copied().unwrap_or_default() {
@@ -1313,7 +1316,13 @@ fn run(
                             measured: None,
                             all: default(),
                         };
-                        crate::app::Struck { shot, hole: 0, path: (0..20).map(|i| at(i as f64 / 19.0)).collect() }
+                        crate::app::Struck {
+                            shot,
+                            hole: 0,
+                            path: (0..20).map(|i| at(i as f64 / 19.0)).collect(),
+                            out: false,
+                            at: None,
+                        }
                     })
                     .collect();
                 if let Some(mut round) = w.get_resource_mut::<Round>() {

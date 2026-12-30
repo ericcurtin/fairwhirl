@@ -3,7 +3,7 @@
 //! left again, the way back works everywhere, and what is chosen is always in view.
 
 use super::{
-    fits::{go, hud, phone, round},
+    fits::{go, hud, phone, round, struck},
     focus::Board,
     *,
 };
@@ -184,6 +184,8 @@ enum Page {
     /// The last one asks whether to delete.
     One(u8),
     Pause,
+    /// The balls of the range, more than have room.
+    Balls,
     Over,
     /// The first page with a round to carry on with.
     Left,
@@ -198,7 +200,7 @@ fn all_pages() -> Vec<Page> {
     use Screen::*;
     let one = [Title, Home, Golfers, Who, Name, Players, Courses, Shelf, Results, Sensor].map(|s| Page::Tab(s, 0));
     let tabs = (0..4).map(|t| Page::Tab(Progress, t)).chain((0..5).map(|t| Page::Tab(Settings, t)));
-    let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over, Page::Left]);
+    let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over, Page::Left, Page::Balls]);
     one.into_iter().chain(tabs).chain(more).collect()
 }
 
@@ -222,6 +224,12 @@ fn open(app: &mut App, page: Page, size: UVec2) {
         Page::One(tab) => {
             (d.tab, d.look, d.sure) = (tab, Some(who), (tab == 3).then_some(who));
             Screen::Players
+        }
+        Page::Balls => {
+            round(app, 1, 1, true, Mode::Range);
+            app.world_mut().resource_mut::<Round>().shots = (0..14).map(|i| struck(Club::Driver, i)).collect();
+            app.insert_resource(Hud { paused: true, balls: true, ..hud(Stage::Aim, size.as_vec2(), false, true) });
+            Screen::Play
         }
         Page::Pause | Page::Over => {
             let paused = matches!(page, Page::Pause);
@@ -602,6 +610,17 @@ fn light_and_wind_of_the_range() {
     (0..5).for_each(|_| app.update());
     let flag = app.world().resource::<Round>().plan.field.flag;
     hand(&mut app, Keys, "key Escape");
+    // The list of balls lies over the pause page, and leads back there.
+    app.world_mut().write_message(Tapped(Tap::Act(Act::Balls)));
+    (0..3).for_each(|_| app.update());
+    let open = |app: &App| (app.world().resource::<Hud>().paused, app.world().resource::<Hud>().balls);
+    assert_eq!(open(&app), (true, true));
+    app.world_mut().write_message(Tapped(Tap::Act(Act::Out(0))));
+    (0..3).for_each(|_| app.update());
+    assert_eq!(app.world().resource::<Round>().balls().count(), 0);
+    hand(&mut app, Keys, "key Escape");
+    (0..3).for_each(|_| app.update());
+    assert_eq!(open(&app), (true, false));
     // Three steps of wind, from the tee to the right, in the evening.
     for (o, n) in [(Opt::FieldWind, 3), (Opt::FieldTo, 2), (Opt::Light, 1)] {
         for _ in 0..n {

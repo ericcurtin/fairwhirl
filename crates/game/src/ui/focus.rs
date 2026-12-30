@@ -401,7 +401,11 @@ pub fn nav(
         } else if s != Screen::Play {
             out.write(Tapped(Tap::Back));
         } else if hud.paused {
-            out.write(Tapped(if hud.help { Tap::Help } else { Tap::Act(Act::Resume) }));
+            out.write(Tapped(match () {
+                _ if hud.help => Tap::Help,
+                _ if hud.balls => Tap::Act(Act::Balls),
+                _ => Tap::Act(Act::Resume),
+            }));
         }
         return;
     }

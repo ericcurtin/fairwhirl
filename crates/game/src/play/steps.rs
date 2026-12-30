@@ -644,7 +644,9 @@ pub fn acts(
         return;
     };
     // Nobody plays for the rival.
-    let own = |a: &Act| matches!(a, Act::Next | Act::Pause | Act::Resume | Act::Leave | Act::Rule(_) | Act::Help | Act::View);
+    let own = |a: &Act| {
+        matches!(a, Act::Next | Act::Pause | Act::Resume | Act::Leave | Act::Rule(_) | Act::Help | Act::View | Act::Balls)
+    };
     let acts = acts.into_iter().filter(|a| own(a) || !rival::his(&round) || g.stage == Stage::HoleOver).collect::<Vec<_>>();
     for a in acts {
         let aiming = g.stage == Stage::Aim;
@@ -695,12 +697,21 @@ pub fn acts(
             }
             Act::Help => {
                 if hud.quick {
-                    (hud.paused, hud.help, hud.quick) = (false, false, false);
+                    (hud.paused, hud.help, hud.balls, hud.quick) = default();
                     continue;
                 }
                 hud.quick = !hud.paused;
                 hud.help = !(hud.paused && hud.help);
-                hud.paused = true;
+                (hud.paused, hud.balls) = (true, false);
+            }
+            Act::Balls => (hud.balls, hud.help, hud.quick) = (hud.paused && !hud.balls, false, false),
+            Act::Out(i) if round.plan.mode == Mode::Range => {
+                let r = &mut *round;
+                let Some(s) = r.shots.get_mut(i) else { continue };
+                s.out = !s.out;
+                if let Some(at) = s.at {
+                    r.log.out(at, s.out);
+                }
             }
             Act::Hole(by) if round.plan.course == RANGE_AT => {
                 if aiming {
@@ -783,7 +794,7 @@ pub fn acts(
             },
             Act::Replay if matches!(g.stage, Stage::Rest | Stage::HoleOver) && g.tape.is_some() => g.go(Stage::Replay),
             Act::Pause => hud.paused = true,
-            Act::Resume => (hud.paused, hud.help, hud.quick) = (false, false, false),
+            Act::Resume => (hud.paused, hud.help, hud.balls, hud.quick) = default(),
             Act::Rule(_) | Act::OtherRule => {
                 let rule = if let Act::Rule(r) = a {
                     r
@@ -857,7 +868,7 @@ pub fn acts(
                 }
             }
             Act::Hurry => {
-                (hud.paused, hud.help, hud.quick) = (false, false, false);
+                (hud.paused, hud.help, hud.balls, hud.quick) = default();
                 match g.stage {
                     Stage::Flyover | Stage::Rest | Stage::HoleOver => g.clock = 99.0,
                     Stage::Flight => g.finish_flight(),
@@ -1424,6 +1435,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     let left = if outcome == Outcome::Holed { 0.0 } else { play.to_pin() };
     let par = play.facts.par;
     let mut feats = Vec::new();
+    let mut booked = None;
     if let Some(shot) = play.shots.last().copied()
         && round.plan.mode != Mode::Lesson
     {
@@ -1464,7 +1476,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
             let flag = map.pin - DVec2::new(l.before.x, l.before.z);
             let (along, right) = (DVec2::new(l.heading.sin(), -l.heading.cos()), DVec2::new(l.heading.cos(), l.heading.sin()));
             let wind = g.air.wind;
-            round.log.add(
+            booked = Some(round.log.add(
                 round.players[turn].who,
                 RealShot {
                     at: crate::app::now(),
@@ -1492,13 +1504,13 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
                     out: false,
                     all,
                 },
-            );
+            ));
         }
         let seconds = (g.clock + 14.0).min(60.0) as u32;
         desk.add(round, &Fact::Active { seconds });
     }
     let shot = last_shot(&l, g.plays[turn].shots.last().map_or(0.0, |s| s.offline));
-    round.shots.push(Struck { shot, hole: round.hole, path: trail(&l) });
+    round.shots.push(Struck { shot, hole: round.hole, path: trail(&l), out: false, at: booked });
     round.near = None;
     let lies = l.club != Club::Putter && !matches!(outcome, Outcome::Water | Outcome::OutOfBounds);
     // Another flag was chosen just before the hit: how far it lies from the old one says nothing.
@@ -2553,6 +2565,44 @@ pub mod tests {
         told(&mut a);
         let q = a.world().resource::<Game>().guess.unwrap();
         assert!(q.told && q.club == one, "{:?} {}", q.club, q.told);
+    }
+
+    /// It leaves the averages and is marked in the book of shots, and one more press brings it back.
+    #[test]
+    fn a_ball_of_the_range_can_be_taken_out() {
+        let mut a = app(true, None);
+        a.world_mut().resource_mut::<Round>().plan.mode = Mode::Range;
+        for speed in [116.0, 100.0] {
+            real(&mut a, numbers(speed, 17.0, 6300.0, 86.0));
+            to_rest(&mut a);
+            for _ in 0..4000 {
+                if stage(&a) == Stage::Aim {
+                    break;
+                }
+                a.update();
+            }
+        }
+        let club = a.world().resource::<Round>().shots[1].shot.club;
+        let state = |a: &App| {
+            let r = a.world().resource::<Round>();
+            (r.shots.len(), r.balls().count(), r.struck(club).count(), r.pattern(club).balls)
+        };
+        let before = state(&a);
+        assert_eq!((before.0, before.1), (2, 2));
+        a.world_mut().resource_mut::<Hud>().paused = true;
+        for out in [true, false] {
+            a.world_mut().write_message(Act::Out(1));
+            a.update();
+            let less = out as usize;
+            assert_eq!(state(&a), (2, 2 - less, before.2 - less, before.3 - less), "out {out}");
+            let r = a.world().resource::<Round>();
+            let (_, last) = r.log.due.last().unwrap();
+            assert_eq!((last.out, Some(last.at)), (out, r.shots[1].at));
+        }
+        // No ball has this place.
+        a.world_mut().write_message(Act::Out(9));
+        a.update();
+        assert_eq!(state(&a), before);
     }
 
     #[test]

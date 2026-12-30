@@ -2,7 +2,7 @@
 //! The ball, flag, tracer, marks on the ground and flying bits.
 
 use crate::{
-    app::{Book, Hud, Profile, Round, Screen, Stage},
+    app::{Book, Hud, Profile, Round, Screen, Stage, Struck},
     camera::Eye,
     director,
     play::{Game, Moment},
@@ -401,7 +401,7 @@ fn field(
     let Ok((mesh, mut vis)) = q.single_mut() else { return };
     let show = game.zip(round).filter(|(g, r)| {
         let on = matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight | Stage::Rest);
-        on && r.plan.mode == crate::app::Mode::Range && r.shots.iter().any(|s| s.hole == r.hole)
+        on && r.plan.mode == crate::app::Mode::Range && r.balls().any(|s| s.hole == r.hole)
     });
     let (Some((g, r)), Ok(eye)) = (show, eye.single()) else {
         vis.set_if_neq(Visibility::Hidden);
@@ -410,9 +410,10 @@ fn field(
     };
     vis.set_if_neq(Visibility::Visible);
     let eye = eye.translation;
-    let club = if r.struck(g.club).next().is_some() { g.club } else { r.shots.last().map_or(g.club, |s| s.shot.club) };
-    // A ball filed under another club changes the sum.
-    let clubs = r.shots.iter().enumerate().map(|(i, s)| (i + 1) * (s.shot.club as usize + 1)).fold(0usize, usize::wrapping_add);
+    let club = if r.struck(g.club).next().is_some() { g.club } else { r.balls().last().map_or(g.club, |s| s.shot.club) };
+    // A ball filed under another club or taken out changes the sum.
+    let sum = |(i, s): (usize, &Struck)| (i + 1) * if s.out { 0 } else { s.shot.club as usize + 1 };
+    let clubs = r.shots.iter().enumerate().map(sum).fold(0usize, usize::wrapping_add);
     let key = [r.hole, r.shots.len(), clubs, club as usize];
     if made.as_ref().is_some_and(|m| m.key == key && m.eye.distance(eye) < 0.1) {
         return;
@@ -427,7 +428,7 @@ fn field(
     };
     let Some(mut m) = meshes.get_mut(&mesh.0) else { return };
     let mut s = Strip::default();
-    let here = || r.shots.iter().rev().filter(|s| s.hole == r.hole && !s.path.is_empty());
+    let here = || r.balls().rev().filter(|s| s.hole == r.hole && !s.path.is_empty());
     let ink = |c: Club, a: f32| {
         let c = crate::app::club_ink(c).to_linear();
         [c.red, c.green, c.blue, a]

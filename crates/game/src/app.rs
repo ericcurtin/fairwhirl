@@ -605,8 +605,8 @@ pub struct Round {
 /// Real shots on their way to the players' books.
 #[derive(Clone, Debug, Default)]
 pub struct Log {
-    /// Whose the last one is.
-    last: Option<(u64, RealShot)>,
+    /// All of this round by their time, and whose they are.
+    all: BTreeMap<i64, (u64, RealShot)>,
     /// Not handed over yet.
     pub due: Vec<(u64, RealShot)>,
     /// Who has been told what about their swing in this round.
@@ -614,17 +614,26 @@ pub struct Log {
 }
 
 impl Log {
-    pub fn add(&mut self, who: u64, mut shot: RealShot) {
-        // Its time is its name, so no two have the same.
-        shot.at = shot.at.max(self.last.as_ref().map_or(0, |l| l.1.at + 1));
+    /// Its time is its name, so no two have the same.
+    pub fn add(&mut self, who: u64, mut shot: RealShot) -> i64 {
+        shot.at = shot.at.max(self.all.last_key_value().map_or(0, |l| l.0 + 1));
         self.due.push((who, shot.clone()));
-        self.last = Some((who, shot));
+        let at = shot.at;
+        self.all.insert(at, (who, shot));
+        at
     }
     /// The last one of this player was not quite like that.
     pub fn change(&mut self, who: u64, how: impl FnOnce(&mut RealShot)) {
-        if let Some((_, s)) = self.last.as_mut().filter(|l| l.0 == who) {
-            how(s);
-            self.due.push((who, s.clone()));
+        if let Some(mut l) = self.all.last_entry().filter(|l| l.get().0 == who) {
+            how(&mut l.get_mut().1);
+            self.due.push(l.get().clone());
+        }
+    }
+    /// Taken out by the player, or in again.
+    pub fn out(&mut self, at: i64, out: bool) {
+        if let Some(l) = self.all.get_mut(&at) {
+            l.1.out = out;
+            self.due.push(l.clone());
         }
     }
 }
@@ -687,6 +696,8 @@ pub struct Hud {
     pub paused: bool,
     /// The pause page shows the controls.
     pub help: bool,
+    /// The pause page shows the balls of the range.
+    pub balls: bool,
     /// They were asked for in the middle of play, and lead back there.
     pub quick: bool,
     /// The player wants to see nothing but the picture, or no sign at the flag.
@@ -828,6 +839,10 @@ pub struct Struck {
     pub hole: usize,
     /// From the tee to where it came down, few points. Empty for a ball that never left the ground.
     pub path: Vec<Vec3>,
+    /// Taken out on the list: it counts for nothing.
+    pub out: bool,
+    /// Its place in the book of real shots.
+    pub at: Option<i64>,
 }
 
 impl Struck {
@@ -841,9 +856,13 @@ impl Round {
     pub fn stays(&self, who: Option<&Profile>) -> bool {
         self.plan.mode == Mode::Range && who.is_some_and(|p| p.settings.stays)
     }
+    /// The balls that were not taken out.
+    pub fn balls(&self) -> impl DoubleEndedIterator<Item = &Struck> + Clone {
+        self.shots.iter().filter(|s| !s.out)
+    }
     /// The balls with this club on this hole.
     pub fn struck(&self, club: Club) -> impl Iterator<Item = &Struck> + Clone {
-        self.shots.iter().filter(move |s| s.hole == self.hole && s.shot.club == club)
+        self.balls().filter(move |s| s.hole == self.hole && s.shot.club == club)
     }
     /// How they lie on the ground.
     pub fn pattern(&self, club: Club) -> Pattern {
@@ -944,6 +963,10 @@ pub enum Act {
     OtherRule,
     /// The pause page with the controls, or the round again.
     Help,
+    /// The balls of the range on the pause page, and back.
+    Balls,
+    /// Takes this ball out of the list, or in again.
+    Out(usize),
     /// The hole before or after, on the range.
     Hole(i32),
     /// Everything on the screen but the picture, and the sign at the flag: away, and back.

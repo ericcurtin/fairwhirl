@@ -145,7 +145,8 @@ fn watch(
 ) {
     let card = card.as_deref();
     if let Some(l) = loaded.filter(|l| l.is_changed()) {
-        note(&format!("course {} hole {}", l.order.course + 1, l.order.hole + 1), card);
+        // The range has a number of its own.
+        note(&format!("course {} hole {}", l.order.course.wrapping_add(1), l.order.hole + 1), card);
         // Again when it has reached the graphics card.
         *soon = 90;
     }

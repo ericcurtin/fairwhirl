@@ -20,7 +20,7 @@ pub const FOOT: f32 = 40.0;
 type Line = Vec<(&'static [Sign], &'static str)>;
 
 /// On a page.
-fn page(s: Screen, (paused, help): (bool, bool), focus: &Focus, desk: &Desk) -> Line {
+fn page(s: Screen, (paused, back): (bool, bool), focus: &Focus, desk: &Desk) -> Line {
     let mut v: Line = Vec::new();
     let can = focus.can;
     if focus.reads.is_some() {
@@ -32,7 +32,7 @@ fn page(s: Screen, (paused, help): (bool, bool), focus: &Focus, desk: &Desk) -> 
     }
     match s {
         Screen::Title => {}
-        Screen::Play if paused => v.push((&[East], if help { "Back" } else { "Carry on" })),
+        Screen::Play if paused => v.push((&[East], if back { "Back" } else { "Carry on" })),
         Screen::Play => v.push((&[Start], "Menu")),
         _ => v.push((&[East], "Back")),
     }
@@ -158,7 +158,7 @@ pub fn show(
     } else if pads.gone {
         vec![(&[] as &[Sign], "The controller is gone. Connect it again, or play on with something else.")]
     } else if s != Screen::Play || hud.paused || focus.on {
-        page(s, (hud.paused, hud.help), &focus, &desk)
+        page(s, (hud.paused, hud.help || hud.balls), &focus, &desk)
     } else {
         shot(&hud, monitor.kind != SensorKind::Off && round.is_some_and(|r| r.real()), &keys, me.settings.with)
     };

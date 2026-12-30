@@ -366,6 +366,9 @@ Not a friend of putting? You do not have to:
 - After the ball you read how far it lies from the flag. The nearest one to each flag is kept, on the screen and with real clubs apart.
 - **The balls stay.** The last ten show how they flew, all show where they came down, and from five balls on an oval holds about two of three of the club in your hand.
 - **The list** has your last shots. Below it stands how far the club carries on average, and after the **±** how much that changes from ball to ball. The smaller, the steadier.
+- **Your balls**, on the pause page, are all of them with their numbers, the newest first. Choose one club to see its averages.
+  - **Delete** takes a ball out that says nothing about you, and **Back in** returns it. A ball taken out is gone from the averages, the oval, the marks on the grass and the table. The nearest ball to a flag and the numbers of your clubs in **Progress** keep it.
+  - **Save as a table** writes what is listed to a file for a spreadsheet, into your documents, and says where. It has every number your launch monitor sent. What it did not send stays empty, the last column names what was estimated, and right is plus, left is minus.
 
 On the pause page:
 

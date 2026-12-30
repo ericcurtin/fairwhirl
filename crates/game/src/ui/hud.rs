@@ -2233,7 +2233,7 @@ fn range(p: &mut Kids, t: &Theme) {
             let tip = s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare() || moved(s.t));
             let after = !tip && !(s.t.line > RIGHT && s.r.bare());
             let on = s.h.stage == Stage::Aim || s.h.stage == Stage::Rest && after;
-            s.r.plan.mode == Mode::Range && !s.r.shots.is_empty() && on
+            s.r.plan.mode == Mode::Range && s.r.balls().next().is_some() && on
         }),
     ))
     .with_children(|p| {
@@ -2286,7 +2286,7 @@ fn range(p: &mut Kids, t: &Theme) {
 
 /// The club whose balls are told about: the one in the hand if it has hit any here, else the last one.
 fn lying(s: &See) -> Option<Club> {
-    s.h.club.filter(|c| s.r.struck(*c).next().is_some()).or(s.r.shots.last().map(|l| l.shot.club))
+    s.h.club.filter(|c| s.r.struck(*c).next().is_some()).or(s.r.balls().last().map(|l| l.shot.club))
 }
 
 /// One line for each of the last balls.
@@ -2300,7 +2300,7 @@ fn listed(s: &See, word: fn(&See, &crate::app::LastShot) -> String) -> String {
         _ if s.t.line > RIGHT => 6,
         _ => 8,
     };
-    s.r.shots.iter().rev().take(n).map(|l| word(s, &l.shot)).collect::<Vec<_>>().join("\n")
+    s.r.balls().rev().take(n).map(|l| word(s, &l.shot)).collect::<Vec<_>>().join("\n")
 }
 
 /// What the monitor does, short enough to read on the way to the ball.

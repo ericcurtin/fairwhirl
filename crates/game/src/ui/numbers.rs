@@ -54,7 +54,7 @@ pub fn name(v: Value) -> (&'static str, &'static str) {
 }
 
 /// What it is counted in. Angles have their sign with them.
-fn unit(v: Value, u: Units) -> &'static str {
+pub fn unit(v: Value, u: Units) -> &'static str {
     let yd = u == Units::Yards;
     match v {
         Value::Carry | Value::Total | Value::Offline | Value::OwnCarry => u.short(),

@@ -20,6 +20,7 @@ pub use menus::kind_name;
 pub mod numbers;
 mod players;
 mod progress;
+mod range;
 mod shelf;
 pub mod stage;
 
@@ -152,6 +153,10 @@ pub enum Tap {
     Number(Option<Value>),
     /// Another number for each club.
     Trend(i32),
+    /// Another club on the list of the range, or all.
+    Of(i32),
+    /// The list as a file for a spreadsheet.
+    Table,
     Fire,
     Port(u16),
     Spin,
@@ -247,6 +252,10 @@ pub struct Desk {
     pub rule: u8,
     /// The number that is shown for each club.
     pub trend: Value,
+    /// Whose balls the list of the range shows. None: of all clubs.
+    pub of: Option<fairwhirl_core::Club>,
+    /// Where the last table went.
+    pub saved: String,
     /// Exported players found on this device.
     pub files: Vec<std::path::PathBuf>,
     pub from: Screen,
@@ -366,6 +375,8 @@ impl Default for Desk {
             sure: None,
             rule: 0,
             trend: Value::Carry,
+            of: None,
+            saved: String::new(),
             files: vec![],
             from: Screen::Home,
         }
@@ -889,11 +900,11 @@ fn pages(
     (round, versions, left, shop): (Option<Res<Round>>, Res<News>, Res<Unfinished>, Res<Shop>),
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
-    mut last: Local<(Option<Screen>, (bool, bool), u8)>,
+    mut last: Local<(Option<Screen>, [bool; 3], u8)>,
 ) {
     let s = *screen.get();
     let paused = s == Screen::Play && hud.paused;
-    let news = last.0 != Some(s) || last.1 != (paused, hud.help);
+    let news = last.0 != Some(s) || last.1 != [paused, hud.help, hud.balls];
     let live = matches!(s, Screen::Sensor) && monitor.is_changed();
     let round_new = paused && round.as_ref().is_some_and(|r| r.is_changed());
     if !(news
@@ -915,7 +926,7 @@ fn pages(
     }
     let _t = crate::pace::took("page");
     let other = last.2 != desk.tab;
-    *last = (Some(s), (paused, hud.help), desk.tab);
+    *last = (Some(s), [paused, hud.help, hud.balls], desk.tab);
     for e in &old {
         commands.entity(e).despawn();
     }
@@ -1056,7 +1067,13 @@ fn serve(
                 }
             }
             Tap::Quit => _ = exit.write(AppExit::Success),
-            Tap::Act(a) => _ = acts.write(a),
+            Tap::Act(a) => {
+                // The table does not have what is changed now.
+                if !desk.saved.is_empty() {
+                    desk.saved.clear();
+                }
+                acts.write(a);
+            }
             Tap::Golfer(i) => {
                 sound = "ui_move";
                 desk.golfer = i.min(book.golfers.len() - 1);
@@ -1408,6 +1425,19 @@ fn serve(
             Tap::Trend(by) => {
                 let all = progress::trends(&me.progress);
                 desk.trend = step(&all, desk.trend, by);
+            }
+            Tap::Of(by) => {
+                if let Some(r) = &round {
+                    (desk.of, desk.saved) = (range::step(r, desk.of, by), String::new());
+                }
+            }
+            Tap::Table => {
+                if let Some(r) = &round {
+                    let dirs = crate::roster::folders(folder.0.as_deref());
+                    let table = range::table(range::listed(r, range::chosen(r, desk.of)).map(|b| b.1), me.settings.units);
+                    let done = dirs.iter().find_map(|d| range::store(d, &table).ok());
+                    desk.saved = done.map_or("No folder could be written to.".into(), |f| format!("Saved as {}", f.display()));
+                }
             }
             Tap::Fire => _ = fire.write(default()),
             Tap::Port(p) => me.settings.port = p,
