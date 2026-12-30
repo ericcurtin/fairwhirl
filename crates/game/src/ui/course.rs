@@ -2,11 +2,12 @@
 //! Course and options, scorecard, pause, end of a hole and results.
 
 use super::{
-    Begin, Ctx, Enter, LENGTHS, Scroll, Style, Tap,
+    Begin, Ctx, Enter, Scroll, Style, Tap,
     draw::{Icon, metric_icon},
     kit::*,
-    menus::{level_chip, margins, shade, top},
+    menus::{level_chip, margins, note, shade, top},
     players::{badge, name_line},
+    rules,
 };
 use crate::app::{Act, LIGHTS, Mode, Player, Scheme, Screen, Seat, SensorKind};
 use crate::play::binds::{Do, REAL, Real, TABLE};
@@ -61,10 +62,12 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                     text(p, t, hole.tip.clone(), BODY - 1.0, Face::Regular, hue(INK_SOFT));
                 });
             });
+            let list = c.desk.list(&course.holes);
+            let marked = if c.desk.some() { list.clone() } else { vec![c.desk.hole] };
             let holes = Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), flex_shrink: 0.0, ..row(6.0) };
             p.spawn(holes).with_children(|p| {
                 for i in 0..course.holes.len() {
-                    let on = i == c.desk.hole;
+                    let on = marked.contains(&i);
                     let n = Node {
                         width: percent(15),
                         flex_grow: 1.0,
@@ -87,22 +90,14 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                     _ => ("Stroke play", "Every shot counts."),
                 };
                 next_one(p, t, name, note, Tap::Mode(1));
-                let (n, name) = LENGTHS[c.desk.length];
-                let last = (c.desk.hole + n - 1) % course.holes.len();
-                let note = match n {
-                    _ if practice => format!("Hole {}", c.desk.hole + 1),
-                    1 => format!("Hole {}", c.desk.hole + 1),
-                    _ => format!("Hole {} to {}", c.desk.hole + 1, last + 1),
-                };
-                next_one(p, t, if practice { "1 hole" } else { name }, &note, Tap::Length(1));
+                let (name, note) = c.desk.stretch(&course.holes);
+                next_one(p, t, name, &note, Tap::Length(1));
             });
-            let rule = c.me.settings.rule_with(c.me.settings.hits_real(c.desk.line.len())).putting;
+            let rule = c.me.settings.rule_with(c.me.settings.hits_real(c.desk.line.len()));
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
                 let tees = c.me.settings.rule.tees;
                 let long: f64 = c.g.lengths.iter().map(|y| y[tees as usize]).sum();
-                let n = if practice { 1 } else { LENGTHS[c.desk.length].0 };
-                let holes = (c.desk.hole..c.desk.hole + n).map(|i| i % course.holes.len());
-                let holes = holes.filter_map(|i| Some((course.holes[i].par, *c.g.lengths.get(i)?)));
+                let holes = list.iter().copied().filter_map(|i| Some((course.holes[i].par, *c.g.lengths.get(i)?)));
                 let reach = c.me.progress.reach().filter(|_| c.monitor.kind != SensorKind::Off && long > 0.0);
                 let note = match reach.and_then(|r| tees_for(r, holes)) {
                     Some(best) if best == tees => "They suit your carries.".into(),
@@ -111,10 +106,11 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                     None => String::new(),
                 };
                 next_one(p, t, tees.label(), &note, Tap::Tees(1));
-                next_one(p, t, rule.label(), "Putting", Tap::Rule(1));
+                next_one(p, t, rule.putting.label(), "Putting", Tap::Rule(1));
             });
-            let e = text(p, t, rule.rule(units), SMALL, Face::Regular, hue(MUTED));
+            let e = text(p, t, rule.says(units), SMALL, Face::Regular, hue(MUTED));
             p.commands_mut().entity(e).insert(TextLayout::justify(Justify::Center));
+            door(p, t, "Your rules", &super::rules::words(&c.me.settings.house), Tap::Go(Screen::Rules));
             // Who plays.
             let alone = [Seat { who: c.me.id, golfer: c.me.golfer.clone() }];
             let line = if c.desk.line.is_empty() { &alone[..] } else { &c.desk.line };
@@ -160,7 +156,11 @@ fn another(p: &mut Kids, c: &Ctx) {
     if !c.shop.open && c.book.courses.len() < 2 {
         return;
     }
-    let t = c.t;
+    door(p, c.t, &c.book.courses[c.desk.course].name, "Another course", Tap::Go(Screen::Shelf));
+}
+
+/// The way to another page.
+fn door(p: &mut Kids, t: &Theme, name: &str, note: &str, tap: Tap) {
     let n = Node {
         padding: UiRect::axes(px(14), px(9)),
         min_height: px(if t.tall { 60.0 } else { 0.0 }),
@@ -168,10 +168,10 @@ fn another(p: &mut Kids, c: &Ctx) {
         flex_shrink: 0.0,
         ..row(10.0)
     };
-    pad(p, Style::Off, n, Tap::Go(Screen::Shelf), |p| {
+    pad(p, Style::Off, n, tap, |p| {
         p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(0.0) }).with_children(|p| {
-            text(p, t, c.book.courses[c.desk.course].name.clone(), BODY, Face::Heavy, hue(INK));
-            text(p, t, "Another course", SMALL, Face::Semi, hue(MUTED));
+            text(p, t, name, BODY, Face::Heavy, hue(INK));
+            text(p, t, note, SMALL, Face::Semi, hue(MUTED));
         });
         icon(p, t, Icon::Right, 19.0, hue(INK));
     });
@@ -206,6 +206,8 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
     let course = &c.book.courses[c.desk.course];
     let hole = &course.holes[c.desk.hole];
     let units = c.me.settings.units;
+    let list = c.desk.list(&course.holes);
+    let marked = if c.desk.some() { list.clone() } else { vec![c.desk.hole] };
     let far = |i: usize| c.g.lengths.get(i).map_or(0.0, |l| l[c.me.settings.rule.tees as usize]);
     shade(p, t, Side::Top, 0.5, 60.0);
     p.spawn(Node { width: percent(100), height: percent(100), padding: margins(t), ..col(14.0) }).with_children(|p| {
@@ -307,7 +309,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                             })
                             .with_children(|p| {
                                 for (i, h) in course.holes.iter().enumerate() {
-                                    let on = i == c.desk.hole;
+                                    let on = marked.contains(&i);
                                     let w = if t.small { 42.0 } else { 67.0 };
                                     let n = Node {
                                         width: px(w),
@@ -347,7 +349,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                 Node {
                     width: px(if t.small { 392.0 } else { 420.0 }),
                     height: percent(100),
-                    max_height: px((if practice { 450.0 } else { 520.0 } + line.len() as f32 * 52.0) * t.text.max(1.0)),
+                    max_height: px((if practice { 516.0 } else { 586.0 } + line.len() as f32 * 52.0) * t.text.max(1.0)),
                     min_height: px(0),
                     padding: UiRect::all(px(6)),
                     border_radius: round(26.0),
@@ -391,25 +393,19 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                         Tap::Mode(1),
                     );
                     if !practice {
-                        let (n, name) = LENGTHS[c.desk.length];
-                        let last = (c.desk.hole + n - 1) % course.holes.len();
-                        let note = if n == 1 {
-                            format!("Hole {}", c.desk.hole + 1)
-                        } else {
-                            format!("From hole {} to {}", c.desk.hole + 1, last + 1)
-                        };
+                        let (name, note) = c.desk.stretch(&course.holes);
                         pick(p, t, name, &note, Tap::Length(-1), Tap::Length(1));
                     }
                     if c.desk.mode == Mode::Stroke && line.len() < 3 {
                         let (who, note) = c.desk.against(c.me, c.book);
                         pick(p, t, &who, &note, Tap::Against(-1), Tap::Against(1));
                     }
-                    let rule = c.me.settings.rule_with(c.me.settings.hits_real(c.desk.line.len())).putting;
+                    let rule = c.me.settings.rule_with(c.me.settings.hits_real(c.desk.line.len()));
                     pick(
                         p,
                         t,
-                        &format!("Putting: {}", rule.label().to_lowercase()),
-                        &rule.rule(units),
+                        &format!("Putting: {}", rule.putting.label().to_lowercase()),
+                        &rule.says(units),
                         Tap::Rule(-1),
                         Tap::Rule(1),
                     );
@@ -417,9 +413,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                     let long: f64 = c.g.lengths.iter().map(|y| y[tees as usize]).sum();
                     let long =
                         if long > 0.0 { format!("{:.0} {}. ", units.distance(long), units.short()) } else { String::new() };
-                    let n = if practice { 1 } else { LENGTHS[c.desk.length].0 };
-                    let holes = (c.desk.hole..c.desk.hole + n).map(|i| i % course.holes.len());
-                    let holes = holes.filter_map(|i| Some((course.holes[i].par, *c.g.lengths.get(i)?)));
+                    let holes = list.iter().copied().filter_map(|i| Some((course.holes[i].par, *c.g.lengths.get(i)?)));
                     // Advice from the player's own measured shots.
                     let reach = c.me.progress.reach().filter(|_| c.monitor.kind != SensorKind::Off && !long.is_empty());
                     let note = match reach.and_then(|r| tees_for(r, holes)) {
@@ -428,6 +422,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                         None => format!("{long}Everyone picks their own."),
                     };
                     pick(p, t, tees.label(), &note, Tap::Tees(-1), Tap::Tees(1));
+                    door(p, t, "Your rules", &super::rules::words(&c.me.settings.house), Tap::Go(Screen::Rules));
                     // With a launch monitor not everybody has to use it.
                     for s in line.iter().filter(|_| line.len() > 1 && c.monitor.kind != SensorKind::Off) {
                         let Some(o) = c.crew.find(c.me, s.who) else { continue };
@@ -726,7 +721,7 @@ fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: 
 fn pars(c: &Ctx) -> Vec<(usize, u32)> {
     let Some(r) = c.round else { return vec![] };
     let h = &c.book.course(r.plan.course).holes;
-    (0..r.plan.holes).map(|i| (r.plan.first + i) % h.len()).map(|i| (i, h[i].par)).collect()
+    (0..r.plan.holes).map(|i| r.plan.at(i, h.len())).map(|i| (i, h[i].par)).collect()
 }
 
 pub fn pause(p: &mut Kids, c: &Ctx) {
@@ -846,15 +841,32 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                         }
                     }
                 } else if r.plan.mode != Mode::Lesson {
-                    let rule = r.rule().putting;
+                    if c.hud.lets {
+                        let next = |by| Tap::Act(Act::Let(by));
+                        let who = format!("Plays now: {}", r.players[r.turn].name);
+                        pick(p, t, &who, "Whoever is ready may play first.", next(-1), next(1));
+                    }
+                    if let Some(m) = c.hud.teeing {
+                        let side = |by| Tap::Act(Act::Side(by));
+                        let much = c.me.settings.units.putt(m.abs() as f64);
+                        let at = match m {
+                            m if m.abs() < 0.1 => "Ball: in the middle of the tee".into(),
+                            m => format!("Ball: {much} to the {} on the tee", if m > 0.0 { "right" } else { "left" }),
+                        };
+                        pick(p, t, &at, "Between the markers, for another line.", side(-1), side(1));
+                    }
+                    let rule = r.rule();
                     pick(
                         p,
                         t,
-                        &format!("Putting: {}", rule.label().to_lowercase()),
-                        &rule.rule(c.me.settings.units),
+                        &format!("Putting: {}", rule.putting.label().to_lowercase()),
+                        &rule.says(c.me.settings.units),
                         Tap::Rule(-1),
                         Tap::Rule(1),
                     );
+                    if r.plan.house != default() {
+                        note(p, t, &format!("Your rules: {}", rules::words(&r.plan.house)));
+                    }
                 }
             });
             let mut all = if r.plan.mode == Mode::Range {

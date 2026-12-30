@@ -269,6 +269,8 @@ const LETTERS: [&[&str]; 5] = [
 pub fn name(p: &mut Kids, c: &Ctx) {
     let t = c.t;
     let first = c.me.name.is_empty();
+    // Whoever is new in the line-up can play under a name without being kept.
+    let guest = first || c.desk.edit.is_none() && c.desk.from == Screen::Who;
     // The keyboard of a phone covers more than half of it.
     let low = !t.tall && t.size.y < 400.0;
     let short = t.tall && t.size.y < 640.0;
@@ -284,7 +286,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
             "New player"
         };
         top(p, t, head, |p| {
-            if first && (low || t.tall) {
+            if guest && (low || t.tall) {
                 let e = button(p, t, Style::Light, None, if t.tall { "As guest" } else { "Play as guest" }, Tap::BeGuest);
                 if t.tall {
                     fill(p, e);
@@ -449,7 +451,7 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                     if t.small && c.desk.keys {
                         button(p, t, Style::Light, Some(Icon::Person), "Golfer", Tap::ShowKeys);
                     }
-                    if first {
+                    if guest {
                         button(p, t, Style::Light, None, "Play as guest", Tap::BeGuest);
                     }
                     save(p);
@@ -864,7 +866,15 @@ fn boards(p: &mut Kids, c: &Ctx, sensor: bool) {
             return;
         };
         if rules.len() > 1 {
-            stepper(p, t, "Putting", "Scores are kept apart for each rule.", &rule_name(rule), Tap::Board(-1), Tap::Board(1));
+            stepper(
+                p,
+                t,
+                "Putting",
+                "Scores are kept apart for each rule.",
+                &rule_name(rule, c.me.settings.units),
+                Tap::Board(-1),
+                Tap::Board(1),
+            );
         }
         type List<'a> = (String, Vec<(&'a Profile, f64)>, bool, Box<dyn Fn(f64) -> String>);
         let mut lists: Vec<List> = Vec::new();

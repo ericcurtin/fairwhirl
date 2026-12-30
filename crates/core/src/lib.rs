@@ -13,6 +13,7 @@ pub mod bests;
 pub mod club;
 pub mod flight;
 pub mod ground;
+pub mod house;
 pub mod launch;
 pub mod likely;
 pub mod measured;

@@ -19,6 +19,7 @@ use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     Club, Shown, Surface, Value,
     bests::Size,
+    house::Again,
     round::{Outcome, par_text},
     swing::{Contact, ShotKind},
     units::Units,
@@ -52,7 +53,7 @@ impl See<'_> {
         format!("{:.0} {}", self.u().distance(m), self.u().short())
     }
     fn aiming(&self) -> bool {
-        matches!(self.h.stage, Stage::Aim | Stage::Swing) && !self.h.paused
+        matches!(self.h.stage, Stage::Aim | Stage::Swing) && !self.h.paused && self.h.count.is_none()
     }
     fn real(&self) -> bool {
         self.m.kind != SensorKind::Off && self.r.real()
@@ -197,6 +198,23 @@ const UNDER: f32 = 98.0;
 fn beside_wind(t: &Theme) -> f32 {
     t.size.x - t.edge * 2.0 - 92.0
 }
+/// The seconds left for this shot, large for who stands far away, and red at the end.
+fn clock(p: &mut Kids, t: &Theme) {
+    let ink = |s: &See| if s.h.left.is_some_and(|l| l <= 10.0) { hue(0xFF8A7F) } else { Color::WHITE };
+    p.spawn((
+        Node { padding: UiRect::axes(px(12), px(5)), border_radius: super::kit::round(18.0), ..row(8.0) },
+        glass(),
+        When(|s| s.h.left.is_some()),
+    ))
+    .with_children(|p| {
+        icon(p, t, Icon::Clock, 20.0, hue(SUN));
+        for (size, on) in [(LEAD, (|s| !s.r.bare()) as fn(&See) -> bool), (if t.small { 30.0 } else { 40.0 }, |s| s.r.bare())] {
+            let e = live(p, t, size, Face::Heavy, Color::WHITE, |s| format!("{:.0} s", s.h.left.unwrap_or(0.0).ceil()));
+            p.commands_mut().entity(e).insert((Tint(ink), When(on), TextLayout::no_wrap()));
+        }
+    });
+}
+
 /// Somebody speaks there, in the place of the score, or a record is celebrated.
 fn talks(s: &See) -> bool {
     let card = s.h.lesson.as_ref().is_some_and(|l| l.shown);
@@ -228,6 +246,7 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
         5 => {
             club(p, t, edge, low);
             distant(p, t, edge, low);
+            counter(p, t, edge, low);
             result(p, t, edge, low);
         }
         6 => gauge(p, t),
@@ -573,7 +592,14 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
         });
         let ink = |s: &See| if s.h.duel.map_or(s.h.to_par < 0, |d| d.up > 0) { hue(0xFF8A7F) } else { Color::WHITE };
         p.commands_mut().entity(e).insert(Tint(ink));
+        if !solo {
+            // Whoever is ready may play first.
+            p.spawn((row(0.0), When(|s| s.h.lets))).with_children(|p| {
+                knob(p, t, Icon::Swap, t.touch(36.0), Tap::Act(Act::Let(1)));
+            });
+        }
     });
+    clock(p, t);
     range(p, t);
     // The marks to beat, on the tee.
     p.spawn((
@@ -632,6 +658,12 @@ fn wind(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     });
 }
 
+/// The last shot may be hit again, and there is a button for it. In practice it is on the pause page.
+fn again(s: &See) -> bool {
+    let all = s.r.plan.mode == Mode::Stroke && s.r.plan.house.again == Again::Everybody;
+    s.h.again && (s.real() || all)
+}
+
 fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     let top = low + if t.small { 112.0 } else { 150.0 } + (t.text - 1.0).max(0.0) * 45.0;
     let place = if t.tall {
@@ -659,11 +691,13 @@ fn side(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                 knob(p, t, i, if t.tall { 60.0 } else { 50.0 }, tap);
             });
         };
-        one(p, Icon::Bulb, "Caddie", Tap::Act(Act::Suggest), |s| !s.h.putting);
+        one(p, Icon::Bulb, "Caddie", Tap::Act(Act::Suggest), |s| !s.h.putting && !s.h.alone);
         one(p, Icon::Eye, "View", Tap::Act(Act::View), |_| true);
-        one(p, Icon::Replay, "Mulligan", Tap::Act(Act::Mulligan), |s| s.h.again && s.real());
-        one(p, Icon::Putter, "Preview", Tap::Act(Act::Preview), |s| s.h.putting && s.h.previews > 0 && !s.real());
-        one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green);
+        one(p, Icon::Replay, "Mulligan", Tap::Act(Act::Mulligan), again);
+        one(p, Icon::Putter, "Preview", Tap::Act(Act::Preview), |s| {
+            s.aiming() && s.h.putting && s.h.previews > 0 && !s.real() && !s.h.alone
+        });
+        one(p, Icon::Grid, "Slope", Tap::Act(Act::Grid), |s| s.h.lie == Surface::Green && !s.h.alone);
         if !t.tall {
             // Seen from far away the numbers are there, and it goes to the other side.
             p.spawn((row(0.0), When(|s| !s.r.bare()))).with_children(|p| drops(p, t, Stage::Aim));
@@ -915,6 +949,9 @@ fn club(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
 }
 
 fn slope_words(s: &See) -> String {
+    if s.h.putting && s.h.alone {
+        return String::new();
+    }
     if s.h.putting {
         let b = s.h.putt_break;
         let rise = s.h.putt_rise;
@@ -1143,7 +1180,8 @@ fn gauge(p: &mut Kids, t: &Theme) {
     ))
     .with_children(|p| {
         let e = live(p, t, LEAD, Face::Slant, Color::WHITE, |s| {
-            let v = if s.h.power > 0.02 || s.h.way_up.is_some() { s.h.power } else { s.h.guide };
+            let own = s.h.power > 0.02 || s.h.way_up.is_some() || s.h.alone;
+            let v = if own { s.h.power } else { s.h.guide };
             format!("{:.0}%", v * 100.0)
         });
         p.commands_mut().entity(e).insert(Tint(|s| if boosted(s) { hue(0xFF8A7F) } else { Color::WHITE }));
@@ -1220,7 +1258,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
                 Flip(21.0),
                 BorderColor::all(hue(SUN)),
                 Tall(|s| s.h.guide as f32),
-                When(|s| s.h.way_up.is_none()),
+                When(|s| s.h.way_up.is_none() && !s.h.alone),
             ))
             .with_children(|p| {
                 p.spawn((
@@ -1282,6 +1320,7 @@ fn gauge(p: &mut Kids, t: &Theme) {
 /// What the slant of the way up makes of the shot. A power that was not enough for the target, or too much, comes first.
 fn bent(s: &See) -> &'static str {
     match s.h.power / s.h.guide.max(0.05) {
+        _ if s.h.alone => {}
         k if k < 0.9 => return "Too soft",
         k if k > 1.12 => return "Too hard",
         _ => {}
@@ -1563,6 +1602,31 @@ fn moved(t: &Theme) -> bool {
 /// No room for one above the other: a phone held sideways.
 fn flat(t: &Theme) -> bool {
     t.size.y < 500.0
+}
+
+/// In the place of the club: how many putts it were, said by whoever putted them.
+fn counter(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
+    p.spawn((
+        pinned(Node { left: px(edge), bottom: px(low), width: px(if t.tall { CLUB } else { 230.0 }), ..row(0.0) }),
+        Firm,
+        When(|s| s.h.count.is_some() && !s.h.paused),
+    ))
+    .with_children(|p| {
+        let n = Node { padding: UiRect::all(px(12)), border_radius: round(24.0), flex_grow: 1.0, ..col(8.0) };
+        p.spawn((n, BackgroundColor(fade(INK, 0.86)), Solid)).with_children(|p| {
+            live(p, t, BODY, Face::Bold, Color::WHITE, |_| "How many putts?".into());
+            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(6.0) }).with_children(|p| {
+                let size = t.touch(48.0);
+                // Up is more, as with the keys.
+                knob(p, t, Icon::Minus, size, Tap::Act(Act::Club(1)));
+                let words = |s: &See| s.h.count.unwrap_or(2).to_string();
+                live(p, t, 56.0 / t.text.max(1.0), Face::Slant, Color::WHITE, words);
+                knob(p, t, Icon::Plus, size, Tap::Act(Act::Club(-1)));
+            });
+            let e = button(p, t, Style::Main, Some(Icon::Check), "That is it", Tap::Act(Act::Next));
+            super::course::fill(p, e);
+        });
+    });
 }
 
 /// The same for somebody who stands two or three metres away with a club: how far, which club, and the lie.
@@ -2487,11 +2551,9 @@ fn skip(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
         } else if !one {
             replay(p, |s| s.h.stage == Stage::Rest && s.h.last.is_some() && s.r.bare());
         }
-        p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && s.h.again && s.real() && !s.r.bare()))).with_children(
-            |p| {
-                button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan));
-            },
-        );
+        p.spawn((Node { ..row(0.0) }, When(|s| s.h.stage == Stage::Rest && again(s) && !s.r.bare()))).with_children(|p| {
+            button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan));
+        });
         p.spawn((row(0.0), When(|s| !s.r.bare()))).with_children(|p| drops(p, t, Stage::Rest));
         p.spawn(Node { align_items: AlignItems::End, ..col(8.0) }).with_children(|p| {
             if one {

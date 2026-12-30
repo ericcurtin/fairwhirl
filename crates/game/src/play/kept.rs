@@ -20,6 +20,7 @@ use bevy::prelude::*;
 use fairwhirl_content::HoleMap;
 use fairwhirl_core::{
     Ground,
+    house::House,
     progress::{Achievement, Fact, Gain, Stamp},
     round::{Card, HolePlay, PuttRule, Tees, par_text},
     swing::Assist,
@@ -37,6 +38,11 @@ pub struct Kept {
     pub course: String,
     pub first: usize,
     pub holes: usize,
+    /// Which ones, where they do not simply follow each other.
+    #[serde(default)]
+    pub list: Vec<usize>,
+    #[serde(default)]
+    pub house: House,
     pub seed: u64,
     /// The hole to go on with, from 0.
     pub hole: usize,
@@ -137,7 +143,8 @@ impl Kept {
     ) -> Self {
         let done = g.plays.iter().all(|p| p.finished.is_some());
         let over = done && round.players.iter().all(|p| p.card.holes.len() >= round.plan.holes);
-        let next = (round.hole + 1) % book.course(round.plan.course).holes.len();
+        let played = round.players.first().map_or(0, |p| p.card.holes.len());
+        let next = round.plan.at(played, book.course(round.plan.course).holes.len());
         // Between two holes it is the next one that waits.
         let order = if done && !over { steps::order(&round.plan, next) } else { *order };
         // The match is decided: the rival has gone home when the round goes on.
@@ -170,6 +177,8 @@ impl Kept {
             course: book.course(round.plan.course).id.clone(),
             first: round.plan.first,
             holes: round.plan.holes,
+            list: round.plan.list.clone(),
+            house: round.plan.house,
             seed: round.plan.seed,
             hole: order.hole,
             pin: order.pin,
@@ -188,7 +197,8 @@ impl Kept {
     fn place(&self, book: &Book) -> Option<usize> {
         let i = book.courses.iter().position(|c| c.id == self.course)?;
         let n = book.courses[i].holes.len();
-        (self.hole < n && self.first < n && !self.players.is_empty() && self.players.len() <= 4).then_some(i)
+        let there = self.list.iter().all(|h| *h < n);
+        (there && self.hole < n && self.first < n && !self.players.is_empty() && self.players.len() <= 4).then_some(i)
     }
 
     pub fn plan(&self, book: &Book) -> Option<Plan> {
@@ -197,7 +207,8 @@ impl Kept {
         let rival = self.players.iter().find_map(|p| Some((p.golfer.clone(), p.bot?)));
         let course = self.place(book)?;
         let (first, holes, seed, duel) = (self.first, self.holes, self.seed, self.duel);
-        Some(Plan { course, first, holes, mode: Mode::Stroke, players, seed, duel, rival, ..default() })
+        let (list, house) = (self.list.clone(), self.house);
+        Some(Plan { course, first, holes, list, house, mode: Mode::Stroke, players, seed, duel, rival, ..default() })
     }
 
     pub fn order(&self, course: usize) -> Order {

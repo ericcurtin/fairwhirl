@@ -85,14 +85,18 @@ pub enum Assist {
     Relaxed,
     Standard,
     Expert,
+    /// Nor does anybody choose the club or show where it goes.
+    Bare,
 }
 
 impl Assist {
+    pub const ALL: [Assist; 4] = [Assist::Relaxed, Assist::Standard, Assist::Expert, Assist::Bare];
+
     fn scale(self) -> f64 {
         match self {
             Assist::Relaxed => 0.45,
             Assist::Standard => 0.75,
-            Assist::Expert => 1.0,
+            Assist::Expert | Assist::Bare => 1.0,
         }
     }
     /// A slanted swing starts the ball on one side and curves it back past the line. With less help it starts less far
@@ -101,7 +105,7 @@ impl Assist {
         match self {
             Assist::Relaxed => 1.0,
             Assist::Standard => 0.65,
-            Assist::Expert => 0.35,
+            Assist::Expert | Assist::Bare => 0.35,
         }
     }
     /// How much more chance there is in where it starts.
@@ -109,7 +113,7 @@ impl Assist {
         match self {
             Assist::Relaxed => 1.0,
             Assist::Standard => 1.5,
-            Assist::Expert => 2.0,
+            Assist::Expert | Assist::Bare => 2.0,
         }
     }
     pub fn label(self) -> &'static str {
@@ -117,6 +121,7 @@ impl Assist {
             Assist::Relaxed => "Relaxed",
             Assist::Standard => "Standard",
             Assist::Expert => "Expert",
+            Assist::Bare => "No help",
         }
     }
 }

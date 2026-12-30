@@ -30,6 +30,7 @@ use fairwhirl_core::{
     bests::{Kind, Size, What},
     flight::Turf,
     ground::Lies,
+    house::{Spot, Turns},
     progress::{Fact, Filed, Gain, Stamp},
     round::{HolePlay, Outcome},
     swing::{Contact, Gesture, Intent, ShotKind, Strike},
@@ -333,8 +334,14 @@ pub struct Game {
     fixed: Option<(Launch, Contact)>,
     /// Nobody wants to see all of it.
     hurry: bool,
-    /// Who hits first from the tee.
-    first: usize,
+    /// Who plays next, and in which order they start the hole.
+    turns: Turns,
+    rank: Vec<usize>,
+    /// Seconds that this shot has taken, and whether that was too long.
+    pub taken: f32,
+    late: bool,
+    /// So many putts whoever counts them will say.
+    pub count: u32,
     /// Look from above or from the green.
     pub view: u8,
     /// The flight over the hole was asked for, and leads back to the ball.
@@ -467,17 +474,13 @@ impl Game {
     pub fn aim_dir(&self) -> Vec3 {
         Vec3::new(self.heading.sin() as f32, 0.0, -self.heading.cos() as f32)
     }
-    /// Whose shot is next: whoever is furthest from the hole.
+    /// Whose shot is next.
     pub fn up_next(&self) -> Option<usize> {
-        Self::next_of(&self.plays, self.first)
+        self.next_of(&self.plays)
     }
-    fn next_of(plays: &[HolePlay], first: usize) -> Option<usize> {
-        let far = |i: &usize| {
-            let p = &plays[*i];
-            let n = plays.len();
-            if p.strokes == 0 { 1e6 - ((i + n - first) % n) as f64 } else { p.to_pin() }
-        };
-        (0..plays.len()).filter(|i| plays[*i].finished.is_none()).max_by(|a, b| far(a).total_cmp(&far(b)))
+    fn next_of(&self, plays: &[HolePlay]) -> Option<usize> {
+        let ball = |p: &HolePlay| Spot { strokes: p.strokes, done: p.finished.is_some(), far: p.to_pin() };
+        self.turns.next(&plays.iter().map(ball).collect::<Vec<_>>(), &self.rank)
     }
     /// The club that shot will start with.
     pub fn first_club(&self, turn: usize) -> Club {
@@ -493,11 +496,11 @@ impl Game {
         let (mut sim, mut plays) = (l.sim.clone(), self.plays.clone());
         sim.finish(&*self.map);
         plays[turn].apply(&sim, l.club, &l.launch, l.heading, &*self.map, rule);
-        self.after = Some(Self::next_of(&plays, self.first).map(|t| (t, plays[t].lie, self.club_at(t, &plays[t]))));
+        self.after = Some(self.next_of(&plays).map(|t| (t, plays[t].lie, self.club_at(t, &plays[t]))));
     }
     /// Whether the last shot may be taken again.
     pub fn can_undo(&self, round: &Round) -> bool {
-        let allowed = round.plan.mode.free() || (round.plan.mode == Mode::Stroke && round.real());
+        let allowed = round.plan.mode.free() || round.plan.mode == Mode::Stroke && round.plan.house.again.allows(round.real());
         allowed && self.undo.is_some() && matches!(self.stage, Stage::Aim | Stage::Rest | Stage::HoleOver)
     }
     /// Where the ball is drawn.

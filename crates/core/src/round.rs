@@ -20,6 +20,8 @@ pub enum Putting {
     OnScreen,
     /// Putt a real ball into the sensor.
     Real,
+    /// The player says how many it were.
+    Own,
 }
 
 /// Up to this far counts as one putt when putts are added for you.
@@ -28,12 +30,30 @@ pub const ONE_PUTT: f64 = 2.5;
 pub const SHORT_PUTT: f64 = 0.6;
 /// Up to this far counts as two.
 pub const TWO_PUTTS: f64 = 18.0;
+/// From this near a chip can be added too, metres.
+pub const CHIP: f64 = 20.0;
+
+/// What can be chosen for these distances and for a gimme, metres.
+pub const ONES: [f64; 7] = [1.0, 1.5, 2.0, ONE_PUTT, 3.0, 4.0, 5.0];
+pub const TWOS: [f64; 7] = [6.0, 9.0, 12.0, 15.0, TWO_PUTTS, 25.0, 30.0];
+pub const GIMMES: [f64; 9] = [SHORT_PUTT, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0];
 
 impl Putting {
-    pub const CHOICES: [Putting; 6] =
-        [Putting::None, Putting::AlwaysOne, Putting::AlwaysTwo, Putting::Gimme(3.0), Putting::OnScreen, Putting::Real];
+    pub const CHOICES: [Putting; 7] = [
+        Putting::None,
+        Putting::AlwaysOne,
+        Putting::AlwaysTwo,
+        Putting::Own,
+        Putting::Gimme(3.0),
+        Putting::OnScreen,
+        Putting::Real,
+    ];
+    /// The same choice, whatever its distance.
+    pub fn like(self, o: Self) -> bool {
+        core::mem::discriminant(&self) == core::mem::discriminant(&o)
+    }
     pub fn next(self) -> Self {
-        let at = Self::CHOICES.iter().position(|p| *p == self).unwrap_or(0);
+        let at = Self::CHOICES.iter().position(|p| p.like(self)).unwrap_or(0);
         Self::CHOICES[(at + 1) % Self::CHOICES.len()]
     }
     pub fn label(self) -> &'static str {
@@ -44,6 +64,7 @@ impl Putting {
             Putting::Gimme(_) => "Gimmes",
             Putting::OnScreen => "Putt on screen",
             Putting::Real => "Real putts",
+            Putting::Own => "Count your own",
         }
     }
     /// One line that says exactly what will be added.
@@ -59,6 +80,7 @@ impl Putting {
             Putting::Gimme(d) => format!("Inside {} the putt is given, for 1 stroke. Longer putts are played.", u.putt(d)),
             Putting::OnScreen => "Putt in the game, with a finger, mouse, keys or controller.".into(),
             Putting::Real => "Putt a real ball. Your launch monitor must be able to read putts.".into(),
+            Putting::Own => "Putt wherever you like, then say how many it were.".into(),
         }
     }
     /// Putts to add from here, or `None` if the player putts it.
@@ -75,6 +97,10 @@ impl Putting {
     }
     pub fn played_by_hand(self) -> bool {
         matches!(self, Putting::Gimme(_) | Putting::OnScreen | Putting::Real)
+    }
+    /// The game adds the putts.
+    pub fn added(self) -> bool {
+        matches!(self, Putting::None | Putting::AlwaysOne | Putting::AlwaysTwo)
     }
 }
 
@@ -123,13 +149,90 @@ pub struct PuttRule {
     /// A putt from closer than [`SHORT_PUTT`] is given, for one stroke. Scores count alike with it.
     #[serde(default)]
     pub short: bool,
+    /// Up to where one and two putts are added. None: the usual distances.
+    #[serde(default)]
+    pub one: Option<f64>,
+    #[serde(default)]
+    pub two: Option<f64>,
+    /// Where putts are added, a chip from close by is added too.
+    #[serde(default)]
+    pub chip: bool,
+    #[serde(default)]
+    pub limit: Limit,
 }
 
 impl PuttRule {
     /// Putts to add from here, or `None` if the player putts it.
     pub fn given(self, distance: f64) -> Option<u32> {
         let short = self.short && self.putting.played_by_hand() && distance <= SHORT_PUTT;
-        self.putting.given(distance).or(short.then_some(1))
+        match self.putting {
+            Putting::None if distance <= self.one() => Some(1),
+            Putting::None if distance <= self.two() => Some(2),
+            Putting::None => Some(3),
+            p => p.given(distance).or(short.then_some(1)),
+        }
+    }
+    pub fn one(self) -> f64 {
+        self.one.unwrap_or(ONE_PUTT)
+    }
+    pub fn two(self) -> f64 {
+        self.two.unwrap_or(TWO_PUTTS)
+    }
+    /// The distances are not the usual ones.
+    pub fn measured(self) -> bool {
+        self.one() != ONE_PUTT || self.two() != TWO_PUTTS
+    }
+    /// One line that says exactly what will be added.
+    pub fn says(self, u: Units) -> String {
+        let mut out = match self.putting {
+            Putting::None => {
+                let (one, two) = (u.putt(self.one()), u.putt(self.two()));
+                format!("On the green the hole is over. 1 putt inside {one}, 2 inside {two}, otherwise 3.")
+            }
+            p => p.rule(u),
+        };
+        if self.chip && self.putting.added() {
+            out += &format!(" Inside {} on grass a chip is added too.", u.putt(CHIP));
+        }
+        out
+    }
+}
+
+/// How many strokes a hole may take before it is given up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Limit {
+    #[default]
+    Usual,
+    Double,
+    Five,
+    Three,
+    Never,
+}
+
+impl Limit {
+    pub const ALL: [Limit; 5] = [Limit::Usual, Limit::Double, Limit::Five, Limit::Three, Limit::Never];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Limit::Usual => "Double par and 3",
+            Limit::Double => "Double par",
+            Limit::Five => "5 over par",
+            Limit::Three => "3 over par",
+            Limit::Never => "Never",
+        }
+    }
+    pub fn strokes(self, par: u32) -> Option<u32> {
+        match self {
+            Limit::Usual => Some(par * 2 + 3),
+            Limit::Double => Some(par * 2),
+            Limit::Five => Some(par + 5),
+            Limit::Three => Some(par + 3),
+            Limit::Never => None,
+        }
+    }
+    /// What a hole costs that somebody gives up by hand, after so many strokes.
+    pub fn picked_up(self, par: u32, score: u32) -> u32 {
+        self.strokes(par).unwrap_or(par * 2 + 3).max(score)
     }
 }
 
@@ -196,11 +299,6 @@ pub struct ShotRecord {
     /// Distance to the pin at rest.
     pub left: f64,
     pub outcome: Outcome,
-}
-
-/// Double par plus three, then pick up. Keeps a bad hole short.
-pub fn stroke_limit(par: u32) -> u32 {
-    par * 2 + 3
 }
 
 impl HolePlay {
@@ -290,13 +388,16 @@ impl HolePlay {
         if self.finished.is_none() && self.on_green(rule) && !wrong_green(here, self.facts.pin, ground) {
             self.on_in.get_or_insert(self.strokes + self.penalties);
             if let Some(n) = rule.given(left) {
-                self.strokes += n;
-                self.putts += n;
-                outcome = Outcome::Conceded(n);
-                self.finished = Some(outcome);
+                outcome = self.concede(n);
             }
+        } else if self.finished.is_none() && self.chips(rule) {
+            outcome = self.chip_in(rule);
         }
-        if self.finished.is_none() && self.score() >= stroke_limit(self.facts.par) {
+        if let Some(most) = rule.limit.strokes(self.facts.par)
+            && (self.finished.is_none() && self.score() >= most || rule.limit != Limit::Usual && self.score() > most)
+        {
+            // A drop or the added putts may have gone past it.
+            self.strokes -= (self.score() - most).min(self.strokes);
             outcome = Outcome::PickedUp;
             self.finished = Some(outcome);
         }
@@ -320,16 +421,50 @@ impl HolePlay {
         outcome
     }
 
+    fn concede(&mut self, putts: u32) -> Outcome {
+        self.strokes += putts;
+        self.putts += putts;
+        let outcome = Outcome::Conceded(putts);
+        self.finished = Some(outcome);
+        outcome
+    }
+
+    /// Near enough for the chip that is added.
+    fn chips(&self, rule: PuttRule) -> bool {
+        rule.chip
+            && rule.putting.added()
+            && self.to_pin() <= CHIP
+            && matches!(self.lie, Surface::Fringe | Surface::Fairway | Surface::FirstCut | Surface::Rough)
+    }
+
+    /// One chip, and the putts that come after most of them.
+    fn chip_in(&mut self, rule: PuttRule) -> Outcome {
+        self.strokes += 1;
+        self.on_in.get_or_insert(self.strokes + self.penalties);
+        self.concede(if rule.putting == Putting::AlwaysOne { 1 } else { 2 })
+    }
+
     /// Applies a rule changed mid-hole, so a ball already on the green can end the hole.
     pub fn recheck(&mut self, rule: PuttRule) -> Option<Outcome> {
-        if self.finished.is_some() || self.strokes == 0 || !self.on_green(rule) {
+        if self.finished.is_some() || self.strokes == 0 {
             return None;
         }
+        if !self.on_green(rule) {
+            return self.chips(rule).then(|| self.chip_in(rule));
+        }
         let n = rule.given(self.to_pin())?;
-        self.strokes += n;
-        self.putts += n;
-        self.finished = Some(Outcome::Conceded(n));
-        self.finished
+        Some(self.concede(n))
+    }
+
+    /// The player has counted these putts.
+    pub fn putted(&mut self, putts: u32, rule: PuttRule) -> Option<Outcome> {
+        let there = self.counts(rule);
+        there.then(|| self.concede(putts))
+    }
+
+    /// The ball lies where the player counts the putts.
+    pub fn counts(&self, rule: PuttRule) -> bool {
+        self.finished.is_none() && self.strokes > 0 && rule.putting == Putting::Own && self.on_green(rule)
     }
 
     pub fn result(&self, putting: Putting) -> HoleResult {
@@ -605,7 +740,8 @@ mod tests {
     /// Only for putts that are played, and scores with it are kept with the others.
     #[test]
     fn a_short_putt_can_be_given() {
-        for putting in Putting::CHOICES {
+        // Who counts the putts counts this one too.
+        for putting in Putting::CHOICES.into_iter().filter(|p| *p != Putting::Own) {
             let off = PuttRule { putting, ..Default::default() };
             let on = PuttRule { short: true, ..off };
             assert_eq!(off.given(0.5), putting.given(0.5));
@@ -613,6 +749,77 @@ mod tests {
             assert_eq!(on.given(0.7), off.given(0.7));
             assert_eq!(crate::bests::rule_key(on), crate::bests::rule_key(off));
         }
+    }
+
+    #[test]
+    fn the_distances_for_added_putts_can_be_chosen() {
+        let usual = PuttRule::default();
+        assert_eq!((usual.given(2.4), usual.given(17.0), usual.given(19.0)), (Some(1), Some(2), Some(3)));
+        assert_eq!(usual.says(Units::Yards), Putting::None.rule(Units::Yards));
+        let own = PuttRule { one: Some(1.0), two: Some(9.0), ..usual };
+        assert_eq!((own.given(0.9), own.given(2.4), own.given(9.5)), (Some(1), Some(2), Some(3)));
+        let told = PuttRule { one: Some(ONE_PUTT), ..usual };
+        assert!(own.measured() && !told.measured());
+        let key = crate::bests::rule_key;
+        assert_eq!(key(told), key(usual), "the usual distance is no other rule");
+        assert_ne!(key(own), key(usual));
+        // What was saved before there was a choice.
+        let old: PuttRule = serde_json::from_str(r#"{"putting":"None","fringe":true}"#).unwrap();
+        assert_eq!(old, PuttRule { fringe: true, ..usual });
+    }
+
+    /// Lands 40 m on in grass, some way from the pin.
+    fn chipped(d: f64, ground: Surface, rule: PuttRule) -> HolePlay {
+        let mut h = HolePlay::new(HoleFacts { pin: DVec2::new(d, -150.0), ..facts(150.0) });
+        h.ball = DVec3::new(0.0, 0.0, -150.0);
+        let tap = Launch { speed: 0.3, angle: 1.0, ..Default::default() };
+        play(&mut h, &Flat(ground), tap, Club::Lob, rule);
+        h
+    }
+
+    #[test]
+    fn the_last_chip_can_be_added_too() {
+        let rule = PuttRule { chip: true, ..Default::default() };
+        let near = chipped(12.0, Surface::Rough, rule);
+        assert_eq!((near.score(), near.putts, near.on_in), (4, 2, Some(2)), "a stroke, a chip and two putts");
+        assert_eq!(chipped(12.0, Surface::Rough, PuttRule { putting: Putting::AlwaysOne, ..rule }).score(), 3);
+        assert_eq!(chipped(25.0, Surface::Rough, rule).finished, None, "too far");
+        assert_eq!(chipped(12.0, Surface::Sand, rule).finished, None, "out of the sand it is played");
+        assert_eq!(chipped(12.0, Surface::Rough, PuttRule { putting: Putting::OnScreen, ..rule }).finished, None);
+        let mut waits = chipped(12.0, Surface::Rough, PuttRule::default());
+        assert_eq!(waits.finished, None);
+        assert_eq!(waits.recheck(rule), Some(Outcome::Conceded(2)));
+        assert_eq!(chipped(12.0, Surface::Green, rule).score(), 3, "on the green nothing changes");
+    }
+
+    #[test]
+    fn putts_can_be_counted_by_the_player() {
+        let rule = PuttRule { putting: Putting::Own, ..Default::default() };
+        let mut h = chipped(12.0, Surface::Green, rule);
+        assert!(h.counts(rule) && h.finished.is_none());
+        assert_eq!(h.putted(4, rule), Some(Outcome::Conceded(4)));
+        assert_eq!((h.score(), h.putts), (5, 4));
+        assert_eq!(h.putted(1, rule), None, "only once");
+        assert_eq!(chipped(12.0, Surface::Rough, rule).putted(2, rule), None);
+    }
+
+    #[test]
+    fn a_hole_is_given_up_at_the_chosen_score() {
+        let l = Launch { speed: 2.0, angle: 20.0, ..Default::default() };
+        for limit in Limit::ALL {
+            let rule = PuttRule { limit, ..Default::default() };
+            let mut h = HolePlay::new(facts(400.0));
+            (0..40).for_each(|_| _ = play(&mut h, &Flat(Surface::Rough), l, Club::Lob, rule));
+            assert_eq!(h.finished, limit.strokes(3).map(|_| Outcome::PickedUp), "{limit:?}");
+            assert_eq!(h.score(), limit.strokes(3).unwrap_or(40), "{limit:?}");
+        }
+        // Three added putts do not go past it.
+        let rule = PuttRule { limit: Limit::Three, two: Some(6.0), ..Default::default() };
+        let mut h = HolePlay::new(facts(400.0));
+        h.strokes = 4;
+        play(&mut h, &Flat(Surface::Green), l, Club::Lob, rule);
+        assert_eq!((h.score(), h.finished), (6, Some(Outcome::PickedUp)));
+        assert_eq!((Limit::Never.picked_up(4, 3), Limit::Three.picked_up(4, 9)), (11, 9));
     }
 
     #[test]
@@ -758,7 +965,7 @@ mod tests {
             play(&mut h, &Flat(Surface::Rough), l, Club::Lob, PuttRule::default());
         }
         assert_eq!(h.finished, Some(Outcome::PickedUp));
-        assert_eq!(h.score(), stroke_limit(3));
+        assert_eq!(h.score(), 9);
     }
 
     #[test]

@@ -113,11 +113,19 @@ fn explore(app: &mut App, at: &str, open: &dyn Fn(&mut App), bad: &mut Vec<Strin
     let mut known = BTreeSet::from([first.clone()]);
     let mut all = BTreeSet::new();
     let picture = app.world().resource::<Desk>().picture;
+    let rules = |app: &App| (app.world().resource::<Profile>().settings.house, app.world().resource::<Profile>().settings.rule);
+    let before = rules(app);
     while let Some(n) = todo.pop_front() {
         for dir in ["up", "down", "left", "right"] {
             // Sideways goes on to the next picture of the clubs, which is a page of its own.
             if app.world().resource::<Desk>().picture != picture {
                 app.world_mut().resource_mut::<Desk>().picture = picture;
+                (0..3).for_each(|_| app.update());
+            }
+            // And it changes the rules, some of which have more to choose from.
+            if rules(app) != before {
+                let mut me = app.world_mut().resource_mut::<Profile>();
+                (me.settings.house, me.settings.rule) = before;
                 (0..3).for_each(|_| app.update());
             }
             // What was chosen before may have changed the page.
@@ -210,7 +218,7 @@ fn of_clubs(p: &Page) -> bool {
 
 fn all_pages() -> Vec<Page> {
     use Screen::*;
-    let one = [Title, Home, Golfers, Who, Name, Players, Courses, Shelf, Results, Sensor].map(|s| Page::Tab(s, 0));
+    let one = [Title, Home, Golfers, Who, Name, Players, Courses, Shelf, Rules, Results, Sensor].map(|s| Page::Tab(s, 0));
     let tabs = (0..4).map(|t| Page::Tab(Progress, t)).chain((0..5).map(|t| Page::Tab(Settings, t)));
     let more = (0..4).map(Page::One).chain([Page::Keyboard, Page::Pause, Page::Over, Page::Left, Page::Balls]);
     let clubs = bag::Picture::ALL.map(Page::Clubs);
@@ -228,6 +236,10 @@ fn open(app: &mut App, page: Page, size: UVec2) {
         Page::Left => Screen::Home,
         Page::Tab(s, tab) => {
             d.tab = tab;
+            if s == Screen::Rules {
+                let set = &mut app.world_mut().resource_mut::<Profile>().settings;
+                (set.house.clock, set.rule.putting) = (45, Putting::Gimme(3.0));
+            }
             s
         }
         Page::Keyboard => {

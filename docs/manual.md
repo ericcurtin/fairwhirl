@@ -180,6 +180,7 @@ Each of these plays the whole game alone. During a round **Controls** on the pau
 | Power boost | Hold still at the bottom until the meter is red |
 | Spin in the air | Swipe while the ball flies |
 | Aim | Drag to the left or right |
+| Ball to the left, to the right on the tee | On the pause page |
 | Target nearer, further | **View** (the eye), then drag it |
 | Club | Arrows beside the club |
 | Kind of shot | Button above the club |
@@ -205,6 +206,7 @@ Sideways aims, down swings: the first bit of your move decides.
 | Power boost | Set the power in the red end |
 | Spin in the air | Arrow keys while the ball flies |
 | Aim | Left and right |
+| Ball to the left, to the right on the tee | Comma and full stop |
 | Target nearer, further | Shift with up and down |
 | Club | Up and down |
 | Kind of shot | T |
@@ -232,6 +234,7 @@ Buttons are named by where they are, because every maker prints something else o
 | Power boost | Lower button, three times while the club goes back | Lower button, three times while the club goes back | – |
 | Spin in the air | Lower button and left stick, together | Lower button and left stick, together | Lower button and left stick, together |
 | Aim | Left and right of the directional buttons | Left stick | Left stick |
+| Ball to the left, to the right on the tee | – | – | – |
 | Target nearer, further | Up and down of the directional buttons | – | – |
 | Club | Left shoulder button, right shoulder button | Left shoulder button, right shoulder button | Left shoulder button, right shoulder button |
 | Kind of shot | Left button | Left stick pressed in | Left stick pressed in |
@@ -406,9 +409,10 @@ On the course page you choose:
 
 - **Stroke play**, where every shot counts.
 - **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back.
-- **18, 9, 3 holes or 1 hole**, from any hole on the left.
+- **18, 9, 3 holes or 1 hole**, from any hole on the left. After them come all **short holes** (par 3), all **long holes** (par 5), and **your own choice**: press the holes you want.
 - **Back, middle or front tees.** The whole course is 6627, 6024 or 5495 yards long.
 - **Putting.** You can change it during the round, on the pause page.
+- **Your rules**, for everything else. More [below](#your-rules).
 
 | Putting | What happens |
 | --- | --- |
@@ -418,6 +422,7 @@ On the course page you choose:
 | Gimmes | Inside 10 ft the putt is given, for 1 stroke. Longer putts are played. |
 | Putt on screen | Putt in the game, with a finger, mouse, keys or controller. |
 | Real putts | Putt a real ball. Your launch monitor must be able to read putts. |
+| Count your own | Putt wherever you like, then say how many it were. |
 
 The rest is golf, made simple:
 
@@ -427,9 +432,38 @@ The rest is golf, made simple:
 | Out of bounds | Very far from the hole. One stroke, and you play from the same place again |
 | Against a wall or deep in a bush | Moved clear, for free |
 | On the green of another hole | Dropped beside it, for free |
-| A terrible hole | Ends at double par plus three, or at once with **Pick up** on the pause page |
+| A terrible hole | Ends at double par plus three, or where [your rules](#your-rules) say, or at once with **Pick up** on the pause page |
 
 On the card a circle is under par, gold for an eagle or better. A square is over.
+
+### Your rules
+
+**Your rules** on the course page has them all on one page. They hold for everybody in the round, and for each new round until you change them. During a round the pause page says what is not as usual.
+
+| | |
+| --- | --- |
+| Order of play | **Farthest first**; **winner tees off**, by the best score of the last hole; **one after another**, always as in the list; or the **whole hole each**, good for one ball or one mat |
+| Time for a shot | None, or 30 to 90 seconds. It runs from the moment you stand at the ball, and its last ten seconds are red. When it is over it costs one stroke, once for each shot |
+| A hole is over at | Double par plus three as usual, double par, five or three over par, or never |
+| Flag | By chance, or from Thursday, the easiest place on the green, to Sunday, the hardest |
+| Wind | As on the course, none, light, fresh or strong. It goes before the wind of the monitor page |
+| Fairways | Soft, medium or firm |
+| Greens | The same for them alone |
+| Mulligans | Off, on for everybody, or as usual: with real balls only |
+| No help for anybody | See below |
+| Putting | The same rule as on the course page |
+| The game aims your putts | Then you only choose how hard. On the screen only, and it counts as **Relaxed** in the records |
+
+Some rules for the green have more to choose from:
+
+- **Auto-putt:** inside which distances one and two putts are added.
+- **All that add putts:** the last chip from close by can be added too.
+- **Gimmes:** from 2 to 20 feet, and a ring round the hole that shows it, in white, yellow or blue.
+- **Count your own:** when your ball is on the green, choose the number with the arrows and press **That is it**. With a launch monitor putts are not looked at meanwhile, and a longer shot waits until you have said it.
+
+**No help for anybody:** no caddie, no club from him, no landing spot, no lines on the green, no tips, and each swing is judged as with **Expert**. Rough and sand cost real balls what they really do. Of a putt you see the first yard. Whoever wants that for themselves alone chooses **No help** as their swing help. Real balls fly as they were measured, as always.
+
+On the tee your ball can go up to ten feet to each side: **Ball** on the pause page, or comma and full stop. The two arrows beside the name let somebody else play first; so does **Plays now** on the pause page.
 
 ### A match
 
@@ -576,9 +610,9 @@ They are under **Progress**, **Records**. Scores and closest shots from before t
 
 Up to four people share one device and take turns.
 
-1. **Play golf** shows everybody who has played here. Press a name to add or remove it; the number is the order on the first tee. **New player** adds somebody, **Guest** plays without a name.
+1. **Play golf** shows everybody who has played here. Press a name to add or remove it; the number is the order on the first tee. **New player** adds somebody, **Guest** plays without a name. On the page of **New player**, **Play as guest** takes the name for today only and keeps nothing.
 2. In the line-up on the right, press a player to give them another golfer.
-3. After the tee shots, whoever is furthest from the hole plays next. The upper left says whose turn it is.
+3. After the tee shots, whoever is furthest from the hole plays next, unless [your rules](#your-rules) say something else. The upper left says whose turn it is.
 
 Each player keeps their own hand, swing help, units, tees, records, medals and level. To change those, open **Players**, choose the name and press **Play as**. There you can also:
 
@@ -610,7 +644,7 @@ You stand at the ball and see what your own eyes would see there, along your lin
 - Aim with the left and right keys, or with a controller.
 - The numbers stay until the next shot. **≈** means worked out, not measured.
 - The game guesses which club you used. The arrows beside it, or up and down, put it right, and the tick says yes. Shots with an uncertain club are filed under **Any club**.
-- **Mulligan** (or M) takes a shot back.
+- **Mulligan** (or M) takes a shot back, unless your rules forbid it.
 - After a full shot that did not go well, a **shot tip** says what happened, why, and one thing to try. More below.
 - After a ball in the water, **Drop past the water** (or X) puts you across. Press again to come back.
 - The game goes on by itself. If you are quicker, just hit, even while the last ball still flies. That one is finished at once, and nothing is lost.
@@ -677,7 +711,7 @@ They are rules of thumb from the numbers of one shot. They do not replace a teac
 | Camera with sensor | **First person** shows what you would see at the ball, then the ball. **Behind the golfer** is the view of play on screen. Counts from the next round on, for each player |
 | Shot tips | On from the start. For each player |
 | Line on the screen | How far the line of your ball is from the middle, for whoever does not stand there. Not on a screen held upright |
-| Wind | As on the course, none, or your own |
+| Wind | As on the course, none, or your own. The wind of [your rules](#your-rules) goes before it |
 | Temperature | Warm air lets the ball fly further |
 | Altitude | Of the course you want to feel like |
 | Humidity | Matters very little |
@@ -693,7 +727,7 @@ They are rules of thumb from the numbers of one shot. They do not replace a teac
 
 | | |
 | --- | --- |
-| Swing help | **Relaxed** forgives small mistakes, with **Standard** a crooked swing misses about twice as far to the side, with **Expert** almost four times. How far the ball flies does not change |
+| Swing help | **Relaxed** forgives small mistakes, with **Standard** a crooked swing misses about twice as far to the side, with **Expert** almost four times. **No help** is like Expert, without caddie, marks and slope. How far the ball flies does not change |
 | Units | Yards or metres |
 | Hand | Right or left |
 | Swing with | **Left stick**, **right stick**, or **three clicks** with anything |

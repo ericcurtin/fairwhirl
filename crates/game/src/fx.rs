@@ -17,7 +17,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use fairwhirl_content::HoleMap;
-use fairwhirl_core::{BallEvent, Club, Ground, Rng, Surface, swing::LONG_PUTT};
+use fairwhirl_core::{BallEvent, Club, Ground, Rng, Surface, house, round::Putting, swing::LONG_PUTT};
 use glam::DVec2;
 
 pub struct FxPlugin;
@@ -27,7 +27,7 @@ impl Plugin for FxPlugin {
         app.init_resource::<Bits>()
             .add_systems(Startup, setup)
             .add_systems(Update, (furnish, burst).run_if(in_state(Screen::Play)))
-            .add_systems(PostUpdate, (ball, trace, field, marks, best_line, bits).before(TransformSystems::Propagate))
+            .add_systems(PostUpdate, (ball, trace, field, marks, best_line, given, bits).before(TransformSystems::Propagate))
             .add_systems(PostUpdate, flag.after(director::direct).before(TransformSystems::Propagate));
     }
 }
@@ -46,6 +46,9 @@ struct Marks;
 /// The line across the fairway at the longest drive.
 #[derive(Component)]
 struct BestLine;
+/// Round the hole, as wide as a putt is given.
+#[derive(Component)]
+struct Given;
 #[derive(Component)]
 struct Cloud;
 #[derive(Component)]
@@ -138,6 +141,7 @@ fn setup(
         MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 50.0))),
         common(),
     ));
+    commands.spawn((Given, Mesh3d(meshes.add(empty())), MeshMaterial3d(mats.add(glow(AlphaMode::Blend, None, 45.0))), common()));
     commands.spawn((
         Cloud,
         Mesh3d(meshes.add(empty())),
@@ -502,7 +506,7 @@ fn best_line(
     let eye = eye.single().map_or(Vec3::MAX, |t| t.translation);
     let show = game.zip(hud).and_then(|(g, h)| {
         let on = matches!(g.stage, Stage::Aim | Stage::Swing | Stage::Flight | Stage::Rest);
-        h.best_line.filter(|_| on).map(|b| (g, b.1, b.2))
+        h.best_line.filter(|_| on && !h.alone).map(|b| (g, b.1, b.2))
     });
     let Some((g, d, run)) = show else {
         *vis = Visibility::Hidden;
@@ -550,6 +554,52 @@ fn best_line(
     }
 }
 
+/// The ring inside which a putt is given. It lies there for the whole hole and is only made anew for another one.
+fn given(
+    game: Option<Res<Game>>,
+    round: Option<Res<crate::app::Round>>,
+    mut q: Query<(&Mesh3d, &mut Visibility), With<Given>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut made: Local<Option<(glam::DVec2, f64, house::Circle)>>,
+) {
+    let Ok((mesh, mut vis)) = q.single_mut() else { return };
+    let show = game.zip(round).and_then(|(g, r)| {
+        let far = match r.rule().putting {
+            Putting::Gimme(d) if g.stage != Stage::Loading => d,
+            _ => return None,
+        };
+        let ink = match r.plan.house.circle {
+            house::Circle::Off => return None,
+            house::Circle::White => [1.0, 1.0, 1.0, 0.85],
+            house::Circle::Yellow => [1.0, 0.80, 0.12, 0.9],
+            house::Circle::Blue => [0.16, 0.52, 1.0, 0.95],
+        };
+        Some((g, (r.plan.house.circle, far), ink))
+    });
+    let Some((g, (circle, far), ink)) = show else {
+        vis.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    vis.set_if_neq(Visibility::Visible);
+    let (pin, key) = (g.map.pin, (g.map.pin, far, circle));
+    if *made == Some(key) {
+        return;
+    }
+    let Some(mut m) = meshes.get_mut(&mesh.0) else { return };
+    *made = Some(key);
+    let mut s = Strip::default();
+    let n = (far * 24.0).clamp(40.0, 144.0) as usize;
+    let on = |i: usize, r: f64| {
+        let a = (i % n) as f64 / n as f64 * std::f64::consts::TAU;
+        let (x, z) = (pin.x + a.cos() * r, pin.y + a.sin() * r);
+        Vec3::new(x as f32, g.map.height(x, z) as f32 + 0.014, z as f32)
+    };
+    for i in 0..n {
+        s.quad([on(i, far - 0.03), on(i, far + 0.03), on(i + 1, far - 0.03), on(i + 1, far + 0.03)], [[0.5, 0.5]; 4], ink);
+    }
+    s.fill(&mut m);
+}
+
 /// The landing ring, and the line of a putt.
 fn marks(
     game: Option<Res<Game>>,
@@ -580,7 +630,8 @@ fn marks(
     let lies = round.bare()
         && g.stage == Stage::Rest
         && g.live.as_ref().is_some_and(|l| l.sim.ball.phase == fairwhirl_core::Phase::Resting);
-    if !aiming && !lies {
+    // Nobody hits a ball while the putts are counted.
+    if !aiming && !lies || hud.count.is_some() {
         *vis = Visibility::Hidden;
         return;
     }
@@ -612,7 +663,8 @@ fn marks(
     } else if g.club == Club::Putter {
         // Beads along the aim. Their reach follows the pull.
         let p = if hud.pull > 0.02 { hud.pull } else { hud.guide } as f32;
-        let long = (p * p * LONG_PUTT as f32).min(40.0);
+        // Without help only the first of it, for the direction.
+        let long = if hud.alone { 1.0 } else { (p * p * LONG_PUTT as f32).min(40.0) };
         let gap = 0.28;
         let slide = (time.elapsed_secs() * 0.5).fract() * gap;
         let n = (long / gap) as usize;
@@ -667,7 +719,7 @@ fn marks(
             }
         }
     }
-    if let Some(reach) = g.reach.filter(|_| g.club != Club::Putter && !lies) {
+    if let Some(reach) = g.reach.filter(|_| g.club != Club::Putter && !lies && !hud.alone) {
         let c = reach.land.as_vec3();
         let far = c.distance(ball);
         let size = (far * 0.017).clamp(0.6, 3.6) * (1.0 + 0.06 * (time.elapsed_secs() * 3.0).sin());

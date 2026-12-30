@@ -12,6 +12,7 @@
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
 //! safe 110,0,30,0 | safe off | away | back | lost | memory | census
 //! set text=1.3 units=metres calm=1 quality=low help=expert | quit
+//! rules clock=45 blow=Strong flag=Sunday bare=true | desk length=6 holes=2,5,9
 //! tap Play golf | monkey 60 seed=3
 //! pad south | pad go Play golf | pad play, see `pilot.rs`
 //! finger swing 0.9 | finger play | mouse play, see `finger.rs`
@@ -786,13 +787,14 @@ fn run(
                 Some("two") => Putting::AlwaysTwo,
                 Some("gimme") => Putting::Gimme(3.0),
                 Some("real") => Putting::Real,
+                Some("own") => Putting::Own,
                 _ => Putting::OnScreen,
             };
             // Without a word about it real balls have what anybody gets.
             if key("rule").is_some() {
                 profile.settings.putting_real = Some(rule);
             }
-            profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees, short: false };
+            profile.settings.rule = PuttRule { putting: rule, fringe: false, tees: profile.settings.rule.tees, ..default() };
             let players = seats(&mut profile, &mut roster, key("golfer").unwrap_or("juno"));
             for (i, s) in players.iter().enumerate() {
                 if let Some(p) = roster.edit(&mut profile, s.who) {
@@ -818,6 +820,8 @@ fn run(
                     let fit = crate::play::rival::fit(&profile, g, false).0;
                     (g.to_string(), knum("form").map_or(fit, |form| crate::app::Bot { form, ..fit }))
                 }),
+                house: profile.settings.house,
+                ..default()
             });
             next.set(Screen::Play);
             reel.settle = 3;
@@ -840,6 +844,7 @@ fn run(
                     });
                     Screen::Shelf
                 }
+                "rules" => Screen::Rules,
                 "results" => Screen::Results,
                 "progress" => Screen::Progress,
                 "settings" => Screen::Settings,
@@ -1221,6 +1226,7 @@ fn run(
                 s.assist = match h {
                     "standard" => Assist::Standard,
                     "expert" => Assist::Expert,
+                    "bare" => Assist::Bare,
                     _ => Assist::Relaxed,
                 };
             }
@@ -1378,7 +1384,30 @@ fn run(
             });
         }
         // The menus' own choices: `desk golfer=juno tab=1 look=2 versus=1 line=3 type=Sam keys=1`.
+        // The rules of the next round, by the names they are kept under.
+        "rules" => {
+            let of = |v: &str| serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::from(v));
+            let all: serde_json::Map<_, _> =
+                words[1..].iter().filter_map(|w| w.split_once('=')).map(|(k, v)| (k.to_string(), of(v))).collect();
+            match serde_json::from_value(all.into()) {
+                Ok(house) => profile.settings.house = house,
+                Err(e) => error!("rules: {e}"),
+            }
+        }
+        "let" => {
+            acts.write(Act::Let(1));
+        }
+        "side" => {
+            acts.write(Act::Side(num(1).unwrap_or(1.0) as i32));
+        }
         "desk" => {
+            let holes = key("holes").map(|h| h.split(',').filter_map(|n| n.parse::<usize>().ok()?.checked_sub(1)).collect());
+            if let Some(n) = knum("length") {
+                commands.queue(move |w: &mut World| {
+                    let mut d = w.resource_mut::<crate::ui::Desk>();
+                    (d.length, d.picked) = (n as usize, holes.unwrap_or_default());
+                });
+            }
             let v = ["tab", "look", "versus", "line", "keys", "letters", "sure"].map(&knum);
             let typed = key("type").map(|s| s.replace('_', " "));
             if let Some(g) = key("golfer").map(String::from) {

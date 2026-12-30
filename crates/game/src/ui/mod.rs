@@ -22,6 +22,7 @@ pub mod numbers;
 mod players;
 mod progress;
 mod range;
+mod rules;
 mod shelf;
 pub mod stage;
 
@@ -62,12 +63,13 @@ use bevy::{
     window::{PrimaryWindow, RawHandleWrapper},
 };
 use draw::Icon;
-use fairwhirl_content::course::RANGE_AT;
+use fairwhirl_content::course::{Hole, RANGE_AT};
 use fairwhirl_core::{
     Value,
     bests::Size,
+    house::{Again, Blow, CLOCKS, Circle, Flag, House, Soil, Turns},
     names,
-    round::{PuttRule, Putting, Tees},
+    round::{GIMMES, Limit, ONES, PuttRule, Putting, TWOS, Tees},
     swing::Assist,
     units::Units,
 };
@@ -133,6 +135,8 @@ pub enum Tap {
     Against(i32),
     Rule(i32),
     Fringe,
+    /// Another distance for gimmes.
+    Gimme(i32),
     Tees(i32),
     /// This player of a group hits real balls, or swings on the screen.
     Thumb(u64),
@@ -220,6 +224,22 @@ pub enum Opt {
     Updates,
     Wifi,
     Goal(u8),
+    Turns,
+    Clock,
+    Limit,
+    Flag,
+    Blow,
+    Fairway,
+    Green,
+    Again,
+    Circle,
+    Bare,
+    One,
+    Two,
+    Chip,
+    Aims,
+    /// All rules as they come out of the box.
+    Usual,
 }
 
 #[derive(Message, Clone, Copy, Debug)]
@@ -238,8 +258,10 @@ pub struct Desk {
     pub tab: u8,
     pub award: usize,
     pub hole: usize,
-    /// Index into [`LENGTHS`].
+    /// Index into [`LENGTHS`], and after them into [`KINDS`].
     pub length: usize,
+    /// The holes picked one by one, in the order of the course.
+    pub picked: Vec<usize>,
     /// The new player a short and easy first round was chosen for.
     pub eased: Option<u64>,
     pub mode: Mode,
@@ -305,6 +327,49 @@ impl Desk {
         (format!("Against {}", g.name.split(' ').next().unwrap_or(&g.name)), format!("{word}.{so_far}"))
     }
 
+    /// The player picks the holes one by one.
+    pub fn picks(&self) -> bool {
+        !self.mode.free() && self.length == LENGTHS.len() + KINDS.len() - 1
+    }
+
+    /// Some of the holes, not one after the other.
+    pub fn some(&self) -> bool {
+        !self.mode.free() && self.length >= LENGTHS.len()
+    }
+
+    /// The holes of the next round, in order.
+    pub fn list(&self, holes: &[Hole]) -> Vec<usize> {
+        let all = holes.len();
+        let of = |par| (0..all).filter(|i| holes[*i].par == par).collect::<Vec<_>>();
+        let list = match self.length.checked_sub(LENGTHS.len()) {
+            _ if self.mode.free() => vec![],
+            None => (0..LENGTHS[self.length].0).map(|i| (self.hole + i) % all).collect(),
+            Some(0) => of(3),
+            Some(1) => of(5),
+            _ => self.picked.iter().copied().filter(|i| *i < all).collect(),
+        };
+        if list.is_empty() { vec![self.hole] } else { list }
+    }
+
+    /// How that is called, and which ones they are.
+    pub fn stretch(&self, holes: &[Hole]) -> (&'static str, String) {
+        let list = self.list(holes);
+        let name = match self.length.checked_sub(LENGTHS.len()) {
+            _ if self.mode.free() => "1 hole",
+            None => LENGTHS[self.length].1,
+            Some(i) => KINDS[i],
+        };
+        let said = |l: &[usize]| l.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", ");
+        let note = match &list[..] {
+            _ if self.picks() && self.picked.is_empty() => "Press the holes you want.".into(),
+            [one] => format!("Hole {}", one + 1),
+            [a, .., b] if !self.some() => format!("Hole {} to {}", a + 1, b + 1),
+            [some @ .., last] if list.len() < 6 => format!("Holes {} and {}", said(some), last + 1),
+            _ => format!("{} holes", list.len()),
+        };
+        (name, note)
+    }
+
     /// Drops seats of people who are gone, and never leaves the line-up empty.
     fn tidy(&mut self, me: &Profile, crew: &Roster, last: &[u64]) {
         let there = |id: u64| crew.find(me, id).filter(|p| p.gone.is_none() && (p.guest || !p.name.is_empty()));
@@ -320,6 +385,8 @@ impl Desk {
 }
 
 pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
+/// What can be chosen after them: those of par 3, those of par 5, and any.
+pub const KINDS: [&str; 3] = ["Short holes", "Long holes", "Your own choice"];
 
 /// One step of the wind on the range, m/s: two miles an hour.
 const GUST: f32 = 0.894;
@@ -377,6 +444,7 @@ impl Default for Desk {
             award: 0,
             hole: 0,
             length: 0,
+            picked: vec![],
             eased: None,
             mode: Mode::Stroke,
             line: vec![],
@@ -922,13 +990,15 @@ fn pages(
     (round, versions, left, shop): (Option<Res<Round>>, Res<News>, Res<Unfinished>, Res<Shop>),
     old: Query<Entity, With<Page>>,
     places: Res<Places>,
-    mut last: Local<(Option<Screen>, [bool; 4], u8)>,
+    mut last: Local<(Option<Screen>, [bool; 4], u8, Option<i32>)>,
 ) {
     let s = *screen.get();
     let paused = s == Screen::Play && hud.paused;
     let news = last.0 != Some(s) || last.1 != [paused, hud.help, hud.balls, hud.clubs];
     let live = matches!(s, Screen::Sensor) && monitor.is_changed();
-    let round_new = paused && round.as_ref().is_some_and(|r| r.is_changed());
+    // The ball on the tee can be moved from here.
+    let aside = hud.teeing.filter(|_| paused).map(|m| (m * 10.0) as i32);
+    let round_new = paused && (round.as_ref().is_some_and(|r| r.is_changed()) || last.3 != aside);
     if !(news
         || t.is_changed()
         || me.is_changed()
@@ -948,7 +1018,7 @@ fn pages(
     }
     let _t = crate::pace::took("page");
     let other = last.2 != desk.tab;
-    *last = (Some(s), [paused, hud.help, hud.balls, hud.clubs], desk.tab);
+    *last = (Some(s), [paused, hud.help, hud.balls, hud.clubs], desk.tab, aside);
     for e in &old {
         commands.entity(e).despawn();
     }
@@ -976,6 +1046,7 @@ fn pages(
         Screen::Players => players::players,
         Screen::Courses => course::courses,
         Screen::Shelf => shelf::shelf,
+        Screen::Rules => rules::rules,
         Screen::Results => course::results,
         Screen::Progress => progress::progress,
         Screen::Settings => menus::settings,
@@ -1005,6 +1076,13 @@ fn pages(
 fn step<T: Copy + PartialEq>(all: &[T], now: T, by: i32) -> T {
     let i = all.iter().position(|x| *x == now).unwrap_or(0) as i32;
     all[(i + by).rem_euclid(all.len() as i32) as usize]
+}
+
+/// The next distance of a list. It ends at both ends.
+fn nudge(all: &[f64], now: f64, by: i32) -> f64 {
+    let near = |i: &usize| (all[*i] - now).abs();
+    let i = (0..all.len()).min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(0) as i32;
+    all[(i + by).clamp(0, all.len() as i32 - 1) as usize]
 }
 
 /// Does what was pressed.
@@ -1077,7 +1155,7 @@ fn serve(
                     Screen::Title | Screen::Loading | Screen::Play => {}
                     Screen::Courses => go(Screen::Who),
                     Screen::Shelf if desk.doubt.is_some() => desk.doubt = None,
-                    Screen::Shelf => go(Screen::Courses),
+                    Screen::Shelf | Screen::Rules => go(Screen::Courses),
                     Screen::Name if me.name.is_empty() => go(Screen::Title),
                     Screen::Name => go(desk.from),
                     Screen::Players if desk.sure.is_some() => desk.sure = None,
@@ -1135,7 +1213,11 @@ fn serve(
             Tap::AddGuest => {
                 if desk.line.len() < 4 {
                     // One who is not playing may as well be this one.
-                    let idle = crew.others.iter().find(|p| p.guest && !desk.line.iter().any(|s| s.who == p.id)).map(|p| p.id);
+                    let idle = crew
+                        .others
+                        .iter()
+                        .find(|p| p.guest && p.name.starts_with("Guest") && !desk.line.iter().any(|s| s.who == p.id))
+                        .map(|p| p.id);
                     let golfer = book.golfers[desk.line.len() % book.golfers.len()].id.clone();
                     let who = idle.unwrap_or_else(|| crew.guest(&me, &golfer));
                     desk.line.push(Seat { who, golfer });
@@ -1224,10 +1306,23 @@ fn serve(
                 // The seat of the one without a name, for this sitting only.
                 sound = "ui_go";
                 let golfer = book.golfers[desk.golfer].id.clone();
-                let who = crew.guest(&me, &golfer);
-                crew.turn_to(&mut me, who);
-                desk.line.clear();
-                go(Screen::Home);
+                let name = names::check(&desk.typed, crew.names(&me, 0));
+                let first = me.name.is_empty();
+                if let (Err(e), false) = (&name, first) {
+                    (sound, desk.wrong) = ("ui_back", Some(e.text()));
+                } else {
+                    let who = crew.guest(&me, &golfer);
+                    if let (Ok(name), Some(p)) = (name, crew.edit(&mut me, who)) {
+                        (p.name, p.colour) = (name, desk.colour);
+                    }
+                    if first {
+                        crew.turn_to(&mut me, who);
+                        desk.line.clear();
+                    } else if desk.line.len() < 4 {
+                        desk.line.push(Seat { who, golfer });
+                    }
+                    go(if first { Screen::Home } else { desk.from });
+                }
             }
             Tap::Look(id) => {
                 sound = "ui_move";
@@ -1294,10 +1389,17 @@ fn serve(
             Tap::Hole(i) => {
                 sound = "ui_move";
                 desk.hole = i;
+                if desk.picks() {
+                    match desk.picked.binary_search(&i) {
+                        Ok(at) => _ = desk.picked.remove(at),
+                        Err(at) => desk.picked.insert(at, i),
+                    }
+                }
             }
             Tap::Pick(i) => {
                 if let Some(at) = shop.items.get(i).and_then(|x| book.courses.iter().position(|c| c.id == x.id)) {
                     (desk.course, desk.hole) = (at, 0);
+                    desk.picked.clear();
                     line.1 = book.courses[at].id.clone();
                     go(Screen::Courses);
                 }
@@ -1321,14 +1423,24 @@ fn serve(
                 desk.against = all[(i + by).rem_euclid(all.len() as i32) as usize];
             }
             Tap::Length(by) => {
-                desk.length = (desk.length as i32 + by).rem_euclid(LENGTHS.len() as i32) as usize;
+                let holes = &book.courses[desk.course].holes;
+                let n = (LENGTHS.len() + KINDS.len()) as i32;
+                loop {
+                    desk.length = (desk.length as i32 + by.signum()).rem_euclid(n) as usize;
+                    // Not every course has holes of all kinds.
+                    let par = [3, 5].get(desk.length.wrapping_sub(LENGTHS.len()));
+                    if par.is_none_or(|par| holes.iter().any(|h| h.par == *par)) {
+                        break;
+                    }
+                }
                 desk.hole = if desk.length == 0 { 0 } else { desk.hole };
             }
             Tap::Mode(by) => desk.mode = step(&[Mode::Stroke, Mode::Practice], desk.mode, by),
             Tap::Rule(by) => {
                 let (mut rule, real) = ruled(round.as_deref(), &me, &desk, screen.get());
                 let all: Vec<Putting> = Putting::CHOICES.into_iter().filter(|p| real || *p != Putting::Real).collect();
-                rule.putting = step(&all, rule.putting, by);
+                let i = all.iter().position(|p| p.like(rule.putting)).unwrap_or(0) as i32;
+                rule.putting = all[(i + by).rem_euclid(all.len() as i32) as usize];
                 if *screen.get() == Screen::Play {
                     acts.write(Act::Rule(rule));
                 } else {
@@ -1338,6 +1450,13 @@ fn serve(
             Tap::Thumb(who) => {
                 if let Some(p) = crew.edit(&mut me, who) {
                     p.settings.thumb = !p.settings.thumb;
+                }
+            }
+            Tap::Gimme(by) => {
+                let (mut rule, real) = ruled(None, &me, &desk, screen.get());
+                if let Putting::Gimme(d) = rule.putting {
+                    rule.putting = Putting::Gimme(nudge(&GIMMES, d, by));
+                    me.settings.choose(rule, real);
                 }
             }
             Tap::Tees(by) => me.settings.rule.tees = step(&Tees::ALL, me.settings.rule.tees, by),
@@ -1354,8 +1473,8 @@ fn serve(
                 sound = "ui_go";
                 // From the range as it was last chosen for a round.
                 desk.mode = if tap == Tap::Tee { Mode::Stroke } else { desk.mode };
-                let (n, _) = LENGTHS[desk.length];
                 let practice = desk.mode.free();
+                let holes = desk.list(&book.courses[desk.course].holes);
                 desk.tidy(&me, &crew, &line.0);
                 let mut players = desk.line.clone();
                 line.0 = players.iter().map(|s| s.who).collect();
@@ -1367,8 +1486,10 @@ fn serve(
                 let against = against.filter(|_| desk.rivals(&me, &book).contains(&desk.against));
                 commands.insert_resource(Plan {
                     course: desk.course,
-                    first: desk.hole,
-                    holes: if practice { 1 } else { n },
+                    first: holes[0],
+                    holes: holes.len(),
+                    list: if desk.some() { holes } else { vec![] },
+                    house: me.settings.house,
                     mode: desk.mode,
                     players,
                     seed: me.rounds.wrapping_mul(7919) ^ crate::app::today() as u64,
@@ -1518,7 +1639,7 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::Line => s.line = ((s.line * 50.0).round() + by as f32).clamp(-10.0, 10.0) / 50.0,
         Opt::Stays => s.stays = !s.stays,
         Opt::Camera => s.camera = step(&[SensorView::Eyes, SensorView::Behind], s.camera, by),
-        Opt::Assist => s.assist = step(&[Assist::Relaxed, Assist::Standard, Assist::Expert], s.assist, by),
+        Opt::Assist => s.assist = step(&Assist::ALL, s.assist, by),
         Opt::Quality => {
             let all = [None, Some(Tier::Lowest), Some(Tier::Low), Some(Tier::Medium), Some(Tier::High), Some(Tier::Ultra)];
             s.quality = step(&all, s.quality, by);
@@ -1560,6 +1681,21 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
         Opt::Lan => s.lan = !s.lan,
         Opt::Wifi => s.wifi_only = !s.wifi_only,
         Opt::Updates => s.updates = step(&Updates::ALL, s.updates, by),
+        Opt::Turns => s.house.turns = step(&Turns::ALL, s.house.turns, by),
+        Opt::Clock => s.house.clock = step(&CLOCKS, s.house.clock, by),
+        Opt::Limit => s.house.limit = step(&Limit::ALL, s.house.limit, by),
+        Opt::Flag => s.house.flag = step(&Flag::ALL, s.house.flag, by),
+        Opt::Blow => s.house.blow = step(&Blow::ALL, s.house.blow, by),
+        Opt::Fairway => s.house.fairway = step(&Soil::ALL, s.house.fairway, by),
+        Opt::Green => s.house.green = step(&Soil::ALL, s.house.green, by),
+        Opt::Again => s.house.again = step(&Again::ALL, s.house.again, by),
+        Opt::Circle => s.house.circle = step(&Circle::ALL, s.house.circle, by),
+        Opt::Bare => s.house.bare = !s.house.bare,
+        Opt::One => s.rule.one = Some(nudge(&ONES, s.rule.one(), by)),
+        Opt::Two => s.rule.two = Some(nudge(&TWOS, s.rule.two(), by)),
+        Opt::Chip => s.rule.chip = !s.rule.chip,
+        Opt::Aims => s.aims = !s.aims,
+        Opt::Usual => s.house = House::default(),
         Opt::Goal(i) => {
             let g = &mut me.progress.goals;
             let v = |now: u32, unit: u32, lo: u32, hi: u32| (now as i32 + by * unit as i32).clamp(lo as i32, hi as i32) as u32;

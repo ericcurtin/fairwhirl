@@ -196,6 +196,15 @@ pub fn deliver(
         }
         return;
     }
+    if game.as_ref().is_some_and(|g| g.counts(r)) {
+        // The putts are counted by the player, whatever the monitor sees of them. Anything else waits for the number.
+        monitor.waiting.retain(|s| !s.putt);
+        if !monitor.waiting.is_empty() && !std::mem::replace(&mut monitor.kept, true) {
+            let text = "Say how many putts it were, then it is played.".into();
+            toasts.write(Toast { kind: ToastKind::Note, title: "Ball kept".into(), text });
+        }
+        return;
+    }
     monitor.kept = false;
     if let Some(g) = &mut game
         && g.stage == Stage::Aim
@@ -261,9 +270,11 @@ fn ready(g: Option<&Game>, r: &Round) -> (bool, Club, bool) {
     let more = |now: usize| r.plan.mode.free() || played + now < r.plan.holes;
     let Some(g) = g else { return (more(0), Club::Driver, false) };
     let at = |turn: usize, lie: Surface, club: Club| {
-        let real = r.players[turn].rule.putting == Putting::Real;
+        let rule = r.players[turn].rule.putting;
+        let real = rule == Putting::Real;
         // On the green only the putts on the screen are not hit with a real club, and in a group some never use one.
-        let waits = r.players[turn].real && (real || lie != Surface::Green || club != Club::Putter);
+        let counted = rule == Putting::Own && lie == Surface::Green;
+        let waits = r.players[turn].real && !counted && (real || lie != Surface::Green || club != Club::Putter);
         (waits, club, real && matches!(lie, Surface::Green | Surface::Fringe))
     };
     let over = (more(g.booked[0].is_none() as usize), Club::Driver, false);

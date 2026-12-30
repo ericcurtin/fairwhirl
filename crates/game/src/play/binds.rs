@@ -100,6 +100,8 @@ pub enum Do {
     Pin,
     Help,
     Hole,
+    // On the tee.
+    Side,
 }
 
 /// One thing to do and what does it.
@@ -120,8 +122,8 @@ pub struct Row {
 }
 
 use KeyCode::{
-    ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Digit0, Digit9, Enter, Escape, F1, F3, KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG,
-    KeyH, KeyI, KeyJ, KeyK, KeyM, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, Space,
+    ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Comma, Digit0, Digit9, Enter, Escape, F1, F3, KeyA, KeyB, KeyC, KeyD, KeyE, KeyF,
+    KeyG, KeyH, KeyI, KeyJ, KeyK, KeyM, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, Period, Space,
 };
 
 /// The way with a stick or a button is said for each setting by itself.
@@ -130,7 +132,7 @@ const TURN: [&[Sign]; 3] = [&[South, LeftStick]; 3];
 
 /// Where a key or button has two ways the first one is less: left, down, shorter.
 #[rustfmt::skip]
-pub const TABLE: [Row; 18] = [
+pub const TABLE: [Row; 19] = [
     Row { what: Do::Swing, hint: "Swing", text: "Swing", hand: "Pull down, flick up",
           keys: &[Space, Enter], key: "Space or Enter three times: start, power at the mark, strike when the ball is back at the top", pad: SWING, how: "" },
     Row { what: Do::Boost, hint: "Boost", text: "Power boost", hand: "Hold still at the bottom until the meter is red",
@@ -139,6 +141,8 @@ pub const TABLE: [Row; 18] = [
           keys: &[ArrowLeft, ArrowRight, ArrowDown, ArrowUp], key: "Arrow keys while the ball flies", pad: TURN, how: "together" },
     Row { what: Do::Aim, hint: "Aim", text: "Aim", hand: "Drag to the left or right",
           keys: &[ArrowLeft, ArrowRight, KeyA, KeyD], key: "Left and right", pad: [&[Sides], &[LeftStick], &[LeftStick]], how: "" },
+    Row { what: Do::Side, hint: "On the tee", text: "Ball to the left, to the right on the tee", hand: "On the pause page",
+          keys: &[Comma, Period], key: "Comma and full stop", pad: [&[]; 3], how: "" },
     Row { what: Do::Far, hint: "Target", text: "Target nearer, further", hand: "**View** (the eye), then drag it",
           keys: &[ArrowDown, ArrowUp, KeyS, KeyW], key: "Shift with up and down", pad: [&[Ends], &[], &[]], how: "" },
     Row { what: Do::Club, hint: "Club", text: "Club", hand: "Arrows beside the club",

@@ -12,6 +12,7 @@ use fairwhirl_core::{
     Club, Measured, Shown, Surface,
     bag::{Habits, Sets},
     ground::Lies,
+    house::House,
     progress::{Achievement, ClubShot, Day, Fact, Gain, Metric, Progress, Stamp},
     range::{self, Hit, Pattern},
     round::{Card, PuttRule, Putting, Tees},
@@ -42,6 +43,8 @@ pub enum Screen {
     Courses,
     /// All courses: those that are here, and those to fetch.
     Shelf,
+    /// The rules for everybody.
+    Rules,
     Play,
     /// After the last hole.
     Results,
@@ -233,6 +236,10 @@ pub struct Settings {
     #[serde(default)]
     pub putting_real: Option<Putting>,
     pub short: Short,
+    /// The game aims their putts on the screen.
+    pub aims: bool,
+    /// The rules of a round, when they are the first in it.
+    pub house: House,
     pub sensor: SensorKind,
     /// From where a shot with a launch monitor is seen.
     pub camera: SensorView,
@@ -312,7 +319,7 @@ impl Settings {
         } else {
             self.rule.putting = rule.putting;
         }
-        self.rule.fringe = rule.fringe;
+        self.rule = PuttRule { fringe: rule.fringe, one: rule.one, two: rule.two, chip: rule.chip, ..self.rule };
     }
 
     /// Whether they hit real balls in a round of so many.
@@ -336,7 +343,7 @@ impl Settings {
         (self.units, self.left_handed, self.assist, self.rule) = (o.units, o.left_handed, o.assist, o.rule);
         (self.meter, self.with, self.short) = (o.meter, o.with, o.short);
         (self.camera, self.thumb, self.putting_real) = (o.camera, o.thumb, o.putting_real);
-        self.tips = o.tips;
+        (self.tips, self.aims) = (o.tips, o.aims);
         (self.stays, self.field) = (o.stays, o.field);
         self.outfits = o.outfits.clone();
     }
@@ -369,6 +376,8 @@ impl Default for Settings {
             rule: PuttRule { putting: Putting::OnScreen, fringe: false, ..Default::default() },
             putting_real: Some(Putting::None),
             short: Short::Off,
+            aims: false,
+            house: House::default(),
             sensor: SensorKind::Off,
             camera: SensorView::Eyes,
             thumb: false,
@@ -534,6 +543,9 @@ pub struct Plan {
     /// First hole from 0, and how many.
     pub first: usize,
     pub holes: usize,
+    /// Which ones, where they do not simply follow each other.
+    pub list: Vec<usize>,
+    pub house: House,
     pub mode: Mode,
     /// Up to 4.
     pub players: Vec<Seat>,
@@ -546,6 +558,17 @@ pub struct Plan {
     pub field: Field,
     /// Some balls with each club, right from the first one.
     pub fit: bool,
+}
+
+impl Plan {
+    /// The hole that is played as number `i` from 0, on a course with so many.
+    pub fn at(&self, i: usize, all: usize) -> usize {
+        self.list.get(i).copied().unwrap_or(self.first + i) % all.max(1)
+    }
+    /// The whole course from its first hole on.
+    pub fn whole(&self, all: usize) -> bool {
+        self.list.is_empty() && self.first == 0 && self.holes == all
+    }
 }
 
 /// One player's round so far.
@@ -667,6 +690,14 @@ impl Round {
     pub fn bare(&self) -> bool {
         self.real() && self.players.get(self.turn).is_some_and(|p| p.view == SensorView::Eyes)
     }
+    /// The help for a swing on the screen: none for anybody where the rules say so.
+    pub fn assist(&self, own: &Settings) -> Assist {
+        if self.plan.house.bare { Assist::Bare } else { own.assist }
+    }
+    /// Whoever plays now gets no advice and sees no marks.
+    pub fn alone(&self, own: &Settings) -> bool {
+        self.plan.mode != Mode::Lesson && (self.plan.house.bare || !self.real() && own.assist == Assist::Bare)
+    }
     /// Whose turn it is hits a real ball.
     pub fn real(&self) -> bool {
         self.hits_real(self.turn)
@@ -685,6 +716,8 @@ impl Round {
     /// Another rule for whose turn it is, and for those who share it.
     pub fn set_rule(&mut self, rule: PuttRule) {
         let real = self.real();
+        // When a hole is over is no matter of one player.
+        let rule = PuttRule { limit: self.plan.house.limit, ..rule };
         for i in 0..self.players.len() {
             if i == self.turn || !real && !self.hits_real(i) {
                 self.players[i].rule = rule;
@@ -838,6 +871,16 @@ pub struct Hud {
     pub feast: bool,
     /// The last shot may be taken again.
     pub again: bool,
+    /// Seconds left for this shot.
+    pub left: Option<f32>,
+    /// The player counts the putts, and how many it will be.
+    pub count: Option<u32>,
+    /// No advice and no marks.
+    pub alone: bool,
+    /// The ball can be moved on the tee, and how many metres it is to the right of the middle.
+    pub teeing: Option<f32>,
+    /// Somebody else may play first.
+    pub lets: bool,
     /// After a ball in the water: whether the other place to drop is the one past the water.
     pub drop: Option<bool>,
     /// The longest drive so far, drawn across the fairway: where on screen, how long,
@@ -996,6 +1039,10 @@ pub enum Act {
     Putter,
     /// The next putting rule.
     OtherRule,
+    /// Somebody else plays first.
+    Let(i32),
+    /// The ball on the tee, a step to the left or right.
+    Side(i32),
     /// The pause page with the controls, or the round again.
     Help,
     /// The balls of the range on the pause page, and back.

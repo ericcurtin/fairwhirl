@@ -15,11 +15,13 @@ use fairwhirl_core::{
     Ground, STEP, Value,
     bag::{CLUBS, Habits},
     bests::{Feat, Scene, Size, rule_key},
+    ground::Lies,
+    house::{Blow, Flag},
     likely::{Clues, Numbers, USUAL_PACE},
     progress::ClubShot,
     round::{Card, HolePlay, Putting, Tees, score_name},
     shots::{Known, RealShot, round as cents},
-    swing::{FULL, LONG_PUTT, Situation, putt_power, putt_speed, resolve, word},
+    swing::{Assist, FULL, LONG_PUTT, Situation, putt_power, putt_speed, resolve, word},
     tips::{self, Swing},
     units::MPH,
 };
@@ -122,15 +124,17 @@ pub fn begin(
         if let Some(rule) = shared.filter(|_| !(with_sensor && p.real)) {
             p.rule = rule;
         }
+        p.rule.limit = plan.house.limit;
         if plan.mode == Mode::Lesson {
             (p.rule.putting, p.rule.short) = (Putting::OnScreen, false);
         }
     }
+    let hole = plan.at(0, book.course(plan.course).holes.len());
     commands.insert_resource(Round {
         id: *count,
         players,
         turn: 0,
-        hole: plan.first,
+        hole,
         with_sensor,
         shots: vec![],
         near: None,
@@ -140,7 +144,7 @@ pub fn begin(
         plan: plan.clone(),
     });
     commands.remove_resource::<Game>();
-    commands.insert_resource(order(&plan, plan.first));
+    commands.insert_resource(order(&plan, hole));
     commands.insert_resource(Hud::default());
 }
 
@@ -205,8 +209,22 @@ pub fn order(plan: &Plan, hole: usize) -> Order {
         return Order { course: RANGE_AT, hole: 0, pin: 0, wind: plan.field.blows(), sky };
     }
     let mut r = Rng::new(plan.seed).fork(hole as u64 + 100);
-    let pin = r.below(4);
-    let wind = if plan.mode == Mode::Lesson { Vec2::new(0.5, 0.0) } else { wind_for(plan.course, hole, plan.seed) };
+    let chance = r.below(4);
+    if plan.mode == Mode::Lesson {
+        return Order { course: plan.course, hole, pin: chance, wind: Vec2::new(0.5, 0.0), sky: None };
+    }
+    let pin = match fairwhirl_content::course::place(plan.course).filter(|_| plan.house.flag != Flag::Chance) {
+        Some(c) => {
+            let places: Vec<f64> = c.holes[hole].green.pins.iter().map(|p| p.0.hypot(p.1)).collect();
+            plan.house.flag.pick(&places, chance)
+        }
+        None => chance,
+    };
+    let mut wind = wind_for(plan.course, hole, plan.seed);
+    if let Some(v) = plan.house.blow.speed() {
+        // From where it always comes here, and never quite the same.
+        wind = wind.normalize_or(Vec2::X) * (v * r.range(0.85, 1.15)) as f32;
+    }
     Order { course: plan.course, hole, pin, wind, sky: None }
 }
 
@@ -322,10 +340,11 @@ fn make_game(
     let rng = Rng::new(round.plan.seed).fork(round.hole as u64 * 977 + 5 + hit as u64 * 100_003);
     let tees: Vec<_> = round.players.iter().map(|p| p.tees).collect();
     let air = Air::at(course.altitude, course.celsius, wind);
-    // Whoever won a hole last hits first.
-    let first = rival::honour(round);
+    let (turns, rank) = starts(round);
+    let house = round.plan.house;
     // One day for everybody.
     let conditions = round.with_sensor.then_some(profile.settings.conditions);
+    let alone = round.alone(&profile.settings);
     let (range, flag) = (round.plan.course == RANGE_AT, round.plan.field.flag);
     AsyncComputeTaskPool::get().spawn(async move {
         let bags = measured.into_iter().zip(skills).zip(out).map(|((m, skill), out)| match m {
@@ -334,18 +353,38 @@ fn make_game(
         });
         let map = if range { Arc::new(map.toward(flag)) } else { map };
         let mut game = Game::new(map, bags.collect(), &tees, air, rng);
-        game.first = first;
+        (game.turns, game.rank) = (turns, rank);
         if let Some(balls) = balls {
             game.go_on(balls);
         }
         match conditions {
             // The wind of the range is the one that was chosen there.
             Some(c) if range => game.prepare(&Conditions { wind: None, ..c }, wind),
-            Some(c) => game.prepare(&c, wind),
+            Some(c) => {
+                let lies = if house.bare { Lies::Realistic } else { c.lies };
+                // The wind of the rules is already in it.
+                let own = if house.blow == Blow::Course { c.wind } else { None };
+                game.prepare(&Conditions { lies, wind: own, ..c }, wind);
+            }
+            None if alone => {}
             None => game.plan_ahead(),
         }
+        game.turf = house.turf(game.turf);
         game
     })
+}
+
+/// Who plays next on this hole, and in which order they start. A match keeps its own: whoever won a hole last hits first.
+fn starts(round: &Round) -> (Turns, Vec<usize>) {
+    let n = round.players.len();
+    if round.plan.duel || round.players.iter().any(|p| p.bot.is_some()) {
+        let first = rival::honour(round);
+        return (Turns::Farthest, (0..n).map(|i| (first + i) % n).collect());
+    }
+    let turns = round.plan.house.turns;
+    let played = round.players.iter().map(|p| p.card.holes.len()).min().unwrap_or(0);
+    let holes: Vec<Vec<u32>> = (0..played).map(|h| round.players.iter().map(|p| p.card.holes[h].score).collect()).collect();
+    (turns, turns.rank(n, holes.iter().map(Vec::as_slice)))
 }
 
 impl Game {
@@ -389,7 +428,11 @@ impl Game {
             rival: default(),
             fixed: None,
             hurry: false,
-            first: 0,
+            turns: Turns::Farthest,
+            rank: (0..n).collect(),
+            taken: 0.0,
+            late: false,
+            count: 2,
             view: 0,
             again: false,
             kept: false,
@@ -432,15 +475,20 @@ impl Game {
     pub fn prepare(&mut self, d: &Conditions, wind: DVec2) {
         let wind = d.wind.map_or(wind, |v| wind.normalize_or(DVec2::X) * v);
         self.air = Air::new(d.altitude, d.celsius, d.humidity, wind);
-        self.turf = Turf { firm: d.firm, stimp: d.stimp };
+        self.turf = Turf { firm: d.firm, stimp: d.stimp, green: None };
         self.lies = d.lies;
     }
 
-    /// Sets up the next shot of whoever is furthest from the hole.
-    fn next_shot(&mut self, round: &mut Round, habits: impl Fn(u64) -> Option<Habits>, moments: &mut MessageWriter<Moment>) {
+    /// Sets up the next shot of whoever is next.
+    fn next_shot<'a>(
+        &mut self,
+        round: &mut Round,
+        who: impl Fn(u64) -> Option<&'a Profile>,
+        moments: &mut MessageWriter<Moment>,
+    ) {
         let Some(turn) = self.up_next() else { return };
         round.turn = turn;
-        self.set_up(round, habits, moments);
+        self.set_up(round, who, moments);
     }
 
     /// The first shot is worked out before the hole opens, so that nothing turns once everybody stands there.
@@ -501,11 +549,16 @@ impl Game {
     }
 
     /// The next ball lies on the tee, and club and line are those of the last one.
-    fn range_ball(&mut self, round: &mut Round, habits: impl Fn(u64) -> Option<Habits>, moments: &mut MessageWriter<Moment>) {
+    fn range_ball<'a>(
+        &mut self,
+        round: &mut Round,
+        who: impl Fn(u64) -> Option<&'a Profile>,
+        moments: &mut MessageWriter<Moment>,
+    ) {
         let (club, heading) = (self.club, self.heading);
         let told = self.guess.filter(|q| q.told && q.club != Club::Putter).map(|q| q.club);
         self.plays[round.turn] = HolePlay::new(self.plays[round.turn].facts);
-        self.next_shot(round, habits, moments);
+        self.next_shot(round, who, moments);
         (self.club, self.heading, self.kept) = (club, heading, true);
         // What the player said about it holds for the next ones.
         (self.chosen, self.same) = (told, (club != Club::Putter).then_some(club));
@@ -537,7 +590,7 @@ impl Game {
     }
 
     /// Whoever's turn it is walks up to the ball.
-    fn set_up(&mut self, round: &Round, habits: impl Fn(u64) -> Option<Habits>, moments: &mut MessageWriter<Moment>) {
+    fn set_up<'a>(&mut self, round: &Round, who: impl Fn(u64) -> Option<&'a Profile>, moments: &mut MessageWriter<Moment>) {
         let turn = round.turn;
         let play = &self.plays[turn];
         let (ball, lie) = (play.ball, play.lie);
@@ -560,7 +613,18 @@ impl Game {
         (self.reach, self.reach_key, self.reaching) = (None, None, None);
         (self.chosen, self.same) = (None, None);
         self.club = self.first_club(turn);
-        if let Some(p) = known {
+        (self.taken, self.late, self.count) = (0.0, false, 2);
+        let me = who(round.players[turn].who);
+        let alone = me.map_or(round.plan.house.bare, |p| round.alone(&p.settings));
+        if alone && !rival::his(round) {
+            self.grid = false;
+            // Nobody tells which club it takes.
+            let any = if lie == Surface::Tee && self.plays[turn].facts.par > 3 { Club::Driver } else { Club::Iron7 };
+            if self.club != Club::Putter && self.bag(turn).carries(any) {
+                self.club = any;
+            }
+            self.thinking = None;
+        } else if let Some(p) = known {
             (self.club, self.heading) = (p.club, p.heading);
             self.advice = Some(p);
         } else if rival::his(round) {
@@ -568,12 +632,15 @@ impl Game {
             self.thinking = None;
         } else if self.club != Club::Putter {
             let (map, bag, air, full) = (self.map.clone(), self.bag(turn).clone(), self.air, round.real());
-            let habits = habits(round.players[turn].who).filter(|h| full && !bag.habits().is_some_and(|b| b.like(h)));
+            let habits = me.map(Profile::habits).filter(|h| full && !bag.habits().is_some_and(|b| b.like(h)));
             let lies = self.lies;
             self.thinking = Some(AsyncComputeTaskPool::get().spawn(async move {
                 let new = habits.map(|h| Bag::real(h, lies));
                 (bot::plan(&map, ball, lie, new.as_ref().unwrap_or(&bag), air, full), new)
             }));
+        } else if me.is_some_and(|p| p.settings.aims) && !round.real() {
+            let (map, turf) = (self.map.clone(), self.turf);
+            self.thinking = Some(AsyncComputeTaskPool::get().spawn(async move { (bot::putt(&map, ball, turf), None) }));
         } else {
             self.thinking = None;
         }
@@ -581,6 +648,70 @@ impl Game {
         self.fit(round, Club::Lob);
         self.go(Stage::Aim);
         moments.write(Moment::Setup);
+    }
+
+    /// Whether the clock for a shot runs now.
+    fn times(&self, round: &Round) -> bool {
+        let waits = self.stage == Stage::Aim || self.stage == Stage::Flyover && self.again;
+        waits && round.plan.house.clock > 0 && round.plan.mode == Mode::Stroke && !rival::his(round)
+    }
+
+    /// One stroke, once for each shot.
+    fn too_late(&mut self, round: &mut Round, toasts: &mut MessageWriter<Toast>) {
+        let p = &mut self.plays[round.turn];
+        p.penalties += 1;
+        let title = "Time is up".into();
+        toasts.write(Toast { kind: ToastKind::Note, title, text: "One stroke is added. Take your time now.".into() });
+        if round.plan.house.limit.strokes(p.facts.par).is_some_and(|most| p.score() >= most) {
+            p.finished = Some(Outcome::PickedUp);
+            round.players[round.turn].whole = false;
+            self.gesture.cancel();
+            self.again = false;
+            self.go(Stage::Rest);
+        }
+    }
+
+    /// Whoever plays putts wherever they like, and says how many it were.
+    pub fn counts(&self, round: &Round) -> bool {
+        self.stage == Stage::Aim && !rival::his(round) && self.play(round.turn).counts(round.rule_of(round.turn))
+    }
+
+    /// The ball has not left the tee, so it can go to another place on it.
+    pub fn teeing(&self, round: &Round) -> bool {
+        let p = self.play(round.turn);
+        let free = round.plan.mode != Mode::Lesson && round.plan.course != RANGE_AT && !rival::his(round);
+        self.stage == Stage::Aim && free && p.lie == Surface::Tee && p.strokes == 0
+    }
+
+    /// Somebody else waits who may play first.
+    pub fn lets(&self, round: &Round) -> bool {
+        let free = self.stage == Stage::Aim && self.pending.is_none() && rival::seat(round).is_none();
+        free && self.plays.iter().filter(|p| p.finished.is_none()).count() > 1
+    }
+
+    /// So far to the right of the middle of the tee.
+    fn aside(&self, turn: usize) -> f64 {
+        let p = &self.plays[turn];
+        let look = bot::heading(p.facts.tee, self.map.first_look(0));
+        (p.ball.xz() - p.facts.tee.xz()).dot(DVec2::new(look.cos(), look.sin()))
+    }
+
+    /// A step to the side on the tee, as far as it is a tee. The line goes on to the same place.
+    fn side_step(&mut self, turn: usize, by: i32) {
+        let p = &self.plays[turn];
+        let look = bot::heading(p.facts.tee, self.map.first_look(0));
+        let right = DVec2::new(look.cos(), look.sin());
+        let now = self.aside(turn);
+        let to = ((now / STEP_ASIDE).round() + by as f64) * STEP_ASIDE;
+        let at = p.facts.tee.xz() + right * to;
+        if to.abs() > ASIDE || self.map.surface(at.x, at.y) != Surface::Tee {
+            return;
+        }
+        let far = self.advice.map_or(200.0, |p| p.target.distance(self.plays[turn].ball));
+        let goal = p.ball.xz() + DVec2::new(self.heading.sin(), -self.heading.cos()) * far;
+        self.plays[turn].ball = DVec3::new(at.x, self.map.height(at.x, at.y), at.y);
+        self.heading = bot::heading(self.plays[turn].ball, goal);
+        self.reach_key = None;
     }
 
     fn situation(&self, round: &Round, profile: &Profile) -> Situation {
@@ -593,7 +724,7 @@ impl Game {
             stance: bot::stance(&*self.map, play.ball, self.heading),
             skill,
             intent: self.intent,
-            assist: profile.settings.assist,
+            assist: round.assist(&profile.settings),
             kind: self.kind.with(self.club),
         }
     }
@@ -641,6 +772,10 @@ impl Game {
     }
 }
 
+/// Metres that the ball can go to each side on the tee, and in one step.
+const ASIDE: f64 = 3.0;
+const STEP_ASIDE: f64 = 0.5;
+
 /// How high every measured shot starts on a tee.
 const MAT_TEE: f64 = 0.02;
 
@@ -678,7 +813,30 @@ pub fn acts(
     let acts = acts.into_iter().filter(|a| own(a) || !rival::his(&round) || g.stage == Stage::HoleOver).collect::<Vec<_>>();
     for a in acts {
         let aiming = g.stage == Stage::Aim;
+        // There is nothing to hit while somebody counts putts.
+        let counts = g.counts(&round);
         match a {
+            Act::Club(by) if counts => g.count = (g.count as i32 - by).clamp(1, 9) as u32,
+            Act::Next if counts => {
+                let turn = round.turn;
+                let n = g.count;
+                if g.plays[turn].putted(n, round.rule_of(turn)).is_some() {
+                    g.live = None;
+                    g.go(Stage::Rest);
+                }
+            }
+            Act::Putter | Act::Aim(_) | Act::Far(_) | Act::Preview | Act::Shape(..) if counts => {}
+            Act::Let(by) if g.lets(&round) => {
+                let n = g.plays.len() as i32;
+                let others = (1..n).map(|k| (round.turn as i32 + k * by.signum()).rem_euclid(n) as usize);
+                if let Some(i) = others.into_iter().find(|i| g.plays[*i].finished.is_none()) {
+                    round.turn = i;
+                    roster.turn_to(&mut profile, round.players[i].who);
+                    g.guess = None;
+                    g.set_up(&round, |who| roster.find(&profile, who), &mut moments);
+                }
+            }
+            Act::Side(by) if aiming && g.teeing(&round) => g.side_step(round.turn, by),
             Act::Club(by) if aiming => {
                 if g.play(round.turn).lie == Surface::Green {
                     // Chipping from the green is allowed, by asking for it.
@@ -700,7 +858,13 @@ pub fn acts(
                 g.preview = None;
             }
             Act::Kind if aiming && !round.real() && g.club != Club::Putter => g.kind = g.kind.next(g.club),
-            Act::Preview if aiming && g.club == Club::Putter && !round.real() && g.preview.is_none() => {
+            Act::Preview
+                if aiming
+                    && g.club == Club::Putter
+                    && !round.real()
+                    && g.preview.is_none()
+                    && !round.alone(&profile.settings) =>
+            {
                 let turn = round.turn;
                 if round.players[turn].previews > 0 {
                     round.players[turn].previews -= 1;
@@ -788,7 +952,7 @@ pub fn acts(
             }
             Act::Hide => hud.hide = !hud.hide,
             Act::Sign => hud.no_sign = !hud.no_sign,
-            Act::Grid => g.grid = !g.grid,
+            Act::Grid if !round.alone(&profile.settings) => g.grid = !g.grid,
             Act::HitWith(by) => {
                 let who = round.players[round.turn].who;
                 let Some(q) = g.guess.as_mut().filter(|q| q.turn == round.turn && q.club != Club::Putter && profile.id == who)
@@ -810,7 +974,7 @@ pub fn acts(
                 me.pace = q.pace;
                 me.pace_from(q.speed / (q.club.spec().speed * MPH));
             }
-            Act::Suggest if aiming => {
+            Act::Suggest if aiming && !round.alone(&profile.settings) => {
                 g.chosen = None;
                 if let Some(p) = g.advice {
                     (g.club, g.heading, g.intent) = (p.club, p.heading, Intent::default());
@@ -863,7 +1027,7 @@ pub fn acts(
                     fairwhirl_core::round::PuttRule { putting: next, ..old }
                 };
                 if a == Act::OtherRule {
-                    let (title, text) = (rule.putting.label().to_string(), rule.putting.rule(profile.settings.units));
+                    let (title, text) = (rule.putting.label().to_string(), rule.says(profile.settings.units));
                     toasts.write(Toast { kind: ToastKind::Note, title, text });
                 }
                 round.set_rule(rule);
@@ -881,7 +1045,7 @@ pub fn acts(
             Act::PickUp if aiming => {
                 let turn = round.turn;
                 let p = &mut g.plays[turn];
-                p.penalties = fairwhirl_core::round::stroke_limit(p.facts.par).saturating_sub(p.strokes);
+                p.penalties = round.plan.house.limit.picked_up(p.facts.par, p.score()) - p.strokes;
                 p.finished = Some(Outcome::PickedUp);
                 round.players[turn].whole = false;
                 g.go(Stage::Rest);
@@ -915,12 +1079,12 @@ pub fn acts(
                 (g.clean[turn], round.players[turn].whole) = (false, false);
                 g.over = None;
                 g.guess = None;
-                g.next_shot(&mut round, |who| roster.find(&profile, who).map(Profile::habits), &mut moments);
+                g.next_shot(&mut round, |who| roster.find(&profile, who), &mut moments);
             }
             Act::Drop if aiming || g.stage == Stage::Rest => {
                 let map = g.map.clone();
                 if g.plays[round.turn].swap_drop(&*map) && aiming {
-                    g.set_up(&round, |who| roster.find(&profile, who).map(Profile::habits), &mut moments);
+                    g.set_up(&round, |who| roster.find(&profile, who), &mut moments);
                 }
             }
             Act::Hurry => {
@@ -1024,6 +1188,9 @@ pub fn think(game: Option<ResMut<Game>>, round: Option<Res<Round>>, profile: Res
 fn guide(g: &Game, play: &HolePlay, turn: usize) -> f64 {
     if g.club == Club::Putter {
         // Uphill needs more, downhill less.
+        if let Some(p) = g.advice.filter(|p| p.club == Club::Putter && g.far == 0.0) {
+            return p.power.clamp(0.05, 1.0);
+        }
         let d = play.to_pin() + g.far;
         let rise = g.map.height(g.map.pin.x, g.map.pin.y) - play.ball.y;
         let roll = Surface::Green.feel().roll;
@@ -1137,6 +1304,12 @@ pub fn advance(
     }
     let dt = time.delta_secs();
     g.clock += dt;
+    if g.times(&round) {
+        g.taken += dt;
+        if g.taken >= round.plan.house.clock as f32 && !std::mem::replace(&mut g.late, true) {
+            g.too_late(&mut round, &mut toasts);
+        }
+    }
     if g.turning.is_some() && g.stage == Stage::Aim {
         g.turn_to_flag(&mut round, &mut moments);
     }
@@ -1147,7 +1320,7 @@ pub fn advance(
             if g.clock > long && !g.again && !rivals_turn(&mut g, &mut round, &mut desk!()) {
                 return;
             }
-            let habits = |who| roster.find(&profile, who).map(Profile::habits);
+            let habits = |who| roster.find(&profile, who);
             if g.clock > long && std::mem::take(&mut g.again) {
                 // Seen again: club and line are as they were.
                 g.go(Stage::Aim);
@@ -1226,7 +1399,7 @@ pub fn advance(
             if g.clock > wait {
                 if range {
                     let before = g.club;
-                    g.range_ball(&mut round, |who| roster.find(&profile, who).map(Profile::habits), &mut moments);
+                    g.range_ball(&mut round, |who| roster.find(&profile, who), &mut moments);
                     if round.fitting.is_some() {
                         if round.due(before, g.clubs(round.turn)).is_none() {
                             acts.write(Act::Fit);
@@ -1250,7 +1423,7 @@ pub fn advance(
                     if !rivals_turn(&mut g, &mut round, &mut desk!()) {
                         return;
                     }
-                    let habits = |who| roster.find(&profile, who).map(Profile::habits);
+                    let habits = |who| roster.find(&profile, who);
                     g.next_shot(&mut round, habits, &mut moments);
                     if step == Some(1) {
                         g.lesson_club();
@@ -1376,8 +1549,10 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     // The words are for people: Perfect is rare. The ball does not know them.
     let said = if measured.is_none() { word(&strike, contact) } else { contact };
     if measured.is_none() {
+        // A putt that the game has aimed is no work of an expert.
+        let now = if g.advice.is_some_and(|p| p.club == Club::Putter) { Assist::Relaxed } else { sit.assist };
         let help = &mut round.players[turn].help;
-        *help = Some(help.map_or(sit.assist, |h| h.min(sit.assist)));
+        *help = Some(help.map_or(now, |h| h.min(now)));
     }
     moments.write(Moment::Strike { club: g.club, contact: said, lie: sit.lie, speed: launch.speed as f32, at });
     g.motion = Motion::Through(0.0, strike.power as f32);
@@ -1638,7 +1813,7 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
     let result = g.plays[turn].result(round.rule_of(turn).putting);
     let picked = g.plays[turn].finished == Some(Outcome::PickedUp);
     let (course, golfer) = (desk.book.course(round.plan.course), round.players[turn].golfer.clone());
-    let (first, whole, count) = (round.plan.first, round.plan.holes, course.holes.len());
+    let (whole, count) = (round.plan.holes, course.holes.len());
     let key = rule_key(round.rule_of(turn));
     round.players[turn].card.holes.push(result);
     round.players[turn].rules.push(key);
@@ -1653,7 +1828,7 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
         let (card, rules) = (me.card.clone(), me.rules.clone());
         let mut by_hole = vec![None; count];
         for (i, (h, rule)) in card.holes.iter().zip(&rules).enumerate() {
-            by_hole[(first + i) % count] = Some((h.score, rule));
+            by_hole[round.plan.at(i, count)] = Some((h.score, rule));
         }
         let total = |part: &[Option<(u32, &String)>]| -> Option<Vec<u32>> {
             let rule = part.first()?.as_ref()?.1;
@@ -1770,7 +1945,7 @@ fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, 
     let course = book.course(round.plan.course);
     let played = round.players[0].card.holes.len();
     if played < round.plan.holes {
-        round.hole = (round.hole + 1) % course.holes.len();
+        round.hole = round.plan.at(played, course.holes.len());
         round.turn = 0;
         commands.remove_resource::<Game>();
         commands.insert_resource(order(&round.plan, round.hole));
@@ -1874,7 +2049,8 @@ pub fn report(
     h.wind_turn = g.air.wind.x.atan2(-g.air.wind.y) - g.heading;
     h.lie = play.lie;
     h.club = Some(g.club);
-    h.advice = round.real() && g.chosen.is_none();
+    h.alone = round.alone(&profile.settings);
+    h.advice = round.real() && g.chosen.is_none() && !h.alone;
     h.guess = g.guess.filter(|q| q.turn == round.turn && q.club != Club::Putter).map(|q| (q.club, q.told));
     if let Some(r) = g.reach {
         (h.carry, h.total) = (r.carry, r.total);
@@ -1927,7 +2103,7 @@ pub fn report(
             h.flown = l.sim.total();
             h.apex = l.sim.apex;
             h.ball_speed = l.launch.speed;
-            h.tip.clone_from(&g.tip);
+            h.tip = g.tip.clone().filter(|_| !h.alone);
             if l.sim.ball.phase.done() && matches!(g.stage, Stage::Rest | Stage::HoleOver) {
                 h.last = Some(last_shot(l, play.shots.last().map_or(0.0, |s| s.offline)));
             }
@@ -1948,7 +2124,7 @@ pub fn report(
         let wide = (a.y - b.y).abs() * 0.27;
         Rect::from_corners(a.min(b) - Vec2::X * wide, a.max(b) + Vec2::X * wide)
     });
-    h.mark = g.reach.filter(|_| g.stage == Stage::Aim && !h.putting).and_then(|r| {
+    h.mark = g.reach.filter(|_| g.stage == Stage::Aim && !h.putting && !h.alone).and_then(|r| {
         let p = Vec3::new(r.land.x as f32, ground(r.land.x, r.land.z) + 0.6, r.land.z as f32);
         Some((spot(p)?, r.carry))
     });
@@ -1958,6 +2134,10 @@ pub fn report(
     let marks = profile.progress.bests.book(sensor);
     let hole = marks.hole(&course.id, round.hole as u32).filter(|_| round.plan.mode == Mode::Stroke);
     h.again = g.can_undo(&round);
+    h.left = g.times(&round).then(|| (round.plan.house.clock as f32 - g.taken).max(0.0));
+    h.count = g.counts(&round).then_some(g.count);
+    h.teeing = g.teeing(&round).then(|| g.aside(round.turn) as f32);
+    h.lets = g.lets(&round);
     h.feast = g.stage == Stage::Rest && g.cheer.is_some_and(|s| s > Size::Short);
     h.drop = g.play(round.turn).drop.map(|d| d.past);
     h.here = Here {
@@ -2003,14 +2183,15 @@ pub fn report(
         let me = &round.players[round.turn];
         let (played, so_far) = (me.card.holes.len(), me.card.total());
         let same = me.whole && me.rules.iter().all(|r| *r == rule_key(round.rule_of(round.turn)));
-        let pace = marks.pace(&course.id, round.rule_of(round.turn), played).filter(|_| {
-            same && !profile.guest && round.plan.first == 0 && round.plan.holes == course.holes.len() && played >= 12
-        });
+        let pace = marks
+            .pace(&course.id, round.rule_of(round.turn), played)
+            .filter(|_| same && !profile.guest && round.plan.whole(course.holes.len()) && played >= 12);
         let line = match pace {
             Some((then, best)) if so_far < then => format!("You are on course-record pace. {best} is the number to beat."),
+            _ if h.alone => String::new(),
             _ => g.map.hole.tip.clone(),
         };
-        h.speech = Some((golfer.caddie_name().into(), line));
+        h.speech = Some((golfer.caddie_name().into(), line)).filter(|s| !s.1.is_empty());
         talk.1 = 6.0;
     }
     if talk.1 <= 0.0 || (g.cheer.is_some() && g.stage == Stage::Rest) {
@@ -2043,6 +2224,8 @@ pub mod tests {
     use fairwhirl_core::{
         Launch,
         bests::What,
+        house::{Again, House},
+        round::{HoleResult, Limit, PuttRule},
         tips::{Cause, Fault},
         units::Units,
     };
@@ -2751,5 +2934,222 @@ pub mod tests {
                 assert!(g.club != Club::Putter);
             }
         }
+    }
+
+    /// The same for several players, with rules of their own.
+    fn group(n: usize, house: House, sensor: bool, rule: Putting) -> App {
+        let mut a = app(sensor, None);
+        let map = a.world().resource::<Game>().map.clone();
+        let bag = Bag::new(a.world().resource::<Book>().golfers[0].skill(1));
+        for i in 1..n as u64 {
+            a.world_mut().resource_mut::<Roster>().others.push(Profile { id: 5 + i, guest: true, ..default() });
+        }
+        let mut round = a.world_mut().resource_mut::<Round>();
+        round.plan.house = house;
+        round.players[0].rule = PuttRule { putting: rule, limit: house.limit, ..round.players[0].rule };
+        let me = round.players[0].clone();
+        (1..n as u64).for_each(|i| round.players.push(Player { who: 5 + i, ..me.clone() }));
+        let mut g = Game::new(map, vec![bag; n], &vec![Tees::Back; n], Air::default(), Rng::new(3));
+        g.go(Stage::Aim);
+        a.insert_resource(g);
+        a.update();
+        a
+    }
+
+    fn ask(a: &mut App, act: Act) {
+        a.world_mut().write_message(act);
+        a.update();
+    }
+
+    fn turn(a: &App) -> usize {
+        a.world().resource::<Round>().turn
+    }
+
+    /// Puts the ball of whoever plays on the green, so many metres short.
+    fn on_green(a: &mut App, far: f64) {
+        let t = turn(a);
+        let mut g = a.world_mut().resource_mut::<Game>();
+        let pin = g.map.pin;
+        g.plays[t].ball = DVec3::new(pin.x, g.map.height(pin.x, pin.y + far), pin.y + far);
+        (g.plays[t].lie, g.plays[t].strokes, g.club) = (Surface::Green, 2, Club::Putter);
+        a.update();
+    }
+
+    #[test]
+    fn a_shot_that_takes_too_long_costs_one_stroke_and_no_more() {
+        let mut a = group(1, House { clock: 30, ..default() }, false, Putting::OnScreen);
+        let left = a.world().resource::<Game>();
+        assert!(left.times(a.world().resource::<Round>()));
+        for _ in 0..(70.0 / FRAME) as u32 {
+            a.update();
+        }
+        let g = a.world().resource::<Game>();
+        assert_eq!((g.stage, g.plays[0].score(), g.plays[0].strokes), (Stage::Aim, 1, 0));
+        // The next shot has a time of its own.
+        hit(&mut a, 60.0);
+        to_rest(&mut a);
+        while stage(&a) == Stage::Rest {
+            a.update();
+        }
+        let g = a.world().resource::<Game>();
+        assert!(g.taken < 0.1 && !g.late, "{}", g.taken);
+        // Without a clock nobody hurries.
+        let mut a = group(1, House::default(), false, Putting::OnScreen);
+        (0..6000).for_each(|_| a.update());
+        assert_eq!(a.world().resource::<Game>().plays[0].score(), 0);
+    }
+
+    #[test]
+    fn the_clock_can_end_a_hole_that_is_over_at_five() {
+        let mut a = group(1, House { clock: 30, limit: Limit::Five, ..default() }, false, Putting::OnScreen);
+        let par = a.world().resource::<Game>().plays[0].facts.par;
+        a.world_mut().resource_mut::<Game>().plays[0].strokes = Limit::Five.strokes(par).unwrap() - 1;
+        for _ in 0..(31.0 / FRAME) as u32 {
+            a.update();
+        }
+        let p = &a.world().resource::<Game>().plays[0];
+        assert_eq!((p.finished, Some(p.score())), (Some(Outcome::PickedUp), Limit::Five.strokes(par)));
+    }
+
+    #[test]
+    fn whoever_counts_their_own_putts_says_how_many() {
+        for sensor in [false, true] {
+            let mut a = group(1, default(), sensor, Putting::Own);
+            assert!(!a.world().resource::<Game>().counts(a.world().resource::<Round>()), "not on the tee");
+            on_green(&mut a, 6.0);
+            assert_eq!(a.world().resource::<Game>().count, 2);
+            // What else a hand may press there does nothing.
+            for act in [Act::Aim(5.0), Act::Putter, Act::Club(-1)] {
+                ask(&mut a, act);
+            }
+            if sensor {
+                // The putt itself is nobody's business.
+                real(&mut a, numbers(4.5, 1.0, 60.0, 3.0));
+                (0..30).for_each(|_| a.update());
+            }
+            let g = a.world().resource::<Game>();
+            assert_eq!((g.stage, g.count, g.club, g.plays[0].putts), (Stage::Aim, 3, Club::Putter, 0));
+            ask(&mut a, Act::Next);
+            let p = &a.world().resource::<Game>().plays[0];
+            assert_eq!((p.finished, p.putts, p.score()), (Some(Outcome::Conceded(3)), 3, 5));
+        }
+    }
+
+    #[test]
+    fn a_full_shot_waits_until_the_putts_are_counted() {
+        let mut a = group(1, default(), true, Putting::Own);
+        on_green(&mut a, 6.0);
+        real(&mut a, numbers(120.0, 14.0, 5000.0, 90.0));
+        (0..30).for_each(|_| a.update());
+        assert_eq!(a.world().resource::<Monitor>().waiting.len(), 1);
+        assert_eq!(a.world().resource::<Game>().plays[0].strokes, 2);
+    }
+
+    #[test]
+    fn somebody_else_can_be_let_through() {
+        let mut a = group(3, default(), false, Putting::OnScreen);
+        assert_eq!(turn(&a), 0);
+        for want in [1, 2, 0] {
+            ask(&mut a, Act::Let(1));
+            assert_eq!(turn(&a), want);
+        }
+        ask(&mut a, Act::Let(-1));
+        assert_eq!((turn(&a), a.world().resource::<Profile>().id), (2, 7));
+        // Not to one who is through with the hole, and not when alone.
+        a.world_mut().resource_mut::<Game>().plays[0].finished = Some(Outcome::PickedUp);
+        ask(&mut a, Act::Let(1));
+        assert_eq!(turn(&a), 1);
+        a.world_mut().resource_mut::<Game>().plays[2].finished = Some(Outcome::PickedUp);
+        ask(&mut a, Act::Let(1));
+        assert_eq!(turn(&a), 1);
+        assert!(!a.world().resource::<Game>().lets(a.world().resource::<Round>()));
+    }
+
+    #[test]
+    fn the_ball_can_go_to_a_side_of_the_tee_and_no_farther() {
+        let mut a = group(1, default(), true, Putting::OnScreen);
+        let middle = a.world().resource::<Game>().plays[0].ball;
+        ask(&mut a, Act::Side(1));
+        let g = a.world().resource::<Game>();
+        assert!((g.aside(0) - 0.5).abs() < 1e-6, "{}", g.aside(0));
+        assert!((g.plays[0].ball.distance(middle) - 0.5).abs() < 0.05);
+        (0..20).for_each(|_| ask(&mut a, Act::Side(-1)));
+        let g = a.world().resource::<Game>();
+        let most = g.aside(0);
+        assert!((-ASIDE - 1e-6..-0.9).contains(&most), "{most}");
+        assert_eq!(g.map.surface(g.plays[0].ball.x, g.plays[0].ball.z), Surface::Tee);
+        // Once it is hit it stays where it is.
+        a.world_mut().resource_mut::<Game>().plays[0].strokes = 1;
+        ask(&mut a, Act::Side(1));
+        assert_eq!(a.world().resource::<Game>().aside(0), most);
+    }
+
+    #[test]
+    fn without_help_nobody_is_told_anything() {
+        for sensor in [false, true] {
+            let mut a = group(1, House { bare: true, ..default() }, sensor, Putting::OnScreen);
+            a.world_mut().resource_mut::<Game>().grid = false;
+            ask(&mut a, Act::Grid);
+            on_green(&mut a, 6.0);
+            ask(&mut a, Act::Preview);
+            let (g, round) = (a.world().resource::<Game>(), a.world().resource::<Round>());
+            assert!(!g.grid && g.preview.is_none());
+            assert_eq!(round.players[0].previews, PREVIEWS);
+            assert!(round.alone(&a.world().resource::<Profile>().settings));
+        }
+    }
+
+    #[test]
+    fn everybody_may_take_a_mulligan_if_the_rules_say_so() {
+        for (again, sensor, want) in [
+            (Again::Real, false, false),
+            (Again::Real, true, true),
+            (Again::Everybody, false, true),
+            (Again::Nobody, true, false),
+        ] {
+            let mut a = group(1, House { again, ..default() }, sensor, Putting::OnScreen);
+            hit(&mut a, 60.0);
+            to_rest(&mut a);
+            assert_eq!(a.world().resource::<Game>().can_undo(a.world().resource::<Round>()), want, "{again:?} {sensor}");
+        }
+    }
+
+    #[test]
+    fn flag_and_wind_are_those_of_the_rules() {
+        let plan = Plan { holes: 18, seed: 7, ..default() };
+        for hole in 0..18 {
+            let usual = order(&plan, hole);
+            let with = |house| order(&Plan { house, ..plan.clone() }, hole);
+            assert_eq!(with(House::default()), usual);
+            assert_eq!(with(House { blow: Blow::Calm, ..default() }).wind, Vec2::ZERO);
+            let strong = with(House { blow: Blow::Strong, ..default() });
+            assert!((7.6..10.4).contains(&strong.wind.length()) && strong.pin == usual.pin, "{strong:?}");
+            assert!(usual.wind == Vec2::ZERO || strong.wind.angle_to(usual.wind).abs() < 1e-3, "it comes from the same side");
+            // Each day has its own place, and it is the same for everybody.
+            let days = [Flag::Thursday, Flag::Friday, Flag::Saturday, Flag::Sunday];
+            let mut pins = days.map(|flag| with(House { flag, ..default() }).pin);
+            pins.sort();
+            assert_eq!(pins, [0, 1, 2, 3]);
+        }
+    }
+
+    #[test]
+    fn a_round_goes_over_the_holes_that_were_chosen() {
+        let plan = Plan { first: 2, holes: 3, list: vec![2, 11, 16], ..default() };
+        assert_eq!([0, 1, 2].map(|i| plan.at(i, 18)), [2, 11, 16]);
+        assert!(!plan.whole(18) && !Plan { list: (0..18).collect(), holes: 18, ..default() }.whole(18));
+        let round = |scores: [&[u32]; 2], turns| {
+            let mut a = group(2, House { turns, ..default() }, false, Putting::OnScreen);
+            let facts = a.world().resource::<Game>().plays[0].facts;
+            let mut r = a.world_mut().resource_mut::<Round>();
+            for (p, s) in r.players.iter_mut().zip(scores) {
+                let any = HolePlay::new(facts).result(Putting::OnScreen);
+                p.card.holes = s.iter().map(|s| HoleResult { score: *s, ..any }).collect();
+            }
+            starts(&r).1
+        };
+        assert_eq!(round([&[5], &[4]], Turns::Honour), [1, 0]);
+        assert_eq!(round([&[5, 3], &[4, 5]], Turns::Honour), [0, 1]);
+        assert_eq!(round([&[5], &[4]], Turns::Farthest), [0, 1]);
     }
 }

@@ -20,7 +20,7 @@ use fairwhirl_core::{
 };
 
 /// Whole screen with free edges.
-fn full(p: &mut Kids, t: &Theme, n: Node, fill: impl FnOnce(&mut Kids)) {
+pub fn full(p: &mut Kids, t: &Theme, n: Node, fill: impl FnOnce(&mut Kids)) {
     p.spawn(Node { width: percent(100), height: percent(100), padding: margins(t), ..n }).with_children(fill);
 }
 
@@ -1000,13 +1000,13 @@ pub fn section(p: &mut Kids, t: &Theme, s: &str) {
     });
 }
 
-fn note(p: &mut Kids, t: &Theme, s: &str) {
+pub fn note(p: &mut Kids, t: &Theme, s: &str) {
     p.spawn(Node { margin: UiRect::left(px(6)), flex_shrink: 0.0, ..default() }).with_children(|p| {
         text(p, t, s, SMALL + 1.0, Face::Semi, hue(MUTED));
     });
 }
 
-fn yes(b: bool) -> &'static str {
+pub fn yes(b: bool) -> &'static str {
     if b { "On" } else { "Off" }
 }
 fn share(v: f32) -> String {
@@ -1035,6 +1035,7 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         Assist::Relaxed => ("Relaxed", "Small mistakes are forgiven."),
                         Assist::Standard => ("Standard", "A crooked swing misses twice as far as with Relaxed."),
                         Assist::Expert => ("Expert", "Every degree counts: almost four times as far as with Relaxed."),
+                        Assist::Bare => ("No help", "As with Expert, and no caddie, no marks and no slope."),
                     };
                     one("Swing help", help.1, help.0, Opt::Assist);
                     one("Units", "", if s.units == Units::Yards { "Yards, mph" } else { "Metres, m/s" }, Opt::Units);
@@ -1057,8 +1058,8 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                         MeterSide::Right => ("Right", "Your finger may go down anywhere."),
                     };
                     one("Swing meter", which, side, Opt::Meter);
-                    let rule = s.rule_with(s.hits_real(c.desk.line.len())).putting;
-                    stepper(p, t, "Putting", &rule.rule(s.units), rule.label(), Tap::Rule(-1), Tap::Rule(1));
+                    let rule = s.rule_with(s.hits_real(c.desk.line.len()));
+                    stepper(p, t, "Putting", &rule.says(s.units), rule.putting.label(), Tap::Rule(-1), Tap::Rule(1));
                     let short = match s.short {
                         Short::Off => "Off",
                         Short::Screen => "On",
@@ -1310,8 +1311,8 @@ pub fn sensor(p: &mut Kids, c: &Ctx) {
                         stepper(p, t, "Other computers", "Lets anyone on your network send shots.", yes(s.lan), Tap::Set(Opt::Lan, -1), Tap::Set(Opt::Lan, 1));
                     }
                     if s.sensor != SensorKind::Off {
-                        let r = s.rule_with(true).putting;
-                        stepper(p, t, "Putting", &r.rule(s.units), r.label(), Tap::Rule(-1), Tap::Rule(1));
+                        let r = s.rule_with(true);
+                        stepper(p, t, "Putting", &r.says(s.units), r.putting.label(), Tap::Rule(-1), Tap::Rule(1));
                         stepper(p, t, "Fringe counts as green", "", yes(s.rule.fringe), Tap::Fringe, Tap::Fringe);
                         let d = s.tee_distance.map_or("As set".into(), |d| if s.units == Units::Yards { format!("{:.1} ft", d / 0.3048) } else { format!("{d:.1} m") });
                         stepper(p, t, "Monitor to ball", "", &d, Tap::Set(Opt::Distance, -1), Tap::Set(Opt::Distance, 1));

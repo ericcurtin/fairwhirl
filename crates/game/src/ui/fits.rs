@@ -332,8 +332,9 @@ fn outside(app: &mut App, size: UVec2, at: &str, bad: &mut Vec<String>) {
     }
     assert!(seen > 0, "{at} is empty");
     // Upright everything is close together: no button under another one.
-    // What the pause page covers does not count.
-    if OPEN && size.x < size.y && !at.starts_with("pause") {
+    // What the pause page and those behind it cover does not count.
+    let paused = w.get_resource::<Hud>().is_some_and(|h| h.paused);
+    if OPEN && size.x < size.y && !paused {
         let mut all = w.query::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility, Option<&CalculatedClip>, &Press)>();
         let all: Vec<_> = all
             .iter(w)
@@ -379,6 +380,7 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         (Players, 1),
         (Courses, 1),
         (Shelf, 1),
+        (Rules, 1),
         (Results, 1),
         (Progress, 4),
         (Settings, 5),
@@ -459,8 +461,30 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
                     outside(&mut app, size, &at, &mut bad);
                 }
             }
-            app.world_mut().resource_mut::<Hud>().paused = true;
-            outside(&mut app, size, &format!("pause, {players} players"), &mut bad);
+            // Rules of one's own: a clock, putts to count, a mulligan for everybody and nothing that helps.
+            use fairwhirl_core::house::{Again, House, Turns};
+            let house = House { again: Again::Everybody, clock: 90, bare: true, turns: Turns::Honour, ..default() };
+            app.world_mut().resource_mut::<Round>().plan.house = house;
+            for (stage, count) in [(Stage::Aim, None), (Stage::Aim, Some(9)), (Stage::Rest, None)] {
+                let more = Hud {
+                    left: Some(88.0),
+                    count,
+                    alone: true,
+                    again: true,
+                    lets: players > 1,
+                    ..hud(stage, logical, count.is_some(), sensor)
+                };
+                app.insert_resource(more);
+                outside(
+                    &mut app,
+                    size,
+                    &format!("own rules, {stage:?}, {players} players, {count:?}, {sensor}, {view:?}"),
+                    &mut bad,
+                );
+            }
+            let mut h = app.world_mut().resource_mut::<Hud>();
+            (h.paused, h.stage, h.teeing) = (true, Stage::Aim, Some(-2.5));
+            outside(&mut app, size, &format!("pause, {players} players, {sensor}"), &mut bad);
         }
     }
     // A match: who against whom, how it stands, every hole and the end.

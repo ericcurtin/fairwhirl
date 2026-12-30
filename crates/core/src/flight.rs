@@ -90,11 +90,13 @@ pub struct Turf {
     pub firm: f64,
     /// Green speed on the stimpmeter, feet.
     pub stimp: f64,
+    /// How firm the greens are. None: like the rest.
+    pub green: Option<f64>,
 }
 
 impl Default for Turf {
     fn default() -> Self {
-        Self { firm: 0.5, stimp: STIMP }
+        Self { firm: 0.5, stimp: STIMP, green: None }
     }
 }
 
@@ -104,7 +106,8 @@ pub const STIMP: f64 = 10.5;
 impl Turf {
     fn feel(&self, s: Surface) -> crate::ground::Feel {
         let mut f = s.feel();
-        let firm = self.firm.clamp(0.0, 1.0) - 0.5;
+        let own = self.green.filter(|_| matches!(s, Surface::Green | Surface::Fringe));
+        let firm = own.unwrap_or(self.firm).clamp(0.0, 1.0) - 0.5;
         match s {
             Surface::Green | Surface::Fringe => f.roll *= STIMP / self.stimp.clamp(5.0, 16.0),
             Surface::Tee | Surface::Fairway | Surface::FirstCut | Surface::Rough | Surface::Waste => f.roll *= 1.0 - firm * 0.6,

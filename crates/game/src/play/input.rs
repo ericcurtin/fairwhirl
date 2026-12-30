@@ -320,6 +320,21 @@ pub fn read(
         return;
     }
 
+    // Somebody putts wherever they like and says how many it were: nobody swings here.
+    if g.counts(&round) {
+        let by = hands.step(Do::Club) + hands.step(Do::Aim);
+        if by != 0 && !menu {
+            acts.write(Act::Club(-by.signum()));
+        }
+        if onward && !menu {
+            acts.write(Act::Next);
+        }
+        g.gesture.cancel();
+        (g.pointer, g.bar) = (default(), None);
+        *k = default();
+        return;
+    }
+
     // With a launch monitor the real club swings, except for putts on screen.
     let real = monitor.kind != SensorKind::Off
         && round.real()
@@ -356,6 +371,10 @@ pub fn read(
         if turn != 0.0 {
             let fine = if g.club == Club::Putter { 0.35 } else { 1.0 };
             acts.write(Act::Aim((turn * dt * fine * (3.0 + 22.0 * held.min(1.2))) as f64));
+        }
+        let side = hands.step(Do::Side);
+        if side != 0 {
+            acts.write(Act::Side(side));
         }
         // Up and down of them move the target, and so do up and down of the keys with Shift.
         let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);

@@ -41,13 +41,16 @@ pub struct Scene {
 /// The name a rule's scores are kept under.
 pub fn rule_key(r: PuttRule) -> String {
     let base = match r.putting {
+        Putting::None if r.measured() => format!("none{}-{}", r.one(), r.two()),
         Putting::None => "none".into(),
         Putting::AlwaysOne => "one".into(),
         Putting::AlwaysTwo => "two".into(),
-        Putting::Gimme(d) => format!("gimme{d:.0}"),
+        Putting::Gimme(d) => format!("gimme{d}"),
         Putting::OnScreen => "screen".to_string(),
         Putting::Real => "real".into(),
+        Putting::Own => "own".into(),
     };
+    let base = if r.chip && r.putting.added() { base + "+chip" } else { base };
     // Where the green begins matters only when it ends the hole.
     let base = if r.fringe && r.putting != Putting::OnScreen && r.putting != Putting::Real { base + "+fringe" } else { base };
     match r.tees {
@@ -58,15 +61,21 @@ pub fn rule_key(r: PuttRule) -> String {
 }
 
 /// The same in words.
-pub fn rule_name(key: &str) -> String {
+pub fn rule_name(key: &str, u: Units) -> String {
     let (key, tees) = key.split_once('@').map_or((key, ""), |k| (k.0, k.1));
     let (base, fringe) = key.strip_suffix("+fringe").map_or((key, false), |b| (b, true));
-    let all = Putting::CHOICES;
-    let name = all
-        .iter()
-        .find(|p| rule_key(PuttRule { putting: **p, fringe: false, ..Default::default() }) == base)
-        .map_or("Gimmes", |p| p.label());
-    let mut out = name.to_string();
+    let (base, chip) = base.strip_suffix("+chip").map_or((base, false), |b| (b, true));
+    let known = Putting::CHOICES.iter().find(|p| rule_key(PuttRule { putting: **p, ..Default::default() }) == base);
+    let far = |s: &str| s.parse().map_or(String::new(), |d| u.putt(d));
+    let mut out = match (known, base.strip_prefix("gimme"), base.strip_prefix("none").and_then(|d| d.split_once('-'))) {
+        (Some(p), ..) => p.label().to_string(),
+        (_, Some(d), _) => format!("{} inside {}", Putting::Gimme(0.0).label(), far(d)),
+        (_, _, Some((one, two))) => format!("{} inside {} and {}", Putting::None.label(), far(one), far(two)),
+        _ => base.to_string(),
+    };
+    if chip {
+        out += " and a chip";
+    }
     if fringe {
         out += ", from the fringe";
     }
@@ -827,14 +836,25 @@ mod tests {
         let mut b = Bests::default();
         let r = |tees| PuttRule { tees, ..Default::default() };
         let keys = Tees::ALL.map(|t| rule_key(r(t)));
+        let name = |key: &str| rule_name(key, Units::Yards);
         assert!(keys[0] != keys[1] && keys[1] != keys[2] && !keys[0].contains('@'), "{keys:?}");
-        assert!(
-            rule_name(&keys[1]).ends_with("middle tees") && rule_name(&keys[0]) == rule_name(keys[2].split('@').next().unwrap())
-        );
+        assert!(name(&keys[1]).ends_with("middle tees") && name(&keys[0]) == name(keys[2].split('@').next().unwrap()));
         let mut hole = |score, tees, round| b.hole(&Scene { rule: r(tees), ..at(3) }, score, 5, round)[0].kind;
         assert_eq!(hole(5, Tees::Back, 1), Kind::First);
         // Four from the front is a first mark there, not a new best from the back.
         assert_eq!(hole(4, Tees::Front, 2), Kind::First);
         assert_eq!(hole(4, Tees::Back, 3), Kind::Beat);
+    }
+
+    #[test]
+    fn a_rule_with_its_own_distances_has_its_own_name() {
+        let name = |r| rule_name(&rule_key(r), Units::Metres);
+        let base = PuttRule::default();
+        for p in Putting::CHOICES {
+            assert_eq!(name(PuttRule { putting: p, ..base }), p.label());
+        }
+        assert_eq!(rule_key(PuttRule { putting: Putting::Gimme(3.0), ..base }), "gimme3", "as it was saved before");
+        assert_eq!(name(PuttRule { putting: Putting::Gimme(2.5), fringe: true, ..base }), "Gimmes inside 2.5 m, from the fringe");
+        assert_eq!(name(PuttRule { two: Some(9.0), chip: true, ..base }), "Auto-putt inside 2.5 m and 9.0 m and a chip");
     }
 }

@@ -412,7 +412,7 @@ fn records(p: &mut Kids, c: &Ctx) {
     let (rule, old) = (within(m), pr.bests.before.as_ref().filter(|_| !sensor).map(|b| (b, within(b))));
     sheet(p, t, "records", 1000.0, |p| {
         let what = if sensor { "With a launch monitor" } else { "On screen" };
-        section(p, t, &format!("{what}  \u{b7}  {}", rule_name(&rule)));
+        section(p, t, &format!("{what}  \u{b7}  {}", rule_name(&rule, u)));
         let none = || "\u{2013}".to_string();
         let far = |v: Option<f64>| v.map_or(none(), |v| format!("{:.0} {}", u.distance(v), u.short()));
         let count = |r: Option<&Run>| r.filter(|r| r.best > 0).map_or(none(), |r| r.best.to_string());
@@ -439,7 +439,7 @@ fn records(p: &mut Kids, c: &Ctx) {
             });
         }
         if let Some((b, rule)) = old {
-            section(p, t, &format!("Before spin in the air  \u{b7}  {}", rule_name(&rule)));
+            section(p, t, &format!("Before spin in the air  \u{b7}  {}", rule_name(&rule, u)));
             let near = b.pin.map_or(none(), |v| What::Pin.value(v, u, false));
             let mut cells = vec![
                 (Icon::Flag, "Closest to the pin".to_string(), near),

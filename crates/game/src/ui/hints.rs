@@ -79,7 +79,7 @@ fn shot(h: &Hud, real: bool, keys: &Keys, with: Scheme) -> Line {
             if h.last.is_some() {
                 v.push(say(Do::Replay));
             }
-            if h.again && real {
+            if h.again {
                 v.push(say(Do::Mulligan));
             }
             v.extend(drop);
@@ -98,6 +98,9 @@ fn shot(h: &Hud, real: bool, keys: &Keys, with: Scheme) -> Line {
                 v.push(say(Do::Boost));
             }
         }
+        Stage::Aim if h.count.is_some() => {
+            v.extend([(signs(Do::Club, with), "How many putts"), say(Do::Next), say(Do::Menu)]);
+        }
         Stage::Aim => {
             if !h.by_club {
                 v.push(say(Do::Swing));
@@ -112,13 +115,13 @@ fn shot(h: &Hud, real: bool, keys: &Keys, with: Scheme) -> Line {
                 v.push(say(Do::Shape));
                 v.push(say(Do::Kind));
             }
-            if !real && h.putting && h.previews > 0 {
+            if !real && h.putting && h.previews > 0 && !h.alone {
                 v.push(say(Do::Preview));
             }
             let last = h.guess.filter(|_| real && !h.putting);
             // The line has an end.
             let busy = last.is_some() || h.drop.is_some();
-            if !h.putting && !busy {
+            if !h.putting && !busy && !h.alone {
                 v.push(say(Do::Caddie));
             }
             // With the left stick it is the same stick pushed up, and the line is full.
@@ -131,7 +134,7 @@ fn shot(h: &Hud, real: bool, keys: &Keys, with: Scheme) -> Line {
                 }
                 v.push((&[Down], "Other club"));
             }
-            if h.lie == Surface::Green {
+            if h.lie == Surface::Green && !h.alone {
                 v.push(say(Do::Slope));
             }
             v.extend(drop);
