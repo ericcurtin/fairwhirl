@@ -342,7 +342,7 @@ fn unplugged_in_the_middle() {
 /// The land of the next hole, without anything to see.
 fn land(mut commands: Commands, order: Option<Res<Order>>, old: Option<Res<Loaded>>) {
     let Some(order) = order.map(|o| *o).filter(|o| old.is_none_or(|l| l.order != *o)) else { return };
-    let course = &fairwhirl_content::courses()[order.course];
+    let course = &fairwhirl_content::course::place(order.course).unwrap();
     let seed = fairwhirl_content::hole_seed(course, order.hole);
     let map = std::sync::Arc::new(fairwhirl_content::HoleMap::new(&course.holes[order.hole], seed, order.pin));
     let weather = Weather::new(map.hole.sky, 0.0);
@@ -413,7 +413,8 @@ fn hole(mode: Mode, with: Scheme) -> App {
     let mut me = app.world_mut().resource_mut::<Profile>();
     me.settings.with = with;
     let players = vec![Seat { who: me.id, golfer: "saige".into() }];
-    app.insert_resource(Plan { course: 0, first: 0, holes: 1, players, mode, seed: 7, ..default() });
+    let course = if mode == Mode::Range { RANGE_AT } else { 0 };
+    app.insert_resource(Plan { course, first: 0, holes: 1, players, mode, seed: 7, ..default() });
     go(&mut app, Screen::Play);
     (0..2).for_each(|_| app.update());
     app
@@ -524,6 +525,108 @@ fn the_range_goes_on_and_on() {
         let far = s.path[0].xz().distance(s.land().expect("it flew").xz()) as f64;
         assert!(s.path.len() == 20 && (far - s.shot.carry).abs() < 3.0, "{far} {:?}", s.shot);
     }
+}
+
+/// Every flag of the range can be chosen, and the first one again. Only its own nearest ball is kept for each.
+#[test]
+fn every_flag_of_the_range() {
+    use finger::By::Keys;
+    let mut app = hole(Mode::Range, Scheme::Left);
+    wait(&mut app, Stage::Aim);
+    let see = |app: &App| {
+        let (g, r) = (app.world().resource::<Game>(), app.world().resource::<Round>());
+        (r.plan.field.flag, g.map.pin, g.plays[0].to_pin(), g.club, g.heading)
+    };
+    let settled = |app: &mut App| {
+        let began = std::time::Instant::now();
+        while began.elapsed().as_secs() < 60 {
+            app.update();
+            std::thread::sleep(Duration::from_millis(1));
+            // The flag first, then what the caddie says about it.
+            let g = app.world().resource::<Game>();
+            if g.turning.is_none() && g.thinking.is_none() {
+                return see(app);
+            }
+        }
+        panic!("never turned");
+    };
+    let first = settled(&mut app);
+    let step = |app: &mut App, by: i32| {
+        app.world_mut().write_message(Act::Hole(by));
+        settled(app)
+    };
+    let all: Vec<_> = (0..7).map(|_| step(&mut app, 1)).collect();
+    assert_eq!(all[6], first, "round and back again");
+    let mut far: Vec<_> = all.iter().map(|x| (x.0, (x.2 / 0.9144).round() as u32)).collect();
+    far.sort();
+    let signs = [50, 75, 100, 125, 150, 200, 250];
+    assert!(far.iter().zip(signs).enumerate().all(|(i, (a, b))| a.0 == i && a.1.abs_diff(b) <= 1), "{far:?}");
+    assert!(all.iter().any(|x| x.3 != first.3), "the caddie takes another club");
+    assert_eq!(step(&mut app, -1).0, first.0 - 1);
+    assert_eq!(app.world().resource::<Profile>().settings.field.flag, first.0 - 1, "the next visit begins here");
+    let mut best = f32::MAX;
+    for _ in 0..2 {
+        for _ in 0..3 {
+            hand(&mut app, Keys, "key Space");
+            (0..20).for_each(|_| app.update());
+        }
+        wait(&mut app, Stage::Rest);
+        let near = app.world().resource::<Round>().near.expect("it lies on the field");
+        best = best.min(near);
+        let me = app.world().resource::<Profile>();
+        let kept: Vec<_> = me.flags[0].iter().enumerate().filter_map(|(i, v)| v.map(|v| (i, v))).collect();
+        assert_eq!((kept, me.flags[1].len()), (vec![(first.0 - 1, best)], 0));
+        let id = &fairwhirl_content::course::the_range().id;
+        assert!(!me.progress.bests.screen.courses.contains_key(id), "no marks of a course");
+        wait(&mut app, Stage::Aim);
+    }
+    step(&mut app, 1);
+    assert_eq!(app.world().resource::<Round>().near, None);
+}
+
+/// Light and wind are chosen on the pause page. The place is made anew, and the balls stay in the list.
+#[test]
+fn light_and_wind_of_the_range() {
+    use finger::By::Keys;
+    let mut app = hole(Mode::Range, Scheme::Left);
+    wait(&mut app, Stage::Aim);
+    for _ in 0..3 {
+        hand(&mut app, Keys, "key Space");
+        (0..20).for_each(|_| app.update());
+    }
+    wait(&mut app, Stage::Rest);
+    wait(&mut app, Stage::Aim);
+    let calm = app.world().resource::<Loaded>().order;
+    assert_eq!((calm.wind, calm.sky), (Vec2::ZERO, Some(LIGHTS[0].0)));
+    app.world_mut().write_message(Act::Hole(1));
+    (0..5).for_each(|_| app.update());
+    let flag = app.world().resource::<Round>().plan.field.flag;
+    hand(&mut app, Keys, "key Escape");
+    // Three steps of wind, from the tee to the right, in the evening.
+    for (o, n) in [(Opt::FieldWind, 3), (Opt::FieldTo, 2), (Opt::Light, 1)] {
+        for _ in 0..n {
+            app.world_mut().write_message(Tapped(Tap::Set(o, 1)));
+            app.update();
+        }
+    }
+    assert!(app.world().resource::<Loaded>().order == calm, "not while it is still being chosen");
+    hand(&mut app, Keys, "key Escape");
+    (0..5).for_each(|_| app.update());
+    wait(&mut app, Stage::Aim);
+    let new = app.world().resource::<Loaded>().order;
+    assert!(new.wind.x > 2.6 && new.wind.y.abs() < 0.01 && new.sky == Some(LIGHTS[1].0), "{new:?}");
+    let (g, r) = (app.world().resource::<Game>(), app.world().resource::<Round>());
+    assert_eq!((r.shots.len(), r.plan.field.flag, g.map.pin), (1, flag, g.map.toward(flag).pin));
+    // Real balls have the wind of the range as well, whatever was set for the courses.
+    app.world_mut().resource_mut::<crate::app::Monitor>().kind = SensorKind::Simulated;
+    app.world_mut().resource_mut::<Profile>().settings.conditions.wind = Some(9.0);
+    go(&mut app, Screen::Home);
+    (0..2).for_each(|_| app.update());
+    app.world_mut().write_message(Tapped(Tap::Range));
+    (0..4).for_each(|_| app.update());
+    wait(&mut app, Stage::Aim);
+    let (g, r) = (app.world().resource::<Game>(), app.world().resource::<Round>());
+    assert!(r.real() && r.plan.field.flag == flag && (g.air.wind.x - new.wind.x as f64).abs() < 0.01, "{:?}", g.air.wind);
 }
 
 /// From the range one walks straight to the first tee, with everybody who was going to play, and nothing of the range counts.

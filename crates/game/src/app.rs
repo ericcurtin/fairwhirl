@@ -4,7 +4,10 @@
 
 use crate::{platform::here, quality::Tier};
 use bevy::prelude::*;
-use fairwhirl_content::{Course, Golfer};
+use fairwhirl_content::{
+    Course, Golfer,
+    course::{RANGE_AT, Sky, the_range},
+};
 use fairwhirl_core::{
     Club, Measured, Shown, Surface,
     ground::Lies,
@@ -55,6 +58,11 @@ pub struct Book {
 }
 
 impl Book {
+    /// A course by its place in the list, or the range.
+    pub fn course(&self, i: usize) -> &Course {
+        if i == RANGE_AT { the_range() } else { &self.courses[i] }
+    }
+
     pub fn golfer(&self, id: &str) -> &Golfer {
         self.golfers.iter().find(|g| g.id == id).unwrap_or(&self.golfers[0])
     }
@@ -101,6 +109,8 @@ pub struct Profile {
     pub rounds: u64,
     /// The last finished rounds, newest first.
     pub history: Vec<Past>,
+    /// Nearest ball to each flag of the range, metres: on the screen and with real clubs.
+    pub flags: [Vec<Option<f32>>; 2],
     /// Matches against each golfer.
     pub duels: std::collections::BTreeMap<String, crate::play::rival::Tally>,
 }
@@ -225,6 +235,7 @@ pub struct Settings {
     pub thumb: bool,
     /// On the range the camera stays at the ball.
     pub stays: bool,
+    pub field: Field,
     /// Where the line of a real ball runs away on the screen, as a share of its width right of the middle: for whoever does
     /// not stand before the middle.
     pub line: f32,
@@ -319,7 +330,7 @@ impl Settings {
         (self.meter, self.with, self.short) = (o.meter, o.with, o.short);
         (self.camera, self.thumb, self.putting_real) = (o.camera, o.thumb, o.putting_real);
         self.tips = o.tips;
-        self.stays = o.stays;
+        (self.stays, self.field) = (o.stays, o.field);
         self.outfits = o.outfits.clone();
     }
 }
@@ -355,6 +366,7 @@ impl Default for Settings {
             camera: SensorView::Eyes,
             thumb: false,
             stays: false,
+            field: Field::default(),
             line: 0.0,
             port: fairwhirl_sensors::DEFAULT_PORT,
             lan: false,
@@ -478,6 +490,35 @@ pub struct Bot {
     pub level: u32,
 }
 
+/// The range as somebody wants it: which flag, what light and what wind.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Field {
+    /// The nearest is 0.
+    pub flag: usize,
+    /// Index into [`LIGHTS`].
+    pub light: usize,
+    /// m/s, and where it blows to in eighths of a turn from straight ahead to the right.
+    pub wind: f32,
+    pub to: u8,
+}
+
+impl Default for Field {
+    fn default() -> Self {
+        Self { flag: 3, light: 0, wind: 0.0, to: 0 }
+    }
+}
+
+/// Skies of the range, and what they are called.
+pub const LIGHTS: [(Sky, &str); 4] = [(Sky::Day, "Day"), (Sky::Gold, "Evening"), (Sky::Dusk, "Dusk"), (Sky::Grey, "Grey sky")];
+
+impl Field {
+    pub fn blows(&self) -> Vec2 {
+        let a = self.to as f32 * std::f32::consts::FRAC_PI_4;
+        Vec2::new(a.sin(), -a.cos()) * self.wind
+    }
+}
+
 /// What to play. Insert it, then go to [`Screen::Play`].
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Plan {
@@ -493,6 +534,8 @@ pub struct Plan {
     pub duel: bool,
     /// The golfer who plays against the only player.
     pub rival: Option<(String, Bot)>,
+    /// What the range is like.
+    pub field: Field,
 }
 
 /// One player's round so far.
@@ -552,6 +595,8 @@ pub struct Round {
     pub with_sensor: bool,
     /// The last one last.
     pub shots: Vec<Struck>,
+    /// How far from the flag the last ball lies on the range, metres.
+    pub near: Option<f32>,
     /// How the match in it ended, once it has.
     pub ended: Option<crate::play::rival::Ended>,
     pub log: Log,

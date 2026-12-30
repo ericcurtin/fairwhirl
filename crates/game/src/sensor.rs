@@ -127,7 +127,7 @@ fn manage(
         putting,
         hand: if s.left_handed { Hand::Left } else { Hand::Right },
         altitude_m: s.altitude,
-        temperature_c: book.courses[round.as_deref().map_or(0, |r| r.plan.course)].celsius,
+        temperature_c: book.course(round.as_deref().map_or(0, |r| r.plan.course)).celsius,
         tee_distance_m: s.tee_distance,
         to_pin_m: game.as_deref().zip(round.as_deref()).and_then(|(g, r)| left(g, r)),
     };

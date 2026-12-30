@@ -15,6 +15,7 @@ use crate::{
     roster::Roster,
 };
 use bevy::prelude::{State, *};
+use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     Club, Shown, Surface, Value,
     bests::Size,
@@ -238,7 +239,7 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
         9 => intro(p, t, edge, low),
         10 => speech(p, t, low),
         11 => lesson(p, t, low),
-        12 => sensor(p, t, low),
+        12 => sensor(p, t, low, round),
         13 => skip(p, t, edge, low),
         _ => {
             // Upright at the left, under the score: the ball flies beside it.
@@ -467,16 +468,31 @@ fn markers(p: &mut Kids, t: &Theme) {
     );
 }
 
+fn on_range(s: &See) -> bool {
+    s.r.plan.course == RANGE_AT
+}
+
 fn corner(p: &mut Kids, t: &Theme, round: &Round) {
+    // Which flag of the range, for a finger or a mouse. Keys and controllers have their own.
+    let flags = round.plan.course == RANGE_AT;
+    let turn = |p: &mut Kids, icon, by, on| {
+        p.spawn((row(0.0), When(on))).with_children(|p| _ = knob(p, t, icon, t.touch(44.0), Tap::Act(Act::Hole(by))));
+    };
+    // Where somebody speaks beside it, or the wind is close by, they stand under it.
+    let within: fn(&See) -> bool = |s| s.h.stage == Stage::Aim && s.r.bare() && !s.t.tall;
+    let under: fn(&See) -> bool = |s| s.h.stage == Stage::Aim && !(s.r.bare() && !s.t.tall);
     p.spawn((
         Node {
-            padding: UiRect { left: px(7), right: px(20), top: px(7), bottom: px(7) },
+            padding: UiRect { left: px(7), right: px(if flags { 10 } else { 20 }), top: px(7), bottom: px(7) },
             border_radius: super::kit::round(22.0),
-            ..row(13.0)
+            ..row(if flags { 9.0 } else { 13.0 })
         },
         glass(),
     ))
     .with_children(|p| {
+        if flags {
+            turn(p, Icon::Left, -1, within);
+        }
         p.spawn((
             Node {
                 min_width: px(58),
@@ -489,13 +505,42 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
             slope(0xFF7467, 0xF2463A),
         ))
         .with_children(|p| {
-            live(p, t, 34.0, Face::Slant, Color::WHITE, |s| s.h.hole.to_string());
+            // On the range the number of the flag.
+            live(p, t, 34.0, Face::Slant, Color::WHITE, |s| match on_range(s) {
+                true => (s.r.plan.field.flag + 1).to_string(),
+                _ => s.h.hole.to_string(),
+            });
         });
         p.spawn(col(2.0)).with_children(|p| {
-            live(p, t, LEAD, Face::Heavy, Color::WHITE, |s| format!("Par {}  \u{b7}  {}", s.h.par, s.far(s.h.length)));
-            live(p, t, SMALL, Face::Semi, fade(WHITE, DIM), |s| s.h.hole_name.clone());
+            // The words of the range are longer, so large letters grow less.
+            let size = if flags { LEAD * (1.1 / t.text).min(1.0) } else { LEAD };
+            live(p, t, size, Face::Heavy, Color::WHITE, |s| match on_range(s) {
+                true if s.h.stage == Stage::Aim => format!("Flag at {}", s.far(s.h.to_pin)),
+                true => s.h.hole_name.clone(),
+                _ => format!("Par {}  \u{b7}  {}", s.h.par, s.far(s.h.length)),
+            });
+            live(p, t, SMALL, Face::Semi, fade(WHITE, DIM), |s| {
+                if !on_range(s) {
+                    return s.h.hole_name.clone();
+                }
+                let best = s.me.flags[s.real() as usize].get(s.r.plan.field.flag).copied().flatten();
+                match (s.r.near, best) {
+                    (Some(d), Some(b)) => format!("{} off, best {}", s.u().putt(d as f64), s.u().putt(b as f64)),
+                    (None, Some(b)) => format!("Nearest {}", s.u().putt(b as f64)),
+                    _ => "Seven flags to aim at".into(),
+                }
+            });
         });
+        if flags {
+            turn(p, Icon::Right, 1, within);
+        }
     });
+    if flags {
+        p.spawn((row(8.0), When(under))).with_children(|p| {
+            turn(p, Icon::Left, -1, under);
+            turn(p, Icon::Right, 1, under);
+        });
+    }
     let solo = round.players.len() == 1;
     let few = if t.tall && round.plan.duel { t.text.max(1.0) } else { 1.0 };
     p.spawn((
@@ -534,7 +579,10 @@ fn corner(p: &mut Kids, t: &Theme, round: &Round) {
     p.spawn((
         Node { padding: UiRect::axes(px(12), px(6)), border_radius: super::kit::round(18.0), ..row(8.0) },
         glass(),
-        When(|s| s.h.stage == Stage::Aim && s.h.strokes == 0 && s.h.here != default() && !talks(s) && !(s.t.tall && s.real())),
+        When(|s| {
+            let on = s.h.stage == Stage::Aim && s.h.strokes == 0 && s.h.here != default() && !on_range(s);
+            on && !talks(s) && !(s.t.tall && s.real())
+        }),
     ))
     .with_children(|p| {
         icon(p, t, Icon::Star, 18.0, hue(SUN));
@@ -1499,7 +1547,6 @@ fn far(s: &See) -> bool {
     s.r.bare() && (!s.t.tall || s.h.by_club)
 }
 
-/// The same for somebody who stands two or three metres away with a club: how far, which club, and the lie.
 /// So far to the left or to the right of the middle the line comes to the distance, or to the numbers of the last shot.
 const LEFT: f32 = 0.02;
 const RIGHT: f32 = 0.03;
@@ -1518,6 +1565,7 @@ fn flat(t: &Theme) -> bool {
     t.size.y < 500.0
 }
 
+/// The same for somebody who stands two or three metres away with a club: how far, which club, and the lie.
 fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
     // As large as fits. The text setting would only push them over each other.
     let k = room(t);
@@ -1579,9 +1627,7 @@ fn distant(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                 knob(p, t, Icon::Left, knobs, Tap::Act(Act::Club(-1)));
                 // At the other side a long name would reach the line again.
                 let name = if away { size(28.0, 40.0, 31.0) } else { size(33.0, 48.0, 31.0) };
-                let e = live(p, t, name, Face::Slant, Color::WHITE, |s| {
-                    s.h.club.map_or(String::new(), |c| c.name().into())
-                });
+                let e = live(p, t, name, Face::Slant, Color::WHITE, |s| s.h.club.map_or(String::new(), |c| c.name().into()));
                 p.commands_mut().entity(e).insert(TextLayout::no_wrap());
                 knob(p, t, Icon::Right, knobs, Tap::Act(Act::Club(1)));
             });
@@ -1709,24 +1755,38 @@ fn result(p: &mut Kids, t: &Theme, edge: f32, low: f32) {
                 p.spawn((row(0.0), When(|s| s.h.stage == Stage::Aim)))
                     .with_children(|p| cells(p, few, wide * 0.5, size(19.0, 30.0), size(13.4, 14.2)));
             }
-            for two in [&NUMBERS[..2], &NUMBERS[2..4]] {
-                cells(p, two, wide, size(50.0, 80.0), size(16.0, 24.0));
+            // Under the hole there is no height for all four before the next ball, and on a phone never.
+            let right = t.line > RIGHT;
+            if right && flat(t) {
+                cells(p, &NUMBERS[..4], wide * 0.6, size(31.0, 80.0), size(13.4, 24.0));
+            } else {
+                for (i, two) in [&NUMBERS[..2], &NUMBERS[2..4]].into_iter().enumerate() {
+                    p.spawn((row(0.0), When(if right && i > 0 { |s| s.h.stage == Stage::Rest } else { |_| true })))
+                        .with_children(|p| cells(p, two, wide, size(50.0, 80.0), size(16.0, 24.0)));
+                }
             }
             estimated(p, t);
         });
     }
     let after: fn(&See) -> bool = |s| s.h.stage == Stage::Rest && told(s) && s.r.bare();
+    let above = low + if t.small { 56.0 } else { 72.0 };
+    let letters = if flat(t) { size(19.0, 38.0) } else { size(23.0, 38.0) };
+    // The numbers and the tip change sides together.
+    let aside = t.line > RIGHT;
+    if aside {
+        let node = Node { right: px(right), bottom: px(above), align_items: AlignItems::End, ..col(0.0) };
+        p.spawn((pinned(node), When(after))).with_children(|p| tip(p, t, t.size.x * (0.44 - t.line) - right, letters));
+    }
     // Not over the shoes and the club of a golfer who comes into the picture.
     let alone: fn(&See) -> bool = |s| s.h.stage == Stage::Rest && told(s) && s.r.bare() && s.h.golfer.is_none();
     p.spawn((pinned(Node { width: percent(100), bottom: px(low), align_items: AlignItems::Center, ..col(0.0) }), When(alone)))
         .with_children(|p| cells(p, &NUMBERS[4..], if t.small { 84.0 } else { 140.0 } * k, size(22.0, 33.0), 14.2 / t.text));
-    let left =
-        Node { left: px(edge), bottom: px(low + if t.small { 56.0 } else { 72.0 }), align_items: AlignItems::Start, ..col(6.0) };
+    let left = Node { left: px(edge), bottom: px(above), align_items: AlignItems::Start, ..col(6.0) };
     p.spawn((pinned(left), When(after))).with_children(|p| {
-        // Up to where the ball lies in the middle.
-        // On a phone held sideways the score stands right above.
-        let letters = if t.size.y < 500.0 { size(19.0, 38.0) } else { size(23.0, 38.0) };
-        tip(p, t, t.size.x * 0.44 - edge, letters);
+        // Up to where the ball lies on the line.
+        if !aside {
+            tip(p, t, t.size.x * (0.44 + t.line.min(0.0)) - edge, letters);
+        }
         drops(p, t, Stage::Rest);
         p.spawn((row(0.0), When(|s| s.h.again)))
             .with_children(|p| _ = button(p, t, Style::Light, None, "Mulligan", Tap::Act(Act::Mulligan)));
@@ -1863,10 +1923,15 @@ fn tip(p: &mut Kids, t: &Theme, wide: f32, letters: f32) {
         When(|s| s.h.stage == Stage::Rest && s.h.tip.is_some()),
     ))
     .with_children(|p| {
-        live(p, t, letters * 0.82, Face::Semi, Color::WHITE, |s| {
+        let e = live(p, t, letters * 0.82, Face::Semi, Color::WHITE, |s| {
             let Some(t) = &s.h.tip else { return String::new() };
             t.why.iter().fold(t.what.clone(), |all, w| all + " " + w)
         });
+        // With the line at a side a phone has room for what to try, and no more, and so has a narrow strip at the left.
+        fn whole(s: &See) -> bool {
+            !(s.r.bare() && (moved(s.t) && flat(s.t) || s.t.line < -0.125)) || s.h.tip.as_ref().is_some_and(|t| t.cure.is_none())
+        }
+        p.commands_mut().entity(e).insert(When(whole));
         let e = live(p, t, letters, Face::Heavy, hue(SUN), |s| s.h.tip.as_ref().and_then(|t| t.cure).unwrap_or_default().into());
         p.commands_mut().entity(e).insert(When(|s| s.h.tip.as_ref().is_some_and(|t| t.cure.is_some())));
     });
@@ -2158,19 +2223,21 @@ pub fn state_ink(t: &Theme, s: Link) -> u32 {
 
 /// The last balls on the range, the newest first, and how the club in the hand does on the whole.
 fn range(p: &mut Kids, t: &Theme) {
+    // Large letters turn over before they reach who speaks beside it.
+    let wide = if t.text > 1.15 && !flat(t) && !t.tall { px(t.size.x * 0.25) } else { Val::Auto };
     p.spawn((
-        Node { padding: UiRect::axes(px(14), px(9)), border_radius: super::kit::round(18.0), ..col(5.0) },
+        Node { padding: UiRect::axes(px(14), px(9)), border_radius: super::kit::round(18.0), max_width: wide, ..col(5.0) },
         glass(),
         When(|s| {
             // The tip has this place first, except where there is room for both.
-            let tip = s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare());
+            let tip = s.h.tip.is_some() && (s.t.small || s.t.tall || !s.r.bare() || moved(s.t));
             let after = !tip && !(s.t.line > RIGHT && s.r.bare());
             let on = s.h.stage == Stage::Aim || s.h.stage == Stage::Rest && after;
             s.r.plan.mode == Mode::Range && !s.r.shots.is_empty() && on
         }),
     ))
     .with_children(|p| {
-        p.spawn(row(14.0)).with_children(|p| {
+        p.spawn(row(if t.text > 1.15 { 6.0 } else { 14.0 })).with_children(|p| {
             let columns: [(&str, fn(&See) -> String); 4] = [
                 ("Club", |s| listed(s, |_, l| l.club.name().into())),
                 ("Carry", |s| listed(s, |s, l| format!("{:.0}", s.u().distance(l.carry)))),
@@ -2211,7 +2278,7 @@ fn range(p: &mut Kids, t: &Theme) {
             format!("{on}, \u{b1} {off:.0}")
         });
         p.commands_mut().entity(e).insert(When(|s| {
-            let room = s.t.size.y >= 500.0 || s.t.text <= 1.15;
+            let room = !(flat(s.t) && s.t.text > 1.15);
             room && lying(s).is_some_and(|c| s.r.struck(c).nth(1).is_some())
         }));
     });
@@ -2224,13 +2291,13 @@ fn lying(s: &See) -> Option<Club> {
 
 /// One line for each of the last balls.
 fn listed(s: &See, word: fn(&See, &crate::app::LastShot) -> String) -> String {
+    // With large letters it would reach what stands below it.
     let n = match s.t.small {
-        // With large letters it would reach what stands below it, and so it would on a phone held sideways.
         true if s.t.text > 1.15 => 1,
         true if flat(s.t) => 2,
         true => 4,
-        // The tip stands below.
         _ if s.h.stage == Stage::Rest && s.h.tip.is_some() => 4,
+        _ if s.t.line > RIGHT => 6,
         _ => 8,
     };
     s.r.shots.iter().rev().take(n).map(|l| word(s, &l.shot)).collect::<Vec<_>>().join("\n")
@@ -2267,13 +2334,15 @@ pub fn from_afar(s: Link) -> &'static str {
 }
 
 /// The launch monitor is always in view when it is used.
-fn sensor(p: &mut Kids, t: &Theme, low: f32) {
+fn sensor(p: &mut Kids, t: &Theme, low: f32, round: &Round) {
     // In first person the flag stands in the middle, up to the upper edge: there it is between the middle and the wind.
     let wind = if t.small { 190.0 } else { 240.0 } + (t.text - 1.0).max(0.0) * 90.0;
     let usual = (t.size.x - if t.small { 530.0 } else { 560.0 }).max(300.0);
-    let beside = t.size.x * (0.5 - t.line) - wind - t.edge - 30.0;
+    let beside = t.size.x * (0.5 - t.line) - wind - t.edge - (t.size.x * 0.03).max(30.0);
     // With no room left there, on the other side, right of the hole.
-    let (corner, enough) = (330.0, if t.small { 150.0 } else { 220.0 });
+    let enough = if t.small { 150.0 } else { 220.0 };
+    // The range has the buttons for its flags there.
+    let corner = 330.0 + if round.plan.course == RANGE_AT { 90.0 } else { 0.0 };
     let other = t.line > 0.0 && beside < enough;
     let beside = if other { t.size.x * (0.5 + t.line) - corner - t.edge - 30.0 } else { beside }.max(150.0);
     let eyes = if other {

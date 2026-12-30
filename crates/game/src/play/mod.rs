@@ -343,6 +343,8 @@ pub struct Game {
     pub after: Option<Option<(usize, Surface, Club)>>,
     /// On the range club and line stay as they were for the ball before.
     kept: bool,
+    /// The range with another flag to play to, being made beside the game.
+    pub turning: Option<Task<Arc<HoleMap>>>,
     pub grid: bool,
     pub pointer: input::Pointer,
     /// The bar of a swing with a button, and whether it empties. The boost loaded without a drag, 0 to 1.
@@ -628,7 +630,7 @@ fn announce(g: &Gain, book: &Book, who: Option<&str>, toasts: &mut MessageWriter
 
 /// Wind for a hole: the usual one, a little different each round.
 pub fn wind_for(course: usize, hole: usize, seed: u64) -> Vec2 {
-    let (speed, to) = fairwhirl_content::courses()[course].holes[hole].wind;
+    let (speed, to) = fairwhirl_content::course::place(course).map_or((0.0, 0.0), |c| c.holes[hole].wind);
     let mut r = Rng::new(seed ^ 0x57D).fork(hole as u64);
     let a = (to + r.range(-35.0, 35.0)).to_radians();
     let s = (speed * r.range(0.4, 1.5)).min(9.0);

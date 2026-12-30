@@ -137,7 +137,7 @@ impl Kept {
     ) -> Self {
         let done = g.plays.iter().all(|p| p.finished.is_some());
         let over = done && round.players.iter().all(|p| p.card.holes.len() >= round.plan.holes);
-        let next = (round.hole + 1) % book.courses[round.plan.course].holes.len();
+        let next = (round.hole + 1) % book.course(round.plan.course).holes.len();
         // Between two holes it is the next one that waits.
         let order = if done && !over { steps::order(&round.plan, next) } else { *order };
         // The match is decided: the rival has gone home when the round goes on.
@@ -167,7 +167,7 @@ impl Kept {
             clean: done || *clean,
         });
         Self {
-            course: book.courses[round.plan.course].id.clone(),
+            course: book.course(round.plan.course).id.clone(),
             first: round.plan.first,
             holes: round.plan.holes,
             seed: round.plan.seed,
@@ -197,11 +197,11 @@ impl Kept {
         let rival = self.players.iter().find_map(|p| Some((p.golfer.clone(), p.bot?)));
         let course = self.place(book)?;
         let (first, holes, seed, duel) = (self.first, self.holes, self.seed, self.duel);
-        Some(Plan { course, first, holes, mode: Mode::Stroke, players, seed, duel, rival })
+        Some(Plan { course, first, holes, mode: Mode::Stroke, players, seed, duel, rival, field: default() })
     }
 
     pub fn order(&self, course: usize) -> Order {
-        Order { course, hole: self.hole, pin: self.pin.min(3), wind: Vec2::from(self.wind) }
+        Order { course, hole: self.hole, pin: self.pin.min(3), wind: Vec2::from(self.wind), sky: None }
     }
 
     /// The players as they were. Who is not here any more plays on as a guest.

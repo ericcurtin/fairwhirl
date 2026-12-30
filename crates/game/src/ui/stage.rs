@@ -81,7 +81,7 @@ fn scene(
     // and would need 200 MB more for a moment.
     let early = PHONE && s == Screen::Loading;
     if order.is_none() && soon.is_none() && (ready.0 || early) && s != Screen::Play {
-        commands.insert_resource(Order { course: 0, hole: VIEW_HOLE, pin: 1, wind: Vec2::new(1.5, -2.0) });
+        commands.insert_resource(Order { course: 0, hole: VIEW_HOLE, pin: 1, wind: Vec2::new(1.5, -2.0), sky: None });
     }
     if loaded.is_none() && soon.is_none() && early {
         // Asked for now, needed when the hole stands.

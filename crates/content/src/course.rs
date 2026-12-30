@@ -814,6 +814,22 @@ pub fn range() -> Option<Course> {
     load(RANGE).ok()
 }
 
+/// The number of the range where a course has its place in the list.
+pub const RANGE_AT: usize = usize::MAX;
+
+/// The range, read once.
+#[cfg(feature = "std")]
+pub fn the_range() -> &'static Course {
+    static IT: std::sync::OnceLock<Course> = std::sync::OnceLock::new();
+    IT.get_or_init(|| range().expect("the tests read it"))
+}
+
+/// A course by its place in the list, or the range.
+#[cfg(feature = "std")]
+pub fn place(i: usize) -> Option<Course> {
+    if i == RANGE_AT { Some(the_range().clone()) } else { courses().into_iter().nth(i) }
+}
+
 /// All courses in the game. The text is checked by tests, so this cannot fail in a release.
 #[cfg(not(feature = "std"))]
 pub fn courses() -> Vec<Course> {

@@ -25,7 +25,9 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 
 **Shot tips.** After a full shot with a real club that did not go well, the game says what happened, why, and one thing to try. It uses only what your monitor measured, stays with one fault until it is gone, and keeps quiet after good shots. "Shot tips" in the settings turns it off. Tried with made-up shots only, not with a real monitor yet.
 
-**On the practice range the balls stay.** The last ten show how they flew, all show where they came down, an oval shows how far apart those of one club lie, and beside it stand its averages.
+**The range is a place of its own.** "Practice" on the first page leads to a field above the bay with seven flags from 50 to 250 yards. Choose a flag, light and wind; after each ball you see how far it lies from the flag. The balls stay: the last ten show how they flew, all show where they came down, an oval shows how far apart those of one club lie, and beside it stand its averages. The camera can stay at the ball, and from there you walk straight to the first tee. It has not been measured on a phone yet.
+
+**Your line, where you stand.** With a launch monitor the line of the ball can be moved to a side of the screen, for whoever does not stand before its middle. Tried in pictures only.
 
 **Auto-putt with a launch monitor.** Whoever hits real balls now starts with auto-putt: the hole ends on the green and the putts are added by the distance to the hole. On the screen everybody still putts. Both can be changed for each player and stay as chosen.
 

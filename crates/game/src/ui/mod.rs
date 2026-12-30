@@ -27,8 +27,8 @@ use crate::display::PHONE;
 use crate::world::mips::blocks;
 use crate::{
     app::{
-        Act, Book, CREW, Colours, Hud, MeterSide, Mode, Monitor, Plan, Play, Profile, Round, Scheme, Screen, Seat, SensorKind,
-        SensorView, Short, Stage, Toast, ToastKind, Updates,
+        Act, Book, CREW, Colours, Hud, LIGHTS, MeterSide, Mode, Monitor, Plan, Play, Profile, Round, Scheme, Screen, Seat,
+        SensorKind, SensorView, Short, Stage, Toast, ToastKind, Updates,
     },
     camera::Front,
     director::{across, upright},
@@ -60,6 +60,7 @@ use bevy::{
     window::{PrimaryWindow, RawHandleWrapper},
 };
 use draw::Icon;
+use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     Value,
     bests::Size,
@@ -136,6 +137,8 @@ pub enum Tap {
     Start,
     /// From the range to the first hole of a round.
     Tee,
+    /// To the range.
+    Range,
     /// The round that was not over, or no more of it.
     CarryOn,
     LeaveIt,
@@ -168,6 +171,9 @@ pub enum Opt {
     Tips,
     Stays,
     Line,
+    Light,
+    FieldWind,
+    FieldTo,
     Assist,
     Quality,
     Window,
@@ -288,6 +294,23 @@ impl Desk {
 }
 
 pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
+
+/// One step of the wind on the range, m/s: two miles an hour.
+const GUST: f32 = 0.894;
+
+/// Where the wind of the range blows to, seen from the tee.
+fn wind_words(to: u8) -> &'static str {
+    [
+        "from behind",
+        "from behind, to the right",
+        "to the right",
+        "against you, to the right",
+        "against you",
+        "against you, to the left",
+        "to the left",
+        "from behind, to the left",
+    ][to as usize % 8]
+}
 
 /// Where the line of a real ball runs away, in words.
 fn line_words(line: f32) -> String {
@@ -1262,7 +1285,7 @@ fn serve(
                 desk.length = (desk.length as i32 + by).rem_euclid(LENGTHS.len() as i32) as usize;
                 desk.hole = if desk.length == 0 { 0 } else { desk.hole };
             }
-            Tap::Mode(by) => desk.mode = step(&[Mode::Stroke, Mode::Practice, Mode::Range], desk.mode, by),
+            Tap::Mode(by) => desk.mode = step(&[Mode::Stroke, Mode::Practice], desk.mode, by),
             Tap::Rule(by) => {
                 let (mut rule, real) = ruled(round.as_deref(), &me, &desk, screen.get());
                 let all: Vec<Putting> = Putting::CHOICES.into_iter().filter(|p| real || *p != Putting::Real).collect();
@@ -1315,6 +1338,20 @@ fn serve(
                         let g = &book.golfers[i].id;
                         (g.clone(), rival::fit(&me, g, rival::real(&me)).0)
                     }),
+                    ..default()
+                });
+                go(Screen::Play);
+            }
+            Tap::Range => {
+                sound = "ui_go";
+                commands.insert_resource(Plan {
+                    course: RANGE_AT,
+                    holes: 1,
+                    mode: Mode::Range,
+                    players: vec![Seat { who: me.id, golfer: me.golfer.clone() }],
+                    seed: me.rounds.wrapping_mul(7919) ^ crate::app::today() as u64,
+                    field: me.settings.field,
+                    ..default()
                 });
                 go(Screen::Play);
             }
@@ -1414,6 +1451,9 @@ fn set(me: &mut Profile, o: Opt, by: i32) {
             s.short = step(&all[..2 + real as usize], s.short, by);
         }
         Opt::Tips => s.tips = !s.tips,
+        Opt::Light => s.field.light = (s.field.light as i32 + by).rem_euclid(LIGHTS.len() as i32) as usize,
+        Opt::FieldWind => s.field.wind = ((s.field.wind / GUST).round() + by as f32).clamp(0.0, 9.0) * GUST,
+        Opt::FieldTo => s.field.to = (s.field.to as i32 + by).rem_euclid(8) as u8,
         Opt::Line => s.line = ((s.line * 50.0).round() + by as f32).clamp(-10.0, 10.0) / 50.0,
         Opt::Stays => s.stays = !s.stays,
         Opt::Camera => s.camera = step(&[SensorView::Eyes, SensorView::Behind], s.camera, by),

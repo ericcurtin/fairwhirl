@@ -363,6 +363,9 @@ pub fn engine(app: &mut App, args: &mut Args) {
 
 /// A course by its id or number.
 fn course(name: &str) -> usize {
+    if name == "range" {
+        return fairwhirl_content::course::RANGE_AT;
+    }
     let all = fairwhirl_content::courses();
     let number = || name.parse::<usize>().ok().map(|n| n.saturating_sub(1));
     all.iter().position(|x| x.id == name).or_else(number).unwrap_or(0).min(all.len() - 1)
@@ -807,6 +810,7 @@ fn run(
                     _ => Mode::Stroke,
                 },
                 players,
+                field: profile.settings.field,
                 seed: knum("seed").map_or(7, |s| s as u64),
                 duel: key("rival").is_some(),
                 rival: key("rival").map(|g| {
@@ -1227,6 +1231,12 @@ fn run(
             if let Some(n) = knum("line") {
                 s.line = n as f32 / 100.0;
             }
+            // The range: `set flag=2 light=1 gust=4 to=3`, before `play course=range mode=range`.
+            let f = &mut s.field;
+            f.flag = knum("flag").map_or(f.flag, |n| n as usize);
+            f.light = knum("light").map_or(f.light, |n| n as usize);
+            f.wind = knum("gust").map_or(f.wind, |n| n as f32);
+            f.to = knum("to").map_or(f.to, |n| n as u8);
             if let Some(n) = knum("stays") {
                 s.stays = n > 0.0;
             }

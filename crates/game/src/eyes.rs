@@ -513,7 +513,6 @@ mod tests {
         Vec3::new(map.pin.x as f32, map.height(map.pin.x, map.pin.y) as f32, map.pin.y as f32)
     }
 
-    /// From every place on the course the player looks level along the line, out of the ground and out of the leaves.
     /// Whoever stays at the ball has it in the picture from its first metres until it lies still, and the picture never jumps.
     #[test]
     fn who_stays_does_not_lose_the_ball() {
@@ -544,6 +543,7 @@ mod tests {
         assert!((v.look - base.eye).angle_between(base.look - base.eye) < 0.001);
     }
 
+    /// From every place on the course the player looks level along the line, out of the ground and out of the leaves.
     #[test]
     fn eyes_see_the_line_everywhere() {
         let (mut all, mut shut, mut aside) = (0, 0, 0);

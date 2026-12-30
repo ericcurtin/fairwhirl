@@ -200,7 +200,7 @@ pub const REAL: [Real; 19] = [
     Real { what: Do::Card, text: "Scorecard, and back", keys: &[KeyT], key: "T" },
     Real { what: Do::Pin, text: "Sign at the flag, on or off", keys: &[KeyP], key: "P" },
     Real { what: Do::Hide, text: "Nothing but the picture, and back", keys: &[KeyH], key: "H" },
-    Real { what: Do::Hole, text: "The hole before or after, on the range", keys: &[Digit9, Digit0], key: "9 and 0" },
+    Real { what: Do::Hole, text: "The flag before or after, on the range", keys: &[Digit9, Digit0], key: "9 and 0" },
     Real { what: Do::Help, text: "This page", keys: &[F1], key: "F1" },
     Real { what: Do::Menu, text: "Pause", keys: &[Escape], key: "Esc" },
 ];

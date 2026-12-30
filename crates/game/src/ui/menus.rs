@@ -482,21 +482,17 @@ fn ways(p: &mut Kids, c: &Ctx, high: f32, pair: bool) {
         } else {
             item(p, Icon::Lesson, if c.me.taught { "Lesson" } else { "Learn" }, Tap::Lesson);
         }
+        item(p, Icon::Swing, "Practice", Tap::Range);
+    });
+    p.spawn(row(gap)).with_children(|p| {
         item(p, Icon::Star, "Golfers", Tap::Go(Screen::Golfers));
-    });
-    p.spawn(row(gap)).with_children(|p| {
         item(p, Icon::Person, "Players", Tap::Go(Screen::Players));
-        item(p, Icon::Chart, "Progress", Tap::Go(Screen::Progress));
     });
     p.spawn(row(gap)).with_children(|p| {
+        item(p, Icon::Chart, "Progress", Tap::Go(Screen::Progress));
         item(p, Icon::Gear, "Settings", Tap::Go(Screen::Settings));
-        if pair {
-            monitor(p);
-        }
     });
-    if !pair {
-        p.spawn(row(gap)).with_children(monitor);
-    }
+    p.spawn(row(gap)).with_children(monitor);
 }
 
 pub fn home(p: &mut Kids, c: &Ctx) {

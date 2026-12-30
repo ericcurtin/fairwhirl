@@ -8,9 +8,10 @@ use super::{
     menus::{level_chip, margins, shade, top},
     players::{badge, name_line},
 };
-use crate::app::{Act, Mode, Player, Scheme, Screen, Seat, SensorKind};
+use crate::app::{Act, LIGHTS, Mode, Player, Scheme, Screen, Seat, SensorKind};
 use crate::play::binds::{Do, REAL, Real, TABLE};
 use bevy::prelude::*;
+use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     bests::{Feat, Kind, What},
     progress::{Gain, Unlock},
@@ -724,7 +725,7 @@ fn nine(p: &mut Kids, c: &Ctx, pars: &[(usize, u32)], players: &[Player], from: 
 
 fn pars(c: &Ctx) -> Vec<(usize, u32)> {
     let Some(r) = c.round else { return vec![] };
-    let h = &c.book.courses[r.plan.course].holes;
+    let h = &c.book.course(r.plan.course).holes;
     (0..r.plan.holes).map(|i| (r.plan.first + i) % h.len()).map(|i| (i, h[i].par)).collect()
 }
 
@@ -796,6 +797,19 @@ pub fn pause(p: &mut Kids, c: &Ctx) {
                         ("Camera: goes with the ball", "Until the ball lies still.")
                     };
                     pick(p, t, how, note, Tap::Set(super::Opt::Stays, -1), Tap::Set(super::Opt::Stays, 1));
+                    if r.plan.course == RANGE_AT {
+                        use super::Opt::{FieldTo, FieldWind, Light};
+                        let f = c.me.settings.field;
+                        let light = format!("Light: {}", LIGHTS[f.light % LIGHTS.len()].1.to_lowercase());
+                        pick(p, t, &light, "The range is made anew for it.", Tap::Set(Light, -1), Tap::Set(Light, 1));
+                        let speed = c.me.settings.units.speed(f.wind as f64);
+                        let wind = if f.wind < 0.1 { "Wind: none".into() } else { format!("Wind: {speed}") };
+                        pick(p, t, &wind, "Real balls feel it, too.", Tap::Set(FieldWind, -1), Tap::Set(FieldWind, 1));
+                        if f.wind >= 0.1 {
+                            let to = format!("It blows {}", super::wind_words(f.to));
+                            pick(p, t, &to, "Seen from the tee.", Tap::Set(FieldTo, -1), Tap::Set(FieldTo, 1));
+                        }
+                    }
                 } else if r.plan.mode != Mode::Lesson {
                     let rule = r.rule().putting;
                     pick(
@@ -1184,7 +1198,7 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                             text(
                                 p,
                                 t,
-                                format!("{}  \u{b7}  {}", c.book.courses[r.plan.course].name, first.card.putting_label()),
+                                format!("{}  \u{b7}  {}", c.book.course(r.plan.course).name, first.card.putting_label()),
                                 SMALL + 1.0,
                                 Face::Semi,
                                 hue(MUTED),

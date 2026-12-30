@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    app::{Here, HoleEnd, LastShot, Player},
+    app::{Field, Here, HoleEnd, LastShot, Player},
     party::{self, Cheer},
     play::Moment,
     turn::OPEN,
@@ -167,7 +167,8 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
         })
         .collect();
     let seats = players.iter().map(|p| Seat { who: p.who, golfer: p.golfer.clone() }).collect();
-    let plan = Plan { course: 0, first: 0, holes, players: seats, mode, seed: 7, ..default() };
+    let course = if mode == Mode::Range { RANGE_AT } else { 0 };
+    let plan = Plan { course, first: 0, holes, players: seats, mode, seed: 7, ..default() };
     let id = w.get_resource::<Round>().map_or(1, |r| r.id + 1);
     w.insert_resource(Round {
         id,
@@ -176,6 +177,7 @@ pub fn round(app: &mut App, holes: usize, players: usize, sensor: bool, mode: Mo
         hole: 0,
         with_sensor: sensor,
         shots: vec![],
+        near: None,
         log: default(),
         ended: None,
         plan,
@@ -490,8 +492,16 @@ fn every_screen_with(size: UVec2, scale: f32, insets: Insets, letters: f32) -> V
         r.shots = (0..40).map(|i| struck(if i < 20 { Club::Driver } else { Club::Hybrid4 }, i)).collect();
         for stage in [Stage::Aim, Stage::Rest] {
             app.insert_resource(hud(stage, logical, false, sensor));
-            outside(&mut app, size, &format!("range, {stage:?}, monitor {sensor}"), &mut bad);
+            for near in [None, Some(123.4)] {
+                app.world_mut().resource_mut::<Round>().near = near;
+                app.world_mut().resource_mut::<Profile>().flags = [vec![Some(98.7); 7], vec![Some(98.7); 7]];
+                outside(&mut app, size, &format!("range, {stage:?}, monitor {sensor}, near {near:?}"), &mut bad);
+            }
         }
+        // Light, wind and where it blows to are chosen on the pause page.
+        app.world_mut().resource_mut::<Profile>().settings.field = Field { flag: 6, light: 3, wind: 8.0, to: 3 };
+        app.world_mut().resource_mut::<Hud>().paused = true;
+        outside(&mut app, size, &format!("range, pause, monitor {sensor}"), &mut bad);
     }
     round(&mut app, 1, 1, false, Mode::Lesson);
     let mut h = hud(Stage::Aim, logical, false, false);
@@ -1114,7 +1124,7 @@ fn the_middle_is_free_for_a_real_ball() {
     .filter(held)
     {
         for (text, line) in
-            [(1.0, 0.0), (1.3, 0.0), (1.0, -0.20), (1.0, -0.10), (1.0, -0.04), (1.0, 0.04), (1.0, 0.10), (1.3, 0.20)]
+            [(1.0, 0.0), (1.3, 0.0), (1.0, -0.20), (1.0, -0.12), (1.0, -0.04), (1.0, 0.04), (1.0, 0.10), (1.0, 0.20), (1.3, 0.20)]
         {
             if line != 0.0 && x < y {
                 continue;
@@ -1168,7 +1178,7 @@ fn the_middle_is_free_for_a_real_ball() {
                         // Without the meter of somebody who swings on the screen.
                         app.world_mut().resource_mut::<Hud>().by_club = true;
                         (0..3).for_each(|_| app.update());
-                        bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} text {text} {stage:?} {club:?}: {c}")));
+                        bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} {stage:?} {club:?}: {c}")));
                     }
                 }
             }
@@ -1183,7 +1193,21 @@ fn the_middle_is_free_for_a_real_ball() {
                     h.by_club = true;
                     app.insert_resource(h);
                     (0..6).for_each(|_| app.update());
-                    bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} text {text} {stage:?} on the range: {c}")));
+                    bad.extend(clash(&mut app).into_iter().map(|c| format!("{size} line {line} {stage:?} on the range: {c}")));
+                }
+                if line == 0.0 {
+                    // And with a golfer on the screen, who speaks beside it.
+                    round(&mut app, 1, 1, false, Mode::Range);
+                    let mut r = app.world_mut().resource_mut::<Round>();
+                    r.shots = (0..9).map(|i| struck(Club::Hybrid4, i)).collect();
+                    app.world_mut().resource_mut::<Profile>().flags = [vec![Some(98.7); 7], vec![Some(98.7); 7]];
+                    let mut h = hud(Stage::Aim, logical, false, false);
+                    (h.flag, h.mark, h.best_line, h.pole) = (None, None, None, None);
+                    app.insert_resource(h);
+                    (0..6).for_each(|_| app.update());
+                    bad.extend(
+                        clash(&mut app).into_iter().map(|c| format!("{size} line {line} text {text} the golfer's range: {c}")),
+                    );
                 }
             }
         }

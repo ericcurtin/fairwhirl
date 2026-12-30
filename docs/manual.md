@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | **Start here** | [Welcome](#welcome) · [Getting started](#getting-started) · [The main menu](#the-main-menu) |
-| **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The controls](#the-controls) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [Rounds and rules](#rounds-and-rules) |
+| **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The controls](#the-controls) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [The range](#the-range) · [Rounds and rules](#rounds-and-rules) |
 | **Who and where** | [The golfers](#the-golfers) · [The caddies](#the-caddies) · [The course](#the-course) |
 | **Keep going** | [Progress](#progress) · [Records](#records) · [Playing together](#playing-together) · [Launch monitor](#playing-with-a-launch-monitor) |
 | **At the back** | [Settings](#settings) · [Ten tips](#ten-tips) · [If something goes wrong](#if-something-goes-wrong) · [Golf words](#golf-words) · [All medals](#all-medals) · [Credits](#credits) |
@@ -358,13 +358,30 @@ Pull to the mark and flick, as always. The mark has already counted the way up o
 
 Not a friend of putting? You do not have to:
 
+## The range
+
+**Practice** on the first page takes you to a field above the bay: ball after ball from one place, with any club, and nothing counts for a round.
+
+- **Seven flags** at 50, 75, 100, 125, 150, 200 and 250 yards. The arrows at the upper left choose one, with a launch monitor also 9 and 0. Your aim turns to it.
+- After the ball you read how far it lies from the flag. The nearest one to each flag is kept, on the screen and with real clubs apart.
+- **The balls stay.** The last ten show how they flew, all show where they came down, and from five balls on an oval holds about two of three of the club in your hand.
+- **The list** has your last shots. Below it stands how far the club carries on average, and after the **±** how much that changes from ball to ball. The smaller, the steadier.
+
+On the pause page:
+
+| | |
+| --- | --- |
+| Camera | **Goes with the ball**, or **stays at the ball** and only looks after it. Then the next one is ready at once |
+| Light | Day, evening, dusk or a grey sky |
+| Wind | None at the start, up to 18 mph, and where it blows to. Real balls feel it, too |
+| To the first tee | Begins the round you last chose on the course page, with everybody who plays. No ball of the range counts in it |
+
 ## Rounds and rules
 
 On the course page you choose:
 
 - **Stroke play**, where every shot counts.
 - **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back.
-- **Practice range**: every ball from the tee, with a list of your last shots. Below it stands how far the club carries on average, and after the **±** how much that changes from ball to ball. The smaller, the steadier.
 - **18, 9, 3 holes or 1 hole**, from any hole on the left.
 - **Back, middle or front tees.** The whole course is 6627, 6024 or 5495 yards long.
 - **Putting.** You can change it during the round, on the pause page.
@@ -596,7 +613,7 @@ You stand at the ball and see what your own eyes would see there, along your lin
 | Scorecard, and back | T |
 | Sign at the flag, on or off | P |
 | Nothing but the picture, and back | H |
-| The hole before or after, on the range | 9 and 0 |
+| The flag before or after, on the range | 9 and 0 |
 | All of this on the screen | F1 |
 | Pause | Esc |
 
@@ -606,7 +623,9 @@ You stand at the ball and see what your own eyes would see there, along your lin
 
 **In a group** the course page has a line for each player: **real balls** or **on the screen**. Everybody keeps their own view. Hit a real ball while somebody on the screen is to play, and it is kept for the next real turn.
 
-**Warming up:** choose **Practice range** on the course page. 9 and 0 change the hole.
+**Warming up:** choose **Practice** on the first page, see [The range](#the-range).
+
+**You do not stand before the middle of the screen?** With **Line** on the pause page you move the line of your ball to the left or to the right, up to 20% of the width, until it runs straight away from the ball at your feet. Nothing is distorted, and the numbers make room. On a phone, and with the line far to the left, a shot tip then says only what to try. It is kept for this device, not for the player, and there is none when the screen is held upright.
 
 ### Shot tips
 
@@ -633,6 +652,7 @@ They are rules of thumb from the numbers of one shot. They do not replace a teac
 | Hand | Right or left |
 | Camera with sensor | **First person** shows what you would see at the ball, then the ball. **Behind the golfer** is the view of play on screen. Counts from the next round on, for each player |
 | Shot tips | On from the start. For each player |
+| Line on the screen | How far the line of your ball is from the middle, for whoever does not stand there. Not on a screen held upright |
 | Wind | As on the course, none, or your own |
 | Temperature | Warm air lets the ball fly further |
 | Altitude | Of the course you want to feel like |

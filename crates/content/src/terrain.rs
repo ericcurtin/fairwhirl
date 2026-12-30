@@ -804,6 +804,11 @@ pub(crate) fn fill<T: Send>(grid: &mut [T], cols: usize, at: impl Fn(usize, usiz
     part(0, grid);
 }
 
+/// Where the flag of a target stands.
+fn first_pin(g: &Green) -> DVec2 {
+    world(g.at) + g.pins.first().map_or(DVec2::ZERO, |p| world(*p))
+}
+
 impl HoleMap {
     /// A hole of a course, from its packed land if it has one. `pin` chooses one of the pin positions.
     pub fn of(course: &Course, hole: usize, pin: usize) -> Self {
@@ -1043,8 +1048,14 @@ impl HoleMap {
     }
     /// Where the flags of the range stand, those of `Hole.targets` in their order. The flag of the hole itself is `pin`.
     pub fn flags(&self) -> Vec<DVec3> {
-        let at = |g: &Green| world(g.at) + g.pins.first().map_or(DVec2::ZERO, |p| world(*p));
-        self.hole.targets.iter().map(at).map(|p| DVec3::new(p.x, self.height(p.x, p.y), p.y)).collect()
+        self.hole.targets.iter().map(first_pin).map(|p| DVec3::new(p.x, self.height(p.x, p.y), p.y)).collect()
+    }
+    /// The range with another of its flags to play to: those of `Hole.targets` in their order, then its own.
+    pub fn toward(&self, flag: usize) -> Self {
+        let mut map = self.clone();
+        let own = || self.land.green_at() + world(self.hole.green.pins[0]);
+        map.pin = self.hole.targets.get(flag).map_or_else(own, first_pin);
+        map
     }
     /// The point of the hole a player faces first on a tee.
     pub fn first_look(&self, tee: usize) -> DVec2 {

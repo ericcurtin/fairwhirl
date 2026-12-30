@@ -49,6 +49,8 @@ pub struct Order {
     pub pin: usize,
     /// Metres per second along x and z.
     pub wind: Vec2,
+    /// Another light than the hole has.
+    pub sky: Option<fairwhirl_content::course::Sky>,
 }
 
 /// The hole on screen.
@@ -239,11 +241,11 @@ fn stock(
         commands.queue(let_go);
     }
     let all = fairwhirl_content::courses();
-    let Some(c) = all.get(course) else { return };
+    let Some(c) = &fairwhirl_content::course::place(course) else { return };
     crate::bundle::turn_to(c.pack.clone());
     // Once there, it stays: its own memory must not count against it.
     let fine = kit.is_full() && (art.fine || crate::away::roomy());
-    art.want(&server, &look::Palette::new(c).ground, course > 0, fine);
+    art.want(&server, &look::Palette::new(c).ground, course > 0 && course != fairwhirl_content::course::RANGE_AT, fine);
     let names = needs(c, &all, kit.is_full());
     if kit.stock(&server, &names) || !art.ready {
         ready.0 = false;
@@ -344,8 +346,11 @@ fn start(mut commands: Commands, order: Option<Res<Order>>, q: Res<Quality>) {
 }
 
 fn make(order: Order, light: bool) -> Result<Made, String> {
-    let all = fairwhirl_content::courses();
-    let course = all.get(order.course).ok_or("This course is no longer here.")?;
+    let mut course = fairwhirl_content::course::place(order.course).ok_or("This course is no longer here.")?;
+    if let Some(sky) = order.sky {
+        course.holes[order.hole].sky = sky;
+    }
+    let course = &course;
     course.pack.as_ref().map(|p| crate::bundle::unfit(p).map_or_else(|| p.land(), Err)).transpose()?;
     let seed = fairwhirl_content::hole_seed(course, order.hole);
     let map = HoleMap::of(course, order.hole, order.pin);
@@ -500,7 +505,9 @@ fn finish(
         let all: Vec<_> = children.get(old.root).into_iter().flatten().copied().filter(|e| !shine.contains(*e)).collect();
         steps.extend(all.chunks(3).map(|c| Step::Clear(c.to_vec())));
     }
-    let palette = look::Palette::new(&fairwhirl_content::courses()[made.order.course]);
+    let palette = look::Palette::new(
+        &fairwhirl_content::course::place(made.order.course).unwrap_or_else(|| fairwhirl_content::courses().remove(0)),
+    );
     let mut weather = sky::Weather::new(made.map.hole.sky, sun_side(&made.map));
     let [r, g, b] = weather.mood.haze;
     weather.mood.haze = (Vec3::new(r, g, b) * palette.haze).to_array();
@@ -691,7 +698,7 @@ mod tests {
 
     #[test]
     fn a_course_that_is_gone_is_told() {
-        let order = Order { course: 99, hole: 0, pin: 0, wind: Vec2::ZERO };
+        let order = Order { course: 99, hole: 0, pin: 0, wind: Vec2::ZERO, sky: None };
         assert!(make(order, true).is_err_and(|e| e.contains("no longer here")));
     }
 }

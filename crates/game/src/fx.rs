@@ -191,10 +191,13 @@ fn furnish(
     let wind = l.order.wind;
     // The flag flies the way the wind blows.
     let turn = (-wind.y).atan2(wind.x);
-    if let Some(e) =
-        yard.put(&mut commands, l.root, "flagstick", Transform::from_translation(pin).with_rotation(Quat::from_rotation_y(turn)))
-    {
-        commands.entity(e).try_insert(Flag);
+    // The range has some more to aim at.
+    let pins: Vec<_> = l.map.flags().iter().map(|p| at(p.x, p.z)).chain([pin]).collect();
+    for pin in &pins {
+        let place = Transform::from_translation(*pin).with_rotation(Quat::from_rotation_y(turn));
+        if let Some(e) = yard.put(&mut commands, l.root, "flagstick", place) {
+            commands.entity(e).try_insert(Flag);
+        }
     }
     // The cup: a dark sleeve with a white rim.
     let dark = mats.add(StandardMaterial {
@@ -204,18 +207,22 @@ fn furnish(
         ..default()
     });
     let white = mats.add(StandardMaterial { base_color: Color::srgb(0.9, 0.9, 0.88), cull_mode: None, ..default() });
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(0.0545, 0.16).mesh().without_caps())),
-        MeshMaterial3d(white),
-        Transform::from_translation(pin - Vec3::Y * 0.105),
-        ChildOf(l.root),
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Circle::new(0.056))),
-        MeshMaterial3d(dark),
-        Transform::from_translation(pin - Vec3::Y * 0.13).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
-        ChildOf(l.root),
-    ));
+    let sleeve = meshes.add(Cylinder::new(0.0545, 0.16).mesh().without_caps());
+    let hole = meshes.add(Circle::new(0.056));
+    for pin in pins {
+        commands.spawn((
+            Mesh3d(sleeve.clone()),
+            MeshMaterial3d(white.clone()),
+            Transform::from_translation(pin - Vec3::Y * 0.105),
+            ChildOf(l.root),
+        ));
+        commands.spawn((
+            Mesh3d(hole.clone()),
+            MeshMaterial3d(dark.clone()),
+            Transform::from_translation(pin - Vec3::Y * 0.13).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+            ChildOf(l.root),
+        ));
+    }
     let mut seen: Vec<DVec2> = Vec::new();
     for (i, t) in l.map.land.tees().iter().enumerate().take(3) {
         if seen.contains(&t.at) {
@@ -718,6 +725,8 @@ fn flag(
     });
     let t = time.elapsed_secs();
     let speed = l.order.wind.length();
+    // All flags of the range are one cloth.
+    let mut waved = false;
     for (mut root, kids) in &mut q {
         // The flag stays readable from the tee.
         let far = root.translation.distance(eye.translation);
@@ -730,7 +739,7 @@ fn flag(
                 continue;
             }
             // The first time from anywhere: the moving cloth has a shader of its own.
-            if (!there || far > 90.0) && flat.as_ref().is_some_and(|f| f.0 == mesh.0.id()) {
+            if (!there || far > 90.0 || waved) && flat.as_ref().is_some_and(|f| f.0 == mesh.0.id()) {
                 continue;
             }
             let Some(mut m) = meshes.get_mut(&mesh.0) else { continue };
@@ -751,6 +760,7 @@ fn flag(
             }
             m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
             m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, up);
+            waved = true;
         }
     }
 }

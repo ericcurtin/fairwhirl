@@ -2,7 +2,7 @@
 use super::kept::{Resume, Unfinished};
 use super::rival::{self, Asked, Duel, Ended};
 use super::*;
-use crate::app::{Conditions, Here, PREVIEWS, Past, ROUNDS_KEPT, Struck};
+use crate::app::{Conditions, Field, Here, LIGHTS, PREVIEWS, Past, ROUNDS_KEPT, Struck};
 use crate::camera::{Eye, Front};
 use crate::party::Cheer;
 use crate::people::act::{calm, draw, says, stay};
@@ -10,6 +10,7 @@ use crate::quality::SOFTWARE;
 use crate::roster::Roster;
 use crate::world::{Loaded, Missing, Whole};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
+use fairwhirl_content::course::RANGE_AT;
 use fairwhirl_core::{
     Ground, STEP, Value,
     bests::{Feat, Scene, Size, rule_key},
@@ -67,6 +68,7 @@ pub fn begin(
             hole: k.hole,
             with_sensor,
             shots: vec![],
+            near: None,
             ended: k.ended.clone(),
             log: default(),
             plan: plan.clone(),
@@ -129,6 +131,7 @@ pub fn begin(
         hole: plan.first,
         with_sensor,
         shots: vec![],
+        near: None,
         ended: None,
         log: default(),
         plan: plan.clone(),
@@ -194,10 +197,14 @@ pub fn leave(
 }
 
 pub fn order(plan: &Plan, hole: usize) -> Order {
+    if plan.course == RANGE_AT {
+        let sky = Some(LIGHTS[plan.field.light % LIGHTS.len()].0);
+        return Order { course: RANGE_AT, hole: 0, pin: 0, wind: plan.field.blows(), sky };
+    }
     let mut r = Rng::new(plan.seed).fork(hole as u64 + 100);
     let pin = r.below(4);
     let wind = if plan.mode == Mode::Lesson { Vec2::new(0.5, 0.0) } else { wind_for(plan.course, hole, plan.seed) };
-    Order { course: plan.course, hole, pin, wind }
+    Order { course: plan.course, hole, pin, wind, sky: None }
 }
 
 /// Starts the hole once its land is on screen.
@@ -221,7 +228,7 @@ pub fn open_hole(
     }
     hud.stage = Stage::Loading;
     hud.hole = round.hole + 1;
-    let hole = &book.courses[round.plan.course].holes[round.hole];
+    let hole = &book.course(round.plan.course).holes[round.hole];
     hud.hole_name = hole.name.clone();
     hud.par = hole.par;
     hud.length = loaded.map.length_from(round.players[round.turn].tees as usize);
@@ -291,7 +298,7 @@ fn make_game(
     balls: Option<Vec<(HolePlay, bool)>>,
 ) -> Task<Game> {
     let map = loaded.map.clone();
-    let course = &book.courses[round.plan.course];
+    let course = book.course(round.plan.course);
     // For the caddie's advice only, from the player's own shots: a real shot is never changed.
     let real =
         |who: Option<&Profile>| (who.and_then(|o| o.progress.pace).unwrap_or(USUAL_PACE), profile.settings.conditions.lies);
@@ -311,17 +318,21 @@ fn make_game(
     let first = rival::honour(round);
     // One day for everybody.
     let conditions = round.with_sensor.then_some(profile.settings.conditions);
+    let (range, flag) = (round.plan.course == RANGE_AT, round.plan.field.flag);
     AsyncComputeTaskPool::get().spawn(async move {
         let bags = measured.into_iter().zip(skills).map(|(m, skill)| match m {
             Some((pace, lies)) => Bag::real(pace, lies),
             None => Bag::new(skill),
         });
+        let map = if range { Arc::new(map.toward(flag)) } else { map };
         let mut game = Game::new(map, bags.collect(), &tees, air, rng);
         game.first = first;
         if let Some(balls) = balls {
             game.go_on(balls);
         }
         match conditions {
+            // The wind of the range is the one that was chosen there.
+            Some(c) if range => game.prepare(&Conditions { wind: None, ..c }, wind),
             Some(c) => game.prepare(&c, wind),
             None => game.plan_ahead(),
         }
@@ -374,6 +385,7 @@ impl Game {
             view: 0,
             again: false,
             kept: false,
+            turning: None,
             after: None,
             grid: false,
             pointer: default(),
@@ -489,6 +501,16 @@ impl Game {
         (self.club, self.heading, self.kept) = (club, heading, true);
         // What the player said about it holds for the next ones.
         (self.chosen, self.same) = (told, (club != Club::Putter).then_some(club));
+    }
+
+    /// Plays to another flag of the range, once its map is made.
+    fn turn_to_flag(&mut self, round: &mut Round, moments: &mut MessageWriter<Moment>) {
+        let Some(map) = self.turning.as_mut().and_then(|t| block_on(poll_once(t))) else { return };
+        (self.turning, self.map) = (None, map);
+        self.plays[round.turn] = HolePlay::new(self.map.facts_from(round.players[round.turn].tees as usize));
+        round.near = None;
+        self.next_shot(round, |_| None, moments);
+        self.kept = false;
     }
 
     /// Whoever's turn it is walks up to the ball.
@@ -680,8 +702,18 @@ pub fn acts(
                 hud.help = !(hud.paused && hud.help);
                 hud.paused = true;
             }
+            Act::Hole(by) if round.plan.course == RANGE_AT => {
+                if aiming {
+                    let all = g.map.hole.targets.len() as i32 + 1;
+                    let flag = (round.plan.field.flag as i32 + by).rem_euclid(all) as usize;
+                    round.plan.field.flag = flag;
+                    profile.settings.field.flag = flag;
+                    let map = g.map.clone();
+                    g.turning = Some(AsyncComputeTaskPool::get().spawn(async move { Arc::new(map.toward(flag)) }));
+                }
+            }
             Act::Hole(by) if round.plan.mode == Mode::Range => {
-                let all = book.courses[round.plan.course].holes.len() as i32;
+                let all = book.course(round.plan.course).holes.len() as i32;
                 round.hole = (round.hole as i32 + by).rem_euclid(all) as usize;
                 commands.remove_resource::<Game>();
                 commands.insert_resource(order(&round.plan, round.hole));
@@ -727,7 +759,7 @@ pub fn acts(
                 let (card, golfer) = (me.card.clone(), me.golfer.clone());
                 if profile.id == me.who && !profile.guest && card.holes.len() < round.plan.holes {
                     // Not a whole round, but how somebody plays is seen in it, too.
-                    let course = book.courses[round.plan.course].id.clone();
+                    let course = book.course(round.plan.course).id.clone();
                     let past = Past { day: crate::app::today(), course, golfer, card, sensor: round.with_sensor, help: me.help };
                     profile.history.insert(0, past);
                     profile.history.truncate(ROUNDS_KEPT);
@@ -1023,8 +1055,19 @@ pub fn advance(
             Desk { profile: &mut profile, roster: &roster, book: &book, toasts: &mut toasts, cheers: &mut cheers }
         };
     }
+    // Another light or wind was chosen while it paused: the place is made anew.
+    let want = Field { flag: round.plan.field.flag, ..profile.settings.field };
+    if round.plan.course == RANGE_AT && round.plan.field != want {
+        round.plan.field = want;
+        commands.remove_resource::<Game>();
+        commands.insert_resource(order(&round.plan, 0));
+        return;
+    }
     let dt = time.delta_secs();
     g.clock += dt;
+    if g.turning.is_some() && g.stage == Stage::Aim {
+        g.turn_to_flag(&mut round, &mut moments);
+    }
     let turn = round.turn;
     match g.stage {
         Stage::Flyover => {
@@ -1036,7 +1079,7 @@ pub fn advance(
             if g.clock > long && std::mem::take(&mut g.again) {
                 // Seen again: club and line are as they were.
                 g.go(Stage::Aim);
-            } else if g.clock > long || round.plan.mode == Mode::Lesson {
+            } else if g.clock > long || round.plan.mode == Mode::Lesson || round.plan.course == RANGE_AT {
                 g.next_shot(&mut round, pace, &mut moments);
             }
         }
@@ -1181,7 +1224,7 @@ pub struct Desk<'a, 'w> {
 impl Desk<'_, '_> {
     fn scene(&self, g: &Game, round: &Round, sensor: bool) -> Scene {
         let counts = round.plan.mode == Mode::Stroke && !self.profile.guest && g.clean[round.turn];
-        let course = self.book.courses[round.plan.course].id.clone();
+        let course = self.book.course(round.plan.course).id.clone();
         let help = round.players[round.turn].help.filter(|_| !sensor);
         Scene { course, hole: round.hole as u32, rule: round.rule_of(round.turn), sensor, counts, help }
     }
@@ -1221,7 +1264,7 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     };
     let turn = round.turn;
     let hole = desk.profile.progress.bests.book(round.real());
-    g.line = hole.hole(&desk.book.courses[round.plan.course].id, round.hole as u32).and_then(|h| h.drive);
+    g.line = hole.hole(&desk.book.course(round.plan.course).id, round.hole as u32).and_then(|h| h.drive);
     let me = &round.players[turn];
     g.undo = Some(Undo {
         turn,
@@ -1426,7 +1469,7 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
                 RealShot {
                     at: crate::app::now(),
                     round: round.plan.seed,
-                    course: desk.book.courses[round.plan.course].id.clone(),
+                    course: desk.book.course(round.plan.course).id.clone(),
                     hole: round.hole as u32 + 1,
                     par,
                     stroke: g.plays[turn].shots.len() as u32,
@@ -1456,6 +1499,16 @@ fn settle(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
     }
     let shot = last_shot(&l, g.plays[turn].shots.last().map_or(0.0, |s| s.offline));
     round.shots.push(Struck { shot, hole: round.hole, path: trail(&l) });
+    round.near = None;
+    let lies = l.club != Club::Putter && !matches!(outcome, Outcome::Water | Outcome::OutOfBounds);
+    // Another flag was chosen just before the hit: how far it lies from the old one says nothing.
+    if round.plan.course == RANGE_AT && lies && g.turning.is_none() {
+        round.near = Some(left as f32);
+        let all = &mut desk.profile.flags[l.measured.is_some() as usize];
+        let flag = round.plan.field.flag;
+        all.resize(all.len().max(flag + 1), None);
+        all[flag] = Some(all[flag].map_or(left as f32, |v| v.min(left as f32)));
+    }
     if g.plays[turn].finished.is_some() && round.plan.mode != Mode::Range {
         feats.extend(finish(g, round, desk));
     }
@@ -1501,7 +1554,7 @@ fn finish(g: &mut Game, round: &mut Round, desk: &mut Desk) -> Vec<Feat> {
     }
     let result = g.plays[turn].result(round.rule_of(turn).putting);
     let picked = g.plays[turn].finished == Some(Outcome::PickedUp);
-    let (course, golfer) = (&desk.book.courses[round.plan.course], round.players[turn].golfer.clone());
+    let (course, golfer) = (desk.book.course(round.plan.course), round.players[turn].golfer.clone());
     let (first, whole, count) = (round.plan.first, round.plan.holes, course.holes.len());
     let key = rule_key(round.rule_of(turn));
     round.players[turn].card.holes.push(result);
@@ -1631,7 +1684,7 @@ fn next_hole(commands: &mut Commands, round: &mut Round, profile: &mut Profile, 
         round.players.retain(|p| p.bot.is_none());
         round.plan.duel = false;
     }
-    let course = &book.courses[round.plan.course];
+    let course = book.course(round.plan.course);
     let played = round.players[0].card.holes.len();
     if played < round.plan.holes {
         round.hole = (round.hole + 1) % course.holes.len();
@@ -1818,7 +1871,7 @@ pub fn report(
     });
     // What this player has done here before, and the line to beat.
     let sensor = round.real();
-    let course = &book.courses[round.plan.course];
+    let course = book.course(round.plan.course);
     let marks = profile.progress.bests.book(sensor);
     let hole = marks.hole(&course.id, round.hole as u32).filter(|_| round.plan.mode == Mode::Stroke);
     h.again = g.can_undo(&round);
@@ -1970,6 +2023,7 @@ pub mod tests {
             hole: 0,
             with_sensor: sensor,
             shots: vec![],
+            near: None,
             ended: None,
             log: default(),
             plan,
