@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Where the ball is in the picture from the strike until it lies still.
 
 use super::*;
