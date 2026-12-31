@@ -4,10 +4,10 @@
 
 use crate::app::Book;
 use bevy::prelude::*;
+use std::{collections::BTreeMap, sync::Mutex};
 
-/// Whether players see the page and the game asks for courses. Builds for tests, which know another place,
-/// have it on.
-pub const OPEN: bool = cfg!(feature = "desktop") && (crate::store::MOVED || option_env!("FAIRWHIRL_TEST_RELEASES").is_some());
+/// Whether this build can fetch courses, and has the page for it.
+pub const OPEN: bool = cfg!(feature = "desktop");
 
 /// How it stands with a course.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +34,10 @@ pub struct Item {
     pub id: String,
     pub name: String,
     pub place: String,
+    pub holes: usize,
+    pub par: u32,
+    /// Metres from the back tees, 0 if nobody said.
+    pub long: f64,
     pub bytes: u64,
     pub state: State,
     /// The one that is here is not the newest.
@@ -58,7 +62,8 @@ impl Shop {
         let mut items = own(book);
         let mut more = |name: &str, state: State, newer: bool, fetched: bool| {
             let (id, place) = (name.to_lowercase().replace(' ', "-"), "Dunes, wind and long shadows by a cold sea".into());
-            items.push(Item { id, name: name.into(), place, bytes: 17_025_960, state, newer, fetched });
+            let (name, holes, par, long) = (name.into(), 18, 72, 6234.0);
+            items.push(Item { id, name, place, holes, par, long, bytes: 17_025_960, state, newer, fetched });
         };
         more("Spyglass Hall", State::Coming(43), false, false);
         more("Royal County Dawn", State::Waiting(0), false, false);
@@ -83,12 +88,26 @@ pub enum Wish {
     Delete(String),
 }
 
+/// Metres of a whole course from the back tees, whole ones as in the list of the server. Asked for
+/// with every picture, so it is worked out once.
+fn long(c: &fairwhirl_content::Course) -> f64 {
+    static KNOWN: Mutex<BTreeMap<(String, u32), f64>> = Mutex::new(BTreeMap::new());
+    let sum = || (0..c.holes.len()).map(|i| c.lengths(i)[0]).sum::<f64>().round();
+    match KNOWN.lock() {
+        Ok(mut k) => *k.entry((c.id.clone(), c.version)).or_insert_with(sum),
+        Err(_) => sum(),
+    }
+}
+
 /// The courses in the book, without a word about others.
 fn own(book: &Book) -> Vec<Item> {
     let one = |c: &fairwhirl_content::Course| Item {
         id: c.id.clone(),
         name: c.name.clone(),
         place: c.place.clone(),
+        holes: c.holes.len(),
+        par: c.holes.iter().map(|h| h.par).sum(),
+        long: long(c),
         bytes: 0,
         state: State::Here,
         newer: false,
@@ -129,10 +148,10 @@ mod work {
         humble, known,
     };
     use std::{
-        collections::{BTreeMap, VecDeque},
+        collections::VecDeque,
         path::{Path, PathBuf},
         sync::{
-            Arc, Mutex, OnceLock,
+            Arc, OnceLock,
             atomic::{AtomicBool, Ordering::Relaxed},
         },
         thread,
@@ -221,13 +240,15 @@ mod work {
         app.add_systems(PreStartup, open).add_systems(Update, follow);
     }
 
-    fn open(folder: Option<Res<store::Folder>>) {
+    fn open(folder: Option<Res<store::Folder>>, mut shop: ResMut<Shop>) {
         let Some(dir) = folder.and_then(|f| f.0.clone()).filter(|_| OPEN) else { return };
         let dir = dir.join("courses");
         let mut said = Said { offers: server::kept(&dir, &known()).unwrap_or_default().fit(phone()), ..default() };
         said.count(&dir);
         let c = Counter { dir, said: said.into(), control: default(), stop: default(), bell: default(), fell: default() };
         COUNTER.set(Arc::new(c)).ok();
+        // The first page already has the button for it.
+        shop.open = true;
     }
 
     pub fn wish(w: Wish) {
@@ -443,6 +464,9 @@ mod work {
                     id: o.id.clone(),
                     name: o.name.clone(),
                     place: o.place.clone(),
+                    holes: o.holes,
+                    par: o.par,
+                    long: o.long,
                     bytes: o.bytes,
                     state: match coming {
                         _ if o.format > FORMAT => State::TooNew,

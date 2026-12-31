@@ -13,7 +13,7 @@
 //! safe 110,0,30,0 | safe off | away | back | lost | memory | census
 //! set text=1.3 units=metres calm=1 quality=low help=expert | quit
 //! rules clock=45 blow=Strong flag=Sunday bare=true | desk length=6 holes=2,5,9
-//! tap Play golf | monkey 60 seed=3
+//! tap Play golf | tap Get | until fetched | monkey 60 seed=3
 //! pad south | pad go Play golf | pad play, see `pilot.rs`
 //! finger swing 0.9 | finger play | mouse play, see `finger.rs`
 //! ```
@@ -370,7 +370,11 @@ fn course(name: &str) -> usize {
     }
     let all = fairwhirl_content::courses();
     let number = || name.parse::<usize>().ok().map(|n| n.saturating_sub(1));
-    all.iter().position(|x| x.id == name).or_else(number).unwrap_or(0).min(all.len() - 1)
+    let found = all.iter().position(|x| x.id == name).or_else(number);
+    if found.is_none() {
+        warn!("no course {name} here, the first one is played");
+    }
+    found.unwrap_or(0).min(all.len() - 1)
 }
 
 /// The picture everything is drawn to when there is no window.
@@ -422,6 +426,8 @@ struct Reel {
     /// Plays the holes by itself. Seconds in this stage, and what was done.
     auto: Option<(f32, u8, Stage)>,
     result: bool,
+    /// Waits until no course is on its way.
+    fetch: bool,
     /// Presses anything: seconds left, seconds to the next press.
     monkey: Option<(f32, f32, fairwhirl_core::Rng)>,
 }
@@ -658,6 +664,7 @@ fn run(
     mut exit: MessageWriter<AppExit>,
     (game, round, loaded): (Option<Res<Game>>, Option<Res<Round>>, Option<Res<world::Loaded>>),
     (screen, pipes, time, target): (Res<State<Screen>>, Res<Pipes>, Res<Time>, Option<Res<Target>>),
+    shop: Res<crate::shop::Shop>,
     mut clock: Local<Option<std::time::Instant>>,
 ) {
     let took = clock.replace(std::time::Instant::now()).map_or(0.0, |t| t.elapsed().as_secs_f32());
@@ -708,6 +715,13 @@ fn run(
         }
         reel.result = false;
         reel.settle = 6;
+    }
+    if reel.fetch {
+        use crate::shop::State::{Coming, Later, Waiting};
+        if shop.items.iter().any(|i| matches!(i.state, Coming(_) | Later(_) | Waiting(_))) {
+            return;
+        }
+        reel.fetch = false;
     }
     if let Some((left, pause, rng)) = &mut reel.monkey {
         (*left, *pause) = (*left - time.delta_secs(), *pause - time.delta_secs());
@@ -771,6 +785,7 @@ fn run(
         }
         "auto" => reel.auto = (words.get(1) != Some(&"off")).then_some((0.0, 0, Stage::Loading)),
         "until" if words.get(1) == Some(&"results") => reel.result = true,
+        "until" if words.get(1) == Some(&"fetched") => reel.fetch = true,
         "until" => {
             reel.until = match words.get(1).copied() {
                 Some("fly") => Some(Stage::Flyover),

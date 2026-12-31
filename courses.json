@@ -1,0 +1,53 @@
+{
+  "courses": [
+    {
+      "bytes": 36755293,
+      "format": 2,
+      "holes": 18,
+      "id": "pebbly-beach",
+      "long": 6234.0,
+      "name": "Pebbly Beach",
+      "par": 72,
+      "phone": {
+        "bytes": 22541622,
+        "sha256": "0cc12f5a9d4f9ef5383824f6d587fdcda349aa74bdb31e65835c580a33898a08"
+      },
+      "place": "A rocky headland above a cold blue bay",
+      "sha256": "352ad4dd56991ec1b18cf5d32ff71a39c97340db91cfe99ac9c08104a233f16e",
+      "version": 1
+    },
+    {
+      "bytes": 28087295,
+      "format": 2,
+      "holes": 18,
+      "id": "spyglass-hall",
+      "long": 6409.0,
+      "name": "Spyglass Hall",
+      "par": 72,
+      "phone": {
+        "bytes": 16898718,
+        "sha256": "d641d6c8e34410415b92547fda42e29139282d91eb8e2bc60146d09940f231bf"
+      },
+      "place": "White dunes below, tall pines above",
+      "sha256": "ecf9ca561d719c9c3f9ca449fc551a6c39aa4464b3f529eb96e64283e58aea3f",
+      "version": 1
+    },
+    {
+      "bytes": 48502556,
+      "format": 2,
+      "holes": 18,
+      "id": "auld-course",
+      "long": 6072.0,
+      "name": "Auld Course at St Andrew",
+      "par": 72,
+      "phone": {
+        "bytes": 32686291,
+        "sha256": "0c2612e24df55f4d802c546fbb19f323c90da4a464777491b0bdc67947d63c1f"
+      },
+      "place": "Old links between a grey town and the sea",
+      "sha256": "643beff9813a6e491f0ee168f554f8842ea2ee4d81049877b88bee9cb57e9d42",
+      "version": 1
+    }
+  ],
+  "number": 1
+}

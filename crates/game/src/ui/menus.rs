@@ -195,6 +195,9 @@ fn title_tall(p: &mut Kids, c: &Ctx) {
             text(p, t, "Play", 34.0, Face::Heavy, Color::WHITE);
         });
         p.commands_mut().entity(e).insert(Begin);
+        if c.others() {
+            button(p, t, Style::Dark, Some(Icon::Flag), "Courses", Tap::Go(Screen::Shelf));
+        }
         p.spawn(row(16.0)).with_children(|p| {
             version(p, c);
             quit(p, t);
@@ -234,6 +237,9 @@ pub fn title(p: &mut Kids, c: &Ctx) {
                     text(p, t, "Play", HEAD, Face::Heavy, Color::WHITE);
                 });
                 p.commands_mut().entity(e).insert(Begin);
+                if c.others() {
+                    button(p, t, Style::Dark, Some(Icon::Flag), "Courses", Tap::Go(Screen::Shelf));
+                }
                 if !cfg!(any(target_os = "ios", target_os = "android")) {
                     button(p, t, Style::Dark, None, "Quit", Tap::Quit);
                 }

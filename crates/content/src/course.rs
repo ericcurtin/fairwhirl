@@ -45,6 +45,15 @@ pub struct Course {
     pub pack: Option<Packed>,
 }
 
+impl Course {
+    /// Metres from each tee of a hole to its green.
+    pub fn lengths(&self, hole: usize) -> [f64; 3] {
+        let land = crate::terrain::Land::new(&self.holes[hole], crate::hole_seed(self, hole));
+        let axis = land.axis();
+        core::array::from_fn(|i| axis.length() - axis.near(land.tees()[i].at).along)
+    }
+}
+
 /// The kind of country a course lies in. It chooses ground pictures, colours and defaults.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Setting {

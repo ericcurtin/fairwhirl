@@ -34,13 +34,13 @@ Golf in 3D on a cliff above the sea. Pull down, flick up, and watch the ball go:
 | Keyboard | Space three times: start, power, strike | Left and right |
 | Controller | Left stick down, then up | Directional buttons |
 
-The lesson in the game takes a few minutes. **[The manual](docs/manual.md)** has the rest: every control, the golfers, and a tip for each hole.
+The lesson in the game takes a few minutes. **[The manual](docs/manual.md)** has the rest: every control, the golfers, the courses, and a tip for each hole.
 
 More pictures are in the [progress album](https://github.com/ericcurtin/fairwhirl/releases/tag/progress).
 
 ## What works
 
-- [x] One complete course of 18 holes, with three tees
+- [x] One complete course of 18 holes in the game, with three tees, and [more to fetch](docs/manual.md#the-courses): press **Courses** on the first page, then **Get**. After that they play without a network
 - [x] Three golfers, two caddies, and crowds that know when to be quiet
 - [x] Swing with finger, mouse, keyboard or controller: power boost, draw and fade, spin in the air, five kinds of shot
 - [x] A lesson, stroke play, practice, and rounds for up to eight players

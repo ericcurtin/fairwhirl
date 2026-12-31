@@ -574,7 +574,11 @@ fn chunk(map: &HoleMap, x0: f64, z0: f64, size: f64, step: f64) -> Mesh {
     let w = (n + 3) as u32;
     for (i, j) in lanes(w - 1) {
         let a = j * w + i;
-        if (i + j) % 2 == 0 {
+        // Cut along the level, or the edge of a steep bank would have teeth.
+        let drop = |b: u32, c: u32| (s.pos[b as usize][1] - s.pos[c as usize][1]).abs();
+        let (over, down) = (drop(a + 1, a + w), drop(a, a + w + 1));
+        let alike = (over - down).abs() < 0.05;
+        if (alike && (i + j) % 2 == 0) || (!alike && over < down) {
             s.index.extend([a, a + w, a + 1, a + 1, a + w, a + w + 1]);
         } else {
             s.index.extend([a, a + w, a + w + 1, a, a + w + 1, a + 1]);

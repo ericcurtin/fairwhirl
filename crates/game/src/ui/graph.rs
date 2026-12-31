@@ -1059,6 +1059,14 @@ fn the_back_of_a_phone() {
         (0..3).for_each(|_| app.update());
         assert_eq!(back(&mut app).0, to, "{from:?}");
     }
+    // The page of courses has three doors.
+    for from in [Screen::Title, Screen::Home, Screen::Courses] {
+        go(&mut app, from);
+        app.world_mut().write_message(Tapped(Tap::Go(Screen::Shelf)));
+        (0..3).for_each(|_| app.update());
+        assert_eq!(*app.world().resource::<State<Screen>>().get(), Screen::Shelf);
+        assert_eq!(back(&mut app).0, from);
+    }
 }
 
 /// A finger and a controller get through the lesson, also in the hands of somebody who only ever swings straight.

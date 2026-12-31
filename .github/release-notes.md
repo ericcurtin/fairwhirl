@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. This is an early version: one 18-hole course, three golfers, and play with a launch monitor.
+Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. This is an early version: one 18-hole course in the game and more to fetch, three golfers, and play with a launch monitor.
 
 | System | Download |
 | --- | --- |
@@ -12,6 +12,8 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 **[The manual](https://github.com/ericcurtin/fairwhirl/blob/vVERSION/docs/manual.md)** says how to play. **[How to install, update and remove it](https://github.com/ericcurtin/fairwhirl/blob/vVERSION/docs/install.md).** The files are not signed with a paid certificate, so most systems warn you the first time. Your players and records stay when you update. On Android, version 0.1.0 has to be removed first, which deletes its players.
 
 **Updates by itself.** The game gets newer versions on its own on Windows, Linux, Android and Mac: it fetches only what has changed (from 0.1.43 on usually about 3 MB, on Linux about 29 MB; more when pictures or models are new), never during a round, and goes back to the old version if the new one does not start. If yours is older than 0.1.39, or 0.1.40 on Android, or 0.1.42 on a Mac, install it by hand one last time. The first time Android asks whether the game may install updates, and closes the game after it. Settings has "Ask me", "Off" and "Check now". The check asks GitHub for the newest version and sends nothing else. It was tried with a test server on Linux, on GitHub's Windows computers and in an Android 16 emulator; nobody has tried it on a phone, on a Mac or on a Windows computer at home yet. An iPhone or iPad only says when there is a new version.
+
+**More courses, fetched in the game.** "Courses" on the first page, or "More courses" after "Play golf": press "Get", and once it is there you can play it without a network. The first three are Pebbly Beach, Spyglass Hall and the Auld Course at St Andrew, made from open data about real land; the page of each course names its sources. Porto Velara stays in the game. If the connection breaks, the rest comes later, and "Delete" makes room again. Tried on Linux only; how fast these courses run on a phone has not been measured yet.
 
 **Phones are held upright now.** Everything has its place for one thumb. With a launch monitor the picture turns sideways for the whole round, and tablets turn as you hold them. "Screen" under Settings > Picture sets it by hand. Tried in pictures only; how fast it runs upright has not been measured on a phone yet.
 

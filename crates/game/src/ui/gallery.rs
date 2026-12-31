@@ -80,7 +80,7 @@ pub fn stock(
         *work = Some(AsyncComputeTaskPool::get().spawn(async move {
             let all = draw::later(&course);
             let made = draw::pictures("drawn/later.bin", &all, &course, blocks);
-            let lengths = (0..course.holes.len()).map(|i| draw::lengths(&course, i)).collect();
+            let lengths = (0..course.holes.len()).map(|i| course.lengths(i)).collect();
             (all.into_iter().zip(made).collect(), lengths)
         }));
     }

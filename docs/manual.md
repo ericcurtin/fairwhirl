@@ -7,7 +7,7 @@
 | --- | --- |
 | **Start here** | [Welcome](#welcome) · [Getting started](#getting-started) · [The main menu](#the-main-menu) |
 | **Play** | [Your first round](#your-first-round) · [The swing](#the-swing) · [The controls](#the-controls) · [The screen](#the-screen) · [Clubs](#clubs) · [Wind, lie and slope](#wind-lie-and-slope) · [On the green](#on-the-green) · [The range](#the-range) · [Games on the range](#games-on-the-range) · [Your clubs](#your-clubs) · [Rounds and rules](#rounds-and-rules) |
-| **Who and where** | [The golfers](#the-golfers) · [The caddies](#the-caddies) · [The course](#the-course) |
+| **Who and where** | [The golfers](#the-golfers) · [The caddies](#the-caddies) · [The courses](#the-courses) |
 | **Keep going** | [Progress](#progress) · [Records](#records) · [Playing together](#playing-together) · [Launch monitor](#playing-with-a-launch-monitor) |
 | **At the back** | [Settings](#settings) · [Ten tips](#ten-tips) · [If something goes wrong](#if-something-goes-wrong) · [Golf words](#golf-words) · [All medals](#all-medals) · [Credits](#credits) |
 
@@ -17,7 +17,7 @@ The sun is up over Porto Velara. The harbour is full of sails, somebody is cutti
 
 Anyone can hit the ball. Hitting it where you want, with the sea on one side and the wind on the other, is what the next eighteen holes are for.
 
-One course, three golfers, two caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
+One course to start with and more to fetch, three golfers, two caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
 
 ## Getting started
 
@@ -484,7 +484,8 @@ On the course page you choose:
 - **Stroke play**, where every shot counts.
 - **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back, and [ball and flag](#places-to-practise) go where you want them.
 - **18, 9, 3 holes or 1 hole**, from any hole on the left. After them come all **short holes** (par 3), all **long holes** (par 5), and **your own choice**: press the holes you want.
-- **Back, middle or front tees.** The whole course is 6627, 6024 or 5495 yards long.
+- **More courses.** The button with the name of the course leads to [all of them](#the-courses).
+- **Back, middle or front tees.** Porto Velara is 6627, 6024 or 5495 yards long.
 - **Putting.** You can change it during the round, on the pause page.
 - **Your rules**, for everything else. More [below](#your-rules).
 
@@ -605,9 +606,28 @@ Before every shot your caddie tries dozens in his head, in today's wind, and set
 
 **Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself.
 
-## The course
+## The courses
 
-**Porto Velara**, 18 holes, par 72. Lengths are from the back, middle and front tees. Index 1 is the hardest hole. The wind changes from round to round, but each hole has a favourite direction.
+**Porto Velara** is in the game from the start. More courses wait on the page **Courses**. Two ways lead there: **Courses** on the first page, and the button **More courses** above the holes after **Play golf**.
+
+- **Get** brings a course to your device. Its size stands beside it. You can play something else meanwhile.
+- Once it is there you can play it **without a network**, as often as you like. Press its name to choose it.
+- The connection breaks? What has arrived is kept, and the rest comes by itself when the network is back. **Stop** and **Go on** do the same by hand.
+- **Delete** makes room again. Your rounds and records on that course stay.
+- A newer version of a course says so. **Get** brings it, and until then you play the one you have.
+- A round that is not finished waits for its course. Get the course again, and **Carry on** is back.
+
+| To fetch | Yards, back tees | Par | What it is like |
+| --- | --- | --- | --- |
+| **Pebbly Beach** | 6818 | 72 | Small greens on high cliffs, wind from the sea, and a long walk home beside the water |
+| **Spyglass Hall** | 7009 | 72 | Five holes through white dunes, thirteen through tall pines, and hardly a level lie |
+| **Auld Course at St Andrew** | 6640 | 72 | Great double greens, a hundred small deep pits, no trees, and wind |
+
+Before each hole your caddie has a tip, on every course.
+
+## Porto Velara
+
+18 holes, par 72. Lengths are from the back, middle and front tees. Index 1 is the hardest hole. The wind changes from round to round, but each hole has a favourite direction.
 
 ### Out
 
@@ -730,7 +750,7 @@ Each player keeps their own hand, swing help, units, tees, records, medals and l
 
 ## Playing with a launch monitor
 
-Real clubs, real balls, Porto Velara. Your shot flies as it was measured. Golfer, level and outfit change nothing, there is no luck, no boost and no spin in the air.
+Real clubs, real balls, a cliff above the sea. Your shot flies as it was measured. Golfer, level and outfit change nothing, there is no luck, no boost and no spin in the air.
 
 ### Connecting
 
@@ -917,6 +937,7 @@ Phones and tablets have **Screen** instead of the last three. **Automatic** is u
 | The ball always curves to one side | So does your flick. Try **Relaxed** swing help, or a longer **Full swing length** |
 | The monitor is not found | See the messages in [Launch monitors](sensors.md) |
 | My putts with real balls stop short | They roll like real ones now, which is much less far than before version 0.1.39. Try a faster **Green speed** |
+| A course does not come | It needs a network and room on the device: the page says which of them is missing. **Try again** goes on where it stopped |
 | My records are gone | Look at the bottom of the main menu: is it your name? |
 | Something else | [Tell us](https://github.com/ericcurtin/fairwhirl/issues), with your system and the version from the title screen |
 
@@ -1021,6 +1042,6 @@ Fairwhirl is made by Eric Curtin and contributors, in Rust with the [Bevy](https
 
 People, buildings, trees, music and most sounds were made for this game. Ground, rock and sky come from Poly Haven and ambientCG, the bodies began with MakeHuman, some sounds are from OpenGameArt, and the letters are Aileron by Sora Sagano. Everybody is named in [assets.toml](../assets.toml) and [THIRD_PARTY.md](../THIRD_PARTY.md).
 
-All people, places and events in this game are made up. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
+All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land: outlines © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), heights from public surveys. The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
 
 *Thank you for playing. Mind the flowers.*

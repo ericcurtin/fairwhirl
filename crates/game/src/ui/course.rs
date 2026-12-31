@@ -170,10 +170,9 @@ fn thanks(p: &mut Kids, c: &Ctx) {
 
 /// The way to the other courses.
 fn another(p: &mut Kids, c: &Ctx) {
-    if !c.shop.open && c.book.courses.len() < 2 {
-        return;
+    if c.others() {
+        door(p, c.t, &c.book.courses[c.desk.course].name, "More courses", Tap::Go(Screen::Shelf));
     }
-    door(p, c.t, &c.book.courses[c.desk.course].name, "Another course", Tap::Go(Screen::Shelf));
 }
 
 /// The way to another page.

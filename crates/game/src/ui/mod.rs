@@ -544,6 +544,13 @@ pub struct Ctx<'a> {
     pub shop: &'a Shop,
 }
 
+impl Ctx<'_> {
+    /// Whether there is more than one course to look at.
+    pub fn others(&self) -> bool {
+        self.shop.open || self.book.courses.len() > 1
+    }
+}
+
 #[derive(Component)]
 pub struct Page;
 
@@ -1178,13 +1185,25 @@ fn serve(
         {
             continue;
         }
+        // A course that is picked leads to its page like any other way there.
+        let tap = match tap {
+            Tap::Pick(i) => {
+                let at = shop.items.get(i).and_then(|x| book.courses.iter().position(|c| c.id == x.id));
+                let Some(at) = at else { continue };
+                (desk.course, desk.hole) = (at, 0);
+                desk.picked.clear();
+                line.1 = book.courses[at].id.clone();
+                Tap::Go(Screen::Courses)
+            }
+            tap => tap,
+        };
         let mut go = |s: Screen| next.set(s);
         let home = |id: &str| book.golfers.iter().position(|g| g.id == id).unwrap_or(0);
         let mut sound = "ui_select";
         match tap {
             Tap::Go(s) => {
                 // Nobody plays without a name, or as a guest.
-                let s = if s == Screen::Home && me.name.is_empty() {
+                let s = if matches!(s, Screen::Home | Screen::Courses) && me.name.is_empty() {
                     (desk.edit, desk.team, desk.typed, desk.wrong) = (Some(me.id), None, String::new(), None);
                     (desk.colour, desk.golfer) = (me.colour, home(&me.golfer));
                     Screen::Name
@@ -1224,6 +1243,7 @@ fn serve(
                     Screen::Who if desk.game.is_some() => go(desk.game.unwrap_or_default()),
                     Screen::Settings if matches!(desk.from, Screen::Games | Screen::Drills) => go(desk.from),
                     Screen::Shelf if desk.doubt.is_some() => desk.doubt = None,
+                    Screen::Shelf if matches!(desk.from, Screen::Title | Screen::Home) => go(desk.from),
                     Screen::Shelf | Screen::Rules | Screen::Friends => go(Screen::Courses),
                     Screen::Name if desk.team.is_some() => go(Screen::Friends),
                     Screen::Name if me.name.is_empty() => go(Screen::Title),
@@ -1487,14 +1507,7 @@ fn serve(
                     }
                 }
             }
-            Tap::Pick(i) => {
-                if let Some(at) = shop.items.get(i).and_then(|x| book.courses.iter().position(|c| c.id == x.id)) {
-                    (desk.course, desk.hole) = (at, 0);
-                    desk.picked.clear();
-                    line.1 = book.courses[at].id.clone();
-                    go(Screen::Courses);
-                }
-            }
+            Tap::Pick(_) => {}
             Tap::Fetch(i) | Tap::Halt(i) | Tap::ReallyDrop(i) => {
                 if let Some(x) = shop.items.get(i) {
                     let id = x.id.clone();

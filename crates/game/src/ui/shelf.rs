@@ -9,9 +9,17 @@ use super::{
 };
 use crate::shop::{Item, State};
 use bevy::prelude::*;
+use fairwhirl_core::units::Units;
 
 fn size(bytes: u64) -> String {
     format!("{} MB", bytes.div_ceil(1_000_000).max(1))
+}
+
+/// How large the course is, as on a scorecard.
+fn card(x: &Item, units: Units) -> String {
+    let holes = if x.holes == 18 { String::new() } else { format!("{} holes, ", x.holes) };
+    let long = if x.long > 0.0 { format!(", {:.0} {}", units.distance(x.long), units.short()) } else { String::new() };
+    format!("{holes}par {}{long}", x.par)
 }
 
 /// What is said about a course, and how much of it is here in percent, if that is of interest.
@@ -79,12 +87,24 @@ fn line(p: &mut Kids, c: &Ctx, i: usize, x: &Item) {
         let ink = if here && on { Color::WHITE } else { hue(INK) };
         let fill = |p: &mut Kids| {
             p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(2.0) }).with_children(|p| {
-                name_line(p, t, &x.name, LEAD - 1.0, Face::Heavy, ink);
+                // Upright a long name goes on in the next line, beside its button.
+                let say = |p: &mut Kids, s: &str, size: f32, f: Face, ink: Color| {
+                    if t.tall { _ = text(p, t, s, size, f, ink) } else { name_line(p, t, s, size, f, ink) }
+                };
+                say(p, &x.name, LEAD - 1.0, Face::Heavy, ink);
                 if !t.small {
-                    name_line(p, t, &x.place, SMALL, Face::Semi, ink.with_alpha(0.72));
+                    say(p, &x.place, SMALL, Face::Semi, ink.with_alpha(0.72));
                 }
                 let (say, part) = words(x);
-                text(p, t, say, SMALL, Face::Bold, ink.with_alpha(0.86));
+                // Short words stand behind the card if there is room.
+                p.spawn(Node { flex_wrap: FlexWrap::Wrap, ..row(10.0) }).with_children(|p| {
+                    if x.par > 0 {
+                        let card = card(x, c.me.settings.units);
+                        let card = card[..1].to_uppercase() + &card[1..];
+                        text(p, t, card, SMALL, Face::Semi, ink.with_alpha(0.86));
+                    }
+                    text(p, t, say, SMALL, Face::Bold, ink.with_alpha(0.86));
+                });
                 if let Some(part) = part {
                     p.spawn(Node { width: percent(100), margin: UiRect::top(px(3)), ..row(0.0) }).with_children(|p| {
                         bar(p, part as f32 / 100.0, 0.0, CORAL, fade(INK, 0.12), 8.0);

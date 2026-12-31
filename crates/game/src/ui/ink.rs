@@ -599,13 +599,6 @@ fn spin_ball() -> Canvas {
     c
 }
 
-/// Metres from each tee to the green.
-pub fn lengths(course: &Course, hole: usize) -> [f64; 3] {
-    let land = Land::new(&course.holes[hole], fairwhirl_content::hole_seed(course, hole));
-    let axis = land.axis();
-    std::array::from_fn(|i| axis.length() - axis.near(land.tees()[i].at).along)
-}
-
 /// The hole from above, tee at the bottom.
 fn plan(course: &Course, hole: usize, w: usize, h: usize) -> Canvas {
     let land = Land::of(course, hole);

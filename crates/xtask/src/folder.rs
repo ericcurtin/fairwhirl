@@ -99,6 +99,8 @@ pub fn list(out: &str, files: &[String]) -> Result {
         leans.extend(own.pack.iter().flat_map(|p| p.leans.iter().cloned()));
         all.push(serde_json::json!({
             "id": c.id, "name": c.name, "place": c.place, "version": c.version, "format": FORMAT,
+            "holes": c.holes.len(), "par": c.holes.iter().map(|h| h.par).sum::<u32>(),
+            "long": (0..c.holes.len()).map(|i| c.lengths(i)[0]).sum::<f64>().round(),
             "bytes": computer.len(), "sha256": sha256(&computer),
             "phone": { "bytes": small.len(), "sha256": sha256(&small) },
         }));

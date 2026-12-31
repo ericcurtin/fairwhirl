@@ -55,7 +55,7 @@ fn the_manual_has_the_numbers_of_the_game() {
         want.push(format!("**{n}. {name}** · par {par} · {back:.0} / {middle:.0} / {front:.0} yd · index {index}"));
     }
     let [back, middle, front] = long;
-    want.push(format!("- **Back, middle or front tees.** The whole course is {back:.0}, {middle:.0} or {front:.0} yards long."));
+    want.push(format!("- **Back, middle or front tees.** {} is {back:.0}, {middle:.0} or {front:.0} yards long.", course.name));
     for s in [Surface::FirstCut, Surface::Rough, Surface::Sand, Surface::DeepRough] {
         want.push(format!("| {} | {:.0}% |", s.label(), (1.0 - s.feel().speed) * 100.0));
     }

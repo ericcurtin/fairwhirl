@@ -32,6 +32,13 @@ pub struct Offer {
     pub id: String,
     pub name: String,
     pub place: String,
+    #[serde(default)]
+    pub holes: usize,
+    #[serde(default)]
+    pub par: u32,
+    /// Metres from the back tees.
+    #[serde(default)]
+    pub long: f64,
     /// Goes up with every change.
     pub version: u32,
     /// Of the packing. Older games cannot open newer ones.
