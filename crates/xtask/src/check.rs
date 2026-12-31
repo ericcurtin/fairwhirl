@@ -38,7 +38,7 @@ pub fn run() -> Result {
         }
         let text = String::from_utf8_lossy(&bytes);
         let source = name.ends_with("Cargo.toml") || name.ends_with(".rs") || name.ends_with(".wgsl") || name.ends_with(".py");
-        let licence = if name.starts_with("vendor/") {
+        let licence = if name.starts_with("vendor/bevy_") {
             "SPDX-License-Identifier: MIT OR Apache-2.0"
         } else {
             "SPDX-License-Identifier: Apache-2.0"

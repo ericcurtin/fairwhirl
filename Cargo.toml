@@ -73,3 +73,5 @@ wgpu-types = { git = "https://github.com/ericcurtin/wgpu", rev = "2e6383fcb02264
 bevy_shader = { path = "vendor/bevy_shader" }
 bevy_text = { path = "vendor/bevy_text" }
 bevy_render = { path = "vendor/bevy_render" }
+# Sound goes on after an underrun, see vendor/README.md.
+cpal = { path = "vendor/cpal" }

@@ -1,6 +1,6 @@
 # Changed copies of other people's crates
 
-All are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2.0, licence texts inside). Every file has a licence line on top. They go when Bevy does these things itself.
+Those of Bevy are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2.0), `cpal` is version 0.17.3 from https://github.com/RustAudio/cpal (Apache-2.0). Licence texts are inside, and every file has a licence line on top. They go when Bevy does these things itself.
 
 `bevy_shader`, changed in `src/shader_cache.rs`, new `src/finished.rs` and `src/cost.rs`:
 
@@ -27,5 +27,13 @@ All are version 0.20.1 from https://github.com/bevyengine/bevy (MIT OR Apache-2.
 - the empty picture for letters of a new size is made at once and not byte by byte, which took three quarters of the time of a new page's letters;
 - small letters, and the first of the middle ones, get a picture of 256 by 256 dots and not 512;
 - its replacement font is left out, also with the feature `default_font`, and the tests that need it do not build. The game brings its own.
+
+`cpal`, changed in `src/host/alsa/mod.rs`, after https://github.com/RustAudio/cpal/pull/1122 in version 0.18.0. Bevy 0.20 needs rodio 0.22, which needs cpal 0.17. It goes when Bevy takes cpal 0.18:
+
+- an underrun that ALSA tells with `POLLERR` is mended with `prepare()`. Before, sound stayed dead and one thread wrote errors to the log without end;
+- a timeout of `poll()` is no error;
+- a lost device (`POLLHUP`, `POLLNVAL`) ends the thread with `DeviceNotAvailable`;
+- an error that stays is told once and tried again every 100 ms;
+- examples and the crates only they need are left out.
 
 Tests: `cargo test --manifest-path vendor/bevy_shader/Cargo.toml`.

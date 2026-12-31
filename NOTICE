@@ -6,4 +6,5 @@ See THIRD_PARTY.md for material from others.
 
 The program contains changed copies of the crates bevy_render, bevy_shader and
 bevy_text 0.20.1 from https://github.com/bevyengine/bevy, MIT OR Apache-2.0,
+and cpal 0.17.3 from https://github.com/RustAudio/cpal, Apache-2.0,
 see vendor/ in the source.

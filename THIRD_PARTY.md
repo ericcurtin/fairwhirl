@@ -166,7 +166,6 @@ A packed course may be made from data of OpenStreetMap contributors, which is un
 | core-graphics | 0.23.2 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
 | core-graphics-types | 0.1.3 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
 | coreaudio-rs | 0.14.2 | MIT OR Apache-2.0 | https://github.com/RustAudio/coreaudio-rs.git |
-| cpal | 0.17.3 | Apache-2.0 | https://github.com/RustAudio/cpal |
 | cpufeatures | 0.3.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast |
 | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
