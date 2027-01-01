@@ -714,7 +714,7 @@ Before every shot your caddie tries dozens in his head, in today's wind, and set
 | **Sawgrace** | 7253 | 72 | Dark pines, still water at every turn, and a green alone in the lake |
 | **Scotsdale** | 7269 | 71 | Islands of grass in the desert, cactus for a gallery, and one very loud short hole |
 | **Atlantic Athletic Club** | 7551 | 72 | Rolling lawns between high pines, a kind first nine, and lakes at the end that are not |
-| **Bethpaige Black** | 7455 | 71 | A steep walk through dark woods, high bunkers, and greens that sit above you all day |
+| **Sethpaige Black** | 7455 | 71 | A steep walk through dark woods, high bunkers, and greens that sit above you all day |
 | **Crans-sur-Serre** | 6797 | 71 | Thin air, larch and spruce, small sloping greens, and white peaks behind every flag |
 | **Kapaloa, Plantations** | 7466 | 73 | Giant fairways that fall to the sea, deep green gulches, and a wind that never sleeps |
 | **San Antonia** | 7434 | 72 | Narrow lanes through low oaks and white stone, and deep ragged bunkers |

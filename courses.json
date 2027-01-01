@@ -161,19 +161,19 @@
       "version": 1
     },
     {
-      "bytes": 41663465,
+      "bytes": 41663469,
       "format": 2,
       "holes": 18,
-      "id": "bethpaige-black",
+      "id": "sethpaige-black",
       "long": 6845.0,
-      "name": "Bethpaige Black",
+      "name": "Sethpaige Black",
       "par": 71,
       "phone": {
-        "bytes": 27931089,
-        "sha256": "b08bd10c04326fb5aa1d97c853a9d271eeac25a55b88a2f732ac9a7d5ce1ebdb"
+        "bytes": 27931093,
+        "sha256": "a05acacf5c01c3b0c18c9131e3e0940f4c51842101b27d5e0772d9ec1e7d6545"
       },
       "place": "A steep public walk through dark woods",
-      "sha256": "3a4415c8ee29cb4e6f1fff9cdb8626961afbe4cfde3603bd7bfdc607194a1470",
+      "sha256": "40b7bbd01d1f50f8a4d9afcddec4b6818af4dcd85624351730fab8bb949df7b4",
       "version": 1
     },
     {
@@ -225,5 +225,5 @@
       "version": 1
     }
   ],
-  "number": 5
+  "number": 6
 }
