@@ -14,7 +14,7 @@ use crate::{
     room::{Body, Room},
     world::{
         Loaded, Order, Ready, Soon,
-        kit::{Kit, Person},
+        kit::{Kit, Person, guests},
     },
 };
 use bevy::{
@@ -132,7 +132,7 @@ fn scene(
     let z = if style == SwingStyle::Clockwork { -0.75 } else { 0.0 };
     let at = Transform::from_xyz(x, y - DEEP, z).with_rotation(Quat::from_rotation_y(-x * 0.16 + 0.12));
     let actor = Actor::new(Who::Model, &id, style);
-    let e = commands.spawn((actor, Arriving::default(), WorldAssetRoot(model), at, Visibility::Hidden, ChildOf(l.root))).id();
+    let e = commands.spawn((actor, Arriving::default(), model, at, Visibility::Hidden, ChildOf(l.root))).id();
     *shown = Some((l.root, worn, s, e, x));
 }
 
@@ -205,16 +205,22 @@ pub fn shown(s: Screen, (_, far): (f32, f32), ground: f32, t: f32) -> View {
     View { eye, look: Vec3::new(0.0, ground + low, 0.0), fov: 0.66 }
 }
 
+/// Who is fetched while `shown` of `all` golfers is looked at: the next and the one before, then those further away.
+/// Never so many that they push each other out.
+fn near(shown: usize, all: usize) -> impl Iterator<Item = usize> {
+    (1..=all).map(move |i| if i % 2 == 0 { shown + i / 2 } else { shown + all - i / 2 } % all).take(guests() - 2)
+}
+
 /// Where somebody can be chosen the others are fetched too, one after the other, so that they are there at once.
 fn soon(
     screen: Res<State<Screen>>,
-    (book, me, kit): (Res<Book>, Res<Profile>, Res<Kit>),
+    (book, me, desk, kit): (Res<Book>, Res<Profile>, Res<Desk>, Res<Kit>),
     (gltfs, server): (Res<Assets<Gltf>>, Res<AssetServer>),
     coming: Query<(), With<Arriving>>,
 ) {
     if matches!(screen.get(), Screen::Golfers | Screen::Name) && coming.is_empty() {
         let here = |g: &fairwhirl_content::Golfer| !matches!(kit.person(&server, &gltfs, me.settings.worn(g)), Person::Coming);
-        _ = book.golfers.iter().all(here);
+        _ = near(desk.golfer, book.golfers.len()).all(|i| here(&book.golfers[i]));
     }
 }
 
@@ -260,13 +266,7 @@ fn portraits(
         };
         let size = 256;
         let img = images.add(Image::new_target_texture(size, size, TextureFormat::Rgba8UnormSrgb, None));
-        commands.spawn((
-            Booth,
-            Actor::new(Who::Model, id, *style),
-            WorldAssetRoot(model),
-            Transform::from_xyz(0.0, up, 0.0),
-            Visibility::Hidden,
-        ));
+        commands.spawn((Booth, Actor::new(Who::Model, id, *style), model, Transform::from_xyz(0.0, up, 0.0), Visibility::Hidden));
         commands.spawn((
             Booth,
             Camera3d::default(),
@@ -299,5 +299,24 @@ fn portraits(
             g.faces.insert(id, img);
         }
         *done = (done.0 + 1, 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_others_come_from_near_to_far_and_leave_room() {
+        assert_eq!(near(0, 10).take(5).collect::<Vec<_>>(), [0, 1, 9, 2, 8]);
+        for all in 1..40 {
+            for shown in 0..all {
+                let mut who: Vec<_> = near(shown, all).collect();
+                assert!(who[0] == shown && who.len() == all.min(guests() - 2));
+                who.sort();
+                who.dedup();
+                assert!(who.len() == all.min(guests() - 2) && who.iter().all(|i| *i < all));
+            }
+        }
     }
 }

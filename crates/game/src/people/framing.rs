@@ -447,17 +447,28 @@ fn everybody_is_whole_in_the_picture_or_not_in_it() {
 
 /// Everything somebody on show in the menus reaches with body, hair and club once they have come, from the front.
 fn on_show(g: &Golfer, model: &str) -> Option<Vec<Vec3>> {
+    use crate::ui::stage::SHOW;
     let m = self::model(model)?;
     let k = m.skel.size;
-    let long = Stance::new(g.favourite, &g.putter, k, g.style).address().long;
+    let long = Stance::new(g.favourite, &g.putter, k, g.style).make.len / k;
     let after = super::show::entrance(g.style).long;
-    let mut all = vec![];
+    let (mut all, mut club) = (vec![], vec![]);
     for i in 0..36 {
         let (pose, _) = super::show::on_show(g.style, after + i as f32 * 0.35, false);
         all.extend(person(&m, &pose));
         let turn = Quat::from_rotation_y(pose.root_yaw.to_radians());
-        let tip = pose.grip + pose.shaft.normalize_or_zero() * long;
-        all.extend([pose.grip, tip].map(|p| (pose.root + turn * p) * k));
+        let way = pose.shaft.normalize_or(Vec3::NEG_Y) * long;
+        // A club that stands on the ground says where its head is.
+        let grip = pose.grip.lerp(pose.grip.with_y(0.02) - way, pose.stands.clamp(0.0, 1.0));
+        club.push((pose.root + turn * (grip + way)) * k);
+    }
+    // A club may be held up high, and swing past behind the page, but not rest there. Nearer things look larger.
+    let near = |p: &Vec3| (p - Vec3::Y) * 2.9 / (2.9 - p.z) + Vec3::Y;
+    let out = |p: &Vec3| near(p).x > 0.90 || near(p).x < -0.75;
+    for part in club.chunk_by(|a, b| out(a) == out(b)) {
+        if !out(&part[0]) || part.len() > 3 {
+            all.extend(part.iter().filter(|p| p.y.max(near(p).y) < SHOW.high));
+        }
     }
     Some(hull(&all))
 }

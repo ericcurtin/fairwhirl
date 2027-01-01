@@ -101,6 +101,7 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
             v.push((Fan("fan_01", Polite), -7.2, -2.2));
         }
         SwingStyle::Whirl | SwingStyle::Flourish => return super::style_d::layout(g.style),
+        SwingStyle::Prowl | SwingStyle::Spring => return super::style_e::layout(g.style, hole),
         SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe => {}
     }
     v
@@ -571,6 +572,7 @@ pub fn stay(golfer: &Golfer, g: &Game, round: &Round, less: bool, left: bool) ->
         (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Pleased | Feeling::Furious) => 3.0,
         (SwingStyle::Punch | SwingStyle::Clockwork, f) => super::style_b::stay_b(golfer.style, f),
         (SwingStyle::Whirl | SwingStyle::Flourish, f) => super::style_d::stay(f),
+        (SwingStyle::Prowl | SwingStyle::Spring, f) => super::style_e::stay(golfer.style, f),
         (style, f) => super::style_c::stay(style, f),
     }
 }
@@ -699,6 +701,10 @@ pub fn before(
         SwingStyle::Elegant if g.club != Club::Putter && first && u < 2.1 => Some((show::hair_flick(u), None)),
         SwingStyle::Punch | SwingStyle::Clockwork => super::style_b::before_b(style, g.club, u, first, lie).map(|p| (p, None)),
         SwingStyle::Whirl | SwingStyle::Flourish => super::style_d::before(style, g, first, p).map(|p| (p, None)),
+        SwingStyle::Prowl | SwingStyle::Spring => {
+            let play = g.play(round.turn);
+            super::style_e::before(style, g, play.finished.is_none() && play.to_pin() > 1.2, first, p).map(|p| (p, None))
+        }
         SwingStyle::Flow if g.club == Club::Putter => {
             let k = smooth(u / 0.45) * smooth((2.6 - u) / 0.5);
             (k > 0.0 && g.play(round.turn).finished.is_none() && g.play(round.turn).to_pin() > 1.2)

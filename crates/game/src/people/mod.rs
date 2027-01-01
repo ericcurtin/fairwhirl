@@ -37,6 +37,7 @@ mod stances;
 mod style_b;
 mod style_c;
 mod style_d;
+mod style_e;
 #[cfg(test)]
 mod teeth;
 pub mod watch;
@@ -49,7 +50,7 @@ use crate::{
     quality::Quality,
     world::{
         Loaded,
-        kit::{Kit, Person},
+        kit::{Body, Kit, Person},
         sites::Yard,
     },
 };
@@ -70,7 +71,7 @@ use fairwhirl_content::golfers::SwingStyle;
 use fairwhirl_core::{BallEvent, Club, Ground, Surface, bests::Size, round::Outcome};
 use moves::{Habit, Make, PHONE, Stance, THROW, Watch};
 use rig::{FACE, Pose, Skeleton, Solved};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 pub struct PeoplePlugin;
 
@@ -321,7 +322,7 @@ struct Guest {
     who: Who,
     id: String,
     style: SwingStyle,
-    scene: Handle<WorldAsset>,
+    body: Body,
     at: Transform,
     habit: Habit,
 }
@@ -348,7 +349,7 @@ fn cast(
             let Some(g) = guests.pop_front() else { break };
             // Behind the loading picture players are drawn too, so their shaders are ready.
             let actor = Actor::new(g.who, &g.id, g.style).with(g.habit);
-            let e = commands.spawn((actor, WorldAssetRoot(g.scene), g.at, Visibility::default(), ChildOf(l.root))).id();
+            let e = commands.spawn((actor, g.body, g.at, Visibility::default(), ChildOf(l.root))).id();
             // The slap shot keeps his own bag at hand, to kick.
             if g.who == Who::Caddie
                 && g.id != "moss_v3"
@@ -367,12 +368,13 @@ fn cast(
     }
     *crew = Crew::default();
     guests.clear();
-    let scene = |id: &str| kit.person(&server, &gltfs, id);
+    let body = |id: &str| kit.person(&server, &gltfs, id);
     // Nobody comes before all are here.
     if playing && let Some(round) = &round {
         let all = round.players.iter().map(|p| book.golfer(&p.golfer));
-        let names = all.flat_map(|g| [profile.settings.worn(g), g.caddie.as_str()]);
-        if names.map(scene).filter(|p| matches!(p, Person::Coming)).count() > 0 {
+        let names: BTreeSet<_> = all.flat_map(|g| [profile.settings.worn(g), g.caddie.as_str()]).collect();
+        kit.seat(names.len());
+        if names.into_iter().map(body).filter(|p| matches!(p, Person::Coming)).count() > 0 {
             return;
         }
     }
@@ -384,8 +386,8 @@ fn cast(
         }
     }
     let mut put = |who: Who, id: &str, model: &str, style: SwingStyle, at: Transform, habit: Habit| {
-        if let Some(scene) = scene(model).here() {
-            guests.push_back(Guest { who, id: id.to_string(), style, scene, at, habit });
+        if let Some(body) = body(model).here() {
+            guests.push_back(Guest { who, id: id.to_string(), style, body, at, habit });
         }
     };
     if playing && let Some(round) = &round {
@@ -1434,7 +1436,7 @@ fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool) -> Pose 
 
 /// Pose and how fast to reach it.
 fn swing_pose(st: &Stance, style: SwingStyle, m: Motion, t: f32) -> (Pose, f32) {
-    if let Some(p) = style_d::swing(st, m, t) {
+    if let Some(p) = style_d::swing(st, m, t).or_else(|| style_e::swing(st, m, t)) {
         return p;
     }
     match m {

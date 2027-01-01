@@ -9,7 +9,10 @@ use bevy::{
     platform::collections::HashMap,
     prelude::*,
 };
-use std::sync::Mutex;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicUsize, Ordering::Relaxed},
+};
 
 /// Loaded models by name, such as `plants/pine_a`.
 #[derive(Resource, Default)]
@@ -17,6 +20,8 @@ pub struct Kit {
     pub models: HashMap<String, Handle<Gltf>>,
     /// Golfers and caddies come when they are asked for. The last ones stay.
     guests: Mutex<Vec<(String, Handle<Gltf>)>>,
+    /// How many of them a round needs at once.
+    seats: AtomicUsize,
     /// Whether a phone shows whole models and not those with fewer faces.
     full: bool,
     /// Whether there is no memory left to have both for a moment.
@@ -31,19 +36,27 @@ fn file(name: &str, full: bool) -> String {
 }
 
 /// Two outfits for each of four players, and their caddies.
-fn guests() -> usize {
+pub fn guests() -> usize {
     if crate::bundle::lean() { 8 } else { 12 }
 }
 
+/// What somebody is built from. Whoever stands somewhere keeps the whole model: if it were let go and read once more,
+/// the engine would build the body anew, with bones that nobody moves.
+#[derive(Bundle, Clone)]
+pub struct Body(WorldAssetRoot, Whole);
+
+#[derive(Component, Clone)]
+struct Whole(#[expect(dead_code, reason = "it is only held")] Handle<Gltf>);
+
 /// Whether a person can be shown.
 pub enum Person {
-    Here(Handle<WorldAsset>),
+    Here(Body),
     Coming,
     Unknown,
 }
 
 impl Person {
-    pub fn here(self) -> Option<Handle<WorldAsset>> {
+    pub fn here(self) -> Option<Body> {
         if let Self::Here(h) = self { Some(h) } else { None }
     }
 }
@@ -72,14 +85,21 @@ impl Kit {
             let guest = known.unwrap_or_else(|| (name.clone(), server.load(file(&name, self.full))));
             let h = guest.1.clone();
             g.insert(0, guest);
-            g.truncate(guests());
+            g.truncate(guests().max(self.seats.load(Relaxed)));
             h
         });
         match server.recursive_dependency_load_state(&model) {
-            s if s.is_loaded() => gltfs.get(&model).and_then(|g| g.default_scene.clone()).map_or(Person::Unknown, Person::Here),
+            s if s.is_loaded() => match gltfs.get(&model).and_then(|g| g.default_scene.clone()) {
+                Some(scene) => Person::Here(Body(WorldAssetRoot(scene), Whole(model))),
+                None => Person::Unknown,
+            },
             s if s.is_failed() => Person::Unknown,
             _ => Person::Coming,
         }
+    }
+    /// Makes room for everybody in a round. With too little they would push each other out and never all be here.
+    pub fn seat(&self, many: usize) {
+        self.seats.store(many, Relaxed);
     }
     fn wants(q: &Quality) -> bool {
         crate::bundle::phone() && q.tier >= Tier::Medium

@@ -12,7 +12,7 @@ use super::{
     moves::{self, Stance, THROW, Watch},
     pals,
     rig::{Limb, Pose, Skeleton, Solved},
-    score, show, style_b, style_c, style_d, swing_pose,
+    score, show, style_b, style_c, style_d, style_e, swing_pose,
 };
 use crate::play::{Feeling, Motion, SLAP};
 use bevy::prelude::*;
@@ -226,6 +226,10 @@ pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
             one("overture", 2.22, &|t| (style_d::overture(t, swing_pose(st, st.style, Motion::Address, t).0), 14.0))
         }
         SwingStyle::Axe => one("rub", 1.7, &|t| (style_c::rub(t), 14.0)),
+        SwingStyle::Prowl | SwingStyle::Spring => {
+            let (name, long, f) = style_e::calls(st.style);
+            one(name, long, &|t| (f(t), 14.0));
+        }
         SwingStyle::Flow => {}
     }
     all

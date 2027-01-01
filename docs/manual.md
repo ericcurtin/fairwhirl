@@ -17,7 +17,7 @@ The sun is up over Porto Velara. The harbour is full of sails, somebody is cutti
 
 Anyone can hit the ball. Hitting it where you want, with the sea on one side and the wind on the other, is what the next eighteen holes are for.
 
-One course to start with and more to fetch, eight golfers, two caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
+One course to start with and more to fetch, ten golfers, three caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
 
 ## Getting started
 
@@ -341,6 +341,23 @@ How far a new golfer carries each club with a full, clean swing, in yards, on le
 | Sand wedge | 82 | 75 | 99 | 76 |
 | Lob wedge | 66 | 60 | 80 | 61 |
 
+| Club | Liger Goods | Cory Gilroy |
+| --- | --- | --- |
+| Driver | 265 | 286 |
+| 3 wood | 241 | 261 |
+| 5 wood | 226 | 244 |
+| 4 hybrid | 215 | 233 |
+| 4 iron | 197 | 214 |
+| 5 iron | 186 | 202 |
+| 6 iron | 174 | 189 |
+| 7 iron | 160 | 173 |
+| 8 iron | 150 | 163 |
+| 9 iron | 140 | 151 |
+| Pitching wedge | 127 | 138 |
+| Gap wedge | 113 | 122 |
+| Sand wedge | 97 | 106 |
+| Lob wedge | 79 | 86 |
+
 Then the ball rolls: a driver up to 30 yards, a wedge hardly at all. What your own clubs do stands under [Your clubs](#your-clubs).
 
 - **Woods** go far and run. The driver belongs on the tee; from the grass it loses distance.
@@ -575,7 +592,7 @@ On the course page, **Against nobody** changes to one of the other golfers. You 
 
 The **Seven Lanterns Cup** on the first page goes over three days. Three days of nine holes: the front nine, the back nine and the front nine again, stroke by stroke. Play a day whenever you like, also years later. The game keeps the board.
 
-- **The field:** 24 on the board: you, the other golfers of the game, and 16 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
+- **The field:** 24 on the board: you, the other golfers of the game, and 14 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
 - **After two days** the first twelve go on, with everybody level with the last of them. If you go home, the cup is over for you, but **Finish for your card** lets you play the last nine holes all the same.
 - **The last day:** if one of the other golfers stands next to you on the board, they play beside you, as in [a match](#a-match). Only the board hears of their shots.
 - **Level at the end?** A play-off, one hole at a time on the ninth. Whoever needs more strokes than the best is out.
@@ -597,6 +614,8 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 | Xiulan Fei | 5 to 22 | 85 to 97 | 75 to 95 | 60 to 80 | 80 to 100 |
 | Marisol Quintanar | 48 to 65 | 42 to 79 | 35 to 62 | 70 to 95 | 40 to 78 |
 | Ignatius Vell | 8 to 25 | 60 to 86 | 80 to 97 | 88 to 100 | 55 to 85 |
+| Liger Goods | 45 to 62 | 52 to 84 | 72 to 93 | 90 to 100 | 80 to 100 |
+| Cory Gilroy | 62 to 80 | 62 to 90 | 42 to 74 | 55 to 84 | 30 to 74 |
 
 **Power** is distance. **Accuracy** keeps a slightly bad swing slightly bad. **Spin** strengthens Curve and height. **Recovery** helps from bad lies. **Putting** steadies the putter.
 
@@ -640,7 +659,7 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 
 **Marisol Quintanar, The Main Event.** Three hundred nights a year she flew off the top rope as La Centella. Now she wrestles golf holes, turns once all the way round with every full shot, and calls it off herself. Laguna Hall, where she won her belt, needs a new roof, and she means to buy it.
 
-- Good at distance: only Crappy hits it further. Where it goes is part of the show.
+- Good at distance. Where it goes is part of the show.
 - Take her if you like it long and loud and do not mind looking for the ball.
 - Favourite: 3 wood. Caddie: Bruno Testa.
 
@@ -650,13 +669,27 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 - Take him if you like the odd shot better than the straight one.
 - Favourite: lob wedge. Caddie: Bruno Testa.
 
+**Liger Goods, The Last Round.** In his forties, and for fifteen years of those the others played for second place. He says about nine words a round and keeps score at everything, breakfast included. The papers say he has won his last one. He has cut out every word and put it in his bag, under the balls.
+
+- Good at long irons, bad lies and the putt that has to go in. His driver has a will of its own.
+- Take him if you would rather win ugly than lose politely.
+- Favourite: 4 iron. Caddie: Bruno Testa.
+
+**Cory Gilroy, The Big Draw.** In his thirties, from a town where it rains sideways, so he learned to chip indoors, through the kitchen window and into a fish crate. He makes five birdies in a row, tells you how it felt, and puts the next one in the pond while he is still telling you. He has won everything but the Copper Kettle.
+
+- Good at distance, and long and straight at once on a good day. Not so good close to the hole, where he thinks about it.
+- Take him if you like the driver and can forgive a putter.
+- Favourite: driver. Caddie: Wilf Tansy.
+
+The two of them have been rivals for years. Play one [against](#a-match) the other, and they will have something to say about it.
+
 Crappy and Saige have three outfits each, all the others two. Clothes change nothing but the mood.
 
 ## The caddies
 
 Before every shot your caddie tries dozens in his head, in today's wind, and sets the club, the line and the power he likes best. That is usually the safe way. For real balls he goes by [your clubs](#your-clubs). If you have changed things and want his idea back, press **Caddie**.
 
-**Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself.
+**Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself. **Wilf Tansy:** Cory's. Knows a safe way to play every hole, and is told how lovely that sounds.
 
 ## The courses
 

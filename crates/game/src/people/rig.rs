@@ -105,6 +105,8 @@ pub struct Pose {
     pub taut: f32,
     /// 1 rolls the club with the lead forearm, so that the back of that wrist stays flat.
     pub flat: f32,
+    /// How far above his feet the ground at the club is, in the face of a bunker.
+    pub bank: f32,
     /// 1 keeps the shoulders as broad as at rest with both hands on a club.
     pub broad: f32,
     /// 1 lets the club turn in the fingers like a baton.
@@ -161,6 +163,7 @@ impl Pose {
         self.left += o.left * w;
         self.taut += o.taut * w;
         self.flat += o.flat * w;
+        self.bank += o.bank * w;
         self.broad += o.broad * w;
         self.baton += o.baton * w;
         self.stands += o.stands * w;
@@ -320,6 +323,7 @@ impl Pose {
             left: 1.0 - self.left,
             taut: self.taut,
             flat: self.flat,
+            bank: self.bank,
             broad: self.broad,
             baton: self.baton,
             stands: self.stands,
@@ -1240,7 +1244,7 @@ impl Skeleton {
                 && pose.over <= 0.0
                 && let (Some(hold), Some(hands), true) = (holds[lead], &self.hands, locked(lead))
             {
-                let head = (grip + shaft * 0.95).y;
+                let head = (grip + shaft * 0.95).y - pose.bank * k;
                 let free = ((head - 0.12) / 0.60).clamp(0.0, 1.0) * (1.0 - pose.baton.clamp(0.0, 1.0));
                 let wrist = grip + club * hold.wrist;
                 let elbow = self.arm_to(lead, shoulder[lead], wrist, chest, &pose.hands[lead], tied).0;

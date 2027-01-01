@@ -5,7 +5,7 @@
 use super::{
     girth::Girth,
     rig::{Foot, Hand, Pose, Skeleton, Solved, play},
-    show, stances, style_b, style_c, style_d,
+    show, stances, style_b, style_c, style_d, style_e,
 };
 use crate::play::Feeling;
 use bevy::prelude::*;
@@ -411,6 +411,7 @@ impl Stance {
             p.hands[1].lock = 1.0;
             p.putt = f32::from(putt);
             p.swing = 1.0;
+            p.bank = self.steep().max(0.0);
             if self.stick() {
                 p.spread = if putt { 0.0 } else { 0.04 };
             }
@@ -689,6 +690,10 @@ impl Stance {
         let easy = hold_club().with(|q| {
             q.root_yaw = 60.0;
             q.look = v(0.5, 0.12, 0.85);
+            // Uphill his leg comes near the club.
+            if self.style == SwingStyle::Spring {
+                q.grip.x += 0.09;
+            }
         });
         let (end, settle, stay) = if self.style == SwingStyle::Elegant {
             // High hands, chest to the target, perfectly still, and a smile.
@@ -702,6 +707,30 @@ impl Stance {
             (end.with(pose), end.with(pose).with(|p| p.look = v(0.86, 0.10, 0.5)), 3.4)
         } else {
             (end, settle, 2.3)
+        };
+        let spring = self.style == SwingStyle::Spring;
+        let (end, settle) = if spring {
+            // A short finish leaves the arms lower and needs less of it.
+            (
+                end.mix(
+                    &style_b::eased(
+                        end,
+                        [0.199, 0.005, -0.079, 0.143, 0.104, -0.171, 0.308, -0.179, 0.825, -0.311, -0.984, 0.899],
+                        [-0.001, -0.018, -0.002, -0.044, -0.024, -0.073, 0.027, 0.030, 0.003, 0.166, -0.169, -0.043, 0.036],
+                    ),
+                    part(1.0),
+                ),
+                settle.mix(
+                    &style_b::eased(
+                        settle,
+                        [0.199, 0.005, -0.079, 0.143, 0.104, -0.171, 0.308, -0.179, 0.825, -0.311, -0.984, 0.899],
+                        [-0.001, -0.018, -0.002, -0.044, -0.024, -0.073, 0.027, 0.030, 0.003, 0.166, -0.169, -0.043, 0.036],
+                    ),
+                    part(1.0),
+                ),
+            )
+        } else {
+            (end, settle)
         };
         let flow = self.style == SwingStyle::Flow;
         let (end, settle) = if flow {
@@ -744,6 +773,17 @@ impl Stance {
                 }),
                 [0.0, 0.0, 0.0, 0.001, 0.002, 0.0, 0.001, -0.001, -0.004, 0.0, -0.001, 0.001],
                 [0.0, 0.0, 0.0, -0.001, -0.001, 0.0, -0.001, 0.0, 0.002, 0.071, 0.047, -0.041, -0.057],
+            );
+            return play(&[(0.0, settle), (0.5, front), (1.0, easy), (9.0, easy)], t - stay);
+        }
+        if spring && t > stay {
+            let front = style_b::eased(
+                easy.with(|q| {
+                    q.grip = v(0.30, 1.30, 0.34);
+                    q.shaft = v(0.55, 0.60, 0.50).normalize();
+                }),
+                [-0.021, -0.012, 0.015, -0.095, 0.107, -0.327, -0.348, -1.218, 0.262, -0.216, -0.594, 0.409],
+                [0.028, -0.011, 0.007, -0.013, 0.083, -0.026, 0.035, -0.040, -0.002, -0.334, -0.446, -0.416, -0.009],
             );
             return play(&[(0.0, settle), (0.5, front), (1.0, easy), (9.0, easy)], t - stay);
         }
@@ -1110,6 +1150,7 @@ pub fn wait(style: SwingStyle, t: f32) -> Pose {
         }
         SwingStyle::Punch | SwingStyle::Clockwork => p = style_b::wait_b(style, t),
         SwingStyle::Whirl | SwingStyle::Flourish => return style_d::wait(style, t),
+        SwingStyle::Prowl | SwingStyle::Spring => return style_e::wait(style, t),
         SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe => {}
     }
     manner(style, &mut p);
@@ -1159,6 +1200,7 @@ pub fn portrait(style: SwingStyle) -> [f32; 11] {
         SwingStyle::SlapShot => face(&[(SMIRK, 1.0), (SMILE, 0.6), (BROWS, 0.35)]),
         SwingStyle::Punch | SwingStyle::Clockwork => style_b::portrait_b(style),
         SwingStyle::Whirl | SwingStyle::Flourish => style_d::portrait(style),
+        SwingStyle::Prowl | SwingStyle::Spring => style_e::portrait(style),
         _ => style_c::portrait(style).unwrap_or(face(&[(SMILE, 0.7)])),
     }
 }
@@ -1189,6 +1231,7 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
         (SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe, Feeling::Record) => show::eureka(t),
         (SwingStyle::Punch | SwingStyle::Clockwork, _) => style_b::feel_b(style, f, t),
         (SwingStyle::Whirl | SwingStyle::Flourish, _) => style_d::feel(style, f, t, n),
+        (SwingStyle::Prowl | SwingStyle::Spring, _) => style_e::feel(style, f, t),
         (_, Feeling::Thrilled) => jump(t),
         (_, Feeling::Pleased) => pump(t),
         (_, Feeling::Cross) => shake_head(t),

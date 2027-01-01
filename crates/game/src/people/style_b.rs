@@ -294,7 +294,7 @@ pub fn carriage(style: SwingStyle, p: &mut Pose) {
 
 /// Moves made for all, for somebody with wide hips and for somebody tall.
 pub fn greets(style: SwingStyle, p: &mut Pose) {
-    if !matches!(style, SwingStyle::Punch | SwingStyle::Clockwork) {
+    if !matches!(style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Spring) {
         return;
     }
     let h = &mut p.hands[1];

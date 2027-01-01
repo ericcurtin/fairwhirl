@@ -113,7 +113,7 @@ pub fn take(
         img.texture_descriptor.usage |= TextureUsages::COPY_SRC;
         let img = images.add(img);
         let at = Transform::from_xyz(0.0, UP, 0.0).with_rotation(stands);
-        commands.spawn((Prop, Actor::new(Who::Model, &id, style), WorldAssetRoot(model), at, Visibility::Hidden));
+        commands.spawn((Prop, Actor::new(Who::Model, &id, style), model, at, Visibility::Hidden));
         let fov = 2.0 * (SEEN * 0.5 / FAR).atan();
         commands.spawn((
             Prop,

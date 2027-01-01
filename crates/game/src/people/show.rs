@@ -4,7 +4,7 @@
 use super::{
     moves::*,
     rig::{Foot, Hand, Pose, play},
-    style_c, style_d,
+    style_c, style_d, style_e,
 };
 use crate::play::Feeling;
 use bevy::prelude::*;
@@ -508,6 +508,8 @@ pub fn entrance(style: SwingStyle) -> Entrance {
         SwingStyle::Clockwork => Entrance { long: super::style_b::ENTER, pose: super::style_b::strike },
         SwingStyle::Whirl => Entrance { long: style_d::ENTRANCE, pose: style_d::drop_in },
         SwingStyle::Flourish => Entrance { long: style_d::ENTRANCE, pose: style_d::appear },
+        SwingStyle::Prowl => style_e::STALK,
+        SwingStyle::Spring => style_e::SKIP,
         SwingStyle::Flow => Entrance { long: 2.35, pose: style_c::whirl },
         SwingStyle::Axe => Entrance { long: 2.1, pose: style_c::chop },
     }
@@ -530,6 +532,7 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
         SwingStyle::SlapShot => loiter(t),
         SwingStyle::Punch | SwingStyle::Clockwork => super::style_b::idle_b(style, t).0,
         SwingStyle::Whirl | SwingStyle::Flourish => style_d::show(style, t),
+        SwingStyle::Prowl | SwingStyle::Spring => style_e::show(style, t),
         SwingStyle::Smooth => match t.rem_euclid(9.6) {
             u if u < 2.0 => on_toes(u, 1.0),
             u if u < 4.2 => feel(style, Feeling::Pleased, u - 2.0, 0),
@@ -540,8 +543,30 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
         },
         SwingStyle::Flow | SwingStyle::Axe => super::style_c::stroll(style, t).unwrap_or_else(|| wait(style, t)),
     };
+    if matches!(style, SwingStyle::Flourish | SwingStyle::Prowl | SwingStyle::Spring) {
+        beside_page(&mut p);
+    }
     p.face[SMILE] = p.face[SMILE].max(if style == SwingStyle::SlapShot { 0.0 } else { 0.45 });
     p
+}
+
+/// Turns a club that would reach behind the page towards the one who looks.
+fn beside_page(p: &mut Pose) {
+    const LONG: f32 = 1.16;
+    let turn = Quat::from_rotation_y(p.root_yaw.to_radians());
+    let way = turn * p.shaft.normalize_or(Vec3::NEG_Y);
+    let hand = p.root + turn * p.grip;
+    // The nearer its head comes, the less there is beside the page.
+    let page = 0.87 - 0.30 * (hand.z + LONG * (1.0 - way.y * way.y).max(0.0).sqrt());
+    let most = (page - hand.x) / LONG;
+    if way.x <= most || p.stands > 0.0 {
+        return;
+    }
+    let flat = way.xz().length();
+    let x = most.clamp(-flat, flat);
+    let bent = v(x, way.y, (flat * flat - x * x).max(0.0).sqrt());
+    let by = turn.inverse() * Quat::from_rotation_arc(way, bent) * turn;
+    (p.shaft, p.club_face) = (by * p.shaft, by * p.club_face);
 }
 
 /// Cannot wait to play: rocks from foot to foot, the free hand on the hip or swinging along.

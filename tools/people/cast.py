@@ -931,3 +931,4 @@ def bruno_v3(kind="bruno"):
 from cast_b import odalys_v2, odalys_v2_b, pim_v3, pim_v3_b
 from cast_c import xiulan_v2, xiulan_v2_b
 from cast_d import ignatius_v2, ignatius_v2_b, marisol_v2, marisol_v2_b
+from cast_e import cory_v2, cory_v2_b, liger_v2, liger_v2_b

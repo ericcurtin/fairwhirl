@@ -23,6 +23,10 @@ pub enum SwingStyle {
     Flow,
     /// Straight up, straight down.
     Axe,
+    /// Low and tight, then up through the ball.
+    Prowl,
+    /// Winds right up and lets go.
+    Spring,
 }
 
 /// Lines a golfer says, by moment. One is picked by chance.
@@ -175,11 +179,12 @@ impl Golfer {
     }
 }
 
-pub const GOLFERS: [&str; 4] = [
+pub const GOLFERS: [&str; 5] = [
     include_str!("../data/golfers.ron"),
     include_str!("../data/golfers_b.ron"),
     include_str!("../data/golfers_c.ron"),
     include_str!("../data/golfers_d.ron"),
+    include_str!("../data/golfers_e.ron"),
 ];
 
 /// Everybody. The text is checked by tests, so this cannot fail in a release.
