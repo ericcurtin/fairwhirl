@@ -751,6 +751,7 @@ Before every shot your caddie tries dozens in his head, in today's wind, and set
 | **Mission Mills** | 7251 | 72 | Level lawns, tall palms and still ponds, with the brown mountains looking on |
 | **Kennemere** | 6803 | 72 | Valleys of moss and thin grass between hills of white sand, crooked pines, and a sea you hear but never see |
 | **Broeira No. 1** | 6576 | 72 | Narrow lanes through a tall old wood of umbrella pines, small greens, and needles underfoot |
+| **Broeira No. 2** | 6935 | 72 | Broad lawns between oaks and white houses, five lakes, and a tee with water on three sides |
 
 Before each hole your caddie has a tip, on every course.
 

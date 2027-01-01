@@ -38,6 +38,9 @@ plants/bougainvillea_a.glb
 plants/bougainvillea_b.glb
 plants/bush_a.glb
 plants/bush_b.glb
+plants/cypress_a.glb
+plants/cypress_b.glb
+plants/cypress_c.glb
 plants/datepalm_a.glb
 plants/datepalm_b.glb
 plants/datepalm_c.glb
@@ -63,6 +66,7 @@ plants/reeds_a.glb
 plants/reeds_b.glb
 plants/tex/bougainvillea_leaves.png
 plants/tex/bush_leaves.png
+plants/tex/cypress_leaves.png
 plants/tex/fanpalm_bark_c.jpg
 plants/tex/fanpalm_bark_n.jpg
 plants/tex/fanpalm_leaves.png
