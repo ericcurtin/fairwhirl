@@ -457,7 +457,7 @@ fn part(n: usize, p: &mut Kids, t: &Theme, round: &Round) {
 /// All that may stand in a line.
 const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?%+-/'()\u{b7}\u{b0}\u{2019}";
 /// The same for the largest ones, which only `pop` and the length of a shot use.
-const LARGE: &str = "Perfct!GasikodplInthewbuOFM 0123456789ydm.WRL-SNg";
+const LARGE: &str = "Perfct!GasikodplInthewbuOFM 0123456789ydm.WRL-SNgABCDEHJKQTUVYZ?'";
 
 /// Those letters in portions for one picture each. The larger a letter, the longer it takes.
 fn portions(font: &TextFont) -> Vec<String> {
@@ -3147,7 +3147,7 @@ fn pop(
     time: Res<Time>,
     t: Res<Theme>,
     (monitor, round, me): (Res<Monitor>, Option<Res<Round>>, Res<Profile>),
-    mut word: ResMut<Word>,
+    (mut word, wow): (ResMut<Word>, Option<Res<crate::wow::Wow>>),
 ) {
     let (bare, real) = round.as_ref().map_or((false, false), |r| (r.bare(), r.real()));
     for m in moments.read() {
@@ -3176,9 +3176,14 @@ fn pop(
         *p = Pop { text: s, ink, age: 0.0 };
     }
     p.age += time.delta_secs();
+    // A comic word says it better.
+    let comic = wow.is_some_and(|w| w.speaks());
+    if comic {
+        p.text.clear();
+    }
     let Ok((kids, mut tr)) = root.single_mut() else { return };
     let on = p.age < 1.5 && !p.text.is_empty();
-    word.0 = on;
+    word.0 = on || comic;
     for k in kids {
         if let Ok((mut w, mut c)) = words.get_mut(*k) {
             let want = if on { p.text.as_str() } else { "" };

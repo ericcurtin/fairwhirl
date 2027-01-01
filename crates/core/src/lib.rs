@@ -31,6 +31,7 @@ pub mod shots;
 pub mod swing;
 pub mod tips;
 pub mod units;
+pub mod wow;
 
 pub use club::Club;
 pub use flight::{Air, Ball, BallEvent, Phase, STEP, Sim};

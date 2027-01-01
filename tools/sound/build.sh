@@ -10,4 +10,5 @@ cd "$(dirname "$0")"; SRC=${1:-/fw/assets-src/sound}; OUT=${2:-/fw/assets-bundle
   for z in *.zip; do [ -d "${z%.zip}" ] || python3 -m zipfile -e "$z" "${z%.zip}"; done )
 python3 build.py "$SRC" "$OUT"
 python3 golfers_b.py "$OUT"
+python3 wow.py "$OUT"
 python3 check.py "$OUT" "${SHEET:-/tmp/sound-sheet.png}"

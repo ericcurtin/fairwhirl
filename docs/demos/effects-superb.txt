@@ -1,0 +1,7 @@
+# Superb shots: a perfect iron close to the flag, and a putt from ten metres.
+wait 6
+play hole=3 golfer=juno seed=7; until aim; wait 1
+effect 1; film on; wait 0.8; sink 2.6; until flight; effect; until rest; wait 3; film off
+play hole=1 golfer=juno seed=5; until aim; wait 1
+drop 7 7 3; wait 0.5; until aim; wait 0.5
+film on; wait 0.8; sink; until over; wait 3.5; film off

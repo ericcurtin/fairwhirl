@@ -1,0 +1,11 @@
+# Birdie, eagle and albatross: each brings its own bird.
+wait 6
+play hole=1 golfer=saige seed=5; until aim; wait 1
+drop 1 3 2; wait 0.5; until aim; wait 0.5
+film on; wait 0.8; sink; until over; wait 3; film off
+play hole=4 golfer=crappy seed=6; until aim; wait 1
+drop 2 6 2; wait 0.5; until aim; wait 0.5
+film on; wait 0.8; sink; until over; wait 3.5; film off
+play hole=4 golfer=juno seed=8; until aim; wait 1
+drop 4 120 1; wait 0.5; until aim; wait 0.5
+effect 2; film on; wait 0.8; sink; until flight; effect; until over; wait 5; film off

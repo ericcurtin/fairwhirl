@@ -11,6 +11,7 @@ pub mod lesson;
 pub mod pointer;
 pub mod put;
 pub mod rival;
+pub mod sink;
 pub mod steps;
 pub use input::NUDGED;
 pub use steps::PREVIEW;

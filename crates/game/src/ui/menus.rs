@@ -1132,6 +1132,7 @@ pub fn settings(p: &mut Kids, c: &Ctx) {
                 3 => {
                     one("Text size", "", &format!("{:.0}%", s.text * 100.0), Opt::Text);
                     one("Less motion", "No flyovers, shaking or sliding panels.", yes(s.calm), Opt::Calm);
+                    one("Shot effects", "How crazy it gets when you hit a good one.", s.wild.label(), Opt::Wild);
                     one(
                         "Colours",
                         "Blue and orange in place of green and red.",

@@ -240,6 +240,8 @@ pub struct Settings {
     /// 0.8 to 1.6.
     pub text: f32,
     pub calm: bool,
+    /// Special effects for good shots.
+    pub wild: crate::wow::Wild,
     pub colours: Colours,
     pub rumble: bool,
     /// Full pull as a share of screen height.
@@ -388,6 +390,7 @@ impl Default for Settings {
             ambience: 0.6,
             text: 1.0,
             calm: false,
+            wild: default(),
             colours: Colours::Usual,
             rumble: true,
             reach: 0.32,

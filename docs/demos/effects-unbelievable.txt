@@ -1,0 +1,14 @@
+# Unbelievable shots, three good ones after another before them, so they are on fire: stone dead from the fairway, a putt
+# from the other end of the green, and in from the fairway.
+wait 6
+play hole=1 golfer=crappy seed=9; until aim; wait 1
+drop 6 90 1; wait 0.5; until aim; wait 0.5; sink 1; until rest; wait 1
+drop 6 90 1; wait 0.5; until aim; wait 0.5; sink 1; until rest; wait 1
+drop 6 90 1; wait 0.5; until aim; wait 0.5; sink 1; until rest; wait 1
+drop 6 90 1; wait 0.5; until aim; wait 0.5
+effect 2; film on; wait 0.8; sink 0.7; until flight; effect; until rest; wait 4; film off
+drop 0 -17 3; wait 0.5; until aim; wait 0.5
+film on; wait 0.8; sink; until over; wait 4; film off
+play hole=1 golfer=juno seed=3; until aim; wait 1
+drop 6 90 3; wait 0.5; until aim; wait 0.5
+effect 3; film on; wait 0.8; sink; until flight; effect; until over; wait 5; film off

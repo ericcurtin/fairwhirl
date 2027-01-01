@@ -173,6 +173,19 @@ Would you rather press than pull? The keyboard always works like this. For mouse
 
 For step 2 you can also hold and let go. If you wait too long, the ball comes back up and nothing has happened. A drag still aims, so with mouse and finger the first click counts when you let go.
 
+### When you hit a good one
+
+The course likes good golf and cannot keep quiet about it. There are four steps:
+
+| | |
+| --- | --- |
+| Good | A great strike, a long drive, a ball near the flag, a long putt left close, or a putt holed from a metre and a half |
+| Pure | A perfect strike, a ball that stops really close, a longer putt, a birdie |
+| Superb | A perfect strike that also ends well, a chip-in, a very long putt, an eagle |
+| Unbelievable | A ball holed from the sand or from far away, a putt right across the green, an albatross, and what happens at a hole in one you should see for yourself |
+
+Three good ones in a row and your ball is **on fire**. It burns until the first poor shot. Nothing happens after a poor shot, and the next swing ends every show at once. You can tone it down under **Settings**, **Shot effects**.
+
 ## The controls
 
 Each of these plays the whole game alone. During a round **Controls** on the pause page shows these tables. On a computer **Manual**, beside it, opens this booklet.
@@ -998,6 +1011,7 @@ Phones and tablets have **Screen** instead of the last three. **Automatic** is u
 | --- | --- |
 | Text size | From 80% to 160% |
 | Less motion | No flyovers, shaking, confetti or sliding panels |
+| Shot effects | What happens when you hit a good one. **Wild** is everything, **Some** keeps to a small show without words, **Off** leaves only the golf |
 | Colours | Blue and orange in place of green and red |
 | Updates | **Automatic** fetches new versions while you are in the menus and changes over at the next start. **Ask me** only says that there is one, **Off** leaves you alone. The button below looks at once. On an Android phone **Only on Wi-Fi** saves your mobile data |
 

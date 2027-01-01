@@ -1,0 +1,7 @@
+# Pure shots: a perfect strike that ends near the flag, and a putt across the green.
+wait 6
+play hole=7 golfer=saige seed=8; until aim; wait 1
+effect 0; film on; wait 0.8; sink 7; until flight; effect; until rest; wait 2; film off
+play hole=1 golfer=saige seed=5; until aim; wait 1
+drop -3 5 3; wait 0.5; until aim; wait 0.5
+film on; wait 0.8; sink; until over; wait 2.5; film off

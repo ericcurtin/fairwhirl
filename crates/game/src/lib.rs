@@ -56,6 +56,7 @@ mod turn;
 mod ui;
 mod update;
 mod world;
+mod wow;
 
 pub use audio::{Hush, Loop, Sound};
 pub use bevy;
@@ -161,7 +162,7 @@ pub fn run(platform: impl Platform) -> AppExit {
             director::DirectorPlugin,
             fx::FxPlugin,
             targets::TargetsPlugin,
-            party::PartyPlugin,
+            (party::PartyPlugin, wow::WowPlugin),
             people::PeoplePlugin,
             sensor::SensorPlugin,
             ui::UiPlugin,

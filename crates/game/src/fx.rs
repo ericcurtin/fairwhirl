@@ -82,10 +82,14 @@ pub struct Strip {
 
 impl Strip {
     pub fn quad(&mut self, p: [Vec3; 4], uv: [[f32; 2]; 4], c: [f32; 4]) {
+        self.shaded(p, uv, [c; 4]);
+    }
+    /// With a colour for each corner.
+    pub fn shaded(&mut self, p: [Vec3; 4], uv: [[f32; 2]; 4], c: [[f32; 4]; 4]) {
         let i = self.pos.len() as u32;
         self.pos.extend(p.map(|v| v.to_array()));
         self.uv.extend(uv);
-        self.colour.extend([c; 4]);
+        self.colour.extend(c);
         self.index.extend([i, i + 1, i + 2, i + 2, i + 1, i + 3]);
     }
     #[cfg(test)]
@@ -130,7 +134,7 @@ pub fn painted(ink: Color) -> StandardMaterial {
     glow(ink, None, 45.0)
 }
 
-fn glow(base_color: Color, tex: Option<Handle<Image>>, bias: f32) -> StandardMaterial {
+pub fn glow(base_color: Color, tex: Option<Handle<Image>>, bias: f32) -> StandardMaterial {
     StandardMaterial {
         base_color,
         base_color_texture: tex,
@@ -356,7 +360,7 @@ fn ball(
 }
 
 /// Radius of the ball, and the most it seems to turn in a second.
-const BALL: f32 = 0.02135;
+pub const BALL: f32 = 0.02135;
 const SPIN: f32 = 16.0;
 
 /// A ball that touches the ground at `p` and turns about its middle. It has its real size at every distance.
@@ -867,7 +871,7 @@ fn flag(
     time: Res<Time>,
     eye: Query<&Transform, (With<Eye>, Without<Flag>)>,
     loaded: Option<Res<Loaded>>,
-    d: Res<director::Director>,
+    (d, wow): (Res<director::Director>, Option<Res<crate::wow::Wow>>),
     (game, round, book, me): (Option<Res<Game>>, Option<Res<Round>>, Res<Book>, Res<Profile>),
 ) {
     let (Ok(eye), Some(l)) = (eye.single(), loaded) else { return };
@@ -876,7 +880,7 @@ fn flag(
         crate::people::act::wrestles(style, &g, &r, &d, me.settings.calm)
     });
     let t = time.elapsed_secs();
-    let speed = l.order.wind.length();
+    let speed = l.order.wind.length() + wow.map_or(0.0, |w| w.gust());
     // All flags of the range are one cloth.
     let mut waved = false;
     for (mut root, kids) in &mut q {

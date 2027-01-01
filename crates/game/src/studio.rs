@@ -8,7 +8,7 @@
 //! play hole=1 holes=2 golfer=saige rule=none seed=7 mode=stroke rival=juno form=0.5
 //! screen home | wait 2 | until aim | next | view | grid | suggest | replay
 //! club 1 | aim -3 | shape 0.5 0.2
-//! swing 0.95 line=2 tempo=0.1 hold=0.7 | best | twist 0.6 -1
+//! swing 0.95 line=2 tempo=0.1 hold=0.7 | best | sink 1.2 (metres left) | effect 2 | twist 0.6 -1
 //! hold 3,1.6,-4,0,1,0 | hold off | still name | film on | film off
 //! safe 110,0,30,0 | safe off | away | back | lost | memory | census
 //! set text=1.3 units=metres calm=1 quality=low help=expert | quit
@@ -20,6 +20,7 @@
 
 use crate::{
     app::{Act, MeterSide, Mode, Plan, Profile, Round, Scheme, Screen, Seat, Short, Stage},
+    audio::{Loop, Sound},
     camera,
     director::{Director, View},
     finger::{self, Finger},
@@ -34,6 +35,7 @@ use crate::{
     roster::Roster,
     turn::{Hold, Way},
     ui, world,
+    wow::Wild,
 };
 use bevy::{
     app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
@@ -397,6 +399,7 @@ impl Plugin for StudioPlugin {
             app.add_systems(PreUpdate, run.run_if(not(resource_exists::<Sitting>)));
             app.add_systems(Update, portraits::take.run_if(resource_exists::<Sitting>));
             app.add_systems(PostUpdate, bare.run_if(resource_exists::<Bare>));
+            app.add_systems(Last, heard);
             app.add_plugins((
                 bevy::render::diagnostic::RenderDiagnosticsPlugin,
                 bevy::diagnostic::EntityCountDiagnosticsPlugin::default(),
@@ -500,6 +503,32 @@ static FPS: AtomicU32 = AtomicU32::new(60);
 /// Seconds of film so far.
 pub fn filmed() -> f32 {
     FILMED.load(Ordering::Relaxed) as f32 / FPS.load(Ordering::Relaxed) as f32
+}
+
+/// A film has no sound. This tells what would be heard, and when.
+fn heard(
+    mut sounds: MessageReader<Sound>,
+    reel: Res<Reel>,
+    loops: Query<&Loop>,
+    mut told: Local<std::collections::BTreeMap<String, f32>>,
+) {
+    for s in sounds.read().filter(|_| reel.film) {
+        info!("heard {:.3} {} {:.3} {:.3}", filmed(), s.file, s.volume, s.speed);
+    }
+    if !reel.film {
+        return;
+    }
+    let mut now: std::collections::BTreeMap<_, _> = told.keys().map(|f| (f.clone(), 0.0)).collect();
+    for l in &loops {
+        *now.entry(l.file.clone()).or_default() += l.volume;
+    }
+    for (file, volume) in now {
+        let before = told.get(&file).copied().unwrap_or(0.0);
+        if (volume - before).abs() > 0.03 * before.max(0.01) || (volume == 0.0 && before != 0.0) {
+            info!("lasts {:.3} {file} {volume:.4}", filmed());
+            told.insert(file, volume);
+        }
+    }
 }
 
 /// Sends a finished frame to ffmpeg.
@@ -1028,6 +1057,13 @@ fn run(
             let power = num(1).unwrap_or(guide);
             *fake = Fake::swing(power, knum("line").unwrap_or(0.0), knum("tempo").unwrap_or(0.0), knum("hold").unwrap_or(0.12));
         }
+        // Which variant of the effects is next: `effect 2`, or any again: `effect`.
+        "effect" => {
+            let n = num(1).map(|n| n as usize);
+            commands.queue(move |w: &mut World| w.resource_mut::<crate::wow::Wow>().fixed = n);
+        }
+        // Into the hole, from anywhere.
+        "sink" => commands.run_system_cached_with(crate::play::sink::sink, num(1).unwrap_or(0.0)),
         // A swipe while the ball flies: right, forward. 1 is all there is.
         "twist" => {
             let way = glam::DVec2::new(num(1).unwrap_or(0.0), num(2).unwrap_or(0.0));
@@ -1039,7 +1075,9 @@ fn run(
             });
         }
         // Puts the ball so many metres right of and in front of the pin, or where the ground slopes: `drop uphill`.
+        // `drop RIGHT FRONT SHOTS`: metres from the pin, and how many shots it took to get there.
         "drop" => {
+            let before = num(3).map_or(1, |n| n as _);
             let (mut x, mut z) = (num(1).unwrap_or(0.0), num(2).unwrap_or(6.0));
             let left = profile.settings.left_handed;
             if let (None, Some(want), Some(g)) = (num(1), words.get(1), &game) {
@@ -1056,7 +1094,7 @@ fn run(
                     let lie = g.map.surface(at.x, at.y);
                     let play = &mut g.plays[turn];
                     (play.ball, play.lie) = (glam::DVec3::new(at.x, y, at.y), lie);
-                    play.strokes = play.strokes.max(1);
+                    play.strokes = play.strokes.max(before);
                     g.stage = Stage::Rest;
                 }
                 w.write_message(Act::Next);
@@ -1286,6 +1324,13 @@ fn run(
             }
             if let Some(c) = knum("calm") {
                 s.calm = c > 0.0;
+            }
+            if let Some(w) = key("effects") {
+                s.wild = match w {
+                    "some" => Wild::Some,
+                    "off" => Wild::Off,
+                    _ => Wild::Full,
+                };
             }
             if let Some(m) = key("with") {
                 s.with = match m {

@@ -47,6 +47,7 @@ More pictures are in the [progress album](https://github.com/ericcurtin/fairwhir
 - [x] Six putting rules, from auto-putt to real putts
 - [x] Rings, levels, weekly challenges and medals
 - [x] Personal bests for every hole, course and club, celebrated the moment they fall
+- [x] Good shots set off a show in comic style, from a small pop to flying pigs; **Shot effects** in the settings turns it down or off
 - [x] Phones upright for one hand, or sideways, as a launch monitor wants it
 - [x] Launch monitors, directly or through a connector program, with all numbers on the screen
 

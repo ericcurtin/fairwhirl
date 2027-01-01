@@ -126,6 +126,14 @@ enum Kind {
 }
 
 impl Director {
+    /// The ground trembles.
+    pub fn jolt(&mut self, by: f32) {
+        self.shake = self.shake.max(by);
+    }
+    #[cfg(test)]
+    pub fn shakes(&self) -> bool {
+        self.shake > 0.0
+    }
     /// Whether the camera is close to a golfer after a shot.
     pub fn on_golfer(&self) -> bool {
         matches!(self.kind, Kind::Rest | Kind::Card)

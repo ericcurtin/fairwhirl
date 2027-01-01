@@ -76,6 +76,11 @@ url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v15/fair
 sha256 = "9e2377d3b1e0166c5fd51dee4f373fefdab3f296e19d211822f942c605fbb348"
 bytes = 15875708
 
+[[bundle]]
+url = "https://github.com/ericcurtin/fairwhirl/releases/download/assets-v16/fairwhirl-assets-v16.tar.gz"
+sha256 = "4b55209af3c7e839b85e841255c53e72e1693efb67c42a445663835408819b93"
+bytes = 402321
+
 [[file]]
 path = "fonts/Aileron-Black.otf"
 sha256 = "d1ca93a2798f3beffbc99c08c75f63dbbce52effebb37ae352b6dc27047870a6"
@@ -3577,6 +3582,116 @@ author = "Fairwhirl project (model or synthesis); Peludo; rubberduck"
 licence = "CC0-1.0"
 source = ["https://opengameart.org/content/water-splash-and-sand-footsteps", "https://opengameart.org/content/40-cc0-water-splash-slime-sfx"]
 made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/wow_birds.ogg"
+sha256 = "d8c7852e3bd2e2889b850646f82ef334f48dc5ac4e2993a16c19828ac4a036be"
+bytes = 21891
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_boom.ogg"
+sha256 = "d3325e70c9d03251a8614468d9ab1198a6d56cd8a5d2a4cbb82cf97dd1bc98ef"
+bytes = 27085
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_fire.ogg"
+sha256 = "33055953ee4770937a2b576166d515f38fd654da34010ef6c2a71bd4ca6b1bee"
+bytes = 42378
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_fountain.ogg"
+sha256 = "7d504e3c9a64769722769bbe2750784d1dd294b351eae472052ba25fd01620bd"
+bytes = 40235
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_mega.ogg"
+sha256 = "b9616d55a59c732bffefd158c148cbd8465d4d0a2459e3284fc9ec0f7ea0d9cb"
+bytes = 84737
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_oink.ogg"
+sha256 = "0ea00f4660d882dfa3662ec44a6bbe34b950ecda5a941d73db7ebe64f203360a"
+bytes = 42149
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_pop.ogg"
+sha256 = "b05a7657a996f39800606279a425967be43f475e79db12d2f4b615e3c9bd1815"
+bytes = 20826
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_quack.ogg"
+sha256 = "9a495109e0662a102589b9fdf893b7a0d43e428f75b547afe531df3c0bc3a1e8"
+bytes = 29737
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_saucer.ogg"
+sha256 = "05625098812051de3a208ca6950f5c21fc1331d11baf8f23601ebc220bf8041b"
+bytes = 26502
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_screech.ogg"
+sha256 = "eabd5d4128df30fa1c91db6ef7604e3066e0347d08099a3e1174ba38919423fa"
+bytes = 56816
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_super.ogg"
+sha256 = "691a6ea9b97f2df2838c9a8770a7d79f9f785446a7023e95ba146fca84487e35"
+bytes = 49670
+pack = 16
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
 
 [[file]]
 path = "sound/xp_tick.ogg"

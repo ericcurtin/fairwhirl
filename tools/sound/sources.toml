@@ -497,3 +497,80 @@ author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/sound/golfers_b.py"
+
+[[file]]
+path = "sound/wow_birds.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_boom.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_fire.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_fountain.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_mega.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_oink.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_pop.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_quack.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_saucer.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_screech.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"
+
+[[file]]
+path = "sound/wow_super.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/wow.py"

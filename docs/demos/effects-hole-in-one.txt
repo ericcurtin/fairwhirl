@@ -1,0 +1,4 @@
+# A hole in one. Pigs fly.
+wait 6
+play hole=3 golfer=saige seed=7; until aim; wait 1
+effect 0; film on; wait 1; sink; until flight; effect; until over; wait 7; film off
