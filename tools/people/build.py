@@ -48,7 +48,7 @@ def build(name, out):
     keep = [f for f in h.bodyF if not all(h_ for h_ in D.hidden[f])]
     ao = np.ones(len(h.v)); ids = np.unique(np.concatenate(keep)); mp = {a: b for b, a in enumerate(ids)}
     ao[ids] = occlusion(h.v[ids], [[mp[i] for i in f] for f in keep], solids + hv, rays=32, dist=.07)
-    sp = skin.skin(h, D.hidden, look, 2048, ao)
+    sp = skin.skin(h, D.hidden, look, look.get("size", 2048), ao)
     hw = sp.W[:, h.names.index("head")] + sp.W[:, h.names.index("neck_01")]
     if look.get("fine"):    # the face keeps its points, the rest goes back to a light mesh
         n = sum(len(f) - 2 for f in sp.F); e = (h.J["l-eye"] + h.J["r-eye"]) / 2; q = (sp.v - e) / (h.J["l-eye"][0] - h.J["r-eye"][0]); near = np.exp(-(np.maximum(np.linalg.norm((q - [0, -.45, .2]) / [1.05, 1.35, 1.1], axis=1) - .75, 0) / .25) ** 2)
@@ -63,7 +63,7 @@ def build(name, out):
     sk = (h.v[ids], [[mp[i] for i in f] for f in keep])
     for k, (g, fn, size) in cloth.items():
         a = occlusion(*geo[k], [sk] + [s for q, s in geo.items() if q != k and q not in D.clear.get(k, ())], rays=32, dist=.10)
-        p = g.finish(size, fn, a, name=k)
+        p = g.finish(size, fn, a, name=k, **getattr(D, "mats", {}).get(k, {}))
         if k in D.double: p.mat["double"] = True
         parts.append(skin.thin(p, D.thin[k], rim(p.v, p.F, .20) if k in D.rims else None) if k in D.thin else p)
     for f in getattr(h, "extra", []): parts += f(h, D)

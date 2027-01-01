@@ -33,7 +33,10 @@ mod score;
 mod show;
 pub mod sitter;
 pub mod skin;
+mod stances;
 mod style_b;
+mod style_c;
+mod style_d;
 #[cfg(test)]
 mod teeth;
 pub mod watch;
@@ -81,7 +84,7 @@ impl Plugin for PeoplePlugin {
             .add_systems(PostUpdate, bound.after(TransformSystems::Propagate).before(VisibilitySystems::CheckVisibility))
             .add_systems(
                 PostUpdate,
-                (gallery::stand, act, caddie::show_bag, relieve)
+                (gallery::stand, act, caddie::show_bag, style_c::tools, relieve, style_d::tricks)
                     .chain()
                     .after(crate::director::direct)
                     .before(TransformSystems::Propagate),
@@ -869,6 +872,7 @@ fn act(
                     a.going.stop();
                 }
                 (want, rate) = swing_pose(&st, a.style, motion, t);
+                style_c::habit(&st, motion, t, &mut want);
                 let under = |p: Vec3| (ground(at + turn * mirror(p) * k) - at.y) / k;
                 let calm = profile.settings.calm;
                 let scene = act::scene(a.style, g, round, st.ball, under).filter(|_| !calm);
@@ -877,7 +881,7 @@ fn act(
                     let from = *a.stood.get_or_insert(place.map_or(now, |at| moves::hold_club().with(|p| p.root = at)));
                     (want, rate) = score.at(a.style, s, &from);
                     a.going.stop();
-                } else if let Some((p, s)) = act::before(a.style, g, round, st.ball, under).filter(|_| !calm) {
+                } else if let Some((p, s)) = act::before(a.style, g, round, st.ball, want, under).filter(|_| !calm) {
                     (want, spare, rate) = (p, s, 14.0);
                     a.going.stop();
                 } else if !replay {
@@ -1245,6 +1249,7 @@ fn act(
             style_b::carry(&mut commands, root, &own, &mut mine, a.style, &skel, &mut s, base, left, &mut parts);
             a.gear = mine;
         }
+        style_c::dress(&skel, &mut s, &whole);
         for (i, e) in a.bones.iter().enumerate() {
             if let Ok(mut b) = parts.get_mut(*e) {
                 *b = if i == 0 { base * s.bones[0] } else { s.bones[i] };
@@ -1429,6 +1434,9 @@ fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool) -> Pose 
 
 /// Pose and how fast to reach it.
 fn swing_pose(st: &Stance, style: SwingStyle, m: Motion, t: f32) -> (Pose, f32) {
+    if let Some(p) = style_d::swing(st, m, t) {
+        return p;
+    }
     match m {
         Motion::Wait => (moves::wait(style, t), 7.0),
         Motion::Address => {

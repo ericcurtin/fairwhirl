@@ -257,7 +257,7 @@ pub fn clock_through(st: &Stance, t: f32, power: f32) -> Pose {
 
 /// Small turns that keep every joint in what a body can do. `club`: hands, shaft, face of the club, elbow.
 /// `free`, the other hand: place, palm, fingers, elbow, curl.
-fn eased(p: Pose, club: [f32; 12], free: [f32; 13]) -> Pose {
+pub(super) fn eased(p: Pose, club: [f32; 12], free: [f32; 13]) -> Pose {
     let d = |k: &[f32], i: usize| v(k[i * 3], k[i * 3 + 1], k[i * 3 + 2]);
     let way = |a: Vec3, by: Vec3| (a.normalize_or(Vec3::Z) + by).normalize_or(Vec3::Z);
     p.with(|p| {

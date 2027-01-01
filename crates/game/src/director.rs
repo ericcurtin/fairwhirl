@@ -341,7 +341,7 @@ pub fn behind(map: &HoleMap, ball: Vec3, f: Vec3, left: bool, putt: bool, wide: 
     let far = if putt { ball + f * 5.0 + Vec3::Y * 0.12 } else { ball + f * 30.0 - Vec3::Y * 1.0 };
     let far = if upright(wide) {
         let long = (far - eye).with_y(0.0).dot(f);
-        (eye + f * long - r * long * (ASIDE[putt as usize] + more * 0.09)).with_y(far.y)
+        (eye + f * long - r * long * (ASIDE[putt as usize] + more * 0.15)).with_y(far.y)
     } else {
         far
     };

@@ -31,7 +31,7 @@ def trunk(h):
 
 def round_body(h, y, n, legs=True):
     """Distance from the middle to the outside of the body at a height, all round, front first."""
-    a = np.arange(n) * 2 * np.pi / n; r = np.zeros(n); b = trunk(h); hit = lambda x: [b.ray_cast((x, y, g), (0, 0, -g))[0] for g in (1, -1)]; z = hit(.02); z = [q[2] for q in (hit(.09) if None in z else z)]; c = np.array([0, y, sum(z) / 2])
+    a = np.arange(n) * 2 * np.pi / n; r = np.zeros(n); b = trunk(h); hit = lambda x: [b.ray_cast((x, y, g), (0, 0, -g))[0] for g in (1, -1)]; z = next(q for q in map(hit, (.02, .09, .06, .12, .15)) if None not in q); z = [q[2] for q in z]; c = np.array([0, y, sum(z) / 2])
     for i, d in enumerate(np.stack([np.sin(a), 0 * a, np.cos(a)], 1)):
         q = b.ray_cast((c + d * .5).tolist(), (-d).tolist(), .5)[0]; r[i] = 0 if q is None else np.linalg.norm(np.array(q) - c)
     if r.min() < .03 or legs:  # cloth spans the gap between the legs
@@ -929,3 +929,5 @@ def bruno_v3(kind="bruno"):
 
 
 from cast_b import odalys_v2, odalys_v2_b, pim_v3, pim_v3_b
+from cast_c import xiulan_v2, xiulan_v2_b
+from cast_d import ignatius_v2, ignatius_v2_b, marisol_v2, marisol_v2_b

@@ -17,7 +17,7 @@ The sun is up over Porto Velara. The harbour is full of sails, somebody is cutti
 
 Anyone can hit the ball. Hitting it where you want, with the sea on one side and the wind on the other, is what the next eighteen holes are for.
 
-One course to start with and more to fetch, five golfers, two caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
+One course to start with and more to fetch, eight golfers, two caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
 
 ## Getting started
 
@@ -307,22 +307,39 @@ After the shot you see its numbers. The round arrow shows a replay.
 
 How far a new golfer carries each club with a full, clean swing, in yards, on level ground without wind. For metres take off a tenth.
 
-| Club | Juno Abara | Crappy Gilmoor | Saige Marinac | Odalys Brightwater | Pim Aldervink |
-| --- | --- | --- | --- | --- | --- |
-| Driver | 234 | 301 | 231 | 212 | 227 |
-| 3 wood | 214 | 274 | 210 | 193 | 207 |
-| 5 wood | 201 | 256 | 198 | 182 | 195 |
-| 4 hybrid | 190 | 245 | 187 | 172 | 184 |
-| 4 iron | 173 | 225 | 170 | 156 | 168 |
-| 5 iron | 163 | 213 | 161 | 147 | 158 |
-| 6 iron | 154 | 198 | 151 | 139 | 149 |
-| 7 iron | 142 | 182 | 139 | 128 | 137 |
-| 8 iron | 133 | 171 | 131 | 121 | 129 |
-| 9 iron | 124 | 159 | 122 | 112 | 120 |
-| Pitching wedge | 113 | 145 | 111 | 102 | 109 |
-| Gap wedge | 99 | 129 | 98 | 89 | 96 |
-| Sand wedge | 85 | 113 | 84 | 76 | 82 |
-| Lob wedge | 68 | 92 | 67 | 61 | 66 |
+| Club | Juno Abara | Crappy Gilmoor | Saige Marinac | Odalys Brightwater |
+| --- | --- | --- | --- | --- |
+| Driver | 234 | 301 | 231 | 212 |
+| 3 wood | 214 | 274 | 210 | 193 |
+| 5 wood | 201 | 256 | 198 | 182 |
+| 4 hybrid | 190 | 245 | 187 | 172 |
+| 4 iron | 173 | 225 | 170 | 156 |
+| 5 iron | 163 | 213 | 161 | 147 |
+| 6 iron | 154 | 198 | 151 | 139 |
+| 7 iron | 142 | 182 | 139 | 128 |
+| 8 iron | 133 | 171 | 131 | 121 |
+| 9 iron | 124 | 159 | 122 | 112 |
+| Pitching wedge | 113 | 145 | 111 | 102 |
+| Gap wedge | 99 | 129 | 98 | 89 |
+| Sand wedge | 85 | 113 | 84 | 76 |
+| Lob wedge | 68 | 92 | 67 | 61 |
+
+| Club | Pim Aldervink | Xiulan Fei | Marisol Quintanar | Ignatius Vell |
+| --- | --- | --- | --- | --- |
+| Driver | 227 | 208 | 268 | 212 |
+| 3 wood | 207 | 190 | 244 | 193 |
+| 5 wood | 195 | 179 | 229 | 182 |
+| 4 hybrid | 184 | 169 | 218 | 172 |
+| 4 iron | 168 | 153 | 200 | 156 |
+| 5 iron | 158 | 144 | 188 | 147 |
+| 6 iron | 149 | 136 | 176 | 139 |
+| 7 iron | 137 | 126 | 162 | 128 |
+| 8 iron | 129 | 119 | 152 | 121 |
+| 9 iron | 120 | 110 | 142 | 112 |
+| Pitching wedge | 109 | 101 | 129 | 102 |
+| Gap wedge | 96 | 88 | 114 | 89 |
+| Sand wedge | 82 | 75 | 99 | 76 |
+| Lob wedge | 66 | 60 | 80 | 61 |
 
 Then the ball rolls: a driver up to 30 yards, a wedge hardly at all. What your own clubs do stands under [Your clubs](#your-clubs).
 
@@ -558,7 +575,7 @@ On the course page, **Against nobody** changes to one of the other golfers. You 
 
 The **Seven Lanterns Cup** on the first page goes over three days. Three days of nine holes: the front nine, the back nine and the front nine again, stroke by stroke. Play a day whenever you like, also years later. The game keeps the board.
 
-- **The field:** 24 on the board: you, the other golfers of the game, and 19 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
+- **The field:** 24 on the board: you, the other golfers of the game, and 16 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
 - **After two days** the first twelve go on, with everybody level with the last of them. If you go home, the cup is over for you, but **Finish for your card** lets you play the last nine holes all the same.
 - **The last day:** if one of the other golfers stands next to you on the board, they play beside you, as in [a match](#a-match). Only the board hears of their shots.
 - **Level at the end?** A play-off, one hole at a time on the ninth. Whoever needs more strokes than the best is out.
@@ -577,18 +594,21 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 | Saige Marinac | 20 to 38 | 78 to 98 | 85 to 100 | 75 to 100 | 65 to 92 |
 | Odalys Brightwater | 8 to 28 | 66 to 90 | 35 to 65 | 95 to 100 | 60 to 88 |
 | Pim Aldervink | 18 to 35 | 92 to 100 | 25 to 60 | 30 to 65 | 15 to 66 |
+| Xiulan Fei | 5 to 22 | 85 to 97 | 75 to 95 | 60 to 80 | 80 to 100 |
+| Marisol Quintanar | 48 to 65 | 42 to 79 | 35 to 62 | 70 to 95 | 40 to 78 |
+| Ignatius Vell | 8 to 25 | 60 to 86 | 80 to 97 | 88 to 100 | 55 to 85 |
 
 **Power** is distance. **Accuracy** keeps a slightly bad swing slightly bad. **Spin** strengthens Curve and height. **Recovery** helps from bad lies. **Putting** steadies the putter.
 
 **Juno Abara, The Calculator.** Physics student, weekend caddie, eleven notebooks. She has a theory: whoever measures enough, wins. Big round glasses, and a swing you could set a clock by.
 
-- Good at a little of everything, and in time the best putter. Not so good at long carries.
+- Good at a little of everything, and in time one of the best putters. Not so good at long carries.
 - Take her if this is your first round.
 - Favourite: 7 iron. Caddie: Bruno Testa.
 
 **Crappy Gilmoor, The Slap Shot.** Fourteen years in the minor hockey leagues, two goals, one of them in the right net. Now he runs at golf balls to save his gran's little yellow house. The Tour office fines him for shouting at trees.
 
-- Good at distance: his driver flies nearly seventy yards further than the others. Not so good at everything that needs quiet. Accuracy 8 and putting 0 are not misprints.
+- Good at distance: his driver flies further than anybody else's. Not so good at everything that needs quiet. Accuracy 8 and putting 0 are not misprints.
 - Before a putt that matters he shuts his eyes and thinks of Gran's kitchen. It helps, a little.
 - Now and then he is the referee of his own long shots, whistle and all.
 - Take him if you would rather be long than sorry.
@@ -612,7 +632,25 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 - Take him if you play from the fairway and do not mind holding your breath on the green.
 - Favourite: 7 iron. Caddie: Bruno Testa.
 
-Crappy and Saige have three outfits each, Odalys and Pim two. Clothes change nothing but the mood.
+**Xiulan Fei, The Long Pour.** Seventy-two, fifty harvests on the same steep hill, with a golf course at the bottom of it. The club wants her top terrace for a car park. If a tea grower wins the Tour, the car park grows tea instead. They signed that.
+
+- Good at nearly everything that is not far: few hit it straighter, and nobody putts better. No great help in the rough.
+- Take her if you play in small steps and like to know where the ball will be.
+- Favourite: pitching wedge. Caddie: Bruno Testa.
+
+**Marisol Quintanar, The Main Event.** Three hundred nights a year she flew off the top rope as La Centella. Now she wrestles golf holes, turns once all the way round with every full shot, and calls it off herself. Laguna Hall, where she won her belt, needs a new roof, and she means to buy it.
+
+- Good at distance: only Crappy hits it further. Where it goes is part of the show.
+- Take her if you like it long and loud and do not mind looking for the ball.
+- Favourite: 3 wood. Caddie: Bruno Testa.
+
+**Ignatius Vell, The Vanishing Act.** A stage magician who once made a tram disappear. What still vanishes every time is the ball: from under a bush, behind a wall, out of a flower pot, straight to the flag. His partner Celestine walked into the cabinet thirty years ago and never came out for the bow. She sends postcards from golf courses, and he plays them one by one.
+
+- Good at getting out of trouble, with a lot of spin on top. Unsteady from the tee, and nervous on the green.
+- Take him if you like the odd shot better than the straight one.
+- Favourite: lob wedge. Caddie: Bruno Testa.
+
+Crappy and Saige have three outfits each, all the others two. Clothes change nothing but the mood.
 
 ## The caddies
 

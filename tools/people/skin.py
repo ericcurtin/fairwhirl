@@ -130,7 +130,7 @@ def skin(h, hidden, D, size=2048, ao=None):
     col, rough = paint_skin(h, D, B[..., :3].astype(float), B[..., 3:6].astype(float), B[..., 6:8].astype(float), B[..., 8] > .5, B[..., 9].astype(float))
     morphs = {}
     for m, u in MORPHS.items():
-        u = dict(D.get("moods", {}).get(m, u))
+        u = {**D.get("moods", {}).get(m, u), **h.spec.get("morphs", {}).get(m, {})}
         for k, w in h.spec.get("mood", {}).items():  # the resting face counts towards the full expression
             if k in u and w > 0 and u[k] > 0: u[k] = min(u[k], max(1.05 - w, .2))
         if m in CALM:  # these replace the resting smile instead of adding to it
@@ -382,7 +382,7 @@ def lashes(h, D):
     ex = {}
     for m, sg in (("blink_l", 1), ("blink_r", -1)):
         e = np.zeros_like(V); k = V[:, 0] * sg > 0
-        e[k, 1] = -tip[k] * 1.5; e[k, 2] = tip[k] * .1
+        e[k, 1] = -tip[k] * 1.5; e[k, 2] = tip[k] * .1 + D.get("lash_shut", 0) * (U[k, 1] >= .5)
         ex[m] = e
     a = D["lash_draw"]() if "lash_draw" in D else spikes(D.get("lash_spikes", (10, 7)), D.get("lash_base", .5))
     col = np.broadcast_to(rgb(D.get("lash_col", "1c100c")), (512, 1024, 3))
@@ -468,6 +468,19 @@ def out_of_chin(h, p, other, u, gap=.0025):
     return d
 
 
+def under_chin(h, p, other, u):
+    """How many points of teeth and tongue hang below the chin, in front of the throat."""
+    from mathutils.bvhtree import BVHTree
+    tree = lambda v: BVHTree.FromPolygons(v.tolist(), h.bodyF)
+    if not hasattr(h, "outer"):    # faces with nothing in front of them
+        r = tree(h.v); h.outer = [r.ray_cast((c + [0, 0, .0005]).tolist(), (0, 0, 1), .2)[0] is None for c in (h.v[f].mean(0) for f in h.bodyF)]
+    t = tree(h.v + h.md[other] * u + h.md["jaw_open"]); k = 0
+    for q in p:
+        a, _, f, _ = t.ray_cast((q + [0, 0, .1]).tolist(), (0, 0, -1), .2)
+        k += a is not None and h.outer[f] and .0005 < q[2] - a[2] < .04
+    return k
+
+
 EDGES = np.array([-88, -70, -56, -43, -31.5, -20.5, -10.2, 0, 10.2, 20.5, 31.5, 43, 56, 70, 88.0])    # between the teeth
 
 
@@ -530,6 +543,11 @@ def mouth(h, D={}):
                 d = np.sort(out_of_chin(h, V[t] + mo[o][t] * u + mo["jaw_open"][t], o, u))[-4]; d = min(d, left); left -= d
                 if d < .0004: break
                 mo["jaw_open"][t] += np.array([0, .3, -1]) * d * .5; mo[o][t] += np.array([0, .3, -1]) * d * .5 / u
+    low = slice(t.start, len(V))    # with the tongue
+    for o, u in MIXED:
+        for _ in range(16):
+            if not under_chin(h, V[low] + mo[o][low] * u + mo["jaw_open"][low], o, u): break
+            mo["jaw_open"][low] += [0, .0002, -.0006]; mo[o][low] += np.array([0, .0005, -.0014]) / u
     W = np.zeros((len(V), len(h.names))); W[:, h.names.index("head")] = 1
     k = sum(1 for f in F if max(f) < n)
     return Part("mouth", V, F, [U[f] for f in F[:k]] + tp.uv, W, mo, dict(color=np.clip(c, 0, 1), rough=.28))

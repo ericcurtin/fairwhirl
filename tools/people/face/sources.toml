@@ -170,14 +170,14 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/ignatius.png"
+path = "people/face/ignatius_v2.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/ignatius_b.png"
+path = "people/face/ignatius_v2_b.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
@@ -191,14 +191,14 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/marisol.png"
+path = "people/face/marisol_v2.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/marisol_b.png"
+path = "people/face/marisol_v2_b.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
@@ -303,14 +303,14 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/xiulan.png"
+path = "people/face/xiulan_v2.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/xiulan_b.png"
+path = "people/face/xiulan_v2_b.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []

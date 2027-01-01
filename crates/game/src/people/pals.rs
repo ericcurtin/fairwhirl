@@ -178,7 +178,8 @@ impl Pair {
             }
             Meet::Bump => {
                 let closed = hand(v(0.9, -0.4, 0.0), v(0.05, 0.0, 1.0), 1.4);
-                let hit = aim(closed);
+                // Somebody small holds the fist low: he goes down a little.
+                let hit = aim(closed).with(|p| p.hips.y -= (1.04 - hands.y).clamp(0.0, 0.10) * 0.8);
                 // Fingers open on the way back.
                 let burst = at(v(-0.36, 1.28, 0.38), Hand { curl: 0.1, fingers: v(-0.1, 0.8, 0.6), ..closed });
                 vec![

@@ -4,6 +4,7 @@
 use super::{
     moves::*,
     rig::{Foot, Hand, Pose, play},
+    style_c, style_d,
 };
 use crate::play::Feeling;
 use bevy::prelude::*;
@@ -505,6 +506,10 @@ pub fn entrance(style: SwingStyle) -> Entrance {
         SwingStyle::Smooth => Entrance { long: 2.1, pose: jog_in },
         SwingStyle::Punch => Entrance { long: super::style_b::ENTER, pose: super::style_b::dock },
         SwingStyle::Clockwork => Entrance { long: super::style_b::ENTER, pose: super::style_b::strike },
+        SwingStyle::Whirl => Entrance { long: style_d::ENTRANCE, pose: style_d::drop_in },
+        SwingStyle::Flourish => Entrance { long: style_d::ENTRANCE, pose: style_d::appear },
+        SwingStyle::Flow => Entrance { long: 2.35, pose: style_c::whirl },
+        SwingStyle::Axe => Entrance { long: 2.1, pose: style_c::chop },
     }
 }
 
@@ -524,6 +529,7 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
         SwingStyle::Elegant => catwalk(t),
         SwingStyle::SlapShot => loiter(t),
         SwingStyle::Punch | SwingStyle::Clockwork => super::style_b::idle_b(style, t).0,
+        SwingStyle::Whirl | SwingStyle::Flourish => style_d::show(style, t),
         SwingStyle::Smooth => match t.rem_euclid(9.6) {
             u if u < 2.0 => on_toes(u, 1.0),
             u if u < 4.2 => feel(style, Feeling::Pleased, u - 2.0, 0),
@@ -532,6 +538,7 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
             u if u < 9.2 => feel(style, Feeling::Calm, u - 7.4, 0),
             _ => wait(style, t),
         },
+        SwingStyle::Flow | SwingStyle::Axe => super::style_c::stroll(style, t).unwrap_or_else(|| wait(style, t)),
     };
     p.face[SMILE] = p.face[SMILE].max(if style == SwingStyle::SlapShot { 0.0 } else { 0.45 });
     p

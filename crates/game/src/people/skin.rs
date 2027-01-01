@@ -63,7 +63,7 @@ pub fn dress(
     for (e, m, name) in &new {
         let look = match name.0.as_str() {
             "skin" => SKIN,
-            "hair" | "hairline" => HAIR,
+            "hair" | "hairline" | "moustache" => HAIR,
             "eyes" => EYES,
             "brows" | "lashes" | "mouth" => FACE,
             "person" if q.tier > Tier::Low => PERSON,

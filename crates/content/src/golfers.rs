@@ -15,6 +15,14 @@ pub enum SwingStyle {
     Punch,
     /// Turns like a dial and stops where it should.
     Clockwork,
+    /// Swings so hard that it carries her right round.
+    Whirl,
+    /// Spins the club like a baton, before and after.
+    Flourish,
+    /// One slow circle that never stops.
+    Flow,
+    /// Straight up, straight down.
+    Axe,
 }
 
 /// Lines a golfer says, by moment. One is picked by chance.

@@ -124,6 +124,7 @@ pub struct Pose {
     pub off: Option<(Quat, Vec3)>,
     /// How far a hand alone rolled it, radians.
     pub roll: Option<f32>,
+    pub own: super::style_c::Own,
 }
 
 impl Pose {
@@ -168,6 +169,7 @@ impl Pose {
         self.over += o.over * w;
         self.root += o.root * w;
         self.root_yaw += o.root_yaw * w;
+        self.own.add(&o.own, w);
         for (a, b) in self.face.iter_mut().zip(&o.face) {
             *a += b * w;
         }
@@ -329,6 +331,7 @@ impl Pose {
             face,
             off: None,
             roll: None,
+            own: self.own.mirror(),
         }
     }
 }
@@ -553,6 +556,8 @@ impl Skeleton {
         // How high the wrists hang.
         let wrists = bones[ids.upper[0]].pos.y - arm;
         let fit = (1.0 - (0.885 - wrists) / 0.35).clamp(0.80, 1.05 + ((wrists - 1.10) * 1.5).clamp(0.0, 0.10));
+        // Short arms on a small person do not ask for a long club.
+        let fit = fit.min(size * 1.02);
         let mut me = Self {
             bones,
             size,
@@ -973,7 +978,9 @@ impl Skeleton {
             place(&mut at, &d, it);
             let (yaw, foot, front, ankle) = shoes[s];
             let len = (b[it].pos.distance(b[ic].pos), b[ic].pos.distance(b[ifo].pos));
-            let pole = (yaw * Vec3::Z + hip * Vec3::Z * 0.4).normalize_or(Vec3::Z);
+            // Knees bend forwards, and to the ground when lying on the front.
+            let prone = ((-(hip * Vec3::Z).y - 0.96) * 40.0).clamp(0.0, 1.0);
+            let pole = (yaw * Vec3::Z * (1.0 - prone) + hip * Vec3::Z * (0.4 + prone)).normalize_or(Vec3::Z);
             let (knee, ankle) = two_bone(at[it], ankle, len, pole);
             let u = (knee - at[it]).normalize();
             let l = (ankle - knee).normalize();
@@ -1052,7 +1059,8 @@ impl Skeleton {
         }
         // One hand alone takes hold so that its wrist is at ease: the club rolls in it.
         if let (Some(hold), Some(hands), true) = (&holds[lead], &self.hands, locked(lead) && !pole) {
-            let alone = 1.0 - smooth(pose.hands[1 - lead].lock.clamp(0.0, 1.0));
+            // On the way into a swing it is done with that before the other one has taken hold.
+            let alone = 1.0 - smooth((pose.hands[1 - lead].lock * if pose.swing > 0.0 { 1.5 } else { 1.0 }).clamp(0.0, 1.0));
             let down = club * Vec3::NEG_Y;
             let [f, a, _] = hands.rest[lead].axes.map(|x| club * hold.turn * x);
             let over = {
@@ -1573,6 +1581,39 @@ impl Skeleton {
         s.bones[i] = Transform::from_matrix(Mat4::from(up.inverse() * at));
     }
 
+    /// Takes the hat off: `off` 0 on the head, 1 at `at`. `tall` 1 is its full height.
+    pub fn doff(&self, s: &mut Solved, at: Vec3, turn: Quat, off: f32, tall: f32) {
+        let Some(hat) = self.ids.hat else { return };
+        let mut above = Transform::IDENTITY;
+        let mut up = self.bones[hat].parent;
+        while let Some(i) = up {
+            above = s.bones[i] * above;
+            up = self.bones[i].parent;
+        }
+        let worn = above * s.bones[hat];
+        // On its way it goes over the head, never through it.
+        let mut place = worn.translation.lerp(at * self.size, off);
+        let aside = (place - worn.translation).xz().length() / self.size;
+        let low = worn.translation.y - 2.0 * super::moves::smooth((aside - 0.16) / 0.36);
+        place.y += (low - place.y).max(0.0) * super::moves::smooth((1.0 - off) / 0.25);
+        let now = Transform {
+            translation: place,
+            rotation: worn.rotation.slerp(turn * self.bones[hat].rot, off),
+            scale: Vec3::new(1.0 + 0.10 * (1.0 - tall), tall, 1.0 + 0.10 * (1.0 - tall)),
+        };
+        s.bones[hat] = Transform::from_matrix(above.to_matrix().inverse() * now.to_matrix());
+    }
+
+    /// The bone of a hand, and a place in its palm: z along the fingers, y towards the thumb.
+    pub fn grasp(&self, s: usize) -> (usize, Transform) {
+        let (f, across, n, long) = self.palm(s);
+        let hand = self.ids.hand[s];
+        let b = &self.bones[hand];
+        let turn = Quat::from_mat3(&Mat3::from_cols(across.cross(f), across, f));
+        let back = b.rot.inverse();
+        (hand, Transform { translation: back * (f * long * 1.02 + n * 0.034 * self.size), rotation: back * turn, ..default() })
+    }
+
     pub fn palm_rest(&self, s: usize) -> (Vec3, Vec3, f32) {
         let (f, _, n, l) = self.palm(s);
         (f, n, l)
@@ -1594,6 +1635,8 @@ const ROLL: f32 = 1.40;
 const FOLD: f32 = 2.30;
 /// How near its shoulder a hand comes on the way up, in arms.
 const WIDE: f32 = 0.70;
+/// How softly it starts to keep away, in arms.
+const SOFT: f32 = 0.05;
 
 /// A club lies over the shoulder while it points further back than this, all of it so much further, and the way up.
 const OVER: (f32, f32) = (0.15, 0.40);
@@ -1737,7 +1780,9 @@ fn past(way: Vec3, out: f32, (a, b): (f32, f32), free: f32) -> Vec3 {
     let front = way.dot(ahead);
     let aside = (way - ahead * front).length();
     let least = if aside < near { (near * near - aside * aside).sqrt() } else { (near - aside) * 2.0 };
-    way + ahead * (least - front).max(0.0)
+    // It begins softly, or the hand jerks there.
+    let (more, soft) = (least - front, SOFT * (a + b));
+    way + ahead * if more.abs() < soft { (more + soft).powi(2) / (4.0 * soft) } else { more.max(0.0) }
 }
 
 /// Where the elbow of an arm at ease points while the hand is off that `way` from the shoulder, both in the frame of the

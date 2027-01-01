@@ -2,8 +2,9 @@
 //! How golfers get to the ball, from whatever they did before, and back to it when a club is let down without a shot.
 
 use super::{
-    moves::{Stance, itch, smooth, v},
+    moves::{Stance, smooth, v},
     rig::{Foot, Hand, Pose},
+    swing_pose,
 };
 use crate::play::Motion;
 use bevy::prelude::*;
@@ -69,17 +70,14 @@ impl Going {
                 self.pull += (goal - self.pull).clamp(-4.0 * dt, most);
                 self.late &= self.way.is_some() || self.pull < p - 1e-3;
                 if self.pull != p {
-                    want = st.back(self.pull);
-                    if st.slaps() {
-                        itch(&mut want, self.pull, t);
-                    }
+                    want = swing_pose(st, st.style, Motion::Back(self.pull), t).0;
                 }
             }
             Motion::Flick(k, p) => self.pull = p * (1.0 - k),
             // Let down the way it came.
             _ if self.pull > 0.0 => {
                 self.pull = (self.pull - dt * (0.5 + 1.6 * self.pull)).max(0.0);
-                (want, rate) = (st.back(self.pull), 14.0);
+                (want, rate) = (swing_pose(st, st.style, Motion::Back(self.pull), t).0, 14.0);
             }
             _ => {}
         }
@@ -150,7 +148,8 @@ fn to_ball(from: &Pose, to: &Pose, u: f32) -> Pose {
             lock: (a.lock * lets_go).max(b.lock * takes[s]),
             chin: a.chin * (1.0 - part(0.0, 0.30)),
             by: a.by,
-            elbow: a.elbow.lerp(b.elbow, ahead) + v(side, 0.0, 0.0) * far * (ahead * PI).sin(),
+            // The elbow of the hold comes with the hold.
+            elbow: a.elbow.lerp(b.elbow, ahead * takes[s]) + v(side, 0.0, 0.0) * far * (ahead * PI).sin(),
         };
     }
     p.swing = from.swing + (to.swing - from.swing) * down;

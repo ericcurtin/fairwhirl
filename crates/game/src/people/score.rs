@@ -787,7 +787,12 @@ pub fn beaten(style: SwingStyle) -> Option<&'static Score> {
         SwingStyle::SlapShot => &SLOW_CLAP,
         SwingStyle::Elegant => &FRAMING,
         SwingStyle::Smooth => &CHALK,
-        SwingStyle::Punch | SwingStyle::Clockwork => return None,
+        SwingStyle::Punch
+        | SwingStyle::Clockwork
+        | SwingStyle::Whirl
+        | SwingStyle::Flourish
+        | SwingStyle::Flow
+        | SwingStyle::Axe => return None,
     })
 }
 

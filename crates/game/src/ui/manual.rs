@@ -32,11 +32,15 @@ fn names(heading: &str) -> Vec<&'static str> {
 #[test]
 fn the_manual_has_the_numbers_of_the_game() {
     let (golfers, course) = (fairwhirl_content::golfers(), &fairwhirl_content::courses()[0]);
-    let mut want = vec![format!("| Club | {} |", golfers.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(" | "))];
-    let bags: Vec<Bag> = golfers.iter().map(|g| Bag::new(g.skill(1))).collect();
-    for c in Club::ALL.into_iter().filter(|c| *c != Club::Putter) {
-        let far = bags.iter().map(|b| format!("{:.0}", b.carry(c, 1.0) / YARD)).collect::<Vec<_>>();
-        want.push(format!("| {} | {} |", c.name(), far.join(" | ")));
+    let mut want = vec![];
+    // Four beside each other fit on a phone.
+    for four in golfers.chunks(4) {
+        want.push(format!("| Club | {} |", four.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(" | ")));
+        let bags: Vec<Bag> = four.iter().map(|g| Bag::new(g.skill(1))).collect();
+        for c in Club::ALL.into_iter().filter(|c| *c != Club::Putter) {
+            let far = bags.iter().map(|b| format!("{:.0}", b.carry(c, 1.0) / YARD)).collect::<Vec<_>>();
+            want.push(format!("| {} | {} |", c.name(), far.join(" | ")));
+        }
     }
     for g in &golfers {
         let shown = |s: Skill| [(s.strength - 0.80) / 0.40, s.control, s.spin, s.recovery, s.putting].map(|v| v as f32 * 100.0);

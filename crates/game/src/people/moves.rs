@@ -5,7 +5,7 @@
 use super::{
     girth::Girth,
     rig::{Foot, Hand, Pose, Skeleton, Solved, play},
-    show, style_b,
+    show, stances, style_b, style_c, style_d,
 };
 use crate::play::Feeling;
 use bevy::prelude::*;
@@ -179,6 +179,8 @@ impl Stance {
             }
             _ => (lead, hang),
         };
+        let own = stances::own(self.style, self.club).unwrap_or_default();
+        let (lead, hang, lean, knees) = (lead + own[1], hang + own[2], lean + own[3], knees + own[4]);
         // One of his shoes is longer than the other.
         let shoes = if self.stick() { SHOES + 0.03 } else { SHOES };
         // The upper arm of a wide grip is a little softer.
@@ -197,6 +199,7 @@ impl Stance {
             _ if self.stick() => SIDEWAYS - 8.0,
             _ => SIDEWAYS,
         };
+        let straight = straight - own[5];
         let side = self.tilt;
         let cost = |s: &Self, whole: bool| {
             let r = skel.solve(&s.address(), [0.0; 2], [Vec2::ZERO; 2]);
@@ -309,7 +312,7 @@ impl Stance {
     }
 
     /// How much higher or lower than on a gentle slope the ball lies, as in the face of a bunker.
-    fn steep(&self) -> f32 {
+    pub(super) fn steep(&self) -> f32 {
         (self.ball.y - self.ball.y.clamp(-0.12, 0.12)).clamp(-0.45, 0.45)
     }
 
@@ -412,6 +415,7 @@ impl Stance {
                 p.spread = if putt { 0.0 } else { 0.04 };
             }
         });
+        style_c::address(self, &mut p);
         p.hips.y -= self.dip + self.low();
         p.hips.z += self.ball.y.clamp(-0.12, 0.12) * if self.ball.y > 0.0 && self.stick() { 0.0 } else { 0.2 };
         for f in &mut p.feet {
@@ -422,7 +426,7 @@ impl Stance {
         match self.style {
             SwingStyle::Punch => style_b::punch_address(self, &mut p),
             SwingStyle::Clockwork => style_b::clock_address(self, &mut p),
-            _ => {}
+            _ => stances::address(self, &mut p),
         }
         p
     }
@@ -453,8 +457,12 @@ impl Stance {
         self.style == SwingStyle::SlapShot
     }
 
+    pub(super) fn key(&self, n: usize) -> Pose {
+        style_c::key(self, n, self.plain_key(n))
+    }
+
     /// Key positions of a full swing.
-    fn key(&self, n: usize) -> Pose {
+    fn plain_key(&self, n: usize) -> Pose {
         match self.style {
             SwingStyle::Punch => return style_b::punch(self, n),
             SwingStyle::Clockwork if n == 7 => return style_b::clock_hit(self),
@@ -476,6 +484,7 @@ impl Stance {
                 p.club_face = self.face(p.shaft);
                 p.taut = 1.0;
                 p.flat = 1.0;
+                stances::moving(self, p);
             })
         };
         let trail = |p: &mut Pose, heel: f32, yaw: f32, x: f32| {
@@ -622,7 +631,7 @@ impl Stance {
         // The lead arm straightens at once.
         let off = self.key(1).mix(&self.key(2), 0.15).with(|p| p.taut = 1.0);
         let keys = [(0.0, self.key(1)), (0.04, off), (0.30, self.key(2)), (0.62, self.key(3)), (1.0, self.key(4))];
-        play(&keys, pull.min(1.03))
+        style_d::takeaway(self, pull, play(&keys, pull.min(1.03)))
     }
 
     /// On the way down: 0 at the top, 1 at the ball.
@@ -664,6 +673,9 @@ impl Stance {
             SwingStyle::Clockwork => return style_b::clock_through(self, t, power),
             _ => {}
         }
+        if let Some(p) = style_c::through(self, t, power) {
+            return p;
+        }
         let p = power.clamp(0.25, 1.0);
         let round = ((p - 0.45) / 0.45).clamp(0.0, 1.0);
         let slow = 1.25 - 0.25 * p;
@@ -691,6 +703,23 @@ impl Stance {
         } else {
             (end, settle, 2.3)
         };
+        let flow = self.style == SwingStyle::Flow;
+        let (end, settle) = if flow {
+            (
+                style_b::eased(
+                    end,
+                    [0.152, -0.056, -0.052, 0.332, -0.030, -0.459, -0.628, 0.089, 0.127, -0.239, -0.237, -0.317],
+                    [0.0, 0.0, 0.0, -0.001, -0.003, 0.001, 0.0, -0.002, 0.0, -0.015, 0.0, -0.020, -0.015],
+                ),
+                style_b::eased(
+                    settle,
+                    [0.152, -0.056, -0.052, 0.332, -0.030, -0.459, -0.628, 0.089, 0.127, -0.239, -0.237, -0.317],
+                    [0.0, 0.0, 0.0, -0.001, -0.003, 0.001, 0.0, -0.002, 0.0, -0.015, 0.0, -0.020, -0.015],
+                ),
+            )
+        } else {
+            (end, settle)
+        };
         // Over the shoulder and down behind it: half way there the shaft lies level.
         let over = short.mix(&end, 0.5).with(|q| {
             let (a, b) = (short.shaft.normalize_or(Vec3::Y), end.shaft.normalize_or(Vec3::Y));
@@ -707,6 +736,17 @@ impl Stance {
             (stay, settle),
             (stay + 1.0, easy),
         ];
+        if flow && t > stay {
+            let front = style_b::eased(
+                easy.with(|q| {
+                    q.grip = v(0.30, 1.30, 0.34);
+                    q.shaft = v(0.55, 0.60, 0.50).normalize();
+                }),
+                [0.0, 0.0, 0.0, 0.001, 0.002, 0.0, 0.001, -0.001, -0.004, 0.0, -0.001, 0.001],
+                [0.0, 0.0, 0.0, -0.001, -0.001, 0.0, -0.001, 0.0, 0.002, 0.071, 0.047, -0.041, -0.057],
+            );
+            return play(&[(0.0, settle), (0.5, front), (1.0, easy), (9.0, easy)], t - stay);
+        }
         play(&keys, t)
     }
 
@@ -1050,6 +1090,9 @@ fn poised() -> Pose {
 
 /// Between shots.
 pub fn wait(style: SwingStyle, t: f32) -> Pose {
+    if let Some(p) = style_c::wait(style, t) {
+        return p;
+    }
     let sway = (t * 0.55).sin();
     let mut p = hold_club().with(|p| {
         p.hips.x += 0.018 * sway;
@@ -1066,7 +1109,8 @@ pub fn wait(style: SwingStyle, t: f32) -> Pose {
             p.face = face(&[(SMIRK, 0.8), (SMILE, 0.3)]);
         }
         SwingStyle::Punch | SwingStyle::Clockwork => p = style_b::wait_b(style, t),
-        SwingStyle::Smooth => {}
+        SwingStyle::Whirl | SwingStyle::Flourish => return style_d::wait(style, t),
+        SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe => {}
     }
     manner(style, &mut p);
     p
@@ -1111,15 +1155,19 @@ pub(super) const BROWS: usize = 10;
 /// The face on the picture beside the name.
 pub fn portrait(style: SwingStyle) -> [f32; 11] {
     match style {
-        SwingStyle::Smooth => face(&[(SMILE, 0.7)]),
         SwingStyle::Elegant => face(&[(SMILE, 0.9), (SMIRK, 0.25), (BROWS, 0.15)]),
         SwingStyle::SlapShot => face(&[(SMIRK, 1.0), (SMILE, 0.6), (BROWS, 0.35)]),
         SwingStyle::Punch | SwingStyle::Clockwork => style_b::portrait_b(style),
+        SwingStyle::Whirl | SwingStyle::Flourish => style_d::portrait(style),
+        _ => style_c::portrait(style).unwrap_or(face(&[(SMILE, 0.7)])),
     }
 }
 
 /// What a golfer does after a shot, seconds since it ended. `n` picks one of several ways.
 pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
+    if let Some(p) = style_c::feel(style, f, t, n) {
+        return p;
+    }
     let mut p = match (style, f) {
         (SwingStyle::SlapShot, Feeling::Record) => show::ride(t),
         (SwingStyle::SlapShot, Feeling::Thrilled) if n % 3 == 1 => show::slide(t),
@@ -1138,8 +1186,9 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
         (SwingStyle::Elegant, Feeling::Calm) => film(t),
         (SwingStyle::Elegant, Feeling::Cross) => shrug(t),
         (SwingStyle::Elegant, Feeling::Furious) => show::composure(t),
-        (SwingStyle::Smooth, Feeling::Record) => show::eureka(t),
+        (SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe, Feeling::Record) => show::eureka(t),
         (SwingStyle::Punch | SwingStyle::Clockwork, _) => style_b::feel_b(style, f, t),
+        (SwingStyle::Whirl | SwingStyle::Flourish, _) => style_d::feel(style, f, t, n),
         (_, Feeling::Thrilled) => jump(t),
         (_, Feeling::Pleased) => pump(t),
         (_, Feeling::Cross) => shake_head(t),

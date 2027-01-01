@@ -29,7 +29,7 @@ def material(name, m, tmp):
         t = tex(save(c, f"{tmp}/{name}.jpg", m.get("q", 88)))
     nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
     if m.get("normal") is not None:
-        t = tex(save(m["normal"], f"{tmp}/{name}_n.jpg", 90), True)
+        t = tex(save(m["normal"], f"{tmp}/{name}_n.jpg", m.get("nq", 90)), True)
         n = nt.nodes.new("ShaderNodeNormalMap"); n.inputs["Strength"].default_value = m.get("normal_k", 1)
         nt.links.new(t.outputs["Color"], n.inputs["Color"]); nt.links.new(n.outputs["Normal"], b.inputs["Normal"])
     return mat
