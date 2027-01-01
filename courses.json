@@ -335,7 +335,23 @@
       "place": "Around five lakes, near the ocean",
       "sha256": "cae470dfeed89f971dcf51e440c4566210a7ccde37b77a4b57ddc444837b2187",
       "version": 1
+    },
+    {
+      "bytes": 39698131,
+      "format": 2,
+      "holes": 18,
+      "id": "shandrum",
+      "long": 5980.0,
+      "name": "Shandrum Golf Club",
+      "par": 71,
+      "phone": {
+        "bytes": 19612823,
+        "sha256": "b0f289c135deed0bc65757ab8b3a7d4977fa56f9dcbf82792d7be0cd2c3932a1"
+      },
+      "place": "Green farmland between old hedges, hills far off",
+      "sha256": "6bab58c1c53a15474ca3c8e50db79ce85afecdb01d99d7f0f7120639f0d2d86e",
+      "version": 1
     }
   ],
-  "number": 9
+  "number": 10
 }
