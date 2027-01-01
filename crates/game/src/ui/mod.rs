@@ -396,6 +396,15 @@ impl Desk {
         if list.is_empty() { vec![self.hole] } else { list }
     }
 
+    /// Another course: holes that were picked belong to the one before, and not every kind is on each.
+    pub fn moved(&mut self, holes: &[Hole]) {
+        self.hole = 0;
+        self.picked.clear();
+        if !offered(self.length, holes) {
+            self.length = 0;
+        }
+    }
+
     /// How that is called, and which ones they are.
     pub fn stretch(&self, holes: &[Hole]) -> (&'static str, String) {
         let list = self.list(holes);
@@ -436,6 +445,12 @@ impl Desk {
 pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
 /// What can be chosen after them: those of par 3, those of par 5, and any.
 pub const KINDS: [&str; 3] = ["Short holes", "Long holes", "Your own choice"];
+
+/// Not every course has holes of all kinds. Where all are of one kind, that is just the whole course.
+fn offered(length: usize, holes: &[Hole]) -> bool {
+    let par = [3, 5].get(length.wrapping_sub(LENGTHS.len()));
+    par.is_none_or(|par| holes.iter().any(|h| h.par == *par) && holes.iter().any(|h| h.par != *par))
+}
 
 /// One step of the wind on the range, m/s: two miles an hour.
 const GUST: f32 = 0.894;
@@ -1190,8 +1205,8 @@ fn serve(
             Tap::Pick(i) => {
                 let at = shop.items.get(i).and_then(|x| book.courses.iter().position(|c| c.id == x.id));
                 let Some(at) = at else { continue };
-                (desk.course, desk.hole) = (at, 0);
-                desk.picked.clear();
+                desk.course = at;
+                desk.moved(&book.courses[at].holes);
                 line.1 = book.courses[at].id.clone();
                 Tap::Go(Screen::Courses)
             }
@@ -1531,9 +1546,7 @@ fn serve(
                 let n = (LENGTHS.len() + KINDS.len()) as i32;
                 loop {
                     desk.length = (desk.length as i32 + by.signum()).rem_euclid(n) as usize;
-                    // Not every course has holes of all kinds.
-                    let par = [3, 5].get(desk.length.wrapping_sub(LENGTHS.len()));
-                    if par.is_none_or(|par| holes.iter().any(|h| h.par == *par)) {
+                    if offered(desk.length, holes) {
                         break;
                     }
                 }
@@ -2191,6 +2204,20 @@ mod tests {
         old.progress.counts.insert(fairwhirl_core::progress::Metric::Holes, 1.0);
         ease(&mut desk, &mut old);
         assert_eq!((LENGTHS[desk.length].0, old.settings.rule.tees), (18, Tees::Back));
+    }
+
+    #[test]
+    fn only_kinds_of_holes_that_are_there() {
+        let mixed = fairwhirl_content::courses().remove(0).holes;
+        let short: Vec<Hole> = mixed.iter().filter(|h| h.par == 3).cloned().collect();
+        let all = |holes: &[Hole]| (0..LENGTHS.len() + KINDS.len()).filter(|i| offered(*i, holes)).collect::<Vec<_>>();
+        assert_eq!(all(&mixed), [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(all(&short), [0, 1, 2, 3, 6], "a course of par 3 holes only");
+        for (length, then) in [(4, 0), (5, 0), (1, 1), (6, 6)] {
+            let mut desk = Desk { length, hole: 2, picked: vec![1], ..default() };
+            desk.moved(&short);
+            assert_eq!((desk.length, desk.hole, desk.picked.len()), (then, 0, 0));
+        }
     }
 
     #[test]

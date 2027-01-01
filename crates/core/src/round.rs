@@ -637,6 +637,10 @@ impl Card {
     pub fn to_par(&self) -> i32 {
         self.holes.iter().map(HoleResult::to_par).sum()
     }
+    /// Over par for a par of 72. By par and not by holes: one over on a par 3 is more than one over on a par 5.
+    pub fn pace(&self) -> f64 {
+        self.to_par() as f64 * 72.0 / self.holes.iter().map(|h| h.par).sum::<u32>().max(1) as f64
+    }
     pub fn stableford(&self) -> u32 {
         self.holes.iter().map(HoleResult::points).sum()
     }

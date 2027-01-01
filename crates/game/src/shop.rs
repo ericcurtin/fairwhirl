@@ -421,7 +421,11 @@ mod work {
             let id = book.courses.get(desk.course).map(|c| c.id.clone());
             book.courses = fairwhirl_content::courses();
             desk.course = book.courses.iter().position(|c| Some(&c.id) == id.as_ref()).unwrap_or(0);
-            desk.hole = desk.hole.min(book.courses[desk.course].holes.len() - 1);
+            let now = &book.courses[desk.course];
+            if Some(&now.id) != id.as_ref() {
+                desk.moved(&now.holes);
+            }
+            desk.hole = desk.hole.min(now.holes.len() - 1);
             // The places of the courses may have changed. The menus show the first one again.
             if order.is_some_and(|o| o.course > 0) {
                 commands.remove_resource::<Order>();

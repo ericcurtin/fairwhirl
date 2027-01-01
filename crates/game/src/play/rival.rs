@@ -344,15 +344,14 @@ const SCORES: [(&str, [f64; 5]); 5] = [
     ("pim", [39.0, 20.2, 1.8, -8.5, -16.2]),
 ];
 
-/// Strokes over par in 18 holes to expect of a player, from the last five rounds of at least nine holes of the same kind.
+/// Strokes over a par of 72 to expect of a player, from the last five rounds of at least nine holes of the same kind.
 pub fn usual(p: &Profile, sensor: bool) -> Option<f64> {
     let hand = |x: Putting| x.played_by_hand();
     let now = p.settings.rule_with(sensor).putting;
     let same = |x: &&crate::app::Past| {
         x.sensor == sensor && x.card.holes.len() >= 6 && x.card.holes.iter().all(|h| hand(h.putting) == hand(now))
     };
-    let last: Vec<f64> =
-        p.history.iter().filter(same).take(5).map(|x| x.card.to_par() as f64 * 18.0 / x.card.holes.len() as f64).collect();
+    let last: Vec<f64> = p.history.iter().filter(same).take(5).map(|x| x.card.pace()).collect();
     (!last.is_empty()).then(|| last.iter().sum::<f64>() / last.len() as f64)
 }
 
@@ -456,6 +455,11 @@ mod tests {
         me.history = vec![after(9, 9)];
         assert_eq!(usual(&me, false), Some(18.0));
         assert_eq!(usual(&me, true), None);
+        // On a course of par 3 holes only 18 over is more than elsewhere.
+        me.history = vec![after(18, 18)];
+        me.history[0].card.holes.iter_mut().for_each(|h| (h.par, h.score) = (3, 4));
+        assert_eq!(usual(&me, false), Some(24.0));
+        me.history = vec![after(9, 9)];
         // Whoever wins meets a stronger one, and the other way round.
         let even = form(&me);
         me.duels.entry("juno".into()).or_default().add(2);

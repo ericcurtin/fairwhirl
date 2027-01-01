@@ -1845,6 +1845,10 @@ mod tests {
                     longest.push((own, i + 1, n));
                 }
             }
+            // A course of par 3 holes only has no long shot.
+            if longest.is_empty() {
+                continue;
+            }
             longest.sort_by(|a, b| b.0.total_cmp(&a.0));
             let n = longest.len() as f32;
             println!(

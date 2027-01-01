@@ -202,7 +202,9 @@ impl GroundArt {
             self.pile = Some(AsyncComputeTaskPool::get().spawn(async move { [0, 1].map(own) }));
             return;
         }
-        for k in 0..self.parts.len() {
+        // Before any picture is taken out: until the frame ends the engine believes it is still here, and does not fetch it.
+        self.ask(server);
+        for k in 0..here.len() {
             if self.parts[k].is_empty() || !here[k] {
                 continue;
             }
@@ -231,8 +233,8 @@ impl GroundArt {
             (self.work, self.stacks, self.ready) = (vec![], default(), true);
             return;
         }
-        self.ask(server);
-        if self.work.is_empty() && self.parts.iter().all(Vec::is_empty) && images.contains(&self.noise) {
+        let all = self.parts.len() == self.names.len() && self.parts.iter().all(Vec::is_empty);
+        if all && self.work.is_empty() && images.contains(&self.noise) {
             let [colours, reliefs] = std::mem::take(&mut self.stacks);
             self.colours = images.add(array(colours, size, TextureFormat::Rgba8UnormSrgb, aniso));
             self.reliefs = images.add(array(reliefs, size, TextureFormat::Rgba8Unorm, aniso));
@@ -1008,6 +1010,60 @@ mod tests {
         std::fs::remove_dir_all(&empty).ok();
         let a = app.world().resource::<GroundArt>();
         (a.ready, a.lost.clone())
+    }
+
+    /// A picture of one dot, whatever the file holds.
+    #[derive(bevy::reflect::TypePath)]
+    struct Dot;
+
+    impl bevy::asset::AssetLoader for Dot {
+        type Asset = Image;
+        type Settings = ImageLoaderSettings;
+        type Error = std::io::Error;
+        async fn load(
+            &self,
+            _: &mut dyn bevy::asset::io::Reader,
+            _: &ImageLoaderSettings,
+            _: &mut bevy::asset::LoadContext<'_>,
+        ) -> std::io::Result<Image> {
+            Ok(plain(PLAIN[0]))
+        }
+        fn extensions(&self) -> &[&str] {
+            &["jpg", "png"]
+        }
+    }
+
+    /// Two layers of one picture: the second is not asked for in the frame in which the first lets go of it.
+    #[test]
+    fn layers_that_share_a_picture_all_come() {
+        let here = std::env::temp_dir().join(format!("fairwhirl-shared-{}", std::process::id()));
+        std::fs::create_dir_all(here.join("ground")).unwrap();
+        for f in ["noise.png", "sand_c.jpg", "sand_n.jpg", "sand_r.jpg"] {
+            std::fs::write(here.join("ground").join(f), "-").unwrap();
+        }
+        let mut app = App::new();
+        let files = AssetPlugin { file_path: here.to_string_lossy().into_owned(), ..default() };
+        app.add_plugins((MinimalPlugins, files)).init_asset::<Image>().register_asset_loader(Dot);
+        app.init_resource::<GroundArt>();
+        app.add_systems(Update, |mut a: ResMut<GroundArt>, server: Res<AssetServer>, mut images: ResMut<Assets<Image>>| {
+            if !a.asked() {
+                a.want(&server, &LAYERS.map(|_| "sand".to_string()), true, false);
+            }
+            a.pack(&server, &mut images, 1, 1);
+        });
+        for round in 0..20 {
+            app.insert_resource(GroundArt::default());
+            let begin = std::time::Instant::now();
+            while !app.world().resource::<GroundArt>().ready {
+                assert!(begin.elapsed().as_secs() < 20, "round {round}: the ground never comes");
+                app.update();
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            let a = app.world().resource::<GroundArt>();
+            let colours = app.world().resource::<Assets<Image>>().get(&a.colours).unwrap();
+            assert_eq!(colours.data.as_ref().unwrap(), &PLAIN[0].repeat(LAYERS.len()));
+        }
+        std::fs::remove_dir_all(&here).ok();
     }
 
     /// Every level of a layer of twice the size has its place, and the picture lies in it twice each way.

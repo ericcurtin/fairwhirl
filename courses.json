@@ -47,7 +47,23 @@
       "place": "Old links between a grey town and the sea",
       "sha256": "643beff9813a6e491f0ee168f554f8842ea2ee4d81049877b88bee9cb57e9d42",
       "version": 1
+    },
+    {
+      "bytes": 43499370,
+      "format": 2,
+      "holes": 18,
+      "id": "ukit-randawa",
+      "long": 2669.0,
+      "name": "Ukit Randawa",
+      "par": 54,
+      "phone": {
+        "bytes": 21803558,
+        "sha256": "99e238d78340562cb75c4742ef3f94a81aee896a5fd4f5129b43b72ea0800b6f"
+      },
+      "place": "On white cliffs above a warm ocean",
+      "sha256": "e76c5a3b727595eb65a5f9600083b2bcb105fa8fbbd6000517f0fa94dfb0f1d1",
+      "version": 1
     }
   ],
-  "number": 1
+  "number": 2
 }

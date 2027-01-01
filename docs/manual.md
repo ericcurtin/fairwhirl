@@ -289,7 +289,7 @@ When the controller in use is unplugged or empty, the round stops until somethin
 
 1. Number, par, length and name of the hole.
 2. The shot you are about to play, and your round so far: **E** is level par, −2 is two under.
-3. Your best score and longest drive here, on the tee.
+3. Your best score here on the tee, and your longest drive on a par 4 or 5.
 4. Slope under your feet, lie and what it costs, kind of shot, club, and how far it carries.
 5. Your golfer, your caddie or somebody from their story.
 6. Where the wind blows, seen from where you stand. Up is behind you, down is in your face.
@@ -483,7 +483,7 @@ On the course page you choose:
 
 - **Stroke play**, where every shot counts.
 - **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back, and [ball and flag](#places-to-practise) go where you want them.
-- **18, 9, 3 holes or 1 hole**, from any hole on the left. After them come all **short holes** (par 3), all **long holes** (par 5), and **your own choice**: press the holes you want.
+- **18, 9, 3 holes or 1 hole**, from any hole on the left. After them come all **short holes** (par 3), all **long holes** (par 5), where a course has them among others, and **your own choice**: press the holes you want.
 - **More courses.** The button with the name of the course leads to [all of them](#the-courses).
 - **Back, middle or front tees.** Porto Velara is 6627, 6024 or 5495 yards long.
 - **Putting.** You can change it during the round, on the pause page.
@@ -636,6 +636,7 @@ Before every shot your caddie tries dozens in his head, in today's wind, and set
 | **Pebbly Beach** | 6818 | 72 | Small greens on high cliffs, wind from the sea, and a long walk home beside the water |
 | **Spyglass Hall** | 7009 | 72 | Five holes through white dunes, thirteen through tall pines, and hardly a level lie |
 | **Auld Course at St Andrew** | 6640 | 72 | Great double greens, a hundred small deep pits, no trees, and wind |
+| **Ukit Randawa** | 2919 | 54 | Eighteen par 3s on white cliffs, across gullies and above a warm turquoise ocean, for a shorter round |
 
 Before each hole your caddie has a tip, on every course.
 
@@ -743,7 +744,7 @@ With two or more people the course page has a door more, **Playing together**. W
 | | |
 | --- | --- |
 | What counts | **Strokes**: the fewest win. **Stableford**: points for each hole, 1 for a bogey, 2 for a par, 3 for a birdie, 4 for an eagle, and a bad hole costs nothing more. **Skins**: the best score alone on a hole wins its skin |
-| Small contests | On every par 3 **nearest to the pin**, with the ball from the tee on the green. On every par 5 the **longest drive**, with the ball on the fairway |
+| Small contests | On every par 3 **nearest to the pin**, with the ball from the tee on the green. On every par 5 the **longest drive**, with the ball on the fairway. A course of par 3s only has just the first |
 | Points at stake | None, or 1 to 20. Only points, never money, and they are gone after the round |
 | Teams | None, or two to four, for three people or more. On each hole the best score of a team counts |
 

@@ -167,7 +167,8 @@ pub fn check(f: &Folder) -> Report {
         ));
     }
     r.card.push(format!("   par {par}, {long:.0} m"));
-    if !(68..=74).contains(&par) {
+    // A course may have par 3 holes only.
+    if !(68..=74).contains(&par) && f.holes.holes.iter().any(|h| h.par != Some(3)) {
         r.notes.push(format!("par {par} is unusual"));
     }
     for (what, name) in [(What::Green, "greens"), (What::Tee, "tees"), (What::Bunker, "bunkers")] {

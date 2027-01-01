@@ -1421,7 +1421,8 @@ pub fn results(p: &mut Kids, c: &Ctx) {
                                     ("Putts", h.iter().map(|x| x.putts).sum::<u32>().to_string()),
                                     ("Penalties", h.iter().map(|x| x.penalties).sum::<u32>().to_string()),
                                 ];
-                                for (name, v) in cells {
+                                // Without a par 4 or 5 there was no fairway to hit.
+                                for (name, v) in cells.into_iter().skip(fair.is_empty() as usize) {
                                     p.spawn(Node { align_items: AlignItems::Center, ..col(0.0) }).with_children(|p| {
                                         text(p, t, v, 25.0, Face::Slant, hue(INK));
                                         text(p, t, name, SMALL, Face::Semi, hue(MUTED));

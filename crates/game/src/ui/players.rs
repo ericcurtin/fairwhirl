@@ -600,16 +600,11 @@ fn keys(p: &mut Kids, c: &Ctx) {
 pub struct Tally {
     pub rounds: usize,
     pub holes: usize,
-    /// Over par for 18 holes, on average, and the same for the last five rounds.
+    /// Over par for a par of 72, on average, and the same for the last five rounds.
     pub average: Option<f64>,
     pub recent: Option<f64>,
     pub fairways: Option<f64>,
     pub greens: Option<f64>,
-}
-
-/// To par for 18 holes.
-fn pace(r: &Past) -> f64 {
-    r.card.to_par() as f64 * 18.0 / r.card.holes.len().max(1) as f64
 }
 
 pub fn tally(o: &Profile, sensor: bool) -> Tally {
@@ -617,7 +612,7 @@ pub fn tally(o: &Profile, sensor: bool) -> Tally {
     let holes: Vec<_> = list.iter().flat_map(|r| &r.card.holes).collect();
     let mean = |v: Vec<f64>| (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64);
     let share = |v: Vec<bool>| mean(v.into_iter().map(|b| b as u8 as f64).collect());
-    let long: Vec<f64> = list.iter().filter(|r| r.card.holes.len() >= 9).map(|r| pace(r)).collect();
+    let long: Vec<f64> = list.iter().filter(|r| r.card.holes.len() >= 9).map(|r| r.card.pace()).collect();
     Tally {
         rounds: list.len(),
         holes: holes.len(),
@@ -823,7 +818,7 @@ fn numbers(p: &mut Kids, c: &Ctx, o: &Profile, beside: Option<&Profile>, sensor:
     // Each round as a bar, better ones lower.
     let last: Vec<&Past> = o.history.iter().filter(|r| r.sensor == sensor && r.card.holes.len() >= 3).take(24).collect();
     if last.len() > 1 {
-        let v: Vec<f64> = last.iter().map(|r| pace(r)).collect();
+        let v: Vec<f64> = last.iter().map(|r| r.card.pace()).collect();
         let (lo, hi) = v.iter().fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(*x), h.max(*x)));
         p.spawn(Node { height: px(74), align_items: AlignItems::End, ..row(4.0) }).with_children(|p| {
             for (r, x) in last.iter().zip(&v).rev() {
