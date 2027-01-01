@@ -162,8 +162,10 @@ fn to_go(left: f64, lie: Surface, phase: Phase) -> f64 {
         return 0.0;
     }
     let on = match lie {
-        Surface::Green => return 1.0 + (left / 16.0).min(1.3),
-        Surface::Fringe => return 1.25 + (left / 16.0).min(1.3),
+        // Farther off it is the green of another hole.
+        Surface::Green if left < 80.0 => return 1.0 + (left / 16.0).min(1.3),
+        Surface::Fringe if left < 80.0 => return 1.25 + (left / 16.0).min(1.3),
+        Surface::Green | Surface::Fringe => 0.4,
         Surface::Fairway | Surface::Tee | Surface::FirstCut => 0.0,
         Surface::Rough => 0.22,
         Surface::Waste => 0.32,

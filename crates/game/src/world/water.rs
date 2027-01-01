@@ -74,13 +74,13 @@ pub fn mirrored() -> bevy::camera::visibility::RenderLayers {
     bevy::camera::visibility::RenderLayers::from_layers(&[0, MIRRORED])
 }
 
-/// Flat rectangles: corner and size.
-fn sheet(cells: impl Iterator<Item = (Vec2, Vec2)>) -> Mesh {
+/// Flat rectangles: corner, size and height.
+fn sheet(cells: impl IntoIterator<Item = (Vec2, Vec2, f32)>) -> Mesh {
     let (mut pos, mut index) = (Vec::new(), Vec::new());
-    for (at, size) in cells {
+    for (at, size, y) in cells {
         let i = pos.len() as u32;
         let (Vec2 { x, y: z }, to) = (at, at + size);
-        pos.extend([[x, 0.0, z], [to.x, 0.0, z], [x, 0.0, to.y], [to.x, 0.0, to.y]]);
+        pos.extend([[x, y, z], [to.x, y, z], [x, y, to.y], [to.x, y, to.y]]);
         index.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
     }
     let n = pos.len();
@@ -91,7 +91,7 @@ fn sheet(cells: impl Iterator<Item = (Vec2, Vec2)>) -> Mesh {
 }
 
 /// The squares for which `wet` says yes as few rectangles: first and last square of each.
-fn joined(n: IVec2, wet: impl Fn(IVec2) -> bool) -> Vec<(IVec2, IVec2)> {
+fn joined(n: IVec2, mut wet: impl FnMut(IVec2) -> bool) -> Vec<(IVec2, IVec2)> {
     let mut done = Vec::new();
     // Those that reach the row before.
     let mut open: Vec<(IVec2, IVec2)> = Vec::new();
@@ -159,32 +159,97 @@ pub fn spawn(
         }
     };
     let still = (NotShadowCaster, NotShadowReceiver, bevy::camera::visibility::RenderLayers::layer(MAIN_ONLY));
+    let ponds = map.land.ponds();
+    let all = || ponds.iter().flat_map(|(edge, _)| edge);
+    // Squares of 2 m, the same for every pond.
+    let low = (all().fold(DVec2::MAX, |l, p| l.min(*p)) / 2.0).floor() * 2.0 - 4.0;
+    let n = if ponds.is_empty() {
+        IVec2::ZERO
+    } else {
+        ((all().fold(DVec2::MIN, |h, p| h.max(*p)) - low) / 2.0).ceil().as_ivec2() + 3
+    };
+    let at = |c: IVec2| c.as_dvec2() * 2.0 + low;
+    let nearest = nearest(ponds, low, n);
+    let mut inland = vec![false; (n.x * n.y) as usize];
+    // All ponds are one thing to draw: a creek can be dozens of them.
+    let mut pools = Vec::new();
+    for (i, (edge, level)) in ponds.iter().enumerate() {
+        // Below the sea there is only sea.
+        let level = if map.land.has_sea() { level.max(0.0) } else { *level };
+        let (first, size) = squares(edge, low);
+        // They lie a little over each other, so that no dot between them stays free.
+        let cells = joined(size, |c| {
+            let c = (first + c).dot(IVec2::new(1, n.x)) as usize;
+            let (off, owner) = nearest[c];
+            if owner != i {
+                return false;
+            }
+            // The bank of a pond as low as the sea is under water with it.
+            if off < if level < 0.6 { 4.0 } else { 0.0 } {
+                inland[c] = true;
+            }
+            true
+        });
+        pools.extend(cells.into_iter().map(|(a, b)| (at(first + a).as_vec2(), (b - a + 1).as_vec2() * 2.0 + 0.01, level as f32)));
+    }
+    if !pools.is_empty() {
+        commands.spawn((
+            Mesh3d(meshes.add(sheet(pools))),
+            MeshMaterial3d(waters.add(make(true))),
+            Transform::default(),
+            still.clone(),
+            ChildOf(parent),
+        ));
+    }
     if map.land.has_sea() {
         let mid = map.land.axis().at(map.length() * 0.5).as_vec2();
+        let low = if ponds.is_empty() { Vec2::ZERO } else { low.as_vec2() - mid };
         commands.spawn((
             Sea,
-            Mesh3d(meshes.add(sheet([(Vec2::splat(-9000.0), Vec2::splat(18000.0))].into_iter()))),
+            Mesh3d(meshes.add(sheet(open_sea(low, n, &inland).into_iter().map(|(at, size)| (at, size, 0.0))))),
             MeshMaterial3d(waters.add(make(false))),
             Transform::from_xyz(mid.x, 0.0, mid.y),
             still.clone(),
             ChildOf(parent),
         ));
     }
-    for (edge, level) in map.land.ponds() {
-        let (lo, hi) = edge.iter().fold((DVec2::MAX, DVec2::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
-        let n = ((hi - lo) / 2.0).ceil().as_ivec2() + 4;
-        let at = |c: IVec2| c.as_dvec2() * 2.0 + lo - 4.0;
-        // They lie a little over each other, so that no dot between them stays free.
-        let cells = joined(n, |c| outline(edge, at(c) + 1.0) < 4.5);
-        let cells = cells.into_iter().map(|(a, b)| (at(a).as_vec2(), (b - a + 1).as_vec2() * 2.0 + 0.01));
-        commands.spawn((
-            Mesh3d(meshes.add(sheet(cells))),
-            MeshMaterial3d(waters.add(make(true))),
-            Transform::from_xyz(0.0, *level as f32, 0.0),
-            still.clone(),
-            ChildOf(parent),
-        ));
+}
+
+/// The first square of a pond with its banks and how many there are, in squares of 2 m from `low` on.
+fn squares(edge: &[DVec2], low: DVec2) -> (IVec2, IVec2) {
+    let (lo, hi) = edge.iter().fold((DVec2::MAX, DVec2::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
+    (((lo - low) / 2.0).floor().as_ivec2() - 2, ((hi - lo) / 2.0).ceil().as_ivec2() + 5)
+}
+
+/// How far each square is from the nearest pond, and which one that is. A steep creek is a row of ponds, each a step
+/// lower: with two in one square the upper one would hang in the air over the lower one.
+fn nearest(ponds: &[(Vec<DVec2>, f64)], low: DVec2, n: IVec2) -> Vec<(f64, usize)> {
+    let mut all = vec![(4.5, usize::MAX); (n.x * n.y) as usize];
+    for (i, (edge, _)) in ponds.iter().enumerate() {
+        let (first, size) = squares(edge, low);
+        for c in (0..size.y).flat_map(|y| (0..size.x).map(move |x| first + IVec2::new(x, y))) {
+            let Some(best) = all.get_mut(c.dot(IVec2::new(1, n.x)) as usize) else { continue };
+            let off = outline(edge, c.as_dvec2() * 2.0 + low + 1.0);
+            if off < best.0 {
+                *best = (off, i);
+            }
+        }
     }
+    all
+}
+
+/// The sea all around, but not under the ponds: its white lines would shine through them. `low` is the corner of the squares.
+fn open_sea(low: Vec2, n: IVec2, inland: &[bool]) -> Vec<(Vec2, Vec2)> {
+    let (far, high) = (9000.0, low + n.as_vec2() * 2.0);
+    let sides = [
+        (Vec2::splat(-far), Vec2::new(far, low.y)),
+        (Vec2::new(-far, high.y), Vec2::splat(far)),
+        (Vec2::new(-far, low.y), Vec2::new(low.x, high.y)),
+        (Vec2::new(high.x, low.y), Vec2::new(far, high.y)),
+    ];
+    let between = joined(n, |c| !inland[(c.y * n.x + c.x) as usize]);
+    let between = between.into_iter().map(|(a, b)| (low + a.as_vec2() * 2.0, (b - a + 1).as_vec2() * 2.0 + 0.01));
+    sides.map(|(a, b)| (a, b - a)).into_iter().chain(between).collect()
 }
 
 #[cfg(test)]
@@ -208,5 +273,39 @@ mod tests {
             }
         }
         assert!(all.len() < 60, "{}", all.len());
+    }
+
+    #[test]
+    fn the_sea_leaves_the_ponds_free() {
+        let (low, n) = (Vec2::new(-40.0, 10.0), IVec2::new(30, 20));
+        let pond = |c: IVec2| (c - 9).as_vec2().length() < 6.0;
+        let inland: Vec<_> = (0..n.x * n.y).map(|i| pond(IVec2::new(i % n.x, i / n.x))).collect();
+        let sea = open_sea(low, n, &inland);
+        let over = |p: Vec2| sea.iter().filter(|(a, size)| p.cmpge(*a).all() && p.cmplt(*a + *size).all()).count();
+        for i in 0..n.x * n.y {
+            let c = IVec2::new(i % n.x, i / n.x);
+            assert_eq!(over(low + c.as_vec2() * 2.0 + 1.0), !pond(c) as usize, "{c}");
+        }
+        for p in
+            [Vec2::splat(-8000.0), Vec2::new(-100.0, 20.0), Vec2::new(500.0, 20.0), Vec2::new(0.0, 5.0), Vec2::new(0.0, 700.0)]
+        {
+            assert_eq!(over(p), 1, "{p}");
+        }
+        assert_eq!(open_sea(Vec2::ZERO, IVec2::ZERO, &[]).len(), 4);
+    }
+
+    #[test]
+    fn a_step_of_a_creek_does_not_hang_over_the_next() {
+        let pond = |x: f64| [(0.0, 0.0), (6.0, 0.0), (6.0, 5.0), (0.0, 5.0)].map(|(a, b)| DVec2::new(x + a, 20.0 + b)).to_vec();
+        let (ponds, low, n) = ([(pond(10.0), 3.0), (pond(16.5), 2.0)], DVec2::new(6.0, 16.0), IVec2::new(12, 9));
+        for (i, (off, owner)) in nearest(&ponds, low, n).into_iter().enumerate() {
+            let p = low + IVec2::new(i as i32 % n.x, i as i32 / n.x).as_dvec2() * 2.0 + 1.0;
+            let [a, b] = [0, 1].map(|k: usize| outline(&ponds[k].0, p));
+            if a.min(b) < 4.5 {
+                assert_eq!((off, owner), if a <= b { (a, 0) } else { (b, 1) }, "{p}");
+            } else {
+                assert_eq!(owner, usize::MAX, "{p}");
+            }
+        }
     }
 }

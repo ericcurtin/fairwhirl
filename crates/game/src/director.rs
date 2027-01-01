@@ -98,6 +98,8 @@ pub struct Director {
     went: bool,
     /// The way after a real ball.
     rail: Option<eyes::Rail>,
+    /// Which of the ways the pass over this hole takes.
+    way: Option<usize>,
 }
 
 /// A soft lamp beside the camera for close views against the sun.
@@ -237,10 +239,10 @@ fn clear_with(map: &HoleMap, look: Vec3, eye: Vec3, ball: Option<(Vec3, Vec3)>) 
     }
     let from = eye - look;
     let mut best = (now + 2.0, eye);
-    for near in [1.0, 0.85, 0.7, 0.55] {
+    for near in [1.0, 0.85, 0.7, 0.55, 0.45] {
         // At the ball it stays behind the player. Later it goes round rather than up: nobody wants to see the top of a head.
         for turn in [0.0f32, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8] {
-            if turn.abs() > 0.7 && ball.is_some() {
+            if turn.abs() > 1.0 && ball.is_some() {
                 break;
             }
             for up in [0.0f32, -0.3, -0.6, 0.5, 1.0, 1.7, 2.5, 3.5, 4.5] {
@@ -435,7 +437,16 @@ fn follow(map: &HoleMap, l: &Live, left: bool) -> View {
         let at = l.when.partition_point(|w| *w < t + on);
         l.way.get(at).filter(|_| t + on < l.land_time as f32).map_or(0.0, |p| over(stands(*p)) - (on - 0.3).max(0.0) * 5.0)
     };
-    let eye = stands(p) + Vec3::Y * (1..8).map(soon).fold(over(stands(p)), f32::max);
+    let mut eye = stands(p) + Vec3::Y * (1..8).map(soon).fold(over(stands(p)), f32::max);
+    if !bare(map, eye) {
+        // Between trees too tall for that: where the ball just came through, and while it goes through leaves itself
+        // the camera waits before them.
+        let came = &l.way[..l.when.partition_point(|w| *w <= t).min(l.way.len())];
+        let from = |far: f32| came.iter().rev().filter(move |q| q.distance(p) >= back * far);
+        let near = [1.0, 0.75, 0.5, 0.3].iter().filter_map(|k| from(*k).next()).chain(from(1.0));
+        let mut near = near.flat_map(|q| [0.6, 0.3, 0.0].map(|up| above(map, *q + Vec3::Y * up, 0.7)));
+        eye = near.find(|q| bare(map, *q)).unwrap_or(eye);
+    }
     View { eye, look: p + dir * 10.0 - Vec3::Y * (t * 0.6).min(1.5), fov: 0.86 }
 }
 
@@ -452,6 +463,48 @@ fn from_above(ball: Vec3, end: Vec3, wide: f32) -> View {
     // Never so near that a head fills the picture.
     let heights = (4..70).rev().map(|i| i as f32 * 0.05 * long).filter(|h| *h >= 5.0);
     heights.map(from).take_while(fits).last().unwrap_or(from(3.5 * long))
+}
+
+/// How much of a picture leaves within ten metres fill, 0 to 1.
+fn leafy(map: &HoleMap, v: &View, wide: f32) -> f32 {
+    let turn = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y).rotation;
+    let high = (lens(v.fov, wide) * 0.5).tan();
+    let ray =
+        |i: usize| turn * Vec3::new(((i % 5) as f32 * 0.45 - 0.9) * wide * high, ((i / 5) as f32 * 0.45 - 0.9) * high, -1.0);
+    let full = |i: &usize| {
+        let way = ray(*i).normalize();
+        [0.0, 0.5, 1.0, 1.7, 2.5, 3.5, 5.0, 7.0, 10.0].iter().any(|far| map.twigs((v.eye + way * *far).as_dvec3()) > 0.0)
+    };
+    (0..25).filter(full).count() as f32 / 25.0
+}
+
+/// A view from above, out of the trees and over them: it looks the same way from farther off.
+fn over_the_trees(map: &HoleMap, v: View, seen: [Vec3; 2], wide: f32) -> View {
+    let (far, way) = (v.eye.distance(seen[0].midpoint(seen[1])), (v.eye - v.look).normalize_or(Vec3::Y));
+    let mut best = (f32::MAX, v);
+    for (i, more) in [0.0, 0.2, 0.45, 0.8, 1.3, 2.0].into_iter().enumerate() {
+        let v = View { eye: v.eye + way * far * more, ..v };
+        let behind = seen.iter().filter(|p| !sees(map, v.eye, **p)).count() as f32;
+        let bad = leafy(map, &v, wide) * 10.0 + behind + i as f32 * 0.25;
+        if bad < best.0 {
+            best = (bad, v);
+        }
+        if best.0 <= i as f32 * 0.25 {
+            break;
+        }
+    }
+    best.1
+}
+
+/// The shot and its end from above.
+fn over_the_shot(map: &HoleMap, ball: Vec3, end: Vec3, f: Vec3, wide: f32) -> View {
+    let long = (end - ball).length().max(20.0);
+    let mid = ball.lerp(end, 0.55);
+    let v = View { eye: mid - f * long * 0.42 + Vec3::Y * long * 0.92, look: mid + f * long * 0.08, fov: 0.80 };
+    // The end of a putt has no height.
+    let end = end.with_y(map.height(end.x as f64, end.z as f64) as f32);
+    let v = if upright(wide) { from_above(ball, end, wide) } else { v };
+    over_the_trees(map, v, [ball, end], wide)
 }
 
 /// So far the range is played, metres.
@@ -474,6 +527,11 @@ fn whole_field(tee: Vec3, wide: f32) -> View {
 /// Room for a camera: not over water, and not in a tree, a building or a wall.
 fn free(map: &HoleMap, p: Vec3) -> bool {
     map.water(p.x as f64, p.z as f64).is_none() && clear_of(map, p)
+}
+
+/// Neither leaves nor a trunk where the camera is.
+fn bare(map: &HoleMap, p: Vec3) -> bool {
+    map.twigs(p.as_dvec3()) <= 0.0 && map.post(p.as_dvec3()).is_none()
 }
 
 /// Leaves close by would fill the picture too.
@@ -657,7 +715,9 @@ fn rolling(d: &Director, map: &HoleMap, l: &Live, dt: f32) -> Option<View> {
     let eye = above(map, p + round(before, usual - p, 1.0 - (-dt * 1.5).exp(), dt * SWING), 1.0);
     let on = (p - eye).with_y(0.0).normalize_or(h);
     let v = View { eye, look: p + on * 5.0 + Vec3::Y * 0.3, fov: 0.80 };
-    (clear_of(map, eye) && sees_well(map, eye, p)).then(|| match pin {
+    // Over the edge of a cliff nobody goes along with it.
+    let falls = l.sim.ball.vel.y < -12.0;
+    (!falls && clear_of(map, eye) && sees_well(map, eye, p)).then(|| match pin {
         Some(pin) => over_the_land(v, p, pin, d.aspect),
         None => ball_in_picture(p, v, 0.6, d.aspect),
     })
@@ -679,9 +739,9 @@ fn outlook(map: &HoleMap, l: &Live, eye: Vec3) -> Vec3 {
     let from = (eye - way[0]).with_y(0.0).normalize_or(Vec3::Z);
     let mut best = (0, None);
     for near in [way.len() - 1, way.len() / 2, 0] {
-        for far in [7.0, 12.0, 18.0] {
+        for far in [7.0, 12.0, 18.0, 30.0] {
             for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.5, -2.5, 3.1] {
-                for up in [1.6, 3.5, 7.0, 12.0] {
+                for up in [1.6, 3.5, 7.0, 12.0, 20.0] {
                     let p = above(map, way[near] + Quat::from_rotation_y(turn) * from * far + Vec3::Y * up, 1.2);
                     // Behind a trunk for a moment is no harm.
                     let mut lost = 0;
@@ -750,11 +810,47 @@ fn landing(map: &HoleMap, l: &Live, wide: f32) -> View {
     View { eye, look: l.pos(), fov: 0.72 }
 }
 
+/// The ways of the pass over a hole: how far it swings aside before the tee, metres, and when it begins to fly low
+/// there, under the crowns that close over many a tee, how long it takes to come down, and when it turns in behind the
+/// player.
+const SWINGS: [f32; 11] = [0.0, -3.5, 3.5, -7.0, 7.0, -10.5, 10.5, -14.0, 14.0, -21.0, 21.0];
+const LOWS: [Option<(f32, f32)>; 7] =
+    [None, Some((0.5, 0.3)), Some((0.42, 0.3)), Some((0.35, 0.3)), Some((0.2, 0.3)), Some((0.62, 0.14)), Some((0.54, 0.14))];
+const TURNS: [f32; 3] = [0.74, 0.84, 0.66];
+
+/// The first way that is free of leaves and land, or the one with the fewest.
+fn free_way(map: &HoleMap, end: View, wide: f32) -> usize {
+    let mut best = (f32::MAX, 0);
+    for way in 0..SWINGS.len() * LOWS.len() * TURNS.len() {
+        // From the tee on, where most trees stand: a bad way is given up early.
+        let mut bad = 0.0;
+        for i in (29..71).rev() {
+            let v = flyover(map, i as f32 / 74.0, end, way);
+            let land = (0..18).map(|k| v.eye.lerp(v.look, k as f32 / 20.0));
+            let land = i < 56 && land.into_iter().any(|p| p.y < map.height(p.x as f64, p.z as f64) as f32 + 0.3);
+            bad += leafy(map, &v, wide).powi(2) + land as u8 as f32;
+            if bad >= best.0 - 0.02 {
+                break;
+            }
+        }
+        if bad < best.0 - 0.02 {
+            best = (bad, way);
+        }
+        // A twig at the edge is worth a few more tries, not all of them.
+        if best.0 < 0.05 || best.0 < 0.15 && way > best.1 + 20 {
+            break;
+        }
+    }
+    best.1
+}
+
 /// A pass over the hole from the green back to the tee, ending behind the player.
-fn flyover(map: &HoleMap, k: f32, end: View) -> View {
+fn flyover(map: &HoleMap, k: f32, end: View, way: usize) -> View {
     let axis = map.land.axis();
     let len = map.length();
     let k = k.clamp(0.0, 1.0);
+    let (aside, low) = (SWINGS[way / LOWS.len() % SWINGS.len()], LOWS[way % LOWS.len()]);
+    let turn = TURNS[way / LOWS.len() / SWINGS.len()];
     let at = |along: f64, up: f32| {
         let p = axis.at(along.clamp(0.0, len));
         Vec3::new(p.x as f32, (map.height(p.x, p.y) as f32).max(0.0) + up, p.y as f32)
@@ -767,10 +863,35 @@ fn flyover(map: &HoleMap, k: f32, end: View) -> View {
     let ease = |x: f32| x * x * (3.0 - 2.0 * x);
     // First a look at the green, then a long glide home, always facing the green.
     let s = ease((k / 0.92).min(1.0)) as f64;
-    let along = (len - 48.0) * (1.0 - s);
-    let up = 13.0 + 15.0 * (s as f32 * std::f32::consts::PI).sin();
-    let fly = View { eye: at(along, 0.0).with_y(over(along) + up), look: at(along + 60.0 + 60.0 * s, 1.0), fov: 0.88 };
-    if k > 0.74 { mix(fly, end, ease((k - 0.74) / 0.26)) } else { fly }
+    let far = (len - 48.0).max(1.0);
+    let along = far * (1.0 - s);
+    let up = |s: f32| 13.0 + 15.0 * (s * std::f32::consts::PI).sin();
+    let swing = |n: f64| aside * ease(1.0 - ((n as f32 - 60.0).abs() / 60.0).min(1.0));
+    let sunk = low.map_or(0.0, |(from, long)| ease(((k - from) / long).clamp(0.0, 1.0)));
+    // Over the trees that reach into the line it rises and sinks well before and after them.
+    let trees = (0..=(len / 3.0) as usize).map(|i| i as f64 * 3.0).filter_map(|n| {
+        let p = axis.at(n) + glam::DVec2::X * swing(n) as f64;
+        let top = [0.0, 3.0, -3.0].iter().filter_map(|x| map.treetop(p + glam::DVec2::X * *x)).reduce(f64::max)?;
+        let more = top as f32 + 3.0 - at(n, up((1.0 - n / far).clamp(0.0, 1.0) as f32)).y;
+        let near = 1.0 - ((n - along).abs() as f32 / 70.0).min(1.0);
+        Some(more * ease((near * 1.15).min(1.0)))
+    });
+    let up = (up(s as f32) + trees.fold(0.0, f32::max)) * (1.0 - sunk) + 2.5 * sunk;
+    let eye = at(along, 0.0).with_y(over(along) + up) + Vec3::X * swing(along);
+    let look = at(along + 60.0 + 60.0 * s, 1.0);
+    // Up a little more where a knoll would hide what it looks at, and that well before and after it.
+    let knoll = |on: f64| {
+        let eye = at(along + on, 0.0).with_y(eye.y) + Vec3::X * swing(along + on);
+        let look = at(along + on + 60.0 + 60.0 * s, 1.0);
+        let over = (1..18).map(|i| i as f32 / 20.0).map(|n| {
+            let p = eye.lerp(look, n);
+            map.height(p.x as f64, p.z as f64) as f32 + 0.5 - p.y
+        });
+        over.fold(0.0, f32::max).min(20.0)
+    };
+    let more = (-8..=8).map(|i| knoll(i as f64 * 4.0) * ease(1.0 - (i as f32).abs() / 9.0)).fold(0.0, f32::max);
+    let fly = View { eye: eye + Vec3::Y * more, look: look + Vec3::Y * more, fov: 0.88 };
+    if k > turn { mix(fly, end, ease((k - turn) / (1.0 - turn))) } else { fly }
 }
 
 fn mix(a: View, b: View, t: f32) -> View {
@@ -899,6 +1020,9 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
     } else {
         address(g, turn, left, d.aspect)
     };
+    if g.stage != Stage::Flyover {
+        d.way = None;
+    }
     // Once the ball lies still the next one would be hit from there.
     if g.stage != Stage::Rest {
         d.post = Some(base);
@@ -937,7 +1061,10 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
         }
         _ if gone && d.aside.is_some() => (Kind::Aside, d.aside.unwrap_or(d.now), 0.0),
         Stage::Flyover if calm => (Kind::Address, base, 0.0),
-        Stage::Flyover => (Kind::Fly, flyover(&g.map, g.clock / 7.4, base), 0.0),
+        Stage::Flyover => {
+            let way = *d.way.get_or_insert_with(|| free_way(&g.map, base, d.aspect));
+            (Kind::Fly, flyover(&g.map, g.clock / 7.4, base, way), 0.0)
+        }
         Stage::Aim | Stage::Swing | Stage::Loading => match g.view {
             1 if round.plan.course == RANGE_AT && round.contest.is_none() => {
                 (Kind::Above, whole_field(g.play(turn).ball.as_vec3(), d.aspect), 7.0)
@@ -945,14 +1072,7 @@ fn pick(d: &mut Director, g: &Game, round: &Round, profile: Option<&Profile>, go
             1 => {
                 let ball = g.play(turn).ball.as_vec3();
                 let end = g.reach.map_or(ball + g.aim_dir() * 100.0, |r| r.end.as_vec3());
-                let long = (end - ball).length().max(20.0);
-                let mid = ball.lerp(end, 0.55);
-                let eye = mid - g.aim_dir() * long * 0.42 + Vec3::Y * long * 0.92;
-                let v = View { eye, look: mid + g.aim_dir() * long * 0.08, fov: 0.80 };
-                // The end of a putt has no height.
-                let end = end.with_y(g.map.height(end.x as f64, end.z as f64) as f32);
-                let v = if upright(d.aspect) { from_above(ball, end, d.aspect) } else { v };
-                (Kind::Above, v, 7.0)
+                (Kind::Above, over_the_shot(&g.map, ball, end, g.aim_dir(), d.aspect), 7.0)
             }
             2 => {
                 let (pin, ball) = (g.goal().as_vec3(), g.play(turn).ball.as_vec3());
@@ -1189,13 +1309,15 @@ fn glide(d: &mut Director, map: &HoleMap, now: View, want: View, speed: f32, bal
     }
     if d.kind == Kind::Follow {
         // Goes with the ball, and is slow only to turn round it.
-        let with = |v: View| View { eye: v.eye + gone, look: v.look + gone, ..v };
+        let waits = want.eye.distance(from.eye) < gone.length() * 0.3;
+        let with = |v: View| View { eye: if waits { v.eye } else { v.eye + gone }, look: v.look + gone, ..v };
         let v = chase(with(now), with(from), want, dt, speed);
         let lost = |v: View| ball.is_some_and(|b| !sees(map, v.eye, b));
         let v = if lost(v) && !lost(want) { chase(with(now), with(from), want, dt, speed * 5.0) } else { v };
         // Somewhere else, or something in the way: a cut. Down again behind a tree it goes slowly.
         let hop = want.eye - with(from).eye;
-        if hop.xz().length() > 2.5 || hop.y > 2.5 || hop.y < -5.0 || !clear_of(map, v.eye) && clear_of(map, want.eye) {
+        let better = !clear_of(map, v.eye) && clear_of(map, want.eye) || !bare(map, v.eye) && bare(map, want.eye);
+        if hop.xz().length() > 2.5 || hop.y > 2.5 || hop.y < -5.0 || better {
             return want;
         }
         // Not through the ground on the way.
@@ -1407,8 +1529,8 @@ mod tests {
     fn nobody_is_cut_at_the_neck() {
         let c = &fairwhirl_content::courses()[0];
         let (mut all, mut near) = (0, 0);
-        for (h, hole) in c.holes.iter().enumerate() {
-            let map = HoleMap::new(hole, fairwhirl_content::hole_seed(c, h), 0);
+        for h in 0..c.holes.len() {
+            let map = HoleMap::of(c, h, 0);
             let mut r = Rng::new(h as u64 + 3);
             for i in 0..500 {
                 let far = if i % 2 == 0 { 35.0 } else { 160.0 };
@@ -1439,8 +1561,8 @@ mod tests {
         const FRAME: f32 = 1.0 / 30.0;
         let c = &fairwhirl_content::courses()[0];
         let mut worst = std::collections::BTreeMap::<(u32, u32), (f32, bool, f32)>::new();
-        for (h, hole) in c.holes.iter().enumerate() {
-            let map = HoleMap::new(hole, fairwhirl_content::hole_seed(c, h), 0);
+        for h in 0..c.holes.len() {
+            let map = HoleMap::of(c, h, 0);
             for far in [2.0f64, 3.0, 4.0, 5.0, 6.5, 8.0, 11.0, 15.0] {
                 for k in 0..4 {
                     let from = map.pin + glam::DVec2::from_angle(k as f64 * 1.6 + h as f64) * far;
@@ -1550,7 +1672,7 @@ mod tests {
         for c in fairwhirl_content::courses() {
             let (mut all, mut hidden, mut before) = (0, 0, 0);
             for (i, h) in c.holes.iter().enumerate() {
-                let map = HoleMap::new(h, fairwhirl_content::hole_seed(&c, i), 0);
+                let map = HoleMap::of(&c, i, 0);
                 for b in &h.bunkers {
                     let mid = fairwhirl_content::terrain::world(b.at());
                     for k in 0..48 {
@@ -1591,8 +1713,8 @@ mod tests {
         let course = &fairwhirl_content::courses()[0];
         let (mut all, mut lost) = (0, vec![]);
         for wide in [1080.0 / 2460.0, 1080.0 / 1920.0, 1080.0 / 2520.0, 0.625] {
-            for (i, h) in course.holes.iter().enumerate() {
-                let map = HoleMap::new(h, fairwhirl_content::hole_seed(course, i), 0);
+            for i in 0..course.holes.len() {
+                let map = HoleMap::of(course, i, 0);
                 let ground = |p: glam::DVec2| Vec3::new(p.x as f32, map.height(p.x, p.y) as f32, p.y as f32);
                 let pin = ground(map.pin);
                 for back in [3.0, 8.0, 40.0, 120.0, 250.0] {
@@ -1639,8 +1761,8 @@ mod tests {
     fn upright_a_ball_on_the_green_lies_by_the_flag() {
         let course = &fairwhirl_content::courses()[0];
         let (mut all, mut lost) = (0, vec![]);
-        for (i, h) in course.holes.iter().enumerate() {
-            let map = HoleMap::new(h, fairwhirl_content::hole_seed(course, i), 0);
+        for i in 0..course.holes.len() {
+            let map = HoleMap::of(course, i, 0);
             let ground = |p: glam::DVec2| glam::DVec3::new(p.x, map.height(p.x, p.y), p.y);
             let from = map.pin + (map.land.axis().at(0.0) - map.pin).normalize() * 120.0;
             let to = map.pin - from;
@@ -1673,7 +1795,7 @@ mod tests {
         for c in fairwhirl_content::courses() {
             let (mut all, mut hidden) = (0, vec![]);
             for (i, h) in c.holes.iter().enumerate() {
-                let map = HoleMap::new(h, fairwhirl_content::hole_seed(&c, i), 0);
+                let map = HoleMap::of(&c, i, 0);
                 let mut rng = Rng::new(i as u64);
                 let axis = map.land.axis();
                 let mut spots = vec![];
@@ -1714,8 +1836,8 @@ mod tests {
     fn the_camera_at_address_is_not_in_a_tree() {
         for c in fairwhirl_content::courses() {
             let (mut all, mut inside, mut dark, mut hidden, mut lost) = (0, 0, 0, 0, 0);
-            for (i, h) in c.holes.iter().enumerate() {
-                let map = HoleMap::new(h, fairwhirl_content::hole_seed(&c, i), 0);
+            for i in 0..c.holes.len() {
+                let map = HoleMap::of(&c, i, 0);
                 let mut rng = Rng::new(i as u64 + 40);
                 let low = |p: &&fairwhirl_content::terrain::Plant| {
                     let b = p.kind.build();
@@ -1771,11 +1893,8 @@ mod tests {
     fn the_ball_is_seen_until_it_stops() {
         for c in fairwhirl_content::courses() {
             let all: Vec<_> = std::thread::scope(|s| {
-                let holes = c.holes.iter().enumerate();
-                let runs: Vec<_> = holes
-                    .map(|(i, h)| (i, h, fairwhirl_content::hole_seed(&c, i)))
-                    .map(|(i, h, seed)| s.spawn(move || watched(i + 1, &HoleMap::new(h, seed, 0))))
-                    .collect();
+                let c = &c;
+                let runs: Vec<_> = (0..c.holes.len()).map(|i| s.spawn(move || watched(i + 1, &HoleMap::of(c, i, 0)))).collect();
                 runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
             });
             let bad: Vec<_> = all.iter().filter(|f| !f.is_empty()).map(|f| f.join(", ")).collect();
@@ -1804,8 +1923,8 @@ mod tests {
         const FRAME: f32 = 1.0 / 15.0;
         for c in fairwhirl_content::courses() {
             let (mut all, mut grass, mut hole, mut sky, mut longest) = (0.0, 0.0, 0.0, 0.0, vec![]);
-            for (i, h) in c.holes.iter().enumerate().filter(|(_, h)| h.par > 3) {
-                let map = HoleMap::new(h, fairwhirl_content::hole_seed(&c, i), 0);
+            for (i, _) in c.holes.iter().enumerate().filter(|(_, h)| h.par > 3) {
+                let map = HoleMap::of(&c, i, 0);
                 for (n, wide) in [(0, 1.78), (1, 1.78), (2, 2.28), (3, 2.28)] {
                     let start = map.facts().tee;
                     let to = map.first_look(0) - glam::DVec2::new(start.x, start.z);
@@ -1915,7 +2034,7 @@ mod tests {
                     say("camera in the ground", under);
                 }
                 if map.twigs(eye) > 0.0 || map.post(eye).is_some() {
-                    say("camera in a tree", 0.0);
+                    say(if kind == Kind::Follow { "camera behind the ball in a tree" } else { "camera in a tree" }, 0.0);
                 }
                 if map.wall(eye + glam::DVec3::Y * 60.0, eye).is_some() {
                     say("camera in a building", 0.0);
@@ -1950,8 +2069,8 @@ mod tests {
     #[test]
     fn a_flight_from_the_side_is_never_only_sky() {
         for course in fairwhirl_content::courses() {
-            for (i, hole) in course.holes.iter().enumerate() {
-                let map = HoleMap::new(hole, fairwhirl_content::hole_seed(&course, i), 0);
+            for i in 0..course.holes.len() {
+                let map = HoleMap::of(&course, i, 0);
                 let from = map.land.axis().at(0.0);
                 let to = map.first_look(0) - from;
                 let start = glam::DVec3::new(from.x, map.height(from.x, from.y) + 0.03, from.y);
@@ -1971,18 +2090,65 @@ mod tests {
         }
     }
 
+    /// What a player sees from above while aiming, and the pass over the hole, are never a picture of leaves.
+    #[test]
+    fn a_camera_high_up_is_not_in_a_tree() {
+        for c in fairwhirl_content::courses() {
+            let (mut all, mut bad, mut fly, mut leaves) = (0, vec![], 0, vec![]);
+            for i in 0..c.holes.len() {
+                let map = HoleMap::of(&c, i, 0);
+                let ground = |p: glam::DVec2| Vec3::new(p.x as f32, map.height(p.x, p.y) as f32 + 0.02, p.y as f32);
+                let mut rng = Rng::new(i as u64 + 7);
+                let (axis, long, pin) = (map.land.axis(), map.length(), ground(map.pin));
+                for n in 0..60 {
+                    let back = [8.0_f64, 15.0, 25.0, 40.0, 70.0, 110.0, 150.0, 200.0][n % 8].min(long);
+                    let p = axis.at(long - back) + glam::DVec2::X * rng.range(-20.0, 20.0);
+                    if map.water(p.x, p.y).is_some() || !map.covers(p.x, p.y) || map.out_of_bounds(p.x, p.y) {
+                        continue;
+                    }
+                    let ball = ground(p);
+                    let to = Quat::from_rotation_y(rng.range(-0.15, 0.15) as f32) * (pin - ball).with_y(0.0);
+                    for wide in [1.78, 1080.0 / 2460.0] {
+                        let v = over_the_shot(&map, ball, ball + to, to.normalize_or(Vec3::NEG_Z), wide);
+                        let full = leafy(&map, &v, wide);
+                        all += 1;
+                        if full > 0.3 {
+                            bad.push(format!("hole {} from {back} m, {wide:.2}: {full:.2}", i + 1));
+                        }
+                    }
+                }
+                let base = behind(&map, ground(axis.at(0.0)), Vec3::NEG_Z, false, false, 1.78);
+                let t = std::time::Instant::now();
+                let way = free_way(&map, base, 1.78);
+                println!("hole {} way {way} {:?}", i + 1, t.elapsed());
+                for f in 0..74 {
+                    let k = f as f32 / 74.0;
+                    let full = leafy(&map, &flyover(&map, k, base, way), 1.78);
+                    fly += 1;
+                    if full > 0.3 && k < 0.95 {
+                        leaves.push(format!("hole {} at {:.1} s: {full:.2}", i + 1, k * 7.4));
+                    }
+                }
+            }
+            println!("{}: from above {} of {all}, flyover {} of {fly}", c.name, bad.len(), leaves.len());
+            println!("{}\n{}", bad.join("\n"), leaves.join("\n"));
+            assert!(bad.len() * 200 <= all && leaves.len() * 300 <= fly, "{}: {} {}", c.name, bad.len(), leaves.len());
+        }
+    }
+
     /// The pass over a hole looks over the land, not at a wall of it, and never jumps.
     #[test]
     fn nothing_stands_before_the_flyover() {
         for course in fairwhirl_content::courses() {
-            for (i, hole) in course.holes.iter().enumerate() {
-                let map = HoleMap::new(hole, fairwhirl_content::hole_seed(&course, i), 0);
+            for i in 0..course.holes.len() {
+                let map = HoleMap::of(&course, i, 0);
                 let tee = map.land.axis().at(0.0);
                 let eye = Vec3::new(tee.x as f32, map.height(tee.x, tee.y) as f32 + 1.5, tee.y as f32 + 3.75);
                 let end = View { eye, look: eye - Vec3::Z * 30.0, fov: FOV };
                 let mut last: Option<View> = None;
+                let way = free_way(&map, end, 1.78);
                 for f in 0..=444 {
-                    let v = flyover(&map, f as f32 / 444.0, end);
+                    let v = flyover(&map, f as f32 / 444.0, end, way);
                     let what = format!("hole {} at {:.2} s", i + 1, f as f32 / 60.0);
                     for k in 0..18 {
                         let p = v.eye.lerp(v.look, k as f32 / 20.0);

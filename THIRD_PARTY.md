@@ -29,7 +29,7 @@ Launch monitor support:
 
 Assets are not in this repository. Each one is listed with its source, author, licence and sha256 in `assets.toml`. Only CC0 or self-made files are used, with one exception: packed courses (`courses/*.fwcourse`).
 
-A packed course may be made from data of OpenStreetMap contributors, which is under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). Such a file is under the ODbL too: so are Pebbly Beach, Spyglass Hall and the Auld Course. A course without such data is under the licence its own list names: Ukit Randawa was drawn for this game (CC0-1.0) on the heights of the Copernicus DEM, which has its own free licence and asks for its credit. Every course file has a list of its sources with author, licence and address (`credits.txt`), and the game names them on the page of the course, for example © OpenStreetMap contributors.
+A packed course may be made from data of OpenStreetMap contributors, which is under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). Such a file is under the ODbL too: so are all courses to fetch but Ukit Randawa. A course without such data is under the licence its own list names: Ukit Randawa was drawn for this game (CC0-1.0) on the heights of the Copernicus DEM, which has its own free licence and asks for its credit. Every course file has a list of its sources with author, licence and address (`credits.txt`), and the game names them on the page of the course, for example © OpenStreetMap contributors.
 
 <!-- crates: written by `cargo xtask notices` -->
 

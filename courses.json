@@ -63,7 +63,87 @@
       "place": "On white cliffs above a warm ocean",
       "sha256": "4f1f193104848d0b251578703ccd61cbc5dbce3e5dbd91498b3c14986f8f3100",
       "version": 2
+    },
+    {
+      "bytes": 32238591,
+      "format": 2,
+      "holes": 18,
+      "id": "augustus-national",
+      "long": 6941.0,
+      "name": "Augustus National",
+      "par": 72,
+      "phone": {
+        "bytes": 18885958,
+        "sha256": "9d2179361cc05c6c6e85783006ce1969eb5dc9fe0323f1a2f4a90676d8df969e"
+      },
+      "place": "A steep garden under very high pines",
+      "sha256": "d7b6001fbae53d474df686a6108243b8371dde8b994597aa659399bd628180f7",
+      "version": 1
+    },
+    {
+      "bytes": 24029206,
+      "format": 2,
+      "holes": 18,
+      "id": "torrey-pine",
+      "long": 7125.0,
+      "name": "Torrey Pine",
+      "par": 72,
+      "phone": {
+        "bytes": 16080170,
+        "sha256": "85a8e1a3709c44b8b64eb33f0245392e425c607efa8d04620305fd9d9d912d0b"
+      },
+      "place": "High sandstone cliffs over a wide beach",
+      "sha256": "e7c21dbb56881dfc493edb61ffc53d0f4b101a8bcabe75423aaf4392d5c2c65a",
+      "version": 1
+    },
+    {
+      "bytes": 51493611,
+      "format": 2,
+      "holes": 18,
+      "id": "royal-treen",
+      "long": 6586.0,
+      "name": "Royal Treen",
+      "par": 71,
+      "phone": {
+        "bytes": 35677346,
+        "sha256": "a997fe1fe73a8dbfb32b343db1fc822193c382f46e9f23bed50a2d37af33d8d6"
+      },
+      "place": "Long dunes beside a cold firth",
+      "sha256": "d8c6addb2d542a9dc07ece95f394539f27fb028cc1a4d63e4143d041d189ffff",
+      "version": 1
+    },
+    {
+      "bytes": 31706493,
+      "format": 2,
+      "holes": 18,
+      "id": "sawgrace",
+      "long": 6632.0,
+      "name": "Sawgrace",
+      "par": 72,
+      "phone": {
+        "bytes": 24222268,
+        "sha256": "ec237aebbacbaa781ff45663806cee4e4c5f1833c7451bbffb2db763bc0300d4"
+      },
+      "place": "Dark pines and still water near the ocean",
+      "sha256": "7ed92e85546fb2e18915c55542c0d17109ba05b205dd759d00d2631761c27161",
+      "version": 1
+    },
+    {
+      "bytes": 36512897,
+      "format": 2,
+      "holes": 18,
+      "id": "scotsdale",
+      "long": 6647.0,
+      "name": "Scotsdale",
+      "par": 71,
+      "phone": {
+        "bytes": 22357968,
+        "sha256": "d1f25198eff2e63716ca6794c38f582e028f615695d3fd12b3c0d6d61e58f64c"
+      },
+      "place": "Desert under bare mountains",
+      "sha256": "d0e9a68630c874ce0bde3e733c1df376225649f51b06238ae12515dab222b409",
+      "version": 1
     }
   ],
-  "number": 3
+  "number": 4
 }

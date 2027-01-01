@@ -5,7 +5,7 @@
 use crate::{
     baked::Baked,
     course::{Country, Course, CoverKind, Green, Hole, Kind, Site},
-    shape::{Line, chaikin, fbm, mix, noise, outline, smin, smooth, sq},
+    shape::{Boxes, Line, chaikin, fbm, mix, noise, outline, smin, smooth, sq},
     solids::Solid,
 };
 use alloc::{collections::BTreeMap, format, string::String, sync::Arc, vec, vec::Vec};
@@ -79,6 +79,8 @@ pub struct Land {
     path: Line,
     sea: Vec<Vec<DVec2>>,
     ponds: Vec<(Vec<DVec2>, f64)>,
+    /// One for each pond, to ask for its edge.
+    shores: Vec<Boxes>,
     beaches: Vec<(DVec2, f64)>,
     hills: Vec<(DVec2, f64, f64)>,
     mesas: Vec<(DVec2, f64, f64)>,
@@ -279,6 +281,7 @@ impl Land {
             path: Line::new(&hole.path.iter().map(|p| (world(*p), 1.3)).collect::<Vec<_>>()),
             sea: hole.sea.iter().map(outline).collect(),
             ponds: hole.ponds.iter().map(|p| (outline(&p.edge), p.level)).collect(),
+            shores: hole.ponds.iter().map(|p| Boxes::new(&outline(&p.edge))).collect(),
             beaches: hole.beaches.iter().map(|b| (world((b.0, b.1)), b.2)).collect(),
             hills: places(&hole.hills),
             mesas: places(&hole.mesas),
@@ -409,6 +412,7 @@ impl Land {
 
     fn on(mut self, baked: Baked) -> Self {
         self.ponds = baked.ponds();
+        self.shores = self.ponds.iter().map(|(edge, _)| Boxes::new(edge)).collect();
         self.baked = Some(Arc::new(baked));
         for i in 0..self.tees.len() {
             self.tees[i].height = self.spot(self.tees[i].at).height as f64;
@@ -505,6 +509,20 @@ impl Land {
     }
     pub fn has_sea(&self) -> bool {
         self.baked.as_ref().map_or(!self.sea.is_empty(), |b| b.sea)
+    }
+
+    /// Level of the pond over ground of height `h` at `p`. Where several meet, as in a steep creek, the nearest one counts.
+    fn pond(&self, p: DVec2, h: f64) -> Option<f64> {
+        let off = |i: usize, most: f64| self.shores[i].outline(&self.ponds[i].0, p, most).unwrap_or(f64::MAX);
+        let mut all = self.ponds.iter().enumerate();
+        let mut best = all.find_map(|(i, (_, level))| (h < *level).then(|| (off(i, 4.0), i)).filter(|b| b.0 < 4.0))?;
+        for i in 0..self.ponds.len() {
+            let d = off(i, best.0.max(0.0));
+            if (d, i) < best {
+                best = (d, i);
+            }
+        }
+        Some(self.ponds[best.1].1).filter(|level| h < *level)
     }
 
     /// Land before greens, bunkers and water. `wild` is 0 on mown turf, 1 far away.
@@ -1562,6 +1580,17 @@ impl HoleMap {
         }
         most
     }
+    /// How high the trees over `p` reach, for whatever passes above them.
+    pub fn treetop(&self, p: DVec2) -> Option<f64> {
+        let key = (libm::floor(p.x / HASH_CELL) as i32, libm::floor(p.y / HASH_CELL) as i32);
+        let over = self.near.get(&key)?.iter().filter_map(|i| {
+            let t = &self.plants[*i as usize];
+            let b = t.kind.build();
+            let near = DVec2::new(t.pos.x, t.pos.z).distance(p) < b.crown * t.scale + 0.8;
+            near.then_some(t.pos.y + b.height * t.scale)
+        });
+        over.reduce(f64::max)
+    }
     /// Leaves at `p` or right beside it, as a camera sees them: to the outermost twigs. Bushes are drawn a good
     /// deal wider and higher than what of them stops a ball.
     pub fn twigs(&self, p: DVec3) -> f64 {
@@ -1616,8 +1645,7 @@ impl Ground for HoleMap {
         if h < 0.0 && self.land.has_sea() {
             return Some(0.0);
         }
-        let p = DVec2::new(x, z);
-        self.land.ponds.iter().find(|(edge, level)| h < *level && outline(edge, p) < 4.0).map(|(_, level)| *level)
+        self.land.pond(DVec2::new(x, z), h)
     }
     fn out_of_bounds(&self, x: f64, z: f64) -> bool {
         let beside = || self.spot(x, z).off as f64 > self.hole.place.as_ref().map_or(BOUNDS, |p| p.beside);

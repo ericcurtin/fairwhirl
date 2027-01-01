@@ -67,16 +67,61 @@ pub fn chaikin(points: &[DVec2], rounds: u32) -> Vec<DVec2> {
 /// Distance to a closed outline, negative inside.
 pub fn outline(poly: &[DVec2], p: DVec2) -> f64 {
     let (mut best, mut inside) = (f64::MAX, false);
-    for i in 0..poly.len() {
+    edges(poly, 0..poly.len(), p, (&mut best, &mut inside));
+    libm::sqrt(best) * if inside { -1.0 } else { 1.0 }
+}
+
+/// The square of the distance to the nearest of these edges, and on which side of them it is.
+fn edges(poly: &[DVec2], which: core::ops::Range<usize>, p: DVec2, (best, inside): (&mut f64, &mut bool)) {
+    for i in which {
         let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
         let (ab, ap) = (b - a, p - a);
         let t = (ap.dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
-        best = best.min((ap - ab * t).length_squared());
+        *best = best.min((ap - ab * t).length_squared());
         if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * ab.x {
-            inside = !inside;
+            *inside = !*inside;
         }
     }
-    libm::sqrt(best) * if inside { -1.0 } else { 1.0 }
+}
+
+/// Edges in one box of `Boxes`.
+const GROUP: usize = 32;
+
+/// The low and the high corner of a closed outline, and of every few of its edges. A lake can have thousands of them
+/// and a ball asks at every step, so most are passed over.
+#[derive(Clone, Debug, Default)]
+pub struct Boxes {
+    whole: [DVec2; 2],
+    groups: Vec<[DVec2; 2]>,
+}
+
+impl Boxes {
+    pub fn new(poly: &[DVec2]) -> Self {
+        let n = poly.len();
+        let span = |i: &mut dyn Iterator<Item = usize>| {
+            i.map(|i| poly[i % n]).fold([DVec2::MAX, DVec2::MIN], |[low, high], p| [low.min(p), high.max(p)])
+        };
+        let groups = (0..n).step_by(GROUP).map(|i| span(&mut (i..=(i + GROUP).min(n)))).collect();
+        Self { whole: span(&mut (0..n)), groups }
+    }
+
+    /// The same as `outline` for the outline they were made of. None when that is surely more than `most`.
+    pub fn outline(&self, poly: &[DVec2], p: DVec2, most: f64) -> Option<f64> {
+        let apart = |[low, high]: [DVec2; 2]| (low - p).max(p - high).max(DVec2::ZERO).length_squared();
+        // A little more, for what is lost in rounding.
+        if apart(self.whole) > most * most + 1e-6 {
+            return None;
+        }
+        let (mut best, mut inside) = (f64::MAX, false);
+        for (k, b) in self.groups.iter().enumerate() {
+            let beside = b[0].y <= p.y && p.y <= b[1].y && p.x <= b[1].x + 1e-6;
+            if !beside && apart(*b) > best + 1e-6 {
+                continue;
+            }
+            edges(poly, k * GROUP..((k + 1) * GROUP).min(poly.len()), p, (&mut best, &mut inside));
+        }
+        Some(libm::sqrt(best) * if inside { -1.0 } else { 1.0 })
+    }
 }
 
 /// An open smooth line with a value carried along it.
@@ -173,6 +218,32 @@ mod tests {
         assert!(n.side > 3.9 && (n.along - 50.0).abs() < 0.1 && (n.value - 2.0).abs() < 0.1);
         assert!((l.at(25.0).y + 25.0).abs() < 1e-6);
         assert!((l.near(DVec2::new(4.0, 30.0)).side - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn boxes_change_nothing_about_an_outline() {
+        // A lake with arms and islands of land in between.
+        let lake: Vec<_> = (0..1000)
+            .map(|i| {
+                let t = i as f64 * core::f64::consts::TAU / 1000.0;
+                let far = 60.0 + 25.0 * libm::sin(t * 9.0) + 3.0 * libm::sin(t * 41.0);
+                DVec2::new(far * libm::cos(t), far * libm::sin(t) * 0.6)
+            })
+            .collect();
+        for poly in [&lake[..], &lake[..33], &lake[..32], &lake[..3]] {
+            let boxes = Boxes::new(poly);
+            for i in 0..4000 {
+                let p = DVec2::new((i % 80) as f64 * 2.7 - 107.0, (i / 80) as f64 * 2.9 - 72.0);
+                let (plain, most) = (outline(poly, p), (i % 7) as f64 * 9.0);
+                match boxes.outline(poly, p, most) {
+                    Some(off) => assert_eq!(off, plain, "{p}"),
+                    None => assert!(plain > most, "{p}"),
+                }
+                // On a corner too, where two edges are as near.
+                let q = poly[i % poly.len()];
+                assert_eq!(boxes.outline(poly, q, 0.0), Some(outline(poly, q)));
+            }
+        }
     }
 
     #[test]

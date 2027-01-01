@@ -708,6 +708,11 @@ Before every shot your caddie tries dozens in his head, in today's wind, and set
 | **Spyglass Hall** | 7009 | 72 | Five holes through white dunes, thirteen through tall pines, and hardly a level lie |
 | **Auld Course at St Andrew** | 6640 | 72 | Great double greens, a hundred small deep pits, no trees, and wind |
 | **Ukit Randawa** | 2919 | 54 | Eighteen par 3s on white cliffs, across gullies and above a warm turquoise ocean, for a shorter round |
+| **Augustus National** | 7591 | 72 | Wide lawns between very high pines, creeks in the low corner, and greens that never lie still |
+| **Torrey Pine** | 7792 | 72 | Long holes on a high shelf over the ocean, canyons at the edges, crooked pines in the wind |
+| **Royal Treen** | 7203 | 71 | Out along the beach, home against the wind, and the smallest green of all on the way |
+| **Sawgrace** | 7253 | 72 | Dark pines, still water at every turn, and a green alone in the lake |
+| **Scotsdale** | 7269 | 71 | Islands of grass in the desert, cactus for a gallery, and one very loud short hole |
 
 Before each hole your caddie has a tip, on every course.
 
@@ -1128,6 +1133,6 @@ Fairwhirl is made by Eric Curtin and contributors, in Rust with the [Bevy](https
 
 People, buildings, trees, music and most sounds were made for this game. Ground, rock and sky come from Poly Haven and ambientCG, the bodies began with MakeHuman, some sounds are from OpenGameArt, and the letters are Aileron by Sora Sagano. Everybody is named in [assets.toml](../assets.toml) and [THIRD_PARTY.md](../THIRD_PARTY.md).
 
-All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land. Their heights come from public surveys. The outlines of Pebbly Beach, Spyglass Hall and the Auld Course are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL); every line of Ukit Randawa was drawn for this game. The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
+All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land. Their heights come from public surveys. Every line of Ukit Randawa was drawn for this game; the outlines of all the others are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
 
 *Thank you for playing. Mind the flowers.*

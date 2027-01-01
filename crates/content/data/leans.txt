@@ -26,6 +26,9 @@ ground/sand_r.jpg
 ground/sand_smooth_c.jpg
 ground/sand_smooth_n.jpg
 ground/sand_smooth_r.jpg
+ground/scrub_c.jpg
+ground/scrub_n.jpg
+ground/scrub_r.jpg
 ground/seabed_c.jpg
 ground/seabed_n.jpg
 ground/seabed_r.jpg
@@ -51,6 +54,8 @@ plants/oak_b.glb
 plants/oak_c.glb
 plants/oleander_a.glb
 plants/oleander_b.glb
+plants/pricklypear_a.glb
+plants/pricklypear_b.glb
 plants/reeds_a.glb
 plants/reeds_b.glb
 plants/tex/bougainvillea_leaves.png

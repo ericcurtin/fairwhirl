@@ -499,14 +499,14 @@ pub fn told(m: Option<Res<Moves>>) {
 mod tests {
     use super::*;
     use crate::play::Live;
-    use fairwhirl_content::{courses, hole_seed};
+    use fairwhirl_content::courses;
     use fairwhirl_core::{Air, Rng, Sim};
 
     const WIDE: f32 = 16.0 / 9.0;
 
     fn holes() -> impl Iterator<Item = (usize, HoleMap)> {
         let c = courses().into_iter().next().unwrap();
-        (0..c.holes.len()).map(move |h| (h, HoleMap::new(&c.holes[h], hole_seed(&c, h), 0)))
+        (0..c.holes.len()).map(move |h| (h, HoleMap::of(&c, h, 0)))
     }
 
     fn pin(map: &HoleMap) -> Vec3 {
