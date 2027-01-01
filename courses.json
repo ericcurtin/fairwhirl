@@ -310,31 +310,31 @@
       "holes": 18,
       "id": "broeira-one",
       "long": 6013.0,
-      "name": "Broeira No. 1",
+      "name": "Broeira 1",
       "par": 72,
       "phone": {
         "bytes": 9697750,
-        "sha256": "86f4f3e787bea8af9e352561afc1e4f65522ff9a9af37749b1de0316553b30e7"
+        "sha256": "217610a3f11f1d7ea6c3fdd080b4039c7a34ecb0a604b941d5542f7309119406"
       },
       "place": "Under old umbrella pines, near the ocean",
-      "sha256": "b487a6e32b316fbadc2b1a6dcafb3c52507c59bb880ab36cd21f47816d0bffbd",
-      "version": 1
+      "sha256": "7c995c643df494edbeea869e47f77f2444faf3d83f2dfafd83d39ea841b82d2d",
+      "version": 2
     },
     {
-      "bytes": 20033502,
+      "bytes": 20033498,
       "format": 2,
       "holes": 18,
       "id": "broeira-two",
       "long": 6341.0,
-      "name": "Broeira No. 2",
+      "name": "Broeira 2",
       "par": 72,
       "phone": {
-        "bytes": 10079974,
-        "sha256": "8a271797ce5ff0024a988daac2fc48b993f60c6b9690ba3d984c876201b90ea3"
+        "bytes": 10079970,
+        "sha256": "1de4198cc78ac4e711723163f6f43444c7606c86d39f212624122b22fa358f74"
       },
       "place": "Around five lakes, near the ocean",
-      "sha256": "cae470dfeed89f971dcf51e440c4566210a7ccde37b77a4b57ddc444837b2187",
-      "version": 1
+      "sha256": "f0747ef2261b150160a0bbb4f5dff24a8f585865041e2dd0057bf844f43ceb86",
+      "version": 2
     },
     {
       "bytes": 39698131,
@@ -369,5 +369,5 @@
       "version": 1
     }
   ],
-  "number": 11
+  "number": 12
 }

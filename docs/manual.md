@@ -781,8 +781,8 @@ Before every shot your caddie tries dozens in his head, in today's wind, and set
 | **River Highland** | 6839 | 70 | Short holes and small greens on the high bank, and at the end a lake that everyone has to go round |
 | **Mission Mills** | 7251 | 72 | Level lawns, tall palms and still ponds, with the brown mountains looking on |
 | **Kennemere** | 6803 | 72 | Valleys of moss and thin grass between hills of white sand, crooked pines, and a sea you hear but never see |
-| **Broeira No. 1** | 6576 | 72 | Narrow lanes through a tall old wood of umbrella pines, small greens, and needles underfoot |
-| **Broeira No. 2** | 6935 | 72 | Broad lawns between oaks and white houses, five lakes, and a tee with water on three sides |
+| **Broeira 1** | 6576 | 72 | Narrow lanes through a tall old wood of umbrella pines, small greens, and needles underfoot |
+| **Broeira 2** | 6935 | 72 | Broad lawns between oaks and white houses, five lakes, and a tee with water on three sides |
 | **Shandrum Golf Club** | 6533 | 71 | Tree-lined lanes out from the house, old hedges and open farmland, soft clouds, and a long last hole home |
 | **Shandrum East** | 3458 | 36 | Nine holes, one round: wide fairways, tall hay between them, two mountains far off, and wind |
 
