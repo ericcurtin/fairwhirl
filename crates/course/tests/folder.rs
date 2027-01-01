@@ -24,10 +24,14 @@ fn oval(what: What, layer: u32, at: DVec2, r: DVec2) -> Shape {
     Shape { what, layer: Some(layer), name: format!("{}-{layer}-{:.0}", what.label(), at.x), rings: vec![ring] }
 }
 
-/// Nine rows, a hole each way. The holes 2 and 3 share a green.
 fn plain() -> Folder {
+    field(18)
+}
+
+/// Nine rows, a hole each way. The holes 2 and 3 share a green.
+fn field(holes: u32) -> Folder {
     let mut shapes = vec![oval(What::Water, 99, DVec2::new(400.0, -300.0), DVec2::new(40.0, 25.0))];
-    for n in 1..=18u32 {
+    for n in 1..=holes {
         let y = -440.0 + f64::from((n - 1) / 2) * 110.0;
         let way = if n % 2 == 0 { 1.0 } else { -1.0 };
         let x = |d: f64| way * (40.0 + d);
@@ -100,6 +104,31 @@ fn a_drawing_and_heights_are_enough() {
     guess::fill(&mut own);
     assert_eq!((own.holes.holes[0].par, own.holes.holes[0].pins.len()), (Some(5), 4));
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn nine_holes_are_a_course_too() {
+    let mut f = field(9);
+    guess::fill(&mut f);
+    let r = check::check(&f);
+    assert!(r.faults.is_empty(), "{}", r.faults.join("\n"));
+    let mut index: Vec<u32> = f.holes.holes.iter().filter_map(|h| h.index).collect();
+    index.sort();
+    assert_eq!(index, (1..=9).collect::<Vec<_>>());
+    let bytes = pack::pack(&f).unwrap();
+    assert_eq!(fairwhirl_content::course::open(&bytes).unwrap().holes.len(), 9);
+    // A program from before takes every course for one of 18, and has to leave this one alone.
+    let says = |bytes: &[u8], format: &[u8]| bytes.windows(format.len()).any(|w| w == format);
+    let mut whole = plain();
+    guess::fill(&mut whole);
+    assert!(says(&bytes, b"format.txt3\n") && says(&pack::pack(&whole).unwrap(), b"format.txt2\n"));
+    let faults = |change: &dyn Fn(&mut Folder)| {
+        let mut g = f.clone();
+        change(&mut g);
+        check::check(&g).faults.join("\n")
+    };
+    assert!(faults(&|g| _ = g.holes.holes.pop()).contains("1 to 18 or 1 to 9"));
+    assert!(faults(&|g| g.holes.holes[3].index = Some(10)).contains("not 1 to 9"));
 }
 
 #[test]

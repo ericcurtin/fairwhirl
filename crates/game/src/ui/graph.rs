@@ -1311,6 +1311,45 @@ fn the_whole_game_with_a_controller() {
     assert!(gone.load(std::sync::atomic::Ordering::Relaxed));
 }
 
+/// A course of nine: the whole of it is a round, chosen, played and written down as one.
+#[test]
+fn nine_holes_are_a_round_where_there_are_no_more() {
+    let mut app = table(UVec2::new(1280, 720));
+    app.init_resource::<crate::pipes::Pipes>()
+        .init_resource::<crate::play::lesson::Lesson>()
+        .add_message::<crate::party::Cheer>()
+        .add_systems(PostUpdate, land);
+    crate::play::round(&mut app);
+    let mut book = app.world_mut().resource_mut::<Book>();
+    let course = &mut book.courses[0];
+    course.holes.truncate(9);
+    let id = course.id.clone();
+    app.insert_resource(Roster::default());
+    app.insert_resource(Profile { id: 5, name: "Zoe".into(), golfer: "saige".into(), taught: true, ..default() });
+    app.world_mut().remove_resource::<Round>();
+    go(&mut app, Screen::Home);
+    app.update();
+    for words in ["go Play golf", "go To the course", "to 3 holes", "left"] {
+        order(&mut app, words);
+    }
+    assert_eq!(app.world().resource::<Desk>().length, 0, "nothing between three holes and all of them");
+    order(&mut app, "to 9 holes");
+    order(&mut app, "start");
+    assert_eq!(app.world().resource::<Plan>().holes, 9);
+    order(&mut app, "play");
+    let mut frames = 0;
+    while *app.world().resource::<State<Screen>>().get() != Screen::Results {
+        app.update();
+        frames += 1;
+        assert!(frames < 60_000, "still on hole {}", app.world().resource::<Hud>().hole);
+    }
+    let card = app.world().resource::<Round>().players[0].card.clone();
+    let me = app.world().resource::<Profile>();
+    let marks = &me.progress.bests.screen.courses[&id];
+    assert_eq!((card.holes.len(), me.history.len(), me.progress.value(Metric::Rounds)), (9, 1, 1.0));
+    assert!(marks.round.values().eq([&card.total()]) && marks.front.is_empty() && marks.back.is_empty());
+}
+
 /// The words of the lesson and of the meter are for what was used last, also right after the menus.
 #[test]
 fn the_words_are_for_what_is_used() {

@@ -389,7 +389,7 @@ impl Desk {
         let of = |par| (0..all).filter(|i| holes[*i].par == par).collect::<Vec<_>>();
         let list = match self.length.checked_sub(LENGTHS.len()) {
             _ if self.mode.free() => vec![],
-            None => (0..LENGTHS[self.length].0).map(|i| (self.hole + i) % all).collect(),
+            None => (0..stretched(self.length, all)).map(|i| (self.hole + i) % all).collect(),
             Some(0) => of(3),
             Some(1) => of(5),
             _ => self.picked.iter().copied().filter(|i| *i < all).collect(),
@@ -407,12 +407,13 @@ impl Desk {
     }
 
     /// How that is called, and which ones they are.
-    pub fn stretch(&self, holes: &[Hole]) -> (&'static str, String) {
+    pub fn stretch(&self, holes: &[Hole]) -> (String, String) {
         let list = self.list(holes);
         let name = match self.length.checked_sub(LENGTHS.len()) {
-            _ if self.mode.free() => "1 hole",
-            None => LENGTHS[self.length].1,
-            Some(i) => KINDS[i],
+            _ if self.mode.free() => "1 hole".into(),
+            None if self.length == 0 => format!("{} holes", holes.len()),
+            None => LENGTHS[self.length].1.into(),
+            Some(i) => KINDS[i].into(),
         };
         let said = |l: &[usize]| l.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", ");
         let note = match &list[..] {
@@ -443,12 +444,22 @@ impl Desk {
     }
 }
 
+/// How many holes in a row. The first is the whole course, however many it has: see [`stretched`].
 pub const LENGTHS: [(usize, &str); 4] = [(18, "18 holes"), (9, "9 holes"), (3, "3 holes"), (1, "1 hole")];
+
+/// How many holes this length has on a course with so many.
+pub fn stretched(length: usize, all: usize) -> usize {
+    if length == 0 { all } else { LENGTHS[length].0 }
+}
+
 /// What can be chosen after them: those of par 3, those of par 5, and any.
 pub const KINDS: [&str; 3] = ["Short holes", "Long holes", "Your own choice"];
 
-/// Not every course has holes of all kinds. Where all are of one kind, that is just the whole course.
+/// Not every course has holes of all kinds, or more than nine. Where all are of one kind, that is just the whole course.
 fn offered(length: usize, holes: &[Hole]) -> bool {
+    if (1..LENGTHS.len()).contains(&length) {
+        return LENGTHS[length].0 < holes.len();
+    }
     let par = [3, 5].get(length.wrapping_sub(LENGTHS.len()));
     par.is_none_or(|par| holes.iter().any(|h| h.par == *par) && holes.iter().any(|h| h.par != *par))
 }
@@ -2211,7 +2222,7 @@ mod tests {
     #[test]
     fn only_kinds_of_holes_that_are_there() {
         let mixed = fairwhirl_content::courses().remove(0).holes;
-        let short: Vec<Hole> = mixed.iter().filter(|h| h.par == 3).cloned().collect();
+        let short: Vec<Hole> = mixed.iter().filter(|h| h.par == 3).cycle().take(18).cloned().collect();
         let all = |holes: &[Hole]| (0..LENGTHS.len() + KINDS.len()).filter(|i| offered(*i, holes)).collect::<Vec<_>>();
         assert_eq!(all(&mixed), [0, 1, 2, 3, 4, 5, 6]);
         assert_eq!(all(&short), [0, 1, 2, 3, 6], "a course of par 3 holes only");
@@ -2220,6 +2231,27 @@ mod tests {
             desk.moved(&short);
             assert_eq!((desk.length, desk.hole, desk.picked.len()), (then, 0, 0));
         }
+    }
+
+    /// Nine holes are the whole round there, offered once, and nobody goes round twice.
+    #[test]
+    fn a_course_of_nine_is_whole() {
+        let all = fairwhirl_content::courses().remove(0).holes;
+        let nine = &all[..9];
+        let offers: Vec<_> = (0..LENGTHS.len() + KINDS.len()).filter(|i| offered(*i, nine)).collect();
+        assert_eq!(offers, [0, 2, 3, 4, 5, 6]);
+        let mut desk = Desk::default();
+        desk.moved(nine);
+        assert_eq!(desk.stretch(nine), ("9 holes".into(), "Hole 1 to 9".into()));
+        assert_eq!(desk.list(nine), (0..9).collect::<Vec<_>>());
+        desk.hole = 4;
+        assert_eq!(desk.list(nine), [4, 5, 6, 7, 8, 0, 1, 2, 3]);
+        desk.moved(&all);
+        assert_eq!(desk.stretch(&all), ("18 holes".into(), "Hole 1 to 18".into()));
+        desk.length = 1;
+        assert_eq!(desk.stretch(&all).0, "9 holes");
+        desk.moved(nine);
+        assert_eq!((desk.length, desk.list(nine).len()), (0, 9));
     }
 
     #[test]

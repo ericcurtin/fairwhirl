@@ -70,13 +70,15 @@ pub fn check(f: &Folder) -> Report {
         }
     }
     let numbers: Vec<u32> = f.holes.holes.iter().map(|h| h.number).collect();
-    if numbers != (1..=18).collect::<Vec<_>>() {
-        r.faults.push(format!("a course has the holes 1 to 18, this one has {numbers:?}"));
+    let n = numbers.len() as u32;
+    let whole = (n == 9 || n == 18) && numbers.iter().copied().eq(1..=n);
+    if !whole {
+        r.faults.push(format!("a course has the holes 1 to 18 or 1 to 9, this one has {numbers:?}"));
     }
     let mut index: Vec<u32> = f.holes.holes.iter().filter_map(|h| h.index).collect();
     index.sort();
-    if numbers.len() == 18 && index != (1..=18).collect::<Vec<_>>() {
-        r.faults.push("the stroke indexes are not 1 to 18, once each".into());
+    if whole && index != (1..=n).collect::<Vec<_>>() {
+        r.faults.push(format!("the stroke indexes are not 1 to {n}, once each"));
     }
     let (mut par, mut long) = (0, 0.0);
     for h in &f.holes.holes {
@@ -168,7 +170,8 @@ pub fn check(f: &Folder) -> Report {
     }
     r.card.push(format!("   par {par}, {long:.0} m"));
     // A course may have par 3 holes only.
-    if !(68..=74).contains(&par) && f.holes.holes.iter().any(|h| h.par != Some(3)) {
+    let usual = if f.holes.holes.len() == 9 { 34..=37 } else { 68..=74 };
+    if !usual.contains(&par) && f.holes.holes.iter().any(|h| h.par != Some(3)) {
         r.notes.push(format!("par {par} is unusual"));
     }
     for (what, name) in [(What::Green, "greens"), (What::Tee, "tees"), (What::Bunker, "bunkers")] {

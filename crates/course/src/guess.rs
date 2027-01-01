@@ -201,7 +201,7 @@ pub fn fill(f: &mut Folder) -> Vec<String> {
     said
 }
 
-/// Long holes for their par are hard. Odd numbers go to the first nine.
+/// Long holes for their par are hard. Odd numbers go to the first nine, where there is a second one.
 fn index(holes: &mut [Hole], said: &mut Vec<String>) {
     if holes.iter().all(|h| h.index.is_some()) {
         return;
@@ -210,8 +210,9 @@ fn index(holes: &mut [Hole], said: &mut Vec<String>) {
         let usual = [150.0, 350.0, 480.0][(h.par.unwrap_or(4).clamp(3, 5) - 3) as usize];
         lengths(h).first().copied().unwrap_or(0.0) / usual
     };
+    let step = if holes.iter().any(|h| h.number > 9) { 2 } else { 1 };
     for (nine, first) in [(1..=9, 1), (10..=18, 2)] {
-        let mut free: Vec<u32> = (0..9).map(|i| first + i * 2).filter(|n| holes.iter().all(|h| h.index != Some(*n))).collect();
+        let mut free: Vec<u32> = (0..9).map(|i| first + i * step).filter(|n| holes.iter().all(|h| h.index != Some(*n))).collect();
         let mut open: Vec<usize> =
             (0..holes.len()).filter(|i| nine.contains(&holes[*i].number) && holes[*i].index.is_none()).collect();
         open.sort_by(|a, b| hard(&holes[*b]).total_cmp(&hard(&holes[*a])));

@@ -20,7 +20,7 @@ use glam::{DVec2, DVec3};
 pub struct Review {
     pub faults: Vec<String>,
     pub notes: Vec<String>,
-    /// Average strokes of the bot for 18 holes.
+    /// Average strokes of the bot for a round.
     pub average: f64,
 }
 
@@ -50,17 +50,19 @@ pub fn each_hole<T: Send>(c: &Course, job: impl Fn(usize, &Hole) -> T + Sync) ->
 /// Everything that can be said without looking.
 pub fn review(c: &Course) -> Review {
     let mut r = Review::default();
-    if c.holes.len() != 18 {
-        r.faults.push(format!("{} holes, not 18", c.holes.len()));
+    let n = c.holes.len();
+    if n != 9 && n != 18 {
+        r.faults.push(format!("{n} holes, neither 9 nor 18"));
     }
     let par: u32 = c.holes.iter().map(|h| h.par).sum();
-    if !(69..=73).contains(&par) {
-        r.faults.push(format!("par {par}, wanted 69 to 73"));
+    let usual = if n == 9 { 34..=37 } else { 69..=73 };
+    if !usual.contains(&par) {
+        r.faults.push(format!("par {par}, wanted {} to {}", usual.start(), usual.end()));
     }
     let mut index: Vec<u32> = c.holes.iter().map(|h| h.index).collect();
     index.sort();
-    if index != (1..=c.holes.len() as u32).collect::<Vec<_>>() {
-        r.faults.push("the stroke indexes are not 1 to 18, once each".into());
+    if index != (1..=n as u32).collect::<Vec<_>>() {
+        r.faults.push(format!("the stroke indexes are not 1 to {n}, once each"));
     }
     let found = each_hole(c, |i, h| hole(c, i, h));
     let mut short = 0;
@@ -70,11 +72,13 @@ pub fn review(c: &Course) -> Review {
         r.average += f.average;
         short += f.shorter;
     }
-    if !(58.0..88.0).contains(&r.average) {
+    if !(58.0..88.0).contains(&(r.average * 18.0 / n.max(1) as f64)) {
         r.faults.push(format!("the bot needs {:.1} strokes a round", r.average));
     }
-    if short < 26 {
-        r.faults.push(format!("only {short} of 36 shorter tees have room"));
+    // Two for each hole, 26 of 36 in a round of 18.
+    let all = n as u32 * 2;
+    if short * 36 < all * 26 {
+        r.faults.push(format!("only {short} of {all} shorter tees have room"));
     }
     r
 }

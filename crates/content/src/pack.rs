@@ -10,7 +10,13 @@ use alloc::{collections::BTreeMap, format, string::String, sync::Arc, vec, vec::
 use glam::DVec2;
 
 /// Goes up when an older program can no longer read what a newer one writes.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
+
+/// The format of a course with so many holes. Programs that only know 2 take every round for one of 18.
+pub fn format_of(holes: usize) -> u32 {
+    if holes == 18 { 2 } else { FORMAT }
+}
+
 /// Points along one side of a tile.
 pub const SIDE: usize = 256;
 

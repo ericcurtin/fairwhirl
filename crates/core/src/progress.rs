@@ -852,7 +852,7 @@ impl Progress {
                     }
                     let half = card.holes.len() / 2;
                     let front: i32 = card.holes[..half].iter().map(HoleResult::to_par).sum();
-                    if front > 0 && to_par < 0 {
+                    if card.holes.len() == 18 && front > 0 && to_par < 0 {
                         self.add(Metric::Comebacks, 1.0);
                     }
                     if let Some(s) = by_hole {
@@ -1055,6 +1055,30 @@ mod tests {
         assert_eq!(p.bests.screen.courses["c"].round["none"], 54);
         assert_eq!(p.value(Metric::BogeyFreeRounds), 1.0);
         assert!(p.golfer_level("a") >= 1);
+    }
+
+    /// Nine holes that are the whole course have no front nine to come back from.
+    #[test]
+    fn nine_holes_can_be_a_round() {
+        let r =
+            |score| HoleResult { par: 4, score, putts: 1, penalties: 0, gir: true, fairway: Some(true), putting: Putting::None };
+        let play = |holes: usize| {
+            let mut card: Vec<_> = (0..holes).map(|_| r(4)).collect();
+            (card[0], card[holes - 1], card[holes - 2]) = (r(5), r(3), r(3));
+            let f = Fact::Round {
+                card: Card { holes: card },
+                golfer: "a".into(),
+                wind: 2.0,
+                holes_on_course: holes as u32,
+                by_hole: None,
+                at: scene(),
+            };
+            let mut p = Progress::default();
+            p.apply(at(0, 9), &f, &[]);
+            [Metric::Rounds, Metric::RoundsUnderPar, Metric::Comebacks].map(|m| p.value(m))
+        };
+        assert_eq!(play(18), [1.0, 1.0, 1.0]);
+        assert_eq!(play(9), [1.0, 1.0, 0.0]);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use crate::{
 use fairwhirl_content::{
     Course, HoleMap, course,
     course::{Source, courses},
-    pack::FORMAT,
+    pack::format_of,
 };
 use fairwhirl_course::{Folder, check, guess, pack};
 use std::{collections::BTreeSet, fs, path::Path, time::Instant};
@@ -98,7 +98,7 @@ pub fn list(out: &str, files: &[String]) -> Result {
         let own = course::on_shelf(Source::Bytes(computer.as_slice().into()))?;
         leans.extend(own.pack.iter().flat_map(|p| p.leans.iter().cloned()));
         all.push(serde_json::json!({
-            "id": c.id, "name": c.name, "place": c.place, "version": c.version, "format": FORMAT,
+            "id": c.id, "name": c.name, "place": c.place, "version": c.version, "format": format_of(c.holes.len()),
             "holes": c.holes.len(), "par": c.holes.iter().map(|h| h.par).sum::<u32>(),
             "long": (0..c.holes.len()).map(|i| c.lengths(i)[0]).sum::<f64>().round(),
             "bytes": computer.len(), "sha256": sha256(&computer),

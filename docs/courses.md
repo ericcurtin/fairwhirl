@@ -44,7 +44,7 @@ licence = "CC0-1.0"
 
 One millimetre is one metre: a property of 2048 m is a page of 2048 mm. The top is north.
 
-- Layers `Hole01` to `Hole18` with the tees, fairways, green and bunkers of each hole, `Hole98` for paths, `Hole99` for all else.
+- Layers `Hole01` to `Hole18`, or to `Hole09` for a course of nine, with the tees, fairways, green and bunkers of each hole, `Hole98` for paths, `Hole99` for all else.
 - Only closed shapes with a fill count. A path is drawn as a ribbon, not as a line.
 - Fills: tee `#A0E5B8`, green `#BCE5A4`, fairway `#43E561`, semi rough `#36B74D`, rough `#278438`, deep rough and woods `#164B20`, bunker `#E5E5AA`, water `#0000C0`, path `#BEBEBB`, not needed `#FCA328`.
 - Four kinds of ground have no fill of their own there. Name a fill for them under `[colours]`: `beach` is sand by the sea, `rock` is bare rock on the shore and in the sea, where a ball bounces as on a cliff, `surf` is white water where waves break, and `waste` is the ground past the rough: dry grass, sand or heather, as `game.toml` has it. Rocks get a little white water round them by themselves.

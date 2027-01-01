@@ -1907,7 +1907,14 @@ mod tests {
             });
             let bad: Vec<_> = all.iter().filter(|f| !f.is_empty()).map(|f| f.join(", ")).collect();
             println!("{}: {} shots, {} with a fault\n{}", c.name, all.len(), bad.len(), bad.join("\n"));
-            assert!(all.len() > 300 && bad.len() <= 1, "{}: {} of {}\n{}", c.name, bad.len(), all.len(), bad.join("\n"));
+            assert!(
+                all.len() * 18 > c.holes.len() * 300 && bad.len() <= 1,
+                "{}: {} of {}\n{}",
+                c.name,
+                bad.len(),
+                all.len(),
+                bad.join("\n")
+            );
         }
     }
 

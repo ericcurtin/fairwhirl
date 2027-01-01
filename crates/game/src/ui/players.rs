@@ -949,18 +949,20 @@ fn boards(p: &mut Kids, c: &Ctx, sensor: bool) {
             let v = of(&|m| m.courses.get(&course.id)?.round.get(rule).map(|v| *v as f64));
             let say = move |v: f64| format!("{v:.0}  ({})", par_text(v as i32 - par as i32));
             lists.push((course.name.clone(), v, false, Box::new(say)));
-            lists.push((
-                "Front nine".into(),
-                of(&|m| m.courses.get(&course.id)?.front.get(rule).map(|v| *v as f64)),
-                false,
-                Box::new(score),
-            ));
-            lists.push((
-                "Back nine".into(),
-                of(&|m| m.courses.get(&course.id)?.back.get(rule).map(|v| *v as f64)),
-                false,
-                Box::new(score),
-            ));
+            if course.holes.len() == 18 {
+                lists.push((
+                    "Front nine".into(),
+                    of(&|m| m.courses.get(&course.id)?.front.get(rule).map(|v| *v as f64)),
+                    false,
+                    Box::new(score),
+                ));
+                lists.push((
+                    "Back nine".into(),
+                    of(&|m| m.courses.get(&course.id)?.back.get(rule).map(|v| *v as f64)),
+                    false,
+                    Box::new(score),
+                ));
+            }
         }
         let far = move |v: f64| format!("{:.0} {}", u.distance(v), u.short());
         lists.push(("Longest drive".into(), of(&|m| m.drive), true, Box::new(far)));

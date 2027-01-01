@@ -103,7 +103,7 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                 };
                 next_one(p, t, name, note, Tap::Mode(1));
                 let (name, note) = c.desk.stretch(&course.holes);
-                next_one(p, t, name, &note, Tap::Length(1));
+                next_one(p, t, &name, &note, Tap::Length(1));
             });
             let rule = c.me.settings.rule_with(c.me.settings.hits_real(c.desk.line.len()));
             p.spawn(Node { align_items: AlignItems::Stretch, flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
@@ -410,7 +410,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                     );
                     if !practice {
                         let (name, note) = c.desk.stretch(&course.holes);
-                        pick(p, t, name, &note, Tap::Length(-1), Tap::Length(1));
+                        pick(p, t, &name, &note, Tap::Length(-1), Tap::Length(1));
                     }
                     if c.desk.mode == Mode::Stroke && line.len() < 3 {
                         let (who, note) = c.desk.against(c.me, c.book);

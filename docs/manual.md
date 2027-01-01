@@ -547,7 +547,7 @@ On the course page you choose:
 
 - **Stroke play**, where every shot counts.
 - **Practice**: one hole with as many balls as you like. **Hit it again** puts the last one back, and [ball and flag](#places-to-practise) go where you want them.
-- **18, 9, 3 holes or 1 hole**, from any hole on the left. After them come all **short holes** (par 3), all **long holes** (par 5), where a course has them among others, and **your own choice**: press the holes you want.
+- **18, 9, 3 holes or 1 hole**, from any hole on the left. On a course of 9 holes those are the whole round. After them come all **short holes** (par 3), all **long holes** (par 5), where a course has them among others, and **your own choice**: press the holes you want.
 - **More courses.** The button with the name of the course leads to [all of them](#the-courses).
 - **Back, middle or front tees.** Porto Velara is 6627, 6024 or 5495 yards long.
 - **Putting.** You can change it during the round, on the pause page.
@@ -872,7 +872,7 @@ To keep it fair:
 - Beside a best score stands the swing help it was made with: *Course record, Relaxed*.
 - Screen and launch monitor have separate books. So has each putting rule and each tee, for scores.
 - Practice, guests, picked-up holes and holes with a mulligan set no records.
-- A longest drive has to stay in play, on a par 4 or 5. A course record needs all 18 holes under one rule.
+- A longest drive has to stay in play, on a par 4 or 5. A course record needs all holes of the course under one rule.
 
 They are under **Progress**, **Records**. Scores and closest shots from before there was spin in the air stand at the end of that page.
 

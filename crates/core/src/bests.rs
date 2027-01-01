@@ -761,6 +761,16 @@ mod tests {
     }
 
     #[test]
+    fn nine_holes_can_be_the_whole_course() {
+        let mut b = Bests::default();
+        assert_eq!(b.round(&at(8), &[4; 9])[0].kind, Kind::First);
+        assert_eq!(b.screen.pace("c", PuttRule::default(), 6), Some((24, 36)));
+        let mut best = [4; 9];
+        best[3] = 3;
+        assert_eq!(b.round(&at(8), &best)[0].line(Units::Yards), "Course record: 35, was 36");
+    }
+
+    #[test]
     fn many_at_once_are_all_kept() {
         let mut b = Bests::default();
         let mut all = Vec::new();

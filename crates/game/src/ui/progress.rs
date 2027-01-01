@@ -321,8 +321,10 @@ fn rounds_played(c: &Ctx, m: &Marks, rule: &String) -> Vec<Tile> {
             x.helped(what, 0, rule).map_or(of.clone(), |h| format!("{of}, {}", h.label()))
         };
         cells.push((Icon::Trophy, name("Course record", What::Course), whole));
-        cells.push((Icon::Trophy, name("Front nine", What::Front), s(x.front.get(rule))));
-        cells.push((Icon::Trophy, name("Back nine", What::Back), s(x.back.get(rule))));
+        if course.holes.len() == 18 {
+            cells.push((Icon::Trophy, name("Front nine", What::Front), s(x.front.get(rule))));
+            cells.push((Icon::Trophy, name("Back nine", What::Back), s(x.back.get(rule))));
+        }
     }
     cells
 }

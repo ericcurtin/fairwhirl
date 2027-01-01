@@ -5,7 +5,7 @@ use crate::{Folder, files::What, guess::line, heights::Grid, svg::Shape};
 use fairwhirl_content::{
     Course, Kind as Plants,
     course::{Green, Hole, Place},
-    pack::{CREDITS, FILES, FORM, FORMAT, Field, LEANS, MADE, Outline, Pack, Packed, SIDE, Source, guess},
+    pack::{CREDITS, FILES, FORM, Field, LEANS, MADE, Outline, Pack, Packed, SIDE, Source, format_of, guess},
 };
 use fairwhirl_pack::{Kind, WINDOW};
 use glam::DVec2;
@@ -324,7 +324,7 @@ pub fn pack(f: &Folder) -> Result<Vec<u8>, String> {
     let (cols, rows) = ((size.x / 4.0).round() as usize + 1, (size.y / 4.0).round() as usize + 1);
     let near = |at: &(dyn Fn(DVec2) -> f64 + Sync)| distances(inner.corner, 4.0, cols, rows, at);
     let mut entries: Vec<(String, Vec<u8>, bool)> = vec![
-        ("format.txt".into(), format!("{FORMAT}\n").into_bytes(), false),
+        ("format.txt".into(), format!("{}\n", format_of(f.holes.holes.len())).into_bytes(), false),
         ("course.ron".into(), ron::to_string(&course(f)?).map_err(|e| e.to_string())?.into_bytes(), true),
         (CREDITS.into(), credits(&f.about.sources).into_bytes(), false),
         ("inner.tiles".into(), tiles(inner), false),

@@ -2478,7 +2478,7 @@ pub fn report(
         let same = me.whole && me.rules.iter().all(|r| *r == rule_key(round.rule_of(round.turn)));
         let pace = marks
             .pace(&course.id, round.rule_of(round.turn), played)
-            .filter(|_| same && !profile.guest && round.plan.whole(course.holes.len()) && played >= 12);
+            .filter(|_| same && !profile.guest && round.plan.whole(course.holes.len()) && played * 3 >= round.plan.holes * 2);
         let line = match pace {
             Some((then, best)) if so_far < then => format!("You are on course-record pace. {best} is the number to beat."),
             _ if round.contest.is_some() => String::new(),
