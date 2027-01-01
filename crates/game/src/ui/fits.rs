@@ -56,6 +56,7 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     .init_resource::<Desk>()
     .init_resource::<Places>()
     .init_resource::<Gallery>()
+    .init_resource::<maps::Maps>()
     .init_resource::<Hud>()
     .init_resource::<Monitor>()
     .init_resource::<Roster>()
@@ -76,7 +77,7 @@ pub fn phone(size: UVec2, scale_factor: f32, insets: Insets) -> App {
     .init_asset::<Shade>()
     .add_systems(Startup, theme)
     .add_systems(PreUpdate, fit)
-    .add_systems(Update, (pages, toasts, hints::show).chain());
+    .add_systems(Update, (pages, maps::sharpen, toasts, hints::show).chain());
     app.insert_resource(Book {
         courses: fairwhirl_content::courses(),
         golfers: fairwhirl_content::golfers(),

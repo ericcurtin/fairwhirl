@@ -5,6 +5,7 @@ use super::{
     Begin, Ctx, Enter, Scroll, Style, Tap,
     draw::{Icon, metric_icon},
     kit::*,
+    maps::Map,
     menus::{level_chip, margins, note, shade, top},
     players::{badge, name_line},
     rules,
@@ -25,6 +26,18 @@ use fairwhirl_core::{
     range::Goal,
     round::{HoleResult, par_text, tees_for},
 };
+
+/// The chosen hole from above, `h` high. The small picture is there at once, `maps.rs` lays a sharp one over it.
+fn map(p: &mut Kids, c: &Ctx, h: f32, r: f32) {
+    let n = Node { width: px(h * 0.577), height: px(h), border_radius: round(r), overflow: Overflow::clip(), ..default() };
+    p.spawn((Node { flex_shrink: 0.0, ..n }, BackgroundColor(hue(0x4F9A3C)))).with_children(|p| {
+        let whole = || pinned(Node { width: percent(100), height: percent(100), border_radius: round(r), ..default() });
+        if let Some(i) = c.g.plans.get(c.desk.hole) {
+            p.spawn((ImageNode { image: i.clone(), ..default() }, whole()));
+        }
+        p.spawn((ImageNode::default(), whole(), Map(c.desk.hole)));
+    });
+}
 
 /// Upright: the hole, all holes to choose from, and the round as four large buttons. A press takes the next choice.
 fn courses_tall(p: &mut Kids, c: &Ctx) {
@@ -49,23 +62,7 @@ fn courses_tall(p: &mut Kids, c: &Ctx) {
                     true => 232.0,
                     false => 176.0,
                 };
-                p.spawn((
-                    Node {
-                        width: px(h * 0.577),
-                        height: px(h),
-                        border_radius: round(18.0),
-                        overflow: Overflow::clip(),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    BackgroundColor(hue(0x4F9A3C)),
-                ))
-                .with_children(|p| {
-                    if let Some(i) = c.g.plans.get(c.desk.hole) {
-                        let whole = Node { width: percent(100), height: percent(100), border_radius: round(18.0), ..default() };
-                        p.spawn((ImageNode { image: i.clone(), ..default() }, whole));
-                    }
-                });
+                map(p, c, h, 18.0);
                 p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..col(6.0) }).with_children(|p| {
                     text(p, t, format!("{}  {}", c.desk.hole + 1, hole.name), HEAD, Face::Slant, hue(INK));
                     let long =
@@ -260,29 +257,7 @@ pub fn courses(p: &mut Kids, c: &Ctx) {
                     |p| {
                         p.spawn(Node { flex_shrink: 0.0, ..col(8.0) }).with_children(|p| {
                             let h = if t.small { 250.0 } else { 520.0 };
-                            p.spawn((
-                                Node {
-                                    width: px(h * 0.577),
-                                    height: px(h),
-                                    border_radius: round(20.0),
-                                    overflow: Overflow::clip(),
-                                    ..default()
-                                },
-                                BackgroundColor(hue(0x4F9A3C)),
-                            ))
-                            .with_children(|p| {
-                                if let Some(i) = c.g.plans.get(c.desk.hole) {
-                                    p.spawn((
-                                        ImageNode { image: i.clone(), ..default() },
-                                        Node {
-                                            width: percent(100),
-                                            height: percent(100),
-                                            border_radius: round(20.0),
-                                            ..default()
-                                        },
-                                    ));
-                                }
-                            });
+                            map(p, c, h, 20.0);
                         });
                         p.spawn(Node {
                             flex_grow: 1.0,

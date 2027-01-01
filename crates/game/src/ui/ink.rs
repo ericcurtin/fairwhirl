@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Icons, medals, rings and hole plans, made of shapes. `cargo xtask phone` uses this file, too.
 
-use fairwhirl_content::{course::Course, terrain::Land};
+use fairwhirl_content::{
+    course::Course,
+    terrain::{Land, Spot},
+};
 use fairwhirl_core::progress::Metric;
-use glam::{Quat, Vec2, Vec3};
+use glam::{DVec2, Quat, Vec2, Vec3};
+use std::collections::VecDeque;
 
 /// sRGB colour with alpha, 0 to 1.
 pub type Ink = [f32; 4];
@@ -21,9 +25,17 @@ impl Canvas {
     }
     /// Fills where `d` is below zero. Points run from -1 to 1 over the shorter side.
     pub fn fill(&mut self, d: impl Fn(Vec2) -> f32, ink: impl Fn(Vec2) -> Ink) {
+        self.part([v(-9.0, -9.0), v(9.0, 9.0)], d, ink);
+    }
+    /// The same for a shape that lies between two corners.
+    fn part(&mut self, [low, high]: [Vec2; 2], d: impl Fn(Vec2) -> f32, ink: impl Fn(Vec2) -> Ink) {
         let half = self.w.min(self.h) as f32 * 0.5;
-        for y in 0..self.h {
-            for x in 0..self.w {
+        let dots = |low: f32, high: f32, n: usize| {
+            let at = |v: f32| (v * half + n as f32 * 0.5).clamp(0.0, n as f32);
+            (at(low) - 1.0).max(0.0) as usize..n.min(at(high) as usize + 2)
+        };
+        for y in dots(low.y, high.y, self.h) {
+            for x in dots(low.x, high.x, self.w) {
                 let p = Vec2::new(x as f32 + 0.5 - self.w as f32 * 0.5, y as f32 + 0.5 - self.h as f32 * 0.5) / half;
                 let cover = (0.5 - d(p) * half).clamp(0.0, 1.0);
                 if cover > 0.0 {
@@ -599,45 +611,141 @@ fn spin_ball() -> Canvas {
     c
 }
 
+/// Metres between heights that show every hollow there is on a plan.
+const COARSE: f64 = 1.5;
+
 /// The hole from above, tee at the bottom.
 fn plan(course: &Course, hole: usize, w: usize, h: usize) -> Canvas {
-    let land = Land::of(course, hole);
-    let axis = land.axis();
-    let len = axis.length();
-    let ends = [axis.at(0.0), axis.at(len * 0.5), axis.at(len)];
-    let lo = ends.iter().fold(glam::DVec2::MAX, |a, b| a.min(*b));
-    let hi = ends.iter().fold(glam::DVec2::MIN, |a, b| a.max(*b));
-    let mid = (lo + hi) * 0.5;
-    let scale = ((hi.y - lo.y + 70.0) / h as f64).max((hi.x - lo.x + 70.0) / w as f64);
-    let mut c = Canvas::new(w, h);
-    let e = |d: f32| (0.5 - d / scale as f32).clamp(0.0, 1.0);
-    for y in 0..h {
-        for x in 0..w {
-            let p = mid + glam::DVec2::new(x as f64 + 0.5 - w as f64 * 0.5, y as f64 + 0.5 - h as f64 * 0.5) * scale;
-            let s = land.spot(p);
-            let shade = ((s.height - land.spot(p + glam::DVec2::new(3.0, 3.0)).height) * 0.05).clamp(-0.12, 0.12);
-            let mut o = blend(hex(0x4F9A3C), hex(0x2F7A34), (s.fairway - 8.0) / 40.0);
-            o = blend(o, hex(0x8ED04B), e(s.fairway));
-            o = blend(o, hex(0xE8DFC6), e(s.path) * 0.8);
-            o = blend(o, hex(0xA6E05A), e(s.tee));
-            o = blend(o, hex(0xC4F07A), e(s.green));
-            o = blend(o, hex(0xF6E7BE), e(s.bunker));
-            o = [o[0] + shade, o[1] + shade, o[2] + shade, 1.0];
-            o = blend(o, blend(hex(0x4FC3DD), hex(0x1D7FB8), -s.shore / 60.0), e(s.shore));
-            c.px[y * w + x] = [o[0], o[1], o[2], 1.0];
-        }
+    let mut p = Painter::new(course, hole, w, h);
+    while p.rows() {}
+    p.done()
+}
+
+/// Draws a plan of any size a few rows at a time, so that it can be given up half way.
+pub struct Painter {
+    c: Canvas,
+    land: Land,
+    mid: DVec2,
+    /// Metres in a dot.
+    scale: f64,
+    /// Dots to the place whose height gives the shade.
+    off: usize,
+    /// Heights of as many rows below, the nearest first.
+    low: VecDeque<Vec<f32>>,
+    /// Dots between places that are looked at in any case. Only near an edge every dot is.
+    step: usize,
+    /// Those of the last row, and how many rows of them are left.
+    knots: Vec<Spot>,
+    left: usize,
+}
+
+impl Painter {
+    pub fn new(course: &Course, hole: usize, w: usize, h: usize) -> Self {
+        let land = Land::of(course, hole);
+        let axis = land.axis();
+        let len = axis.length();
+        let ends = [axis.at(0.0), axis.at(len * 0.5), axis.at(len)];
+        let lo = ends.iter().fold(DVec2::MAX, |a, b| a.min(*b));
+        let hi = ends.iter().fold(DVec2::MIN, |a, b| a.max(*b));
+        let scale = ((hi.y - lo.y + 70.0) / h as f64).max((hi.x - lo.x + 70.0) / w as f64);
+        let off = ((3.0 / scale).round() as usize).max(1);
+        let step = ((COARSE / scale) as usize).max(1);
+        let left = (h + off).div_ceil(step);
+        let c = Canvas::new(w, h);
+        let mut p = Self { c, mid: (lo + hi) * 0.5, scale, off, low: VecDeque::new(), step, knots: vec![], left, land };
+        p.knots = p.knots_at(left);
+        p
     }
-    let half = w.min(h) as f32 * 0.5;
-    let on = |p: glam::DVec2| {
-        let q = (p - mid) / scale;
-        v(q.x as f32, q.y as f32) / half
-    };
-    let (g, t) = (on(land.green_at()), on(axis.at(0.0)));
-    let k = 1.0 / half;
-    c.fill(|p| line(p, g, g - v(0.0, 13.0 * k), 0.9 * k), |_| [1.0; 4]);
-    c.fill(|p| poly(p, &[(g.x, g.y - 13.0 * k), (g.x + 9.0 * k, g.y - 10.0 * k), (g.x, g.y - 7.0 * k)]), |_| hex(0xFF5A4E));
-    c.fill(|p| disc(p, t, 3.0 * k), |_| [1.0; 4]);
-    c
+
+    fn spot(&self, x: usize, y: usize) -> Spot {
+        let (w, h) = (self.c.w as f64, self.c.h as f64);
+        self.land.spot(self.mid + DVec2::new(x as f64 + 0.5 - w * 0.5, y as f64 + 0.5 - h * 0.5) * self.scale)
+    }
+    fn knots_at(&self, row: usize) -> Vec<Spot> {
+        (0..=(self.c.w + self.off).div_ceil(self.step)).map(|i| self.spot(i * self.step, row * self.step)).collect()
+    }
+
+    /// Draws some more rows from the bottom up. `false` when all are there.
+    pub fn rows(&mut self) -> bool {
+        let Some(row) = self.left.checked_sub(1) else { return false };
+        self.left = row;
+        let (w, h, step) = (self.c.w, self.c.h, self.step);
+        let low = std::mem::take(&mut self.knots);
+        let top = self.knots_at(row);
+        // No edge comes into a square whose corners are all farther away than this. Ragged ones are not quite
+        // as far as they say.
+        let near = (self.scale * (step as f64 * 1.1 + 0.5)) as f32;
+        let plain: Vec<bool> = (0..top.len() - 1)
+            .map(|i| {
+                [&top[i], &top[i + 1], &low[i], &low[i + 1]]
+                    .iter()
+                    .all(|s| [s.fairway, s.path, s.tee, s.green, s.bunker, s.shore].iter().all(|d| d.abs() > near))
+            })
+            .collect();
+        for y in (row * step..(row + 1) * step).rev().filter(|y| *y < h + self.off) {
+            let fy = (y - row * step) as f32 / step as f32;
+            let mut heights = Vec::with_capacity(w + self.off);
+            for x in 0..w + self.off {
+                let (i, fx) = (x / step, (x % step) as f32 / step as f32);
+                let s = match plain[i] || x % step == 0 && y % step == 0 {
+                    true => {
+                        let m = |f: fn(&Spot) -> f32| {
+                            let (a, b) = (f(&top[i]), f(&low[i]));
+                            let (a, b) = (a + (f(&top[i + 1]) - a) * fx, b + (f(&low[i + 1]) - b) * fx);
+                            a + (b - a) * fy
+                        };
+                        Spot { height: m(|s| s.height), fairway: m(|s| s.fairway), shore: m(|s| s.shore), ..top[i] }
+                    }
+                    false => self.spot(x, y),
+                };
+                heights.push(s.height);
+                if x < w && y < h {
+                    self.c.px[y * w + x] = self.ink(&s, s.height - self.low[self.off - 1][x + self.off]);
+                }
+            }
+            self.low.push_front(heights);
+            self.low.truncate(self.off);
+        }
+        self.knots = top;
+        true
+    }
+
+    /// `drop` is the way down to where the light comes from.
+    fn ink(&self, s: &Spot, drop: f32) -> Ink {
+        let scale = self.scale as f32;
+        let e = |d: f32| (0.5 - d / scale).clamp(0.0, 1.0);
+        let shade = (drop * 0.15 / (self.off as f32 * scale)).clamp(-0.12, 0.12);
+        let mut o = blend(hex(0x4F9A3C), hex(0x2F7A34), (s.fairway - 8.0) / 40.0);
+        o = blend(o, hex(0x8ED04B), e(s.fairway));
+        o = blend(o, hex(0xE8DFC6), e(s.path) * 0.8);
+        o = blend(o, hex(0xA6E05A), e(s.tee));
+        o = blend(o, hex(0xC4F07A), e(s.green));
+        o = blend(o, hex(0xF6E7BE), e(s.bunker));
+        o = [o[0] + shade, o[1] + shade, o[2] + shade, 1.0];
+        o = blend(o, blend(hex(0x4FC3DD), hex(0x1D7FB8), -s.shore / 60.0), e(s.shore));
+        [o[0], o[1], o[2], 1.0]
+    }
+
+    /// With the flag and the tee, which grow with the plan.
+    pub fn done(self) -> Canvas {
+        let mut c = self.c;
+        let half = c.w.min(c.h) as f32 * 0.5;
+        let on = |p: DVec2| {
+            let q = (p - self.mid) / self.scale;
+            v(q.x as f32, q.y as f32) / half
+        };
+        let (g, t) = (on(self.land.green_at()), on(self.land.axis().at(0.0)));
+        let k = 1.0 / 112.0;
+        let flag = [g - v(2.0, 15.0) * k, g + v(11.0, 2.0) * k];
+        c.part(flag, |p| line(p, g, g - v(0.0, 13.0 * k), 0.9 * k), |_| [1.0; 4]);
+        c.part(
+            flag,
+            |p| poly(p, &[(g.x, g.y - 13.0 * k), (g.x + 9.0 * k, g.y - 10.0 * k), (g.x, g.y - 7.0 * k)]),
+            |_| hex(0xFF5A4E),
+        );
+        c.part([t - 4.0 * k, t + 4.0 * k], |p| disc(p, t, 3.0 * k), |_| [1.0; 4]);
+        c
+    }
 }
 
 #[cfg(test)]
@@ -650,5 +758,43 @@ mod tests {
         assert!(poly(v(2.0, 0.0), &[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]) > 0.0);
         assert!(arc(v(0.5, 0.0), Vec2::ZERO, 0.5, 0.0, 3.0, 0.1) < 0.0);
         assert!(arc(v(-0.5, 0.0), Vec2::ZERO, 0.5, 0.0, 3.0, 0.1) > 0.0);
+    }
+
+    /// To leave out places far from an edge changes nothing that anybody could see.
+    #[test]
+    fn a_quick_plan_is_as_good_as_a_slow_one() {
+        let course = &fairwhirl_content::courses()[0];
+        for hole in [2, 13] {
+            let quick = plan(course, hole, 675, 1170);
+            let mut p = Painter::new(course, hole, 675, 1170);
+            (p.step, p.left) = (1, 1170 + p.off);
+            p.knots = p.knots_at(p.left);
+            while p.rows() {}
+            let slow = p.done();
+            let off = |(a, b): (&Ink, &Ink)| (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f32::max);
+            let all: Vec<f32> = quick.px.iter().zip(&slow.px).map(off).collect();
+            let (most, mean) = (all.iter().copied().fold(0.0, f32::max), all.iter().sum::<f32>() / all.len() as f32);
+            assert!(most < 0.05 && mean < 0.001, "hole {hole}: at most {most}, {mean} on average");
+        }
+    }
+
+    /// Seen from as far away, a large plan is the small one: nothing moves or changes its size.
+    #[test]
+    fn a_plan_of_any_size_shows_the_same() {
+        let course = &fairwhirl_content::courses()[0];
+        for hole in [0, 6] {
+            let (small, large) = (plan(course, hole, 224, 388), plan(course, hole, 672, 1164));
+            let mut off = 0.0;
+            for (i, a) in small.px.iter().enumerate() {
+                let (x, y) = (i % 224 * 3, i / 224 * 3);
+                let all = (0..9).map(|k| large.px[(y + k / 3) * 672 + x + k % 3]);
+                let b = all.fold([0.0; 4], |s: Ink, c| std::array::from_fn(|i| s[i] + c[i] / 9.0));
+                off += (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>() / 3.0;
+            }
+            let off = off / small.px.len() as f32;
+            assert!(off < 0.01, "hole {hole}: {off}");
+            let red = |c: &Canvas| c.px.iter().map(|c| (c[0] - c[1] - 0.1).max(0.0)).sum::<f32>() / c.px.len() as f32;
+            assert!((red(&large) / red(&small) - 1.0).abs() < 0.1, "hole {hole}: {} and {}", red(&small), red(&large));
+        }
     }
 }

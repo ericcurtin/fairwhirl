@@ -24,6 +24,15 @@ pub fn image(c: &Canvas) -> Image {
     img
 }
 
+/// One that is shown dot for dot and needs no smaller levels.
+pub fn exact(c: &Canvas) -> Image {
+    let size = Extent3d { width: c.w as u32, height: c.h as u32, depth_or_array_layers: 1 };
+    let mut img =
+        Image::new(size, TextureDimension::D2, c.bytes(), TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD);
+    img.sampler = smooth_sampler(true, 1);
+    img
+}
+
 /// Takes the pieces from a file of the bundle, the plans of a packed course from that, and draws those that
 /// are not there. `blocks` tells whether the graphics card reads the pictures of phones.
 pub fn pictures(file: &str, all: &[Piece], course: &Course, blocks: bool) -> Vec<Image> {

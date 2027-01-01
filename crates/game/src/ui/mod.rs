@@ -19,6 +19,7 @@ pub mod ink;
 pub mod kit;
 #[cfg(test)]
 mod manual;
+mod maps;
 mod menus;
 pub use course::first_name;
 pub use menus::kind_name;
@@ -618,6 +619,7 @@ impl Plugin for UiPlugin {
             .init_resource::<Waiting>()
             .init_resource::<Busy>()
             .init_resource::<Gallery>()
+            .init_resource::<maps::Maps>()
             .insert_resource(ClearColor(hue(INK)))
             .add_plugins((stage::StagePlugin, hud::HudPlugin))
             // Before all others: the loading picture needs the letters, and files come in the order they are asked for.
@@ -638,6 +640,7 @@ impl Plugin for UiPlugin {
                     gallery::stock,
                     bag::look_back,
                     pages,
+                    maps::sharpen,
                     enter,
                     feel,
                     toasts,
