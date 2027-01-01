@@ -49,21 +49,21 @@
       "version": 1
     },
     {
-      "bytes": 43499370,
+      "bytes": 49699429,
       "format": 2,
       "holes": 18,
       "id": "ukit-randawa",
-      "long": 2669.0,
+      "long": 2645.0,
       "name": "Ukit Randawa",
       "par": 54,
       "phone": {
-        "bytes": 21803558,
-        "sha256": "99e238d78340562cb75c4742ef3f94a81aee896a5fd4f5129b43b72ea0800b6f"
+        "bytes": 21500033,
+        "sha256": "dcaf226b7923679b03a933e765d97c46844eba84cd609bf7e4c47369cfc9b75d"
       },
       "place": "On white cliffs above a warm ocean",
-      "sha256": "e76c5a3b727595eb65a5f9600083b2bcb105fa8fbbd6000517f0fa94dfb0f1d1",
-      "version": 1
+      "sha256": "4f1f193104848d0b251578703ccd61cbc5dbce3e5dbd91498b3c14986f8f3100",
+      "version": 2
     }
   ],
-  "number": 2
+  "number": 3
 }

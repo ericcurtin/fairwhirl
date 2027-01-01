@@ -1057,6 +1057,6 @@ Fairwhirl is made by Eric Curtin and contributors, in Rust with the [Bevy](https
 
 People, buildings, trees, music and most sounds were made for this game. Ground, rock and sky come from Poly Haven and ambientCG, the bodies began with MakeHuman, some sounds are from OpenGameArt, and the letters are Aileron by Sora Sagano. Everybody is named in [assets.toml](../assets.toml) and [THIRD_PARTY.md](../THIRD_PARTY.md).
 
-All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land: outlines © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), heights from public surveys. The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
+All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land. Their heights come from public surveys. The outlines of Pebbly Beach, Spyglass Hall and the Auld Course are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL); every line of Ukit Randawa was drawn for this game. The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
 
 *Thank you for playing. Mind the flowers.*
