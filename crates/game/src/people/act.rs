@@ -56,6 +56,8 @@ pub enum Thing {
     Boards,
     Light,
     Bag,
+    /// A sheepdog who sits and waits.
+    Dog,
     Own(super::style_b::Prop),
 }
 
@@ -108,6 +110,7 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
         }
         SwingStyle::Whirl | SwingStyle::Flourish => return super::style_d::layout(g.style),
         SwingStyle::Prowl | SwingStyle::Spring => return super::style_e::layout(g.style, hole),
+        SwingStyle::Drive | SwingStyle::Still => return super::style_f::layout(g.style, hole),
         SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe => {}
     }
     v
@@ -246,6 +249,10 @@ fn gather(
                 Thing::Bag => {
                     let e = commands.spawn(me).id();
                     yard.put(&mut commands, e, "golf_bag", Transform::default());
+                }
+                Thing::Dog => {
+                    let e = commands.spawn(me).id();
+                    yard.put(&mut commands, e, "sheepdog", Transform::default());
                 }
             }
         }
@@ -579,6 +586,7 @@ pub fn stay(golfer: &Golfer, g: &Game, round: &Round, less: bool, left: bool) ->
         (SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria, f) => super::style_b::stay_b(golfer.style, f),
         (SwingStyle::Whirl | SwingStyle::Flourish, f) => super::style_d::stay(f),
         (SwingStyle::Prowl | SwingStyle::Spring, f) => super::style_e::stay(golfer.style, f),
+        (SwingStyle::Drive | SwingStyle::Still, f) => super::style_f::stay(golfer.style, f),
         (style, f) => super::style_c::stay(style, f),
     }
 }
@@ -712,6 +720,10 @@ pub fn before(
         SwingStyle::Prowl | SwingStyle::Spring => {
             let play = g.play(round.turn);
             super::style_e::before(style, g, play.finished.is_none() && play.to_pin() > 1.2, first, p).map(|p| (p, None))
+        }
+        SwingStyle::Drive | SwingStyle::Still => {
+            let play = g.play(round.turn);
+            super::style_f::before(style, g, play.finished.is_none() && play.to_pin() > 1.2, first, p).map(|p| (p, None))
         }
         SwingStyle::Flow if g.club == Club::Putter => {
             let k = smooth(u / 0.45) * smooth((2.6 - u) / 0.5);

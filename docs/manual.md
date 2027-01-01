@@ -17,7 +17,7 @@ The sun is up over Porto Velara. The harbour is full of sails, somebody is cutti
 
 Anyone can hit the ball. Hitting it where you want, with the sea on one side and the wind on the other, is what the next eighteen holes are for.
 
-One course to start with and more to fetch, twelve golfers, four caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
+One course to start with and more to fetch, fourteen golfers, five caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
 
 ## Getting started
 
@@ -371,6 +371,23 @@ How far a new golfer carries each club with a full, clean swing, in yards, on le
 | Sand wedge | 99 | 76 | 97 | 106 |
 | Lob wedge | 80 | 61 | 79 | 86 |
 
+| Club | Anjali Raghunandan | Teuvo Lumikko |
+| --- | --- | --- |
+| Driver | 248 | 223 |
+| 3 wood | 226 | 204 |
+| 5 wood | 212 | 192 |
+| 4 hybrid | 202 | 181 |
+| 4 iron | 184 | 165 |
+| 5 iron | 174 | 155 |
+| 6 iron | 163 | 146 |
+| 7 iron | 150 | 135 |
+| 8 iron | 141 | 127 |
+| 9 iron | 131 | 118 |
+| Pitching wedge | 119 | 108 |
+| Gap wedge | 105 | 94 |
+| Sand wedge | 91 | 81 |
+| Lob wedge | 73 | 65 |
+
 Then the ball rolls: a driver up to 30 yards, a wedge hardly at all. What your own clubs do stands under [Your clubs](#your-clubs).
 
 - **Woods** go far and run. The driver belongs on the tee; from the grass it loses distance.
@@ -605,7 +622,7 @@ On the course page, **Against nobody** changes to one of the other golfers. You 
 
 The **Seven Lanterns Cup** on the first page goes over three days. Three days of nine holes: the front nine, the back nine and the front nine again, stroke by stroke. Play a day whenever you like, also years later. The game keeps the board.
 
-- **The field:** 24 on the board: you, the other golfers of the game, and 12 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
+- **The field:** 24 on the board: you, the other golfers of the game, and 10 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
 - **After two days** the first twelve go on, with everybody level with the last of them. If you go home, the cup is over for you, but **Finish for your card** lets you play the last nine holes all the same.
 - **The last day:** if one of the other golfers stands next to you on the board, they play beside you, as in [a match](#a-match). Only the board hears of their shots.
 - **Level at the end?** A play-off, one hole at a time on the ninth. Whoever needs more strokes than the best is out.
@@ -631,6 +648,8 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 | Ignatius Vell | 8 to 25 | 60 to 86 | 80 to 97 | 88 to 100 | 55 to 85 |
 | Liger Goods | 45 to 62 | 52 to 84 | 72 to 93 | 90 to 100 | 80 to 100 |
 | Cory Gilroy | 62 to 80 | 62 to 90 | 42 to 74 | 55 to 84 | 30 to 74 |
+| Anjali Raghunandan | 32 to 50 | 55 to 88 | 72 to 97 | 60 to 85 | 45 to 80 |
+| Teuvo Lumikko | 15 to 30 | 88 to 99 | 25 to 58 | 45 to 74 | 62 to 88 |
 
 **Power** is distance. **Accuracy** keeps a slightly bad swing slightly bad. **Spin** strengthens Curve and height. **Recovery** helps from bad lies. **Putting** steadies the putter.
 
@@ -708,7 +727,19 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 - Take him if you like the driver and can forgive a putter.
 - Favourite: driver. Caddie: Wilf Tansy.
 
-The two of them have been rivals for years. Play one [against](#a-match) the other, and they will have something to say about it.
+Cory and Liger have been rivals for years. Play one [against](#a-match) the other, and they will have something to say about it.
+
+**Anjali Raghunandan, The Long Span.** Builds bridges all week, plays cricket on Sundays, and hits every ball off the front foot. She sends it round any corner you like and holds her finish until somebody has drawn it. Kestrel Gorge has half a bridge, and it is a very good half. One Tour prize buys the rest.
+
+- Good at long irons and mid irons, and at shots that bend and then stop. Not so sure with the putter.
+- Take her if the flag is behind a tree and you do not mind.
+- Favourite: 6 iron. Caddie: Bruno Testa.
+
+**Teuvo Lumikko, The Hush.** Fishes through the ice in winter and waits for winter in summer. His swing is so short that people ask when it starts. He says two words at most, usually one. The hut on the lake, where eleven people said nothing together every evening, went through the ice. A new one comes with a stove.
+
+- Good at straight, and steady on the green. Little spin: what lands on a hard green keeps going.
+- Take him if you like fairways, short walks and peace.
+- Favourite: 8 iron. Caddie: Dot.
 
 Crappy and Saige have three outfits each, all the others two. Clothes change nothing but the mood.
 
@@ -716,7 +747,7 @@ Crappy and Saige have three outfits each, all the others two. Clothes change not
 
 Before every shot your caddie tries dozens in his head, in today's wind, and sets the club, the line and the power he likes best. That is usually the safe way. For real balls he goes by [your clubs](#your-clubs). If you have changed things and want his idea back, press **Caddie**.
 
-**Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself. **Wilf Tansy:** Cory's. Knows a safe way to play every hole, and is told how lovely that sounds. **Inga:** Desmond's. For forty years she whispered the next line to singers who had forgotten it. Now it is the next club.
+**Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself. **Wilf Tansy:** Cory's. Knows a safe way to play every hole, and is told how lovely that sounds. **Inga:** Desmond's. For forty years she whispered the next line to singers who had forgotten it. Now it is the next club. **Dot:** Teuvo's. Herds sheep, and the dog beside the bag is Biscuit, who herds Dot. She talks to the dog, the dog looks at Teuvo, and Teuvo nods.
 
 ## The courses
 

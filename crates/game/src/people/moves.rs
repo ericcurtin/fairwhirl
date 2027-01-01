@@ -5,7 +5,7 @@
 use super::{
     girth::Girth,
     rig::{Foot, Hand, Pose, Skeleton, Solved, play},
-    show, stances, style_aria, style_b, style_c, style_d, style_e,
+    show, stances, style_aria, style_b, style_c, style_d, style_e, style_f,
 };
 use crate::play::Feeling;
 use bevy::prelude::*;
@@ -1100,6 +1100,13 @@ pub fn manner(style: SwingStyle, p: &mut Pose) {
     if matches!(style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria) {
         style_b::carriage(style, p);
     }
+    if style == SwingStyle::Drive {
+        *p = style_b::eased(
+            *p,
+            [0.006, 0.002, -0.004, 0.004, 0.024, -0.009, 0.017, 0.520, -0.353, 0.081, -0.087, -0.056],
+            [0.0, 0.0, -0.008, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.035, -0.002, 0.007, 0.0],
+        );
+    }
     if style == SwingStyle::SlapShot {
         // Round back, chin out, feet apart.
         p.chest.y += 13.0;
@@ -1159,6 +1166,7 @@ pub fn wait(style: SwingStyle, t: f32) -> Pose {
         SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria => p = style_b::wait_b(style, t),
         SwingStyle::Whirl | SwingStyle::Flourish => return style_d::wait(style, t),
         SwingStyle::Prowl | SwingStyle::Spring => return style_e::wait(style, t),
+        SwingStyle::Drive | SwingStyle::Still => return style_f::wait(style, t),
         SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe => {}
     }
     manner(style, &mut p);
@@ -1209,6 +1217,7 @@ pub fn portrait(style: SwingStyle) -> [f32; 11] {
         SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria => style_b::portrait_b(style),
         SwingStyle::Whirl | SwingStyle::Flourish => style_d::portrait(style),
         SwingStyle::Prowl | SwingStyle::Spring => style_e::portrait(style),
+        SwingStyle::Drive | SwingStyle::Still => style_f::portrait(style),
         _ => style_c::portrait(style).unwrap_or(face(&[(SMILE, 0.7)])),
     }
 }
@@ -1240,6 +1249,7 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
         (SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria, _) => style_b::feel_b(style, f, t),
         (SwingStyle::Whirl | SwingStyle::Flourish, _) => style_d::feel(style, f, t, n),
         (SwingStyle::Prowl | SwingStyle::Spring, _) => style_e::feel(style, f, t),
+        (SwingStyle::Drive | SwingStyle::Still, _) => style_f::feel(style, f, t),
         (_, Feeling::Thrilled) => jump(t),
         (_, Feeling::Pleased) => pump(t),
         (_, Feeling::Cross) => shake_head(t),

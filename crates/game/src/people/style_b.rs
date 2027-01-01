@@ -6,7 +6,7 @@ use super::{
     act::felt,
     moves::*,
     rig::{Foot, Hand, Pose, Skeleton, Solved, play},
-    style_aria,
+    style_aria, style_f,
 };
 use crate::{
     app::{Book, Play, Round, Screen, Stage},
@@ -1402,6 +1402,7 @@ pub fn mood_b(style: SwingStyle, t: f32, quiet: bool) -> Option<(Feeling, f32)> 
 #[derive(Resource, Default)]
 pub struct Own {
     watch: Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>,
+    stool: Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>,
 }
 
 /// Where a cap that is not on a head is held, and from when.
@@ -1419,6 +1420,7 @@ pub struct Carried {
     pub mood: Option<(Feeling, f32)>,
     cap: Cap,
     watch: Option<Entity>,
+    stool: Option<Entity>,
 }
 
 fn make(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
@@ -1452,7 +1454,8 @@ fn make(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResM
         let at = q * Vec3::Y * long * 0.42 + Vec3::Z * 0.0082;
         w.push((meshes.add(Cuboid::new(wide, long, 0.001)), ink.clone(), Transform::from_translation(at).with_rotation(q)));
     }
-    commands.insert_resource(Own { watch: w });
+    let stool = style_f::stool(&mut meshes, &mut mats);
+    commands.insert_resource(Own { watch: w, stool });
 }
 
 /// Moves the cap and the watch with the hands. `base` is the whole person.
@@ -1470,6 +1473,26 @@ pub fn carry(
 ) {
     if style == SwingStyle::Punch {
         pose_hat(c.mood, skel, s, left, c);
+        return;
+    }
+    if style == SwingStyle::Still {
+        let up = c.mood.map_or(0.0, |(f, t)| style_f::stool_up(f, t));
+        if c.stool.is_none() && up > 0.0 {
+            let e = commands.spawn((Transform::from_xyz(0.0, -9.0, 0.0), Visibility::default(), ChildOf(root))).id();
+            commands.entity(e).with_children(|p| {
+                for (m, k, t) in &own.stool {
+                    p.spawn((Mesh3d(m.clone()), MeshMaterial3d(k.clone()), *t));
+                }
+            });
+            c.stool = Some(e);
+        }
+        if let Some(mut w) = c.stool.and_then(|e| parts.get_mut(e).ok()) {
+            *w = if up > 0.01 {
+                base * Transform::from_scale(Vec3::new(1.0, up, up) * skel.fit)
+            } else {
+                Transform::from_xyz(0.0, -9.0, 0.0)
+            };
+        }
         return;
     }
     if style != SwingStyle::Clockwork {

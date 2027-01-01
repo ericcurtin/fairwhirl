@@ -316,9 +316,11 @@ def outside(v, bv, bF, gap, y_max):
     return v
 
 
-def seal(s, rest, d, depth=.012, inward=.0035):
-    """Adds the folded hems. Returns the sheet, and rest positions for all its vertices."""
-    r = Sheet(s.F, s.M, d).rim(depth, inward)
+def seal(s, rest, d, depth=.012, inward=.0035, lined=None):
+    """Adds the folded hems, `lined` deep in wide sleeves. Returns the sheet, and rest positions for all its vertices."""
+    loops = geo.boundary(s.F); wide = [l for l in loops if lined and abs(d[l][:, 0].mean()) > .1]; r = Sheet(s.F, s.M, d)
+    if wide: r = r.rim(lined, inward * 1.3, wide)
+    r = r.rim(depth, inward, [l for l in loops if l not in wide] if wide else None)
     A = r.M[len(s.v):]; q = np.random.default_rng(1).random(A.shape[1])
     ha, hb = np.asarray(A @ q), np.asarray(s.M @ q); o = np.argsort(hb)
     j = o[np.clip(np.searchsorted(hb[o], ha - 1e-12), 0, len(hb) - 1)]

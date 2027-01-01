@@ -30,6 +30,13 @@ source = []
 made_by = "tools/country/build.sh"
 
 [[file]]
+path = "props/sheepdog.glb"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/country/build.sh"
+
+[[file]]
 path = "props/tex/coat_c.jpg"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"

@@ -69,7 +69,7 @@ fn scene(
     (gltfs, server, soon): (Res<Assets<Gltf>>, Res<AssetServer>, Option<Res<Soon>>),
     mut shown: Local<Option<(Entity, String, Screen, Entity, f32)>>,
     mut stood: Query<&mut Transform, With<Actor>>,
-    leaving: Query<Entity, With<Leaving>>,
+    (leaving, coming): (Query<Entity, With<Leaving>>, Query<(), With<Arriving>>),
     d: Res<Director>,
 ) {
     let mut s = *screen.get();
@@ -114,8 +114,9 @@ fn scene(
         return;
     }
     if let Some((_, was, at, e, _)) = shown.take() {
-        // On the same menu somebody stands there until the next one is ready.
-        if (at == s && want.is_some()) || want.as_ref().is_some_and(|w| w.0 == was) {
+        // On the same menu somebody stands there until the next one is ready. Who is not up yet never comes.
+        let stays = (at == s && want.is_some()) || want.as_ref().is_some_and(|w| w.0 == was);
+        if stays && !coming.contains(e) {
             commands.entity(e).try_insert(Leaving);
         } else {
             commands.entity(e).try_despawn();

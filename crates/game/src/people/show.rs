@@ -4,7 +4,7 @@
 use super::{
     moves::*,
     rig::{Foot, Hand, Pose, play},
-    style_c, style_d, style_e,
+    style_c, style_d, style_e, style_f,
 };
 use crate::play::Feeling;
 use bevy::prelude::*;
@@ -511,6 +511,8 @@ pub fn entrance(style: SwingStyle) -> Entrance {
         SwingStyle::Flourish => Entrance { long: style_d::ENTRANCE, pose: style_d::appear },
         SwingStyle::Prowl => style_e::STALK,
         SwingStyle::Spring => style_e::SKIP,
+        SwingStyle::Drive => style_f::WALK,
+        SwingStyle::Still => style_f::ARRIVE,
         SwingStyle::Flow => Entrance { long: 2.35, pose: style_c::whirl },
         SwingStyle::Axe => Entrance { long: 2.1, pose: style_c::chop },
     }
@@ -534,6 +536,7 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
         SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria => super::style_b::idle_b(style, t).0,
         SwingStyle::Whirl | SwingStyle::Flourish => style_d::show(style, t),
         SwingStyle::Prowl | SwingStyle::Spring => style_e::show(style, t),
+        SwingStyle::Drive | SwingStyle::Still => style_f::show(style, t),
         SwingStyle::Smooth => match t.rem_euclid(9.6) {
             u if u < 2.0 => on_toes(u, 1.0),
             u if u < 4.2 => feel(style, Feeling::Pleased, u - 2.0, 0),

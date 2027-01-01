@@ -110,7 +110,8 @@ def round_lock(H, P, R, W, k=5, col=None):
     V = np.concatenate([P[i] + R[i] * (np.cos(a)[:, None] * S[i] + np.sin(a)[:, None] * M[i]) for i in range(n)]); F = geo.grid(n, k, True); f = F[0]
     c = H.rng.uniform(.02, H.CAP - .12); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; v = .90 - .80 * L / max(L[-1], .3)
     uv = [np.array([(c + .10 * j / k, v[i]), (c + .10 * (j + 1) / k, v[i]), (c + .10 * (j + 1) / k, v[i + 1]), (c + .10 * j / k, v[i + 1])]) for i in range(n - 1) for j in range(k)]
-    if np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ (V[f[0]] - P[0]) < 0: F = [q[::-1] for q in F]; uv = [q[::-1] for q in uv]
+    Q = V[np.array(F)]; O = Q.mean(1) - np.repeat((P[1:] + P[:-1]) / 2, k, 0)
+    if (np.cross(Q[:, 2] - Q[:, 0], Q[:, 3] - Q[:, 1]) * O).sum() < 0: F = [q[::-1] for q in F]; uv = [q[::-1] for q in uv]
     H._add(V, F, uv, np.repeat(W, k, 0), np.repeat(P, k, 0))
 
 

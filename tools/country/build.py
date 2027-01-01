@@ -9,8 +9,9 @@ for m in ("links", "parkland", "heath", "autumn", "beasts"):
 
 def make(name, out, far, tex):
     clear(); setup(tex, os.path.join(HERE, "..", "village", "colours.json"), "_s"); CELLS.clear(); CELLS.update(json.load(open(tex + "country.json"))); Geo.fine = far
-    g = Geo(sum(map(ord, name)), far=far); extra = P[name](g) or []; k = dict(ARGS[name]); damp = k.pop("damp", 1.0); polys = atlas(seen(g.p) if far else g.p); f = name + "_lod1" if far else name; ob = mesh("lod1" if far else name, polys, **k)
+    g = Geo(sum(map(ord, name)), far=far); extra = P[name](g) or []; k = dict(ARGS[name]); damp = k.pop("damp", 1.0); dye = k.pop("dye", None); polys = atlas(seen(g.p) if far else g.p); f = name + "_lod1" if far else name; ob = mesh("lod1" if far else name, polys, **k)
     if damp: weather(ob, damp)
+    if dye: tint(ob, *dye)
     Geo.fine = False; obs = [ob] + list(extra); bpy.context.view_layer.update(); export(out + f + ".glb", obs); d = ob.dimensions; n = sum(tris(o) for o in obs if o.type == "MESH")
     print("PIECE", f, json.dumps({"tris": n, "kb": os.path.getsize(out + f + ".glb") // 1024, "dims": [round(d[0], 1), round(d[2], 1), round(d[1], 1)], "nodes": [o.name for o in obs], "materials": [m.name for m in ob.data.materials]}), flush=True)
 

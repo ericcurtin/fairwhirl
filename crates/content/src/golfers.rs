@@ -27,6 +27,10 @@ pub enum SwingStyle {
     Prowl,
     /// Winds right up and lets go.
     Spring,
+    /// Steps into the ball and holds the finish.
+    Drive,
+    /// Hardly any backswing at all.
+    Still,
     /// Slow and grand, with a pause at the top.
     Aria,
 }
@@ -181,12 +185,13 @@ impl Golfer {
     }
 }
 
-pub const GOLFERS: [&str; 5] = [
+pub const GOLFERS: [&str; 6] = [
     include_str!("../data/golfers.ron"),
     include_str!("../data/golfers_b.ron"),
     include_str!("../data/golfers_c.ron"),
     include_str!("../data/golfers_d.ron"),
     include_str!("../data/golfers_e.ron"),
+    include_str!("../data/golfers_f.ron"),
 ];
 
 /// Everybody. The text is checked by tests, so this cannot fail in a release.

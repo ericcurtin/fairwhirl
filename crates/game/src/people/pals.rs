@@ -45,7 +45,9 @@ impl Meet {
 }
 
 /// Whoever is smaller than this only meets fist to fist.
-pub const LOW: f32 = 0.84;
+pub const LOW: f32 = 0.86;
+/// And whoever is smaller than this has a measure of her own.
+const TINY: f32 = 0.75;
 
 /// Seconds until he is there, until the hands meet and for how long they stay, and until all of it is over.
 pub const THERE: f32 = 1.40;
@@ -234,7 +236,7 @@ const REST: [f32; 13] = [0.007, 0.014, 0.021, 0.080, -0.099, 0.130, -0.201, -0.1
 /// A pose for all in the measure of the smallest caddie, who is broad for her height, with both hands alike.
 fn small(by: [f32; 13], size: f32, p: Pose) -> Pose {
     let own = |p: Pose| super::style_b::eased(p, [0.0; 12], by);
-    if size < LOW { own(own(p).mirror()).mirror() } else { p }
+    if size < TINY { own(own(p).mirror()).mirror() } else { p }
 }
 
 /// Where his right elbow goes.

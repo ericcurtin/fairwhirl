@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Four more golfers: the tea grower, the sheep shearer, the bridge engineer and the ice fisher."""
+"""Four more golfers: the tea grower, the sheep shearer and their kind."""
 from cast import *
 from hair import Hair, angles, chain, direction, line, slerp, HAIRLINE_F, HAIRLINE_M
 

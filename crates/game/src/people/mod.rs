@@ -39,6 +39,7 @@ mod style_b;
 mod style_c;
 mod style_d;
 mod style_e;
+mod style_f;
 #[cfg(test)]
 mod teeth;
 pub mod watch;
@@ -1251,7 +1252,7 @@ fn act(
             }
             skel.sway(&mut s, &by);
         }
-        if matches!(a.style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria)
+        if matches!(a.style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria | SwingStyle::Still)
             && !matches!(a.who, Who::Fan { .. } | Who::Caddie)
         {
             let mut mine = std::mem::take(&mut a.gear);
@@ -1445,7 +1446,7 @@ fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool, size: f3
 
 /// Pose and how fast to reach it.
 fn swing_pose(st: &Stance, style: SwingStyle, m: Motion, t: f32) -> (Pose, f32) {
-    if let Some(p) = style_d::swing(st, m, t).or_else(|| style_e::swing(st, m, t)) {
+    if let Some(p) = style_d::swing(st, m, t).or_else(|| style_e::swing(st, m, t)).or_else(|| style_f::swing(st, m, t)) {
         return p;
     }
     match m {

@@ -8,6 +8,7 @@ from cast_d import SMILE, press, smooth_cheeks
 from garment import *
 from outfit import *
 from paint import *
+TAU = 2 * np.pi
 
 __all__ = ["liger_v2", "liger_v2_b", "cory_v2", "cory_v2_b"]
 
@@ -55,7 +56,7 @@ def add_cap(h, pieces, paint, size=1024):
     return g, paint, size
 
 
-def mock_neck(g, h, loop, worn, high=.030, ease=.0045, n=64):
+def mock_neck(g, h, loop, worn, high=.030, ease=.0045, n=64, front=.40, give=.003):
     """A snug knitted collar that stands up along the neck."""
     p = resample(loop, n); q = p.copy()
     for _ in range(5): q = .5 * q + .25 * (np.roll(q, 1, 0) + np.roll(q, -1, 0))
@@ -64,13 +65,14 @@ def mock_neck(g, h, loop, worn, high=.030, ease=.0045, n=64):
     for dy, o in ((-.006, .0015), (.0, .0022), (.007, .0014), (high * .35, .0010), (high * .70, .0004), (high, .0006), (high + .0016, -.0006), (high, -.0020), (high * .5, -.0024)):
         a = np.array([0, 1, 0]) * 1.0; P = []
         for v in q:
-            y = v[1] + dy * (1 - .40 * smooth(c0[2], c0[2] + .06, v[2])); m = np.array([0, y, c0[2] + .006 + .28 * (y - c0[1])]); d = (v - m) * [1, 0, 1]; d /= np.linalg.norm(d); x = b.ray_cast(m.tolist(), d.tolist(), .2); r = x[3] if x[0] is not None else np.linalg.norm((v - m) * [1, 0, 1])
+            y = v[1] + dy * (1 - front * smooth(c0[2], c0[2] + .06, v[2])); m = np.array([0, y, c0[2] + .006 + .28 * (y - c0[1])]); d = (v - m) * [1, 0, 1]; d /= np.linalg.norm(d); x = b.ray_cast(m.tolist(), d.tolist(), .2); r = x[3] if x[0] is not None else np.linalg.norm((v - m) * [1, 0, 1])
             P.append((m, d, r))
-        r = nd.gaussian_filter1d([x[2] for x in P], 2.5, mode="wrap"); low = r if low is None else low; r = np.minimum(r, low + .003) + ease + o; ring = np.array([m + d * s for (m, d, _), s in zip(P, r)]); k = smooth(.013, -.004, dy); rows.append(ring * (1 - k) + (q + [0, dy, 0] + np.array([x[1] for x in P]) * (o + .001)) * k)
+        r = nd.gaussian_filter1d([x[2] for x in P], 2.5, mode="wrap"); low = r if low is None else low; r = np.minimum(r, low + give) + ease + o; ring = np.array([m + d * s for (m, d, _), s in zip(P, r)]); k = smooth(.013, -.004, dy); rows.append(ring * (1 - k) + (q + [0, dy, 0] + np.array([x[1] for x in P]) * (o + .001)) * k)
     V = np.concatenate(rows); F = flip_out(V[:n * 6], geo.grid(6, n, True), c0 + [0, .02, 0]); G = geo.grid(9, n, True)[5 * n:]; f = G[-1]; inn = np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ ((V[f[0]] - c0) * [1, 0, 1]) < 0; G = G if inn else [x[::-1] for x in G]; L = np.linalg.norm(np.roll(q, -1, 0) - q, axis=1).sum(); yy = np.cumsum([0, .006, .007, high * .35 - .007, high * .35, high * .3, .002, .002, high * .5])
     uv, ft = [], []
     for k, f in enumerate(F + G): i, j = divmod(f[0], n); w = max(x % n for x in f) == n - 1 and min(x % n for x in f) == 0; uv.append(np.array([((x % n + (n if w and x % n == 0 else 0)) / n * L, yy[x // n]) for x in f])); ft.append([x + (10 ** 6 if w and x % n == 0 else 0) for x in f])
     w = nearest_w(rows[1], *worn); W = np.concatenate([w * (1 - k) + nearest_w(r, h.v[:13380], h.W[:13380], 6) * k for r, k in zip(rows, (0, 0, .1, .3, .6, .8, .8, .8, .5))]); g.add(V, F + G, W, np.c_[V[:, 0], np.repeat(yy, n), V[:, 2]], uv=uv, ft=ft, id=2, boost=1.2)
+    top = rows[5]; an = np.arctan2(top[:, 0] - c0[0], top[:, 2] - c0[2]); o = np.argsort(an); return lambda v: np.interp(np.arctan2(v[:, 0] - c0[0], v[:, 2] - c0[2]), an[o], top[o, 1], period=TAU)
 
 
 def tuck_in(h, v, F, y, low=.010, gap=.003):

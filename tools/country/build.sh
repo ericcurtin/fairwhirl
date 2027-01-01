@@ -9,6 +9,6 @@ mkdir -p "$TEX"; ../village/fetch.sh "$SRC"; ./fetch.sh "$SRC"; python3 ../villa
 rm -rf "$TEX"/{glb,village,props,out}; mkdir -p "$TEX"/{glb,village,props,out}
 blender -b --python-exit-code 1 -P build.py -- "$TEX" "$TEX/glb" | grep -E "PIECE|Error|Trace"
 for f in "$TEX"/glb/*.glb; do
-  case $(basename "$f") in sheep_*|pony_*|canoe*) mv "$f" "$TEX/props/" ;; *) mv "$f" "$TEX/village/" ;; esac
+  case $(basename "$f") in sheep*|pony_*|canoe*) mv "$f" "$TEX/props/" ;; *) mv "$f" "$TEX/village/" ;; esac
 done
 for d in village props; do python3 add.py "$TEX/$d" "$TEX/out/$d" "$OUT/$d"; done

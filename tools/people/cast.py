@@ -933,3 +933,4 @@ from cast_c import baz_v2, baz_v2_b, xiulan_v2, xiulan_v2_b
 from cast_d import ignatius_v2, ignatius_v2_b, marisol_v2, marisol_v2_b
 from cast_e import cory_v2, cory_v2_b, liger_v2, liger_v2_b
 from desmond import desmond_v2, desmond_v2_b, inga_v2
+from cast_f import anjali_v2, anjali_v2_b, dot_v2, teuvo_v2, teuvo_v2_b

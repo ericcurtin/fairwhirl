@@ -65,6 +65,14 @@ def weather(ob, strength=1.0, top=1.1):
     me = ob.data; n = len(me.loops); c = np.empty(n * 4, np.float32); me.color_attributes["Color"].data.foreach_get("color", c); c = c.reshape(-1, 4); vi = np.empty(n, np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); z = co.reshape(-1, 3)[vi, 2]
     mi = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get("material_index", mi); lt = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get("loop_total", lt); m = np.repeat(mi, lt); wet = np.isin(m, [i for i, x in enumerate(me.materials) if x.name.split("_")[0] in ("harl", "fieldstone", "ashlar", "clapboard", "redbrick", "upright")])
     k = np.clip(1 - z / top, 0, 1) ** 1.6 * strength * wet; c[:, 0] *= 1 - .26 * k; c[:, 1] *= 1 - .20 * k; c[:, 2] *= 1 - .34 * k; me.color_attributes["Color"].data.foreach_set("color", c.ravel())
+def tint(ob, of, colour):
+    """Gives the faces of one material a colour that changes from place to place."""
+    me = ob.data; own = [i for i, m in enumerate(me.materials) if m.name.startswith(of)]; at = {}; c = me.color_attributes["Color"].data
+    for p in me.polygons:
+        if p.material_index not in own: continue
+        for l, v in zip(p.loop_indices, p.vertices):
+            if v not in at: at[v] = colour(me.vertices[v].co)
+            q = c[l].color; c[l].color = (*(q[i] * at[v][i] for i in range(3)), 1)
 
 # ---------- openings ----------
 def win(xs, z, w=1.0, h=1.45, pane="sash", trim="c:stone", **k): return [dict(x=x, z=z, w=w, h=h, pane="c:" + pane, trim=trim, tw=k.get("tw", .13), depth=k.get("depth", .17), bars=k.get("bars", 1), **{a: b for a, b in k.items() if a not in ("tw", "depth", "bars")}) for x in (xs if hasattr(xs, "__iter__") else [xs])]
