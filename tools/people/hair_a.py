@@ -100,10 +100,13 @@ class Mane(Hair):
 
 def fringe_picture(look, w=2048, h=256):
     """Short fine hair along the hairline. Left to right is the way round the head, the skin is at the bottom."""
-    S = 2; ue = look.get("uneven", 0); r = np.random.default_rng(9); lo, mid, hi = (rgb(c) for c in look["col"]); A = Image.new("L", (w * S, h * S), 0); T = Image.new("F", (w * S, h * S), 0.0); da, dt = ImageDraw.Draw(A), ImageDraw.Draw(T)
+    S = 2; f0, f1, f2 = look.get("fringe_y", (.10, .34, .75)); ue = look.get("uneven", 0); r = np.random.default_rng(9); lo, mid, hi = (rgb(c) for c in look.get("fringe_col", look["col"])); A = Image.new("L", (w * S, h * S), 0); T = Image.new("F", (w * S, h * S), 0.0); da, dt = ImageDraw.Draw(A), ImageDraw.Draw(T)
     for _ in range(look.get("fringe", 5200)):
-        x = r.random(); y0 = .10 + .34 * r.random() ** .75 + .05 * np.sin(x * 50) + .03 * np.sin(x * 131) + ue * (.07 * np.sin(x * 23 + 1) + .05 * np.sin(x * 79)); L = r.uniform(.35, .75) * (1 - .35 * ue * r.random()); s = np.clip((x - look.get("part_u", .57)) * 7, -1, 1); q = np.linspace(0, 1, 7)
-        px = (x + s * .030 * q ** 1.4 * L / .5 + r.normal(0, .002) * q) * w * S; py = (1 - y0 - L * q) * h * S; wd = r.uniform(1.6, 3.2) * S * np.array([.45, .8, 1, 1, 1, 1, 1]); tone = float(r.normal(0, 1))
+        x = r.random(); u0 = ue; ue = ue * (1 if not look.get("part_even") else 1 - np.exp(-((x - .5) / .10) ** 2)); y0 = f0 + f1 * r.random() ** f2 + .05 * np.sin(x * 50) + .03 * np.sin(x * 131) + ue * (.07 * np.sin(x * 23 + 1) + .05 * np.sin(x * 79)); L = r.uniform(*look.get("fringe_len", (.35, .75))) * (1 - .35 * ue * r.random()); y0 = y0 + (look["fringe_up"] * r.random() ** 2 if "fringe_up" in look else 0); L = L * (1 if not look.get("part_even") else 1 - .75 * np.exp(-((x - .5) / .022) ** 2)); ue = u0; s = np.clip((x - look.get("part_u", .57)) * 7, -1, 1) if "fringe_lean" not in look else look["fringe_lean"] * (np.sign(x - look["part_u"]) * r.uniform(.3, 1.5) + r.normal(0, .35)); q = np.linspace(0, 1, 7)
+        px = (x + s * .030 * q ** 1.4 * L / .5 + r.normal(0, .002) * q) * w * S; py = (1 - y0 - L * q) * h * S;
+        if "fringe_sweep" in look:    # the hair rises from the skin and turns away from the part
+            far, up = look["fringe_sweep"]; k = smooth(0, .05, abs(x - look["part_u"])) * .85 + .15; px = (x + np.sign(x - look["part_u"]) * far * k * r.uniform(.6, 1.3) * q ** 1.5 + r.normal(0, .003) * q) * w * S; py = (1 - y0 - L * up * np.sin(np.pi / 2 * q) * (1.25 - .25 * k)) * h * S
+        wd = r.uniform(1.6, 3.2) * look.get("fringe_w", 1) * S * np.array([.45, .8, 1, 1, 1, 1, 1]); tone = float(r.normal(0, 1))
         for i in range(6): da.line([(px[i], py[i]), (px[i + 1], py[i + 1])], fill=int(255 * min(1, .55 + i * .15)), width=max(1, int(wd[i]))); dt.line([(px[i], py[i]), (px[i + 1], py[i + 1])], fill=tone, width=max(1, int(wd[i])))
     a = np.asarray(A.resize((w, h), Image.LANCZOS), float) / 255; t = np.asarray(T.resize((w, h), Image.BILINEAR), float); v = 1 - np.mgrid[0:h, 0:w][0] / h
     a = a * smooth(1.0, .82, v); q = np.clip(.60 + .13 * t, 0, 1); c = mix(np.broadcast_to(lo, (h, w, 3)), mid, smooth(.05, .55, q)); return np.clip(mix(c, hi, smooth(.5, 1, q)), 0, 1), a
@@ -113,7 +116,7 @@ def fringe(h, look):
     """The strip that carries it: starts on the skin and climbs on to the hair."""
     sk = h.skull; ln = line(look["line"]); n, m = 72, 6; az = np.linspace(-104, 104, n); V = []; U = []
     for j, x in enumerate(np.linspace(0, 1, m)):
-        el = ln(np.abs(az)) + (-5.5 + 21 * x); d = direction(az, el); V.append(sk.at(d, .0007 + look.get("strip", .0085) * smooth(.25, 1, x))); U.append(np.stack([np.linspace(.002, .998, n), np.full(n, .01 + .98 * x)], 1))
+        el = ln(np.abs(az)) + (look.get("strip_low", -5.5) + 21 * x); d = direction(az, el); V.append(sk.at(d, look.get("strip_at", .0007) + look.get("strip", .0085) * smooth(.25, 1, x))); U.append(np.stack([np.linspace(.002, .998, n), np.full(n, .01 + .98 * x)], 1))
     V, U = np.concatenate(V), np.concatenate(U); F = geo.grid(m, n); f = F[0]
     if np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ (V[f[0]] - sk.C) < 0: F = [q[::-1] for q in F]
     c, a = fringe_picture(look); W = np.zeros((len(V), len(h.names))); W[:, h.names.index("head")] = 1

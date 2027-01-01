@@ -1209,6 +1209,18 @@ pub(super) const JAW: usize = 8;
 pub(super) const SMIRK: usize = 9;
 pub(super) const BROWS: usize = 10;
 
+/// A closed smile, a smile and a laugh that are drawn as whole mouths take turns and never add up. A small smile stays closed.
+pub(super) fn drawn(f: &mut [f32; 11]) {
+    let glad = (f[SMILE] + f[LAUGH]).min(1.0);
+    let k = ((glad - 0.3) / 0.4).clamp(0.0, 1.0);
+    let open = k * k * (3.0 - 2.0 * k);
+    let share = open / (f[SMILE] + f[LAUGH]).max(1.0);
+    f[SMILE] *= share;
+    f[LAUGH] *= share;
+    f[SMIRK] = f[SMIRK].max(glad * 1.4).min(1.0) * (1.0 - open);
+    f[JAW] *= 1.0 - 0.6 * f[LAUGH];
+}
+
 /// The face on the picture beside the name.
 pub fn portrait(style: SwingStyle) -> [f32; 11] {
     match style {

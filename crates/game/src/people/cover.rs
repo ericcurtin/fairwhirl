@@ -3,7 +3,7 @@
 
 use super::{
     cloth::Cloth,
-    drill::{DT, Script, asides, everybody, stances, step, turns},
+    drill::{DT, SLOPES, Script, asides, everybody, stances, step, turns},
 };
 use bevy::{math::Affine3A, prelude::*};
 use std::{
@@ -11,7 +11,8 @@ use std::{
     sync::Mutex,
 };
 
-/// One part of a model by its name: skin, top, bottom, glove_l.
+/// One part of a model by its name: skin, top, bottom, glove_l. A bottom with a skirt is three: skirt, shorts and belt.
+#[derive(Default)]
 struct Piece {
     name: String,
     at: Vec<Vec3>,
@@ -43,7 +44,7 @@ const REACH: f32 = 0.11;
 const AIR: f32 = 0.05;
 const RIM: f32 = 0.010;
 /// What stands out by less cannot be seen.
-const SEEN: f32 = 0.0015;
+const SEEN: f32 = 0.0004;
 
 fn normal(t: [Vec3; 3]) -> Vec3 {
     (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero()
@@ -80,20 +81,20 @@ fn nearest(p: Vec3, [a, b, c]: [Vec3; 3]) -> Vec3 {
     if all.abs() < 1e-14 { a } else { a + ab * (vb / all) + ac * (vc / all) }
 }
 
-/// Whether a line from `p` meets a triangle before `far`.
-fn hides(p: Vec3, way: Vec3, far: f32, [a, b, c]: [Vec3; 3]) -> bool {
+/// How far a line from `p` goes until it meets a triangle.
+fn meets(p: Vec3, way: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
     let (e, f) = (b - a, c - a);
     let h = way.cross(f);
     let det = e.dot(h);
     if det.abs() < 1e-12 {
-        return false;
+        return None;
     }
     let s = p - a;
     let u = s.dot(h) / det;
     let q = s.cross(e);
     let v = way.dot(q) / det;
     let t = f.dot(q) / det;
-    u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0 && t < far
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0).then_some(t)
 }
 
 impl Piece {
@@ -130,6 +131,59 @@ impl Piece {
         self.inner = inner;
     }
 
+    /// The skirt, what is worn below it and the belt, if there is a skirt: cloth that hangs on the bones of a hem.
+    fn apart(self, hem: impl Fn(usize) -> bool) -> Vec<Self> {
+        let mut same: HashMap<_, usize> = HashMap::new();
+        let mut of: Vec<usize> = (0..self.at.len()).collect();
+        fn root(of: &mut [usize], mut i: usize) -> usize {
+            while of[i] != i {
+                of[i] = of[of[i]];
+                i = of[i];
+            }
+            i
+        }
+        for (i, p) in self.at.iter().enumerate() {
+            let first = *same.entry((*p * 5000.0).round().as_ivec3()).or_insert(i);
+            let (a, b) = (root(&mut of, i), root(&mut of, first));
+            of[a] = b;
+        }
+        for f in &self.faces {
+            for k in [1, 2] {
+                let (a, b) = (root(&mut of, f[0]), root(&mut of, f[k]));
+                of[a] = b;
+            }
+        }
+        let mut parts: BTreeMap<usize, Vec<[usize; 3]>> = BTreeMap::new();
+        for f in &self.faces {
+            parts.entry(root(&mut of, f[0])).or_default().push(*f);
+        }
+        let hangs =
+            |f: &[[usize; 3]]| f.iter().flatten().any(|i| (0..4).any(|k| self.weight[*i][k] > 0.5 && hem(self.joint[*i][k])));
+        if !parts.values().any(|f| hangs(f)) {
+            return vec![self];
+        }
+        let part = |faces: Vec<[usize; 3]>| {
+            let y = |i: &usize| self.at[*i].y;
+            let (low, high) = faces.iter().flatten().map(y).fold((f32::MAX, f32::MIN), |a, y| (a.0.min(y), a.1.max(y)));
+            let name = if hangs(&faces) {
+                "skirt"
+            } else if high - low < 0.08 {
+                "belt"
+            } else {
+                "shorts"
+            };
+            Self {
+                name: name.into(),
+                at: self.at.clone(),
+                joint: self.joint.clone(),
+                weight: self.weight.clone(),
+                faces,
+                ..default()
+            }
+        };
+        parts.into_values().map(part).collect()
+    }
+
     fn posed(&self, by: &[Affine3A]) -> Vec<Vec3> {
         let to = |i: usize| {
             let (j, w) = (self.joint[i], self.weight[i]);
@@ -142,10 +196,16 @@ impl Piece {
 /// What may lie under what.
 fn under(below: &str, over: &str) -> bool {
     match below {
-        "skin" => over == "top" || over == "bottom" || over.starts_with("glove"),
+        "skin" => over == "top" || kind(over) == "bottom" || over.starts_with("glove"),
         "bottom" => over == "top",
+        "shorts" => over == "skirt" || over == "belt",
         _ => false,
     }
+}
+
+/// Cloth of one kind covers together: a vest does not hide what a skirt covers.
+fn kind(name: &str) -> &str {
+    if ["skirt", "shorts", "belt"].contains(&name) { "bottom" } else { name }
 }
 
 impl Dressed {
@@ -166,7 +226,7 @@ impl Dressed {
             for p in m.primitives() {
                 let r = p.reader(|_| Some(&blob));
                 let index: Vec<usize> = r.read_indices()?.into_u32().map(|i| i as usize).collect();
-                let mut piece = Piece {
+                let piece = Piece {
                     name: name.clone(),
                     at: r.read_positions()?.map(Vec3::from).collect(),
                     joint: r.read_joints(0)?.into_u16().map(|j| j.map(|j| joints[j as usize])).collect(),
@@ -174,8 +234,11 @@ impl Dressed {
                     faces: index.chunks_exact(3).map(|f| [f[0], f[1], f[2]]).collect(),
                     inner: vec![],
                 };
-                piece.edges();
-                pieces.push(piece);
+                let hem = |j: usize| raw.bones[j].0.starts_with("hem_");
+                for mut piece in if name == "bottom" { piece.apart(hem) } else { vec![piece] } {
+                    piece.edges();
+                    pieces.push(piece);
+                }
             }
         }
         let inverse = raw.whole(raw.bones.iter().map(|b| b.2)).iter().map(Affine3A::inverse).collect();
@@ -192,7 +255,7 @@ impl Dressed {
                 .pieces
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| under(&low.name, &o.name) && o.name.starts_with(part))
+                .filter(|(_, o)| under(&low.name, &o.name) && kind(&o.name).starts_with(part))
                 .flat_map(|(k, o)| {
                     (0..o.faces.len()).map(move |f| {
                         let t = o.face(&o.at, f);
@@ -210,18 +273,13 @@ impl Dressed {
                         over.iter().filter(|o| o.4.distance_squared(p) < REACH * REACH && o.3.dot(n) > 0.2).collect();
                     let first = near
                         .iter()
-                        .map(|o| (nearest(p, o.2), o))
-                        .min_by(|a, b| a.0.distance_squared(p).total_cmp(&b.0.distance_squared(p)));
-                    let Some((q, o)) = first else { continue };
-                    let high = (p - q).dot(o.3);
-                    if self.pieces[o.0].inner[o.1]
-                        && high < if low.name == "skin" { 0.0005 } else { -0.001 }
-                        && q.distance(p) < AIR
-                    {
-                        // Cloth of the same kind only: a vest does not hide what a skirt covers.
-                        let over = near.iter().filter(|x| x.0 == o.0).map(|x| (x.0, x.1)).collect();
-                        spots.push(Spot { piece: i, face: f, part, area: area / 4.0, over });
-                    }
+                        .filter(|o| self.pieces[o.0].inner[o.1])
+                        .filter_map(|o| Some((meets(p - n * 0.002, n, o.2).filter(|t| *t < AIR)?, o.0)))
+                        .min_by(|a, b| a.0.total_cmp(&b.0));
+                    let Some((_, by)) = first else { continue };
+                    let own = kind(&self.pieces[by].name);
+                    let over = near.iter().filter(|x| kind(&self.pieces[x.0].name) == own && self.pieces[x.0].inner[x.1]);
+                    spots.push(Spot { piece: i, face: f, part, area: area / 4.0, over: over.map(|x| (x.0, x.1)).collect() });
                 }
             }
         }
@@ -252,29 +310,30 @@ impl Dressed {
             .collect();
         let mut out = BTreeMap::new();
         for s in &self.spots {
-            let k = s.over[0].0;
-            let name = &self.pieces[k].name;
+            let name = &self.pieces[s.over[0].0].name;
             if name.starts_with("glove") && name != glove {
                 continue;
             }
             let t = faces[s.piece][s.face].0;
             let p = t[0] * s.part.x + t[1] * s.part.y + t[2] * s.part.z;
-            let mut best = (f32::MAX, Vec3::ZERO, 0);
+            let mut best = (f32::MAX, Vec3::ZERO, (0, 0));
             for (k, f) in &s.over {
                 let (t, mid, wide) = faces[*k][*f];
                 let far = best.0 + wide;
                 if mid.distance_squared(p) < far * far || best.0 == f32::MAX {
                     let q = nearest(p, t);
                     if q.distance(p) < best.0 {
-                        best = (q.distance(p), q, *f);
+                        best = (q.distance(p), q, (*k, *f));
                     }
                 }
             }
-            let high = (p - best.1).dot(normal(faces[k][best.2].0));
+            let k = best.2.0;
+            let high = (p - best.1).dot(normal(faces[k][best.2.1].0));
             // Cloth that swung away hides it all the same. And without cloth right behind it, it is below a hem.
-            let on = |way: Vec3, far: f32| faces[k].iter().any(|f| hides(p, way, far, f.0));
-            let hidden = || on(normal(t), 0.25) || !on(-normal(t), 0.04);
-            if self.pieces[k].inner[best.2] && high > SEEN && high > best.0 * 0.7 && !hidden() {
+            let cloth = |i: usize| i != s.piece && self.pieces[i].name != "skin" && !self.pieces[i].name.starts_with("glove");
+            let on = |way: Vec3, far: f32, i: usize| faces[i].iter().any(|f| meets(p, way, f.0).is_some_and(|t| t < far));
+            let hidden = || (0..faces.len()).any(|i| cloth(i) && on(normal(t), 0.25, i)) || !on(-normal(t), 0.04, k);
+            if high > SEEN && high > best.0 * 0.7 && !hidden() {
                 let e: &mut (f32, f32, Vec3) = out.entry((s.piece, k)).or_default();
                 let low = &self.pieces[s.piece];
                 let rest = low.face(&low.at, s.face);
@@ -300,7 +359,13 @@ fn look(only: &str, part: &str, each: usize) -> Found {
         }
         let model = Dressed::new(name, part).expect("a model");
         let mut found = Found::new();
-        for (i, st) in stances(g, skel).iter().enumerate() {
+        let level = stances(g, skel);
+        let slopes = SLOPES[1..5].iter().map(|s| Vec2::from(*s)).chain([Vec2::ZERO]);
+        let slopes = slopes.flat_map(|s| level.iter().map(move |st| (*st, s)));
+        let flat = level.len() * 4;
+        for (i, (mut st, slope)) in slopes.enumerate() {
+            st.ball.y = slope.dot(st.ball.xz());
+            let (st, i) = (&st, if i >= flat { i - flat } else { i + 1 });
             let scripts: Vec<Script> = turns(st, DT).into_iter().chain(asides(st)).collect();
             // Moods with the first club, swings with all.
             let scripts = scripts.iter().filter(|s| i == 0 || s.iter().any(|f| f.0 == "back"));
@@ -322,8 +387,10 @@ fn look(only: &str, part: &str, each: usize) -> Found {
                         let f = found.entry(format!("{name} {}: {low} through {over}", frame.0)).or_default();
                         f.1 += 1;
                         if area > f.0 {
-                            (f.0, f.2) =
-                                (area, format!("{high:.0} mm, {:?}, left {left}, {:.2} s, at {at:.2}", st.club, frame.1));
+                            (f.0, f.2) = (
+                                area,
+                                format!("{high:.0} mm, {:?}, left {left}, ground {slope}, {:.2} s, at {at:.2}", st.club, frame.1),
+                            );
                         }
                     }
                 }
@@ -335,7 +402,7 @@ fn look(only: &str, part: &str, each: usize) -> Found {
     all.into_inner().expect("faults")
 }
 
-/// Lists all of it, for work on a model: `ONLY=saige_v5 cargo test --release cover_in_full -- --ignored --nocapture`.
+/// Lists all of it, for work on a model: `ONLY=saige_v7 cargo test --release cover_in_full -- --ignored --nocapture`.
 #[test]
 #[ignore = "prints a list"]
 fn cover_in_full() {

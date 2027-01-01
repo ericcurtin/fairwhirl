@@ -28,6 +28,9 @@ def material(name, m, tmp):
     else:
         t = tex(save(c, f"{tmp}/{name}.jpg", m.get("q", 88)))
     nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+    if m.get("shine") is not None:    # how rough each place is, in the green channel
+        t = tex(save(np.stack([0 * m["shine"], m["shine"], 0 * m["shine"]], -1), f"{tmp}/{name}_r.jpg", 88), True); q = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(t.outputs["Color"], q.inputs["Color"])
+        nt.links.new(q.outputs["Green"], b.inputs["Roughness"]); nt.links.new(q.outputs["Blue"], b.inputs["Metallic"])
     if m.get("normal") is not None:
         t = tex(save(m["normal"], f"{tmp}/{name}_n.jpg", m.get("nq", 90)), True)
         n = nt.nodes.new("ShaderNodeNormalMap"); n.inputs["Strength"].default_value = m.get("normal_k", 1)
@@ -117,8 +120,10 @@ def fix(path, mats, info):
         m.pop("alphaMode", None); m.pop("alphaCutoff", None)
         if "alpha" in s:
             m["alphaMode"], m["alphaCutoff"] = "MASK", s.get("cut", .4)
+        if s.get("clear"): m["alphaMode"] = "BLEND"; m.pop("alphaCutoff"); m["extensions"] = {"KHR_materials_unlit": {}}; js["extensionsUsed"] = sorted({*js.get("extensionsUsed", []), "KHR_materials_unlit"})
         p = m["pbrMetallicRoughness"]
         p["metallicFactor"] = float(s.get("metal", 0)); p["roughnessFactor"] = float(s.get("rough", .8))
+        if s.get("shine") is not None: p["metallicFactor"], p["roughnessFactor"] = 0.0 if s.get("fair") else 1.0, 1.0    # nothing on it is metal: the factor tells the game which light suits the skin
     js["asset"]["generator"] = "fairwhirl tools/people"
     if info: js["asset"]["extras"] = info
     save_glb(path, js, b)

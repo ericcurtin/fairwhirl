@@ -203,11 +203,11 @@ def texture(look, cap, size=1024):
     return np.clip(c, 0, 1), a, N * .5 + .5
 
 
-def chain(h, P, k, name="hair"):
+def chain(h, P, k, name="hair", par="head"):
     """Adds k bones along a path to the skeleton. Returns a function: path fraction -> weights."""
     t = np.linspace(0, 1, k + 1)
     q = np.stack([np.interp(t, np.linspace(0, 1, len(P)), P[:, i]) for i in range(3)], 1)
-    par = "head"
+    base = par
     ids = []
     for i in range(k):
         n = f"{name}_{i + 1:02d}"
@@ -218,7 +218,7 @@ def chain(h, P, k, name="hair"):
     def f(x):
         x = np.asarray(x, float); W = np.zeros((len(x), len(h.names)))
         c = x * k - .5  # bone i is full strength at its middle
-        hd = h.names.index("head")
+        hd = h.names.index(base)
         for i in range(-1, k):
             w = np.clip(1 - np.abs(c - i), 0, 1)
             if i == k - 1: w = np.where(c > i, 1, w)

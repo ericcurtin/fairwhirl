@@ -1215,6 +1215,9 @@ fn act(
         }
         whole.face[0] = whole.face[0].max(shut);
         whole.face[1] = whole.face[1].max(shut);
+        if a.id.starts_with("saige") {
+            moves::drawn(&mut whole.face);
+        }
 
         // Hair lags behind the head.
         let head =

@@ -47,31 +47,31 @@ juno_v2 wedge: lead wrist sideways, to the thumb
 juno_v2 wedge: lean of the lead shin outwards
 juno_v2 wedge: trail wrist sideways, to the thumb
 juno_v2 wedge: width of the shoulders, of what it is at rest
-saige_v5_b driver: trail knee beside the line of its foot
-saige_v5_b driver: width of the shoulders, of what it is at rest
-saige_v5_b iron: trail wrist sideways, to the thumb
-saige_v5_b iron: width of the shoulders, of what it is at rest
-saige_v5_b putter: lead wrist sideways, to the thumb
-saige_v5_b putter: trail wrist sideways, to the thumb
-saige_v5_b putter: width of the shoulders, of what it is at rest
-saige_v5_b wedge: lean of the lead shin outwards
-saige_v5_b wedge: trail wrist sideways, to the thumb
-saige_v5_b wedge: width of the shoulders, of what it is at rest
-saige_v5_c driver: trail knee beside the line of its foot
-saige_v5_c driver: width of the shoulders, of what it is at rest
-saige_v5_c iron: trail wrist sideways, to the thumb
-saige_v5_c iron: width of the shoulders, of what it is at rest
-saige_v5_c putter: lead wrist sideways, to the thumb
-saige_v5_c putter: width of the shoulders, of what it is at rest
-saige_v5_c wedge: lean of the lead shin outwards
-saige_v5_c wedge: trail wrist sideways, to the thumb
-saige_v5_c wedge: width of the shoulders, of what it is at rest
-saige_v5 driver: trail knee beside the line of its foot
-saige_v5 driver: width of the shoulders, of what it is at rest
-saige_v5 iron: trail wrist sideways, to the thumb
-saige_v5 iron: width of the shoulders, of what it is at rest
-saige_v5 putter: lead wrist sideways, to the thumb
-saige_v5 putter: width of the shoulders, of what it is at rest
-saige_v5 wedge: lean of the lead shin outwards
-saige_v5 wedge: trail wrist sideways, to the thumb
-saige_v5 wedge: width of the shoulders, of what it is at rest
+saige_v7_b driver: trail knee beside the line of its foot
+saige_v7_b driver: width of the shoulders, of what it is at rest
+saige_v7_b iron: trail wrist sideways, to the thumb
+saige_v7_b iron: width of the shoulders, of what it is at rest
+saige_v7_b putter: lead wrist sideways, to the thumb
+saige_v7_b putter: trail wrist sideways, to the thumb
+saige_v7_b putter: width of the shoulders, of what it is at rest
+saige_v7_b wedge: lean of the lead shin outwards
+saige_v7_b wedge: trail wrist sideways, to the thumb
+saige_v7_b wedge: width of the shoulders, of what it is at rest
+saige_v7_c driver: trail knee beside the line of its foot
+saige_v7_c driver: width of the shoulders, of what it is at rest
+saige_v7_c iron: trail wrist sideways, to the thumb
+saige_v7_c iron: width of the shoulders, of what it is at rest
+saige_v7_c putter: lead wrist sideways, to the thumb
+saige_v7_c putter: width of the shoulders, of what it is at rest
+saige_v7_c wedge: lean of the lead shin outwards
+saige_v7_c wedge: trail wrist sideways, to the thumb
+saige_v7_c wedge: width of the shoulders, of what it is at rest
+saige_v7 driver: trail knee beside the line of its foot
+saige_v7 driver: width of the shoulders, of what it is at rest
+saige_v7 iron: trail wrist sideways, to the thumb
+saige_v7 iron: width of the shoulders, of what it is at rest
+saige_v7 putter: lead wrist sideways, to the thumb
+saige_v7 putter: width of the shoulders, of what it is at rest
+saige_v7 wedge: lean of the lead shin outwards
+saige_v7 wedge: trail wrist sideways, to the thumb
+saige_v7 wedge: width of the shoulders, of what it is at rest

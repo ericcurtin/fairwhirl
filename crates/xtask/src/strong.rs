@@ -77,7 +77,7 @@ mod tests {
         for n in ["ground/fairway_c.jpg", "plants/tex/oak_bark_c.jpg", "people/face/juno_v2.png"] {
             assert!(near(n), "{n}");
         }
-        for n in ["people/fan_05.glb", "people/saige_v5.glb", "plants/impostors.png", "rocks/cliff_a.glb", "sky/day_low.jpg"] {
+        for n in ["people/fan_05.glb", "people/saige_v7.glb", "plants/impostors.png", "rocks/cliff_a.glb", "sky/day_low.jpg"] {
             assert!(!near(n), "{n}");
         }
     }

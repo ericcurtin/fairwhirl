@@ -100,7 +100,7 @@ def rod(P, R, closed=False, k=6):
     return V, [q[::-1] for q in F] if np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ (V[f[0]] - P[0]) < 0 else F
 
 
-def jewellery(h, hoop=.013, wrist="r", drop=.075):
+def jewellery(h, hoop=.013, wrist="r", drop=.075, even=False):
     """Gold hoops, a fine chain with a drop, and a bracelet."""
     J = h.J; V, F, W, n = [], [], [], 0
 
@@ -110,11 +110,15 @@ def jewellery(h, hoop=.013, wrist="r", drop=.075):
     e = h.v[[i for i in mh.target(mh._names()["l-ear-scale-incr"])[0] if i < 13380]]; e = e[e[:, 1] < np.percentile(e[:, 1], 6)]; e = e[np.argmax(e[:, 0])]
     t = np.arange(18) * 2 * np.pi / 18
     for g in (1, -1): put(*rod(np.stack([np.full(18, g * (e[0] + .001)), e[1] - hoop + .003 + hoop * np.cos(t), e[2] + hoop * np.sin(t)], 1), .0013, True), rigid(h, 18 * 6))
-    c = J["neck"]; b = h.bvh(); t = np.arange(48) * 2 * np.pi / 48; P = []
+    c = J["neck"]; b = h.bvh(); t = np.arange(48) * 2 * np.pi / 48; t = t - .45 * np.sin(t) if even else t; P = []    # even: more links in front, where the chain bends most
     for a in t:
         y = c[1] + .016 - (.016 + drop) * max(np.cos(a), 0) ** 2.2; o = np.array([0, y, c[2]]); d = np.array([np.sin(a), 0, np.cos(a)]); q = b.ray_cast((o + d * .3).tolist(), (-d).tolist(), .3)
         P.append(np.array(q[0]) + np.array(q[1]) * .0022 if q[0] is not None else o + d * .07)
-    P = np.array(P); v, f = rod(P, .0010, True, 5); put(v, f, nearest_w(v, h.v[:13380], h.W[:13380]))
+    P = np.array(P); P = nd.gaussian_filter1d(P, 1.1, axis=0, mode="wrap") + [0, 0, .0006] if even else P
+    for _ in range(8 if even else 0):    # never into the skin, between two links neither
+        M = np.concatenate([P, (P + np.roll(P, -1, 0)) / 2]); S = [b.find_nearest(x.tolist())[:2] for x in M]; out = np.array([np.dot(x - np.array(a), np.array(g)) for x, (a, g) in zip(M, S)]); up = np.array([g for _, g in S]) * np.maximum(.0026 - out, 0)[:, None]
+        P = P + np.where(np.abs(up[:len(P)]) > np.abs(up[len(P):]), up[:len(P)], up[len(P):]); P = P + .25 * (np.roll(P, 1, 0) + np.roll(P, -1, 0) - 2 * P) * (_ < 7)
+    v, f = rod(P, .0010, True, 5); put(v, f, nearest_w(v, h.v[:13380], h.W[:13380]))
     v, f = disc(P[0] - [0, .007, 0], np.array([0, .25, 1.0]), .0065, .0022, 10); put(v, f, nearest_w(v, h.v[:13380], h.W[:13380]))
     o, el = J[wrist + "-hand"], J[wrist + "-elbow"]; u = (o - el) / np.linalg.norm(o - el); o = o - u * .035; s1 = np.cross(u, [0, 0, 1.0]); s1 /= np.linalg.norm(s1); s2 = np.cross(u, s1)
     t = np.arange(24) * 2 * np.pi / 24; d = np.cos(t)[:, None] * s1 + np.sin(t)[:, None] * s2
@@ -141,7 +145,9 @@ def saige(kind="main", sp=people.SAIGE, mane=None):
     yw = J["spine-4"][1] + .045; sh = J["l-shoulder"][1]
     ys0 = y1 + fit.get("short", .008)    # where the solid shorts end above the hem of the skirt
     f = lambda v: soft_min(yw - .012 - v[:, 1], v[:, 1] - ys0)
-    t0 = tights(h, 0); s = t0.cut(f(t0.v)).main(); s.v = s.v + s.normals() * (.003 + .003 * smooth(ys0 + .06, ys0, s.v[:, 1]))[:, None]; s = s.rim(.012, .004)
+    t0 = tights(h, 0); s = t0.cut(f(t0.v)).main(); lie = fit.get("lining")
+    lies = lambda y: .003 if lie is None else lie + (.003 - lie) * smooth(ys0 + .05, ys0 + .012, y)    # the shorts lie closer than skin where the skirt hides them
+    s.v = s.v + s.normals() * (lies(s.v[:, 1]) + (.003 * smooth(ys0 + .06, ys0, s.v[:, 1]) if lie is None else 0))[:, None]; s = s.rim(.012, .004)
     g = Garment(h, "bottom"); c = np.array([s.v[q].mean(0) for q in s.F])
     g.add(s.v, s.F, s.M @ h.W, panel=(c[:, 0] > 0) * 1 + (c[:, 2] > J["l-upper-leg"][2]) * 2, id=0, boost=.6)
     V, F, W, A, pan = slim_skirt(h, yw, y1, flare=fit.get("flare", .022), ease=fit.get("ease", .010), rows=fit.get("rows", 12), follow=fit.get("follow", 0), back=fit.get("back", 0), vents=(.55, .72, .89) if kind != "club" else tuple(np.arange(12) * np.pi / 6 + .26))
@@ -199,7 +205,8 @@ def saige(kind="main", sp=people.SAIGE, mane=None):
         t2 = P[..., 1]; c = np.where((i == 2)[..., None], col["belt"], c); h1 = np.where(i == 2, .0004 * smooth(.05, .0, np.abs(np.abs(t2) - .4)), h1)
         return c, h1
     ba = D.base_w(*ARM); D.hide(np.where(edge_dist(h.v, [s0.v[l] for l in loops]) > .018, top_f(h.v, ba), 0), .004, arms=True); D.hide(f(h.v), fit.get("hide", .02))
-    tuck(h, lambda v: top_f(v, ba), [(s0.v, s0.F)]); tuck(h, lambda v: soft_min(yw - .012 - v[:, 1], v[:, 1] - ys0 + .010), [(t0.v + t0.normals() * .003, t0.F)])
+    tuck(h, lambda v: top_f(v, ba), [(s0.v, s0.F)]); tuck(h, lambda v: soft_min(yw - .012 - v[:, 1], v[:, 1] - ys0 + .010), [(t0.v + t0.normals() * np.where(np.abs(t0.v[:, 0]) < .25, lies(t0.v[:, 1]), .003)[:, None], t0.F)])
+    if lie is not None: D.hide(np.where(np.abs(h.v[:, 0]) < .25, np.minimum(h.v[:, 1] - yw + .045, yw + .008 - h.v[:, 1]), -1), 0)    # no skin below the belt
     if o["crop"]: D.hide(np.where((h.v[:, 1] < yw + .01) & (ba < .3), f(h.v), -1), .02)
     def gloved(sd):    # one for each hand, the game shows that of the leading hand
         gs, u, oo = glove(D, sd); g3 = Garment(h, "glove_" + sd); g3.add(gs.v, gs.F, gs.M @ h.W, panel=hand_panels(h, gs, sd), id=0)
@@ -211,7 +218,7 @@ def saige(kind="main", sp=people.SAIGE, mane=None):
         return c, knit(P, 1800, .00006) + .0005 * tab + .0006 * fbm(P * 120, 2, 3)
     a, b_, d = (rgb(q) for q in o["shoe"]); D.thin = dict(glove_l=.27, glove_r=.27, shoes=.72, top=.8, bottom=.8)
     shoes = footwear(D, "low", sock=(-.005, .018), paint=golf_shoe(a, b_, d, white), size=1024)
-    D.parts.append(jewellery(h, drop=.055 if kind_n == "deep" else .02)); cloth = dict(top=(g2, paint_top, 2048), bottom=(g, paint_bottom, 1024), glove_l=gloved("l"), glove_r=gloved("r"), shoes=shoes)
+    D.parts.append(jewellery(h, drop=.055 if kind_n == "deep" else .02, even=sp.get("chain_even", False))); cloth = dict(top=(g2, paint_top, 2048), bottom=(g, paint_bottom, 1024), glove_l=gloved("l"), glove_r=gloved("r"), shoes=shoes)
     if o["hair"] == "ponytail":
         V, F, I, A = visor(h, sk, None, J["l-eye"][1] + .080, sk.C[1] + .052, band=.032, hair=.016); g4 = Garment(h, "hat")
         for k in range(3):
@@ -249,6 +256,28 @@ def saige_v5_b(): return saige_v5("crop")
 
 
 def saige_v5_c(): return saige_v5("club")
+
+
+def saige_v6(kind="main"):
+    import hair_a, head_a
+    return saige(kind, head_a.SAIGE_4, hair_a.tail if kind == "club" else hair_a.loose_waves)
+
+
+def saige_v6_b(): return saige_v6("crop")
+
+
+def saige_v6_c(): return saige_v6("club")
+
+
+def saige_v7(kind="main"):
+    import hair_c, head_a
+    return saige(kind, head_a.SAIGE_7, hair_c.silk_tail if kind == "club" else hair_c.silk_waves)
+
+
+def saige_v7_b(): return saige_v7("crop")
+
+
+def saige_v7_c(): return saige_v7("club")
 
 
 def saige_v2_b(): return saige_v2("crop")

@@ -36,7 +36,9 @@ class Human:
         if spec.get("shape"):
             import head_a; s.raw = head_a.fit(spec["shape"])(s.raw)
         if spec.get("sculpt"):
-            import head_a; s.raw = head_a.sculpt(spec["sculpt"])(s.raw)
+            import head_a; was = s.raw; s.raw = head_a.sculpt(spec["sculpt"])(was)
+            if spec.get("keep_eyes"):    # strokes move the lids, never the eyeballs
+                for k in [g + sd + e for sd in SIDES for g, e in (("helper-", "-eye"), ("joint-", "-eye"))]: i = mh.groups()[k]; s.raw[i] = was[i]
         s.st = dict(head=1.25, eye=1.35, hand=1.12, foot=1.1, neck=1.0, eye_in=.35, eye_r=3.0, eye_up=0, eye_open=.15, ball=1.0)
         s.st.update(spec.get("style", {}))
         s.W0, s.bones0 = mh.weights()
@@ -46,6 +48,9 @@ class Human:
         s.shift = -s.v[:13380, 1].min()
         s.v[:, 1] += s.shift
         s.J = mh.joints(s.v)
+        rest = spec.get("look", {}).get("lips", {}).get("rest")
+        if rest:    # the resting mouth, drawn like the smiles
+            import head_a; s.v = s.v + head_a.lips(s, np.zeros_like(s.v), rest)
         k = s.st["head"]
         s.ball = {sd: (s._c[0]["head"] + (c - s._c[0]["head"]) * k + [0, s.shift, 0], R * k)
                   for sd, (c, R) in s.ball0.items()}
@@ -118,7 +123,7 @@ class Human:
             q += f[:, None] * (k * d + np.array([0, st["eye_up"] * R, -k * R * st["eye_in"]]))
             g = np.clip(1 - (r / (2.1 * R)) ** 2, 0, 1) ** 2 * (d[:, 2] > 0)
             q[:, 1] += g * d[:, 1] * st["eye_open"]
-            c2 = c + [0, st["eye_up"] * R, -k * R * st["eye_in"]]
+            c2 = c + [0, st["eye_up"] * R, -k * R * st["eye_in"] - (st["ball"] - 1) * R]
             e = q - c2
             l = np.linalg.norm(e, axis=1)
             R2 = R * (1 + k * .82) * st["ball"]

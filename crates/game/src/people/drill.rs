@@ -26,7 +26,8 @@ const FEELINGS: [Feeling; 6] =
     [Feeling::Record, Feeling::Thrilled, Feeling::Pleased, Feeling::Calm, Feeling::Cross, Feeling::Furious];
 
 /// How much the ground rises to the side and ahead: gentle, and as steep as it gets.
-const SLOPES: [(f32, f32); 7] = [(0.0, 0.0), (0.08, 0.0), (-0.08, 0.0), (0.0, 0.08), (0.0, -0.08), (0.2, 0.1), (-0.2, -0.1)];
+pub(super) const SLOPES: [(f32, f32); 7] =
+    [(0.0, 0.0), (0.08, 0.0), (-0.08, 0.0), (0.0, 0.08), (0.0, -0.08), (0.2, 0.1), (-0.2, -0.1)];
 
 /// The skeleton and the size of a model. None without the bundle.
 fn model(name: &str) -> Option<Skeleton> {

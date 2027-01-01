@@ -826,7 +826,7 @@
         id: "saige", name: "Saige Marinac", title: "The Headliner", home: "Coral Point",
         bio: "Twenty, and self-taught on a nine-hole island course that the tide closed twice a day, which explains the best sand wedge you will ever stand next to. She also owns the ring light and every joke about herself. People come for the look and stay for the short game.",
         story: "A stuffed shirt at the Tour office called her a poster, not a player. She framed the letter, put it on the channel and entered every event on the calendar. The camera stays on, and nothing gets cut.",
-        model: "people/saige_v5.glb", putter: "club_putter_v2", style: Elegant, favourite: Sand, height: 1.73, colour: (240, 98, 84),
+        model: "people/saige_v7.glb", putter: "club_putter_v2", style: Elegant, favourite: Sand, height: 1.73, colour: (240, 98, 84),
         start: (strength: 0.88, control: 0.78, spin: 0.85, recovery: 0.75, putting: 0.65),
         peak: (strength: 0.95, control: 0.98, spin: 1.0, recovery: 1.0, putting: 0.92),
         rivals: {
@@ -1256,9 +1256,9 @@
             ]),
         ],
         outfits: [
-            (name: "Headline", model: "saige_v5", colour: (255, 93, 80)),
-            (name: "Golden hour", model: "saige_v5_b", colour: (255, 63, 125)),
-            (name: "Clubhouse", model: "saige_v5_c", colour: (31, 143, 138)),
+            (name: "Headline", model: "saige_v7", colour: (255, 93, 80)),
+            (name: "Golden hour", model: "saige_v7_b", colour: (255, 63, 125)),
+            (name: "Clubhouse", model: "saige_v7_c", colour: (31, 143, 138)),
         ],
         chat: (
             good: ["THE WEDGE QUEEN", "how is that legal", "the whole office just stood up and clapped", "saige for president of golf", "that spin!!", "I paused my own wedding", "ok I'm buying a sand wedge", "teach me", "hold that finish", "again again again", "the ball said thank you"],
