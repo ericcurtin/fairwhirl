@@ -351,7 +351,23 @@
       "place": "Green farmland between old hedges, hills far off",
       "sha256": "6bab58c1c53a15474ca3c8e50db79ce85afecdb01d99d7f0f7120639f0d2d86e",
       "version": 1
+    },
+    {
+      "bytes": 39483557,
+      "format": 3,
+      "holes": 9,
+      "id": "shandrum-east",
+      "long": 3162.0,
+      "name": "Shandrum East",
+      "par": 36,
+      "phone": {
+        "bytes": 19398249,
+        "sha256": "0919c0d24c43f74aa00afbcae2aa4cf5a65be64767438f8bbbfd8ce3bd823a93"
+      },
+      "place": "Open hay fields on the far side of the farm lane",
+      "sha256": "65f1db38641c4f5cc0efe3c595514068fd8fd79dcdd5c1f0f110bcc112a6d9b6",
+      "version": 1
     }
   ],
-  "number": 10
+  "number": 11
 }

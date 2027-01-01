@@ -784,6 +784,7 @@ Before every shot your caddie tries dozens in his head, in today's wind, and set
 | **Broeira No. 1** | 6576 | 72 | Narrow lanes through a tall old wood of umbrella pines, small greens, and needles underfoot |
 | **Broeira No. 2** | 6935 | 72 | Broad lawns between oaks and white houses, five lakes, and a tee with water on three sides |
 | **Shandrum Golf Club** | 6533 | 71 | Tree-lined lanes out from the house, old hedges and open farmland, soft clouds, and a long last hole home |
+| **Shandrum East** | 3458 | 36 | Nine holes, one round: wide fairways, tall hay between them, two mountains far off, and wind |
 
 Before each hole your caddie has a tip, on every course.
 
@@ -1205,6 +1206,6 @@ Fairwhirl is made by Eric Curtin and contributors, in Rust with the [Bevy](https
 
 People, buildings, trees, music and most sounds were made for this game. Ground, rock and sky come from Poly Haven and ambientCG, the bodies began with MakeHuman, some sounds are from OpenGameArt, and the letters are Aileron by Sora Sagano. Everybody is named in [assets.toml](../assets.toml) and [THIRD_PARTY.md](../THIRD_PARTY.md).
 
-All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land. Their heights come from public surveys. Every line of Ukit Randawa was drawn for this game; the others use the map of the [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL), and some were traced from open air photographs. Of Shandrum Golf Club the map has only the edge, the roads and the house: its tees, greens, sand and trees were drawn for this game. The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
+All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land. Their heights come from public surveys. Every line of Ukit Randawa was drawn for this game; the others use the map of the [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL), and some were traced from open air photographs. Of Shandrum Golf Club the map has only the edge, the roads and the house: its tees, greens, sand and trees were drawn for this game. Of Shandrum East the map has only most of the edge, the roads and the house: its tees, greens, sand and trees were drawn for this game. The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
 
 *Thank you for playing. Mind the flowers.*
