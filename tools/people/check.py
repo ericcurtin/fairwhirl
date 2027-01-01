@@ -44,7 +44,7 @@ def check(path):
         for p in m["primitives"]:
             a = p["attributes"]; v = acc(a["POSITION"]); tri += len(acc(p["indices"])) // 3; low, high = min(low, v[:, 1].min()), max(high, v[:, 1].max())
             if "JOINTS_1" in a: bad.append(q["name"] + ": more than 4 bones per vertex")
-            w = acc(a["WEIGHTS_0"]).sum(1)
+            w = acc(a["WEIGHTS_0"]).astype(float).sum(1) / (65535 if js["accessors"][a["WEIGHTS_0"]].get("normalized") else 1)
             if np.abs(w - 1).max() > .02: bad.append(q["name"] + ": weights do not add up to 1")
             if not np.isfinite(v).all(): bad.append(q["name"] + ": broken positions")
             if q["name"].startswith("bare_") and np.ptp(v, axis=0).max() > .3: bad.append(q["name"] + ": more than a hand")

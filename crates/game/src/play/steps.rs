@@ -1730,7 +1730,13 @@ fn strike(g: &mut Game, round: &mut Round, desk: &mut Desk, moments: &mut Messag
         (g.clean[turn], round.players[turn].whole) = (false, false);
     }
     g.bout.leaves(round, g.club, g.heading);
+    let air = g.air;
+    if measured.is_none() && desk.book.golfer(&round.players[turn].golfer).style == SwingStyle::Punch {
+        // Her low ball slips under much of the wind.
+        g.air.wind *= 0.6;
+    }
     g.launch(launch, contact, &strike, measured, turn);
+    g.air = air;
     g.after = None;
     if round.with_sensor && round.contest.is_some() {
         g.foresee_game(round);

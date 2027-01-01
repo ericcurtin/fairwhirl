@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. This is an early version: one 18-hole course in the game and more to fetch, three golfers, and play with a launch monitor.
+Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. This is an early version: one 18-hole course in the game and more to fetch, five golfers, and play with a launch monitor.
 
 | System | Download |
 | --- | --- |
@@ -56,6 +56,8 @@ Arcade golf in 3D with real ball physics. No accounts, no ads, no purchases. Thi
 **Up to eight can play together now, and for more than strokes.** Stableford counts points for each hole, skins go to the best score alone on it. Two to four teams with a name and a colour of their own play best ball. On par 3s the nearest to the pin can be measured, on par 5s the longest drive, and if you like there are points at stake, never money. It is all behind "Playing together" on the course page, for two or more people, on the screen, with real balls or mixed. Tried with made-up balls only, not with eight people yet.
 
 **A cup of your own.** The Seven Lanterns Cup on the first page: three days of nine holes against 23 others who play about as well as you. The board moves with every hole, after two days the lower half goes home, and if somebody is level with you at the end there is a play-off. Play a day whenever you like, or only the last one. Whoever of the golfers stands next to you plays beside you on the last day. Tried on the screen only, not with a real monitor yet.
+
+**Two more golfers.** Odalys Brightwater steered a ferry for forty-one years. She hits it low and straight, and nobody gets out of trouble better. Pim Aldervink mends clocks and swings like one, until he stands on a green. Both are on the page Golfer, for everybody and from the start, with two outfits each and words for a match against any of the others. Looked at on a Linux computer only, not yet on a phone.
 
 **Known faults**
 

@@ -462,3 +462,38 @@ author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"
 source = []
 made_by = "tools/sound/build.sh"
+
+[[file]]
+path = "sound/clock_alarm.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/golfers_b.py"
+
+[[file]]
+path = "sound/clock_tick.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/golfers_b.py"
+
+[[file]]
+path = "sound/clock_wind.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/golfers_b.py"
+
+[[file]]
+path = "sound/ship_bell.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/golfers_b.py"
+
+[[file]]
+path = "sound/ship_horn.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/golfers_b.py"

@@ -96,8 +96,8 @@ def top(): return max((o.matrix_world @ Vector(c))[2] for o in bpy.data.objects 
 
 def run(out, mode, files):
     big = "big" in mode; mode = mode.replace("big", "")
-    n = {"face": 3, "body": 4, "pose": 4, "morph": 4, "crowd": 6, "hands": 3, "hair": 4}[mode]
-    sz = {"face": (640, 760), "body": (460, 900), "pose": (520, 760), "morph": (400, 470), "crowd": (330, 620), "hands": (640, 520), "hair": (480, 560)}[mode]
+    n = {"face": 3, "body": 4, "pose": 4, "morph": 4, "crowd": 6, "hands": 3, "hair": 4, "portrait": 3}[mode]
+    sz = {"face": (640, 760), "body": (460, 900), "pose": (520, 760), "morph": (400, 470), "crowd": (330, 620), "hands": (640, 520), "hair": (480, 560), "portrait": (560, 660)}[mode]
     if big: sz = (sz[0] * 3 // 2, sz[1] * 3 // 2)
     S = Sheet(out, n, *sz)
     for f in files:
@@ -108,6 +108,10 @@ def run(out, mode, files):
         e = eye * [1, 1, .3] + [0, -.01, 0]
         if mode == "face":
             for y in (0, 35, 90): S.shot(e, y, 2, 1.25, 85)
+        elif mode == "portrait":    # from 2.5 m: at rest, a smile, a laugh
+            for m in ("", "smile", "laugh"):
+                morph([m])
+                for y in (0, 40, 90): S.shot(e, y, 1, 2.5, 165)
         elif mode == "hair":
             for y, p in ((25, 5), (110, 5), (180, 5), (-40, 25)): S.shot(e - [0, .06, .06], y, p, 1.9, 75)
         elif mode == "body":

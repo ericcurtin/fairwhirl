@@ -33,6 +33,7 @@ mod score;
 mod show;
 pub mod sitter;
 pub mod skin;
+mod style_b;
 #[cfg(test)]
 mod teeth;
 pub mod watch;
@@ -72,7 +73,7 @@ pub struct PeoplePlugin;
 
 impl Plugin for PeoplePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((act::ActPlugin, MaterialPlugin::<skin::SkinMaterial>::default()))
+        app.add_plugins((act::ActPlugin, style_b::StylePlugin, MaterialPlugin::<skin::SkinMaterial>::default()))
             .init_resource::<Mood>()
             .init_resource::<Crew>()
             .add_systems(Startup, fetch)
@@ -164,6 +165,7 @@ pub struct Actor {
     own: bool,
     /// A ball to play with.
     spare: Option<Entity>,
+    gear: style_b::Carried,
 }
 
 /// A body that knows how thick it is, none if its bones are unknown.
@@ -252,6 +254,7 @@ impl Actor {
             clock: if let Who::Fan { seed } = who { (seed % 1000) as f32 * 0.031 } else { 0.0 },
             own: false,
             spare: None,
+            gear: default(),
         }
     }
 
@@ -757,6 +760,7 @@ fn act(
     mut parts: Query<&mut Transform, (Without<Actor>, Without<Eye>)>,
     mut morphs: Query<&mut MorphWeights>,
     (mut shown, mut pair): (Local<HashMap<Entity, bool>>, Local<Option<pals::Pair>>),
+    own: Res<style_b::Own>,
 ) {
     let (Some(l), Some(yard), Ok((eye, lens))) = (loaded, yard, eye.single()) else { return };
     let dt = time.delta_secs().min(0.1);
@@ -780,6 +784,7 @@ fn act(
         let mut thrown: Option<f32> = None;
         let mut spare: Option<act::Spare> = None;
         let mut wrestles = false;
+        a.gear.mood = None;
         match a.who {
             // The other one of a match has come over.
             Who::Golfer(i) if let Some(o) = other.as_ref().filter(|o| o.who == i && o.meets.is_none_or(|t| t > 0.0)) => {
@@ -890,6 +895,7 @@ fn act(
                     if let Some(c) = cut::away(a.style, f, n).filter(|_| director.aside.is_some()) {
                         s = cut::waits(c, s);
                     }
+                    a.gear.mood = Some((f, s));
                     let now = a.pose.map_or_else(moves::hold_club, |p| if left { p.mirror() } else { p });
                     let from = *a.stood.get_or_insert(now);
                     (want, rate) = match acting {
@@ -1127,6 +1133,9 @@ fn act(
                 let since = a.since.map_or(0.0, |s| s + dt.min(0.05));
                 a.since = Some(since);
                 (want, rate) = show::on_show(a.style, since, profile.settings.calm);
+                if matches!(a.style, SwingStyle::Punch | SwingStyle::Clockwork) {
+                    a.gear.mood = style_b::mood_b(a.style, since, profile.settings.calm);
+                }
                 if let Some((yaw, face, _)) = director.posed {
                     want = moves::wait(SwingStyle::Smooth, 0.0);
                     (want.hip, want.chest, want.tilt, want.look, want.face) = (Vec3::ZERO, Vec3::ZERO, 0.0, Vec3::Z, face);
@@ -1230,6 +1239,11 @@ fn act(
                 by = a.cloth.hang(&s.hem, place.mul_transform(base), blow, t, dt);
             }
             skel.sway(&mut s, &by);
+        }
+        if matches!(a.style, SwingStyle::Punch | SwingStyle::Clockwork) && !matches!(a.who, Who::Fan { .. } | Who::Caddie) {
+            let mut mine = std::mem::take(&mut a.gear);
+            style_b::carry(&mut commands, root, &own, &mut mine, a.style, &skel, &mut s, base, left, &mut parts);
+            a.gear = mine;
         }
         for (i, e) in a.bones.iter().enumerate() {
             if let Ok(mut b) = parts.get_mut(*e) {

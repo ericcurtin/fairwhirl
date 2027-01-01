@@ -145,6 +145,7 @@ class Hair:
         return s.lock(np.array(P), np.array(N), w, thick, col, **k)
 
     def part(s, look, name="hair", size=1024):
+        size = look.get("size", size)
         c, a, n = texture(look, s.CAP, size)
         V = np.concatenate(s.V); k = look.get("round", .5)
         o = V - np.concatenate(s.C); o /= np.maximum(np.linalg.norm(o, axis=1, keepdims=True), 1e-6)

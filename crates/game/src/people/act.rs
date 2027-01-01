@@ -56,6 +56,7 @@ enum Thing {
     Boards,
     Light,
     Bag,
+    Own(super::style_b::Prop),
 }
 
 /// Where everything stands: metres to the side the player faces, and metres ahead of the ball.
@@ -87,6 +88,17 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
             }
             // Behind the camera at the ball, however wide the picture.
             v.push((Light, 3.2, -3.0));
+        }
+        SwingStyle::Punch => {
+            v.push((Own(super::style_b::Prop::Bell), -2.35, -0.55));
+            for (i, id) in ["fan_05", "fan_04", "fan_12"].into_iter().enumerate() {
+                v.push((Fan(id, Polite), -6.4 - (i % 2) as f32 * 0.8, -0.6 - i as f32 * 1.0));
+            }
+        }
+        SwingStyle::Clockwork => {
+            v.push((Own(super::style_b::Prop::Clock), -2.35, -0.60));
+            v.push((Fan("fan_10", Polite), -6.4, -1.2));
+            v.push((Fan("fan_01", Polite), -7.2, -2.2));
         }
         SwingStyle::Smooth => {}
     }
@@ -222,6 +234,7 @@ fn gather(
                     ring_light(&mut commands.entity(e), &mut meshes, &mut mats);
                     yard.put(&mut commands, e, "phone", Transform::from_xyz(0.0, RING, 0.02).with_scale(Vec3::splat(1.15)));
                 }
+                Thing::Own(what) => super::style_b::build(&mut commands.spawn(me), what, &mut meshes, &mut mats),
                 Thing::Bag => {
                     let e = commands.spawn(me).id();
                     yard.put(&mut commands, e, "golf_bag", Transform::default());
@@ -519,6 +532,9 @@ pub fn other(g: &Game, round: &Round, less: bool, left: bool) -> Option<Other> {
     Some(Other { who, at: at + to * APART - front * 0.10, front, since: g.clock, ours, meets })
 }
 
+/// Seconds in which somebody without a move of their own for it is cross over a lost hole.
+const LOST: f32 = 4.0;
+
 /// What they do there, how fast, and how far from `front` they have to be turned so that it is seen from there.
 pub fn answers(style: SwingStyle, o: &Other, n: u32) -> (Pose, f32, f32) {
     let (s, turn) = (o.since, std::f32::consts::FRAC_PI_2);
@@ -528,6 +544,7 @@ pub fn answers(style: SwingStyle, o: &Other, n: u32) -> (Pose, f32, f32) {
             let (p, rate) = x.at(style, s, &hold_club());
             (p, rate, turn)
         }
+        None if o.ours.is_gt() && s < LOST => (feel(style, Feeling::Cross, s, n), super::moves::settle(s), 0.0),
         _ if o.ours.is_lt() => {
             let (p, rate) = (feel(style, Feeling::Pleased, s, n), super::moves::settle(s));
             (p, rate, 0.0)
@@ -551,6 +568,7 @@ pub fn stay(golfer: &Golfer, g: &Game, round: &Round, less: bool, left: bool) ->
         (SwingStyle::SlapShot, Feeling::Cross | Feeling::Furious) => 4.0,
         (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Thrilled) => 3.6,
         (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Pleased | Feeling::Furious) => 3.0,
+        (SwingStyle::Punch | SwingStyle::Clockwork, f) => super::style_b::stay_b(golfer.style, f),
         _ => 0.0,
     }
 }
@@ -572,6 +590,9 @@ pub fn calms(style: SwingStyle, g: &Game, round: &Round, p: &mut Pose) {
     let at_ball = g.stage == Stage::Aim && g.motion == Motion::Address && g.club == Club::Putter;
     if style == SwingStyle::SlapShot && at_ball && !round.real() && matters(g, round) {
         breathe(p, g.clock);
+    }
+    if style == SwingStyle::Clockwork && at_ball && !round.real() && !rival::his(round) {
+        super::style_b::rattles(p, g.clock, matters(g, round));
     }
 }
 
@@ -673,6 +694,7 @@ pub fn before(
             Some(if tries(g, round).is_multiple_of(2) { show::juggle(u) } else { show::dribble(u) })
         }
         SwingStyle::Elegant if g.club != Club::Putter && first && u < 2.1 => Some((show::hair_flick(u), None)),
+        SwingStyle::Punch | SwingStyle::Clockwork => super::style_b::before_b(style, g.club, u, first, lie).map(|p| (p, None)),
         _ => None,
     }
 }

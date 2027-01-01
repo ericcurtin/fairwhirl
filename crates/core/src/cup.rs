@@ -47,7 +47,7 @@ pub const NAMES: [&str; 22] = [
 /// The number of the player on the board. After it come the golfers of the game, and then [`NAMES`].
 pub const YOU: usize = 0;
 
-/// Strokes in 18 holes that the first and the last of [`NAMES`] need more than the player.
+/// Strokes in 18 holes that the first of [`NAMES`] needs more than the player, and one after the last on the board.
 const SPREAD: (f64, f64) = (-1.0, 15.0);
 /// The same for the golfers of the game: close to the player, so that one of them is often beside them.
 const OURS: (f64, f64) = (1.5, 2.0);
@@ -163,7 +163,7 @@ impl Cup {
         let off = match who - 1 {
             i if i < self.ours.len() => OURS.0 + (OURS.1 - OURS.0) * i as f64,
             i => {
-                let part = (i - self.ours.len()) as f64 / (NAMES.len() - 1) as f64;
+                let part = (i - self.ours.len()) as f64 / (FIELD - 1 - self.ours.len()) as f64;
                 SPREAD.0 + (SPREAD.1 - SPREAD.0) * part
             }
         };
@@ -457,10 +457,11 @@ mod tests {
     /// Somebody who plays as well as ever is there on the last day most of the time, and wins now and then.
     #[test]
     fn the_field_suits_the_player() {
-        for level in [0.0, 12.0, 30.0, 48.0] {
+        for (level, golfers) in [0.0, 12.0, 30.0, 48.0].into_iter().flat_map(|l| [2, 4, 9, 15].map(|n| (l, n))) {
+            let ours: Vec<_> = (0..golfers).map(|n| std::format!("golfer {n}")).collect();
             let (mut stay, mut won, mut beside, all) = (0, 0, 0, 1000);
             for seed in 0..all {
-                let mut c = cup(seed, level);
+                let mut c = Cup::new(seed, level, ours.clone(), PARS.to_vec(), false);
                 on(&mut c, CUT);
                 stay += !c.out() as u32;
                 beside += c.beside().is_some() as u32;
@@ -472,7 +473,7 @@ mod tests {
                 won += (c.first() == Some(YOU)) as u32;
             }
             let share = |n: u32| n * 100 / all as u32;
-            std::println!("{level}: {}% stay, {}% win, {}% beside", share(stay), share(won), share(beside));
+            std::println!("{level}, {golfers} golfers: {}% stay, {}% win, {}% beside", share(stay), share(won), share(beside));
             assert!((70..=97).contains(&share(stay)), "{}% at {level}", share(stay));
             assert!((6..=25).contains(&share(won)), "{}% at {level}", share(won));
         }

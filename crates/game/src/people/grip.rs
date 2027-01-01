@@ -214,6 +214,10 @@ impl Shape {
                 while j == 0 && b > -1.1 && free(b) <= 0.0 {
                     b -= 0.03;
                 }
+                // A short hand on a thick grip opens further along too.
+                while j > 0 && b > bend - 0.5 && free(b) < -0.003 {
+                    b -= 0.03;
+                }
                 let from = b;
                 while b < most && free(b) > 0.0 {
                     b += 0.03;

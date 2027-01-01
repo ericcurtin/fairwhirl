@@ -51,6 +51,7 @@ const GAINS: &[(f32, &[&str])] = &[
     (0.95, &["hit_iron_pure"]),
     (0.96, &["hit_wood_pure"]),
     (1.0, &["hit_driver_pure"]),
+    (0.6, &["clock_alarm", "clock_tick", "clock_wind", "ship_bell", "ship_horn"]),
 ];
 
 /// Plays a file of the bundle once.

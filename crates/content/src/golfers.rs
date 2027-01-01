@@ -11,6 +11,10 @@ pub enum SwingStyle {
     Elegant,
     /// A run-up and a slap.
     SlapShot,
+    /// Low and short, under the wind.
+    Punch,
+    /// Turns like a dial and stops where it should.
+    Clockwork,
 }
 
 /// Lines a golfer says, by moment. One is picked by chance.

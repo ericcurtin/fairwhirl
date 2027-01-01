@@ -127,9 +127,11 @@ fn scene(
     };
     let Some(model) = kit.person(&server, &gltfs, &worn).here() else { return };
     let y = l.map.height(x as f64, 0.0) as f32;
-    let at = Transform::from_xyz(x, y, 0.0).with_rotation(Quat::from_rotation_y(-x * 0.16 + 0.12));
-    let actor = Actor::new(Who::Model, &id, book.golfer(&id).style);
-    let at = at.with_translation(Vec3::new(x, y - DEEP, 0.0));
+    let style = book.golfer(&id).style;
+    // The tallest stands further back, or his hair is out of the picture.
+    let z = if style == SwingStyle::Clockwork { -0.75 } else { 0.0 };
+    let at = Transform::from_xyz(x, y - DEEP, z).with_rotation(Quat::from_rotation_y(-x * 0.16 + 0.12));
+    let actor = Actor::new(Who::Model, &id, style);
     let e = commands.spawn((actor, Arriving::default(), WorldAssetRoot(model), at, Visibility::Hidden, ChildOf(l.root))).id();
     *shown = Some((l.root, worn, s, e, x));
 }

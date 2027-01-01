@@ -105,6 +105,8 @@ pub struct Pose {
     pub taut: f32,
     /// 1 rolls the club with the lead forearm, so that the back of that wrist stays flat.
     pub flat: f32,
+    /// 1 keeps the shoulders as broad as at rest with both hands on a club.
+    pub broad: f32,
     /// 1 lets the club turn in the fingers like a baton.
     pub baton: f32,
     /// 1 stands the club on the ground: `grip` then says where its head is, and the height of that does not count.
@@ -158,6 +160,7 @@ impl Pose {
         self.left += o.left * w;
         self.taut += o.taut * w;
         self.flat += o.flat * w;
+        self.broad += o.broad * w;
         self.baton += o.baton * w;
         self.stands += o.stands * w;
         self.long += o.long * w;
@@ -315,6 +318,7 @@ impl Pose {
             left: 1.0 - self.left,
             taut: self.taut,
             flat: self.flat,
+            broad: self.broad,
             baton: self.baton,
             stands: self.stands,
             long: self.long,
@@ -482,6 +486,8 @@ struct Ids {
     hair: [Vec<usize>; 3],
     /// Round the hem of a skirt or a loose shirt.
     hem: Vec<usize>,
+    /// A hat that can be taken off.
+    hat: Option<usize>,
 }
 
 pub(super) fn euler(v: Vec3) -> Quat {
@@ -539,11 +545,14 @@ impl Skeleton {
             ball: two("ball")?,
             hair,
             hem,
+            hat: id("hat"),
         };
         let size = bones[ids.pelvis].pos.y / HIP;
         let arm =
             bones[ids.upper[0]].pos.distance(bones[ids.lower[0]].pos) + bones[ids.lower[0]].pos.distance(bones[ids.hand[0]].pos);
-        let fit = (1.0 - (0.885 - (bones[ids.upper[0]].pos.y - arm)) / 0.35).clamp(0.86, 1.05);
+        // How high the wrists hang.
+        let wrists = bones[ids.upper[0]].pos.y - arm;
+        let fit = (1.0 - (0.885 - wrists) / 0.35).clamp(0.80, 1.05 + ((wrists - 1.10) * 1.5).clamp(0.0, 0.10));
         let mut me = Self {
             bones,
             size,
@@ -987,6 +996,7 @@ impl Skeleton {
         // The shoulders give way again where the hands go up over them.
         let round = both.max(pose.swing.clamp(0.0, 1.0))
             * (1.0 - (pose.spread / 0.10).min(1.0))
+            * (1.0 - pose.broad.clamp(0.0, 1.0))
             * (1.0 - smooth(((pose.grip.y - HIGH) / 0.30).clamp(0.0, 1.0)));
 
         // Shoulders first, so the club can be brought within reach of both arms.
@@ -1536,6 +1546,36 @@ impl Skeleton {
         let (f, _, n, long) = self.palm(s);
         let hand = now.palms[s];
         (hand.transform_vector3(f), hand.transform_vector3(n), hand.translation.into(), long)
+    }
+
+    /// A bone against the whole model.
+    fn whole(&self, s: &Solved, i: usize) -> Affine3A {
+        let up = self.bones[i].parent.map_or(Affine3A::IDENTITY, |p| self.whole(s, p));
+        up * s.bones[i].compute_affine()
+    }
+
+    pub fn hat(&self, s: &Solved) -> Option<Affine3A> {
+        Some(self.whole(s, self.ids.hat?))
+    }
+
+    /// Front of the peak, from the bone of the hat.
+    pub fn peak(&self) -> Option<Vec3> {
+        Some(self.bones[self.ids.hat?].rot.inverse() * Vec3::new(0.0, -0.035, 0.150))
+    }
+
+    pub fn chest(&self, s: &Solved) -> Affine3A {
+        self.whole(s, self.ids.spine[2])
+    }
+
+    pub fn put_hat(&self, s: &mut Solved, at: Affine3A) {
+        let Some(i) = self.ids.hat else { return };
+        let up = self.bones[i].parent.map_or(Affine3A::IDENTITY, |p| self.whole(s, p));
+        s.bones[i] = Transform::from_matrix(Mat4::from(up.inverse() * at));
+    }
+
+    pub fn palm_rest(&self, s: usize) -> (Vec3, Vec3, f32) {
+        let (f, _, n, l) = self.palm(s);
+        (f, n, l)
     }
 }
 

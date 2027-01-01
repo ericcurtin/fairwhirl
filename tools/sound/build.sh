@@ -9,4 +9,5 @@ cd "$(dirname "$0")"; SRC=${1:-/fw/assets-src/sound}; OUT=${2:-/fw/assets-bundle
   for z in *.7z; do [ -d "${z%.7z}" ] || { mkdir "${z%.7z}"; (cd "${z%.7z}" && cmake -E tar xf "../$z"); }; done
   for z in *.zip; do [ -d "${z%.zip}" ] || python3 -m zipfile -e "$z" "${z%.zip}"; done )
 python3 build.py "$SRC" "$OUT"
+python3 golfers_b.py "$OUT"
 python3 check.py "$OUT" "${SHEET:-/tmp/sound-sheet.png}"

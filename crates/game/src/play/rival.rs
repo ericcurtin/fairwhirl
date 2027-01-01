@@ -336,10 +336,12 @@ impl Game {
 
 /// Strokes over par in 18 holes for each form, at [`LEVEL`], with putts by hand, measured with `scores_by_form` in bot.rs.
 const FORMS: [f64; 5] = [-2.0, -1.0, 0.0, 0.5, 1.0];
-const SCORES: [(&str, [f64; 5]); 3] = [
+const SCORES: [(&str, [f64; 5]); 5] = [
     ("juno", [35.5, 20.5, 0.8, -9.0, -16.8]),
     ("crappy", [35.8, 23.0, 0.5, -9.5, -19.0]),
     ("saige", [39.0, 19.0, 0.5, -10.0, -17.0]),
+    ("odalys", [39.2, 23.0, 4.2, -6.5, -16.2]),
+    ("pim", [39.0, 20.2, 1.8, -8.5, -16.2]),
 ];
 
 /// Strokes over par in 18 holes to expect of a player, from the last five rounds of at least nine holes of the same kind.

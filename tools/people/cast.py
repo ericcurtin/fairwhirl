@@ -324,10 +324,11 @@ def hand_panels(h, s, sd):
     return np.array([(N[q].mean(0) @ n > 0) * 1 for q in s.F])
 
 
-def leg_panels(h, s, rest=None):
+def leg_panels(h, s, rest=None, back=0.0):
+    """Front and back of each leg. back: how far the outer seam lies behind the middle, away from a stripe."""
     v = s.v if rest is None else rest
     c = np.array([v[q].mean(0) for q in s.F]); ax = leg_axis(h, c)
-    return (c[:, 0] > 0) * 1 + (c[:, 2] > ax[:, 2]) * 2
+    return (c[:, 0] > 0) * 1 + (c[:, 2] > ax[:, 2] - back * (np.abs(c[:, 0]) > np.abs(ax[:, 0]))) * 2
 
 
 def trousers(D, y_top, leg_end, ease=.010, knee_r=.0, hem_r=.0, seat=.004, sim=True, frames=30, thigh_r=0.0, low=False, stiff=3, bend=.12, slack=-.035):
@@ -925,3 +926,6 @@ def bruno_v3(kind="bruno"):
     cloth = dict(overalls=(g, paint_s, 2048), bib=(g2, paint_bib, 1024), hat=(g3, paint_cap, 512), shoes=sh_)
     if not neat: del cloth["hat"]
     return h, D, H, cloth
+
+
+from cast_b import odalys_v2, odalys_v2_b, pim_v3, pim_v3_b

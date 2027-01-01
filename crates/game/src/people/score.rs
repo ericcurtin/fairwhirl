@@ -109,6 +109,7 @@ impl Score {
         let round = |deg: f32| Quat::from_rotation_y(deg.to_radians());
         let mut p = self.body(t);
         manner(style, &mut p);
+        super::style_b::greets(style, &mut p);
         let start = from.root.with_y(0.0);
         let turned = smooth((t - self.turns.0) / (self.turns.1 - self.turns.0));
         p.root = start + round(self.faces) * p.root;
@@ -786,6 +787,7 @@ pub fn beaten(style: SwingStyle) -> Option<&'static Score> {
         SwingStyle::SlapShot => &SLOW_CLAP,
         SwingStyle::Elegant => &FRAMING,
         SwingStyle::Smooth => &CHALK,
+        SwingStyle::Punch | SwingStyle::Clockwork => return None,
     })
 }
 

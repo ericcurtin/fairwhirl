@@ -17,7 +17,7 @@ The sun is up over Porto Velara. The harbour is full of sails, somebody is cutti
 
 Anyone can hit the ball. Hitting it where you want, with the sea on one side and the wind on the other, is what the next eighteen holes are for.
 
-One course to start with and more to fetch, three golfers, two caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
+One course to start with and more to fetch, five golfers, two caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
 
 ## Getting started
 
@@ -307,22 +307,22 @@ After the shot you see its numbers. The round arrow shows a replay.
 
 How far a new golfer carries each club with a full, clean swing, in yards, on level ground without wind. For metres take off a tenth.
 
-| Club | Juno Abara | Crappy Gilmoor | Saige Marinac |
-| --- | --- | --- | --- |
-| Driver | 234 | 301 | 231 |
-| 3 wood | 214 | 274 | 210 |
-| 5 wood | 201 | 256 | 198 |
-| 4 hybrid | 190 | 245 | 187 |
-| 4 iron | 173 | 225 | 170 |
-| 5 iron | 163 | 213 | 161 |
-| 6 iron | 154 | 198 | 151 |
-| 7 iron | 142 | 182 | 139 |
-| 8 iron | 133 | 171 | 131 |
-| 9 iron | 124 | 159 | 122 |
-| Pitching wedge | 113 | 145 | 111 |
-| Gap wedge | 99 | 129 | 98 |
-| Sand wedge | 85 | 113 | 84 |
-| Lob wedge | 68 | 92 | 67 |
+| Club | Juno Abara | Crappy Gilmoor | Saige Marinac | Odalys Brightwater | Pim Aldervink |
+| --- | --- | --- | --- | --- | --- |
+| Driver | 234 | 301 | 231 | 212 | 227 |
+| 3 wood | 214 | 274 | 210 | 193 | 207 |
+| 5 wood | 201 | 256 | 198 | 182 | 195 |
+| 4 hybrid | 190 | 245 | 187 | 172 | 184 |
+| 4 iron | 173 | 225 | 170 | 156 | 168 |
+| 5 iron | 163 | 213 | 161 | 147 | 158 |
+| 6 iron | 154 | 198 | 151 | 139 | 149 |
+| 7 iron | 142 | 182 | 139 | 128 | 137 |
+| 8 iron | 133 | 171 | 131 | 121 | 129 |
+| 9 iron | 124 | 159 | 122 | 112 | 120 |
+| Pitching wedge | 113 | 145 | 111 | 102 | 109 |
+| Gap wedge | 99 | 129 | 98 | 89 | 96 |
+| Sand wedge | 85 | 113 | 84 | 76 | 82 |
+| Lob wedge | 68 | 92 | 67 | 61 | 66 |
 
 Then the ball rolls: a driver up to 30 yards, a wedge hardly at all. What your own clubs do stands under [Your clubs](#your-clubs).
 
@@ -558,7 +558,7 @@ On the course page, **Against nobody** changes to one of the other golfers. You 
 
 The **Seven Lanterns Cup** on the first page goes over three days. Three days of nine holes: the front nine, the back nine and the front nine again, stroke by stroke. Play a day whenever you like, also years later. The game keeps the board.
 
-- **The field:** 24 on the board: you, the other golfers of the game, and 21 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
+- **The field:** 24 on the board: you, the other golfers of the game, and 19 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
 - **After two days** the first twelve go on, with everybody level with the last of them. If you go home, the cup is over for you, but **Finish for your card** lets you play the last nine holes all the same.
 - **The last day:** if one of the other golfers stands next to you on the board, they play beside you, as in [a match](#a-match). Only the board hears of their shots.
 - **Level at the end?** A play-off, one hole at a time on the ninth. Whoever needs more strokes than the best is out.
@@ -575,6 +575,8 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 | Juno Abara | 22 to 42 | 60 to 90 | 50 to 80 | 55 to 85 | 65 to 95 |
 | Crappy Gilmoor | 75 to 92 | 8 to 50 | 20 to 45 | 60 to 90 | 0 to 72 |
 | Saige Marinac | 20 to 38 | 78 to 98 | 85 to 100 | 75 to 100 | 65 to 92 |
+| Odalys Brightwater | 8 to 28 | 66 to 90 | 35 to 65 | 95 to 100 | 60 to 88 |
+| Pim Aldervink | 18 to 35 | 92 to 100 | 25 to 60 | 30 to 65 | 15 to 66 |
 
 **Power** is distance. **Accuracy** keeps a slightly bad swing slightly bad. **Spin** strengthens Curve and height. **Recovery** helps from bad lies. **Putting** steadies the putter.
 
@@ -598,7 +600,19 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 - Take her if you like to land it by the flag and let it bite.
 - Favourite: sand wedge. Caddie: Bruno Testa.
 
-Crappy and Saige have three outfits each. Clothes change nothing but the mood.
+**Odalys Brightwater, The Ferry Captain.** Sixty-something, forty-one years on the same ferry, never once late and never once dry. She learned golf on the car deck, where a high ball was a lost ball. The company gave her a clock when she left. She would rather have had the ferry, so now she is saving up for it.
+
+- Good at getting out of trouble: nobody plays better from bad lies. A short backswing, a low ball, and little spin to stop it with.
+- Take her if you end up in the rough a lot, or if you like your golf without fuss.
+- Favourite: 5 iron. Caddie: Bruno Testa.
+
+**Pim Aldervink, The Clockwork.** Twenty-two, two metres tall and very sorry about it. He repairs clocks, and swings like one: six stops up, one stop down, always the same. On the green nothing ticks, and he comes undone.
+
+- Good at hitting what he aims at. Not so good from bad lies, and worse with the putter.
+- Take him if you play from the fairway and do not mind holding your breath on the green.
+- Favourite: 7 iron. Caddie: Bruno Testa.
+
+Crappy and Saige have three outfits each, Odalys and Pim two. Clothes change nothing but the mood.
 
 ## The caddies
 

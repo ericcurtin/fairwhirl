@@ -9,7 +9,7 @@
 //! ```
 
 use crate::{
-    app::{Hud, Profile, Round, Scheme, Screen, Stage},
+    app::{Book, Hud, Profile, Round, Scheme, Screen, Stage},
     play::Game,
     ui::{
         Tap,
@@ -220,7 +220,7 @@ pub fn fly(
     time: Res<Time>,
     (mut out, mut plugs): (MessageWriter<RawGamepadEvent>, MessageWriter<GamepadConnectionEvent>),
     (focus, hud, screen): (Res<Focus>, Res<Hud>, Res<State<Screen>>),
-    (game, round, me): (Option<Res<Game>>, Option<Res<Round>>, Res<Profile>),
+    (game, round, me, book): (Option<Res<Game>>, Option<Res<Round>>, Res<Profile>, Res<Book>),
     board: Board,
     (texts, kids): (Query<&Text>, Query<&Children>),
 ) {
@@ -230,15 +230,20 @@ pub fn fly(
     {
         // One step at a time, because the page may change on the way.
         let items = board.items();
+        // A golfer may stand there without the name.
+        let words = |x: &Item| match x.tap {
+            Tap::Golfer(i) | Tap::Favourite(i) => book.golfers[i].name.clone(),
+            _ => words(x.e, &texts, &kids),
+        };
         let find = |x: &Item| match &goal {
             Goal::Letter(c) => {
                 x.tap == Tap::Letter(*c)
                     || x.tap == Tap::Letter(c.to_ascii_lowercase())
                     || x.tap == Tap::Letter(c.to_ascii_uppercase())
             }
-            Goal::Words(w, _) => words(x.e, &texts, &kids) == *w,
+            Goal::Words(w, _) => words(x) == *w,
         };
-        let part = |x: &Item| matches!(&goal, Goal::Words(w, _) if words(x.e, &texts, &kids).contains(w.as_str()));
+        let part = |x: &Item| matches!(&goal, Goal::Words(w, _) if words(x).contains(w.as_str()));
         let any = items.iter().any(find);
         let is = |x: &Item| if any { find(x) } else { part(x) };
         let way = focus.button.and_then(|b| route(&items, b, is));
@@ -256,7 +261,7 @@ pub fn fly(
             // Reading, or nothing chosen yet.
             None if p.steps < 40 => p.press(if p.steps < 30 { GamepadButton::DPadDown } else { GamepadButton::DPadUp }, 0.05),
             None => {
-                let all: Vec<_> = items.iter().map(|x| words(x.e, &texts, &kids)).collect();
+                let all: Vec<_> = items.iter().map(words).collect();
                 warn!("no way to {goal:?} from {:?}, only {all:?}", focus.tap);
                 p.goals.pop_front();
                 p.steps = 0;

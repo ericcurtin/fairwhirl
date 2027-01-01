@@ -708,28 +708,28 @@ fn golfers_tall(p: &mut Kids, c: &Ctx) {
                 marks(p, t, &g.skill(level), &g.peak);
                 outfits(p, c, g);
             });
-            p.spawn(Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
+            // Names while there is room for them. Many golfers take a second line.
+            let named = c.book.golfers.len() < 5;
+            let line = Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..row(if named { 10.0 } else { 8.0 }) };
+            p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(8), ..line }).with_children(|p| {
                 for (i, g) in c.book.golfers.iter().enumerate() {
                     let on = i == c.desk.golfer;
                     let n = Node {
-                        flex_grow: 1.0,
-                        flex_basis: px(0),
+                        flex_grow: if c.book.golfers.len() < 7 { 1.0 } else { 0.0 },
+                        flex_basis: px(if named { 0 } else { 60 }),
                         min_width: px(0),
-                        padding: UiRect::axes(px(7), px(6)),
+                        justify_content: if named { JustifyContent::Start } else { JustifyContent::Center },
+                        padding: UiRect::axes(px(if named { 7 } else { 4 }), px(6)),
                         border_radius: round(24.0),
                         ..row(8.0)
                     };
                     pad(p, if on { Style::On } else { Style::Light }, n, Tap::Golfer(i), |p| {
                         face(p, c, &g.id, 48.0);
-                        let first = g.name.split(' ').next().unwrap_or_default();
-                        super::players::name_line(
-                            p,
-                            t,
-                            first,
-                            BODY / t.text.max(1.0),
-                            Face::Bold,
-                            if on { Color::WHITE } else { hue(INK) },
-                        );
+                        if named {
+                            let first = g.name.split(' ').next().unwrap_or_default();
+                            let ink = if on { Color::WHITE } else { hue(INK) };
+                            super::players::name_line(p, t, first, BODY / t.text.max(1.0), Face::Bold, ink);
+                        }
                     });
                 }
             });
@@ -831,14 +831,18 @@ pub fn golfers(p: &mut Kids, c: &Ctx) {
         .with_children(|p| {
             for (i, g) in c.book.golfers.iter().enumerate() {
                 let on = i == c.desk.golfer;
+                // Names while there is room for them.
+                let named = c.book.golfers.len() < 6;
                 let n = Node {
-                    padding: UiRect { left: px(6), right: px(20), top: px(6), bottom: px(6) },
+                    padding: UiRect { left: px(6), right: px(if named { 20 } else { 6 }), top: px(6), bottom: px(6) },
                     border_radius: round(36.0),
                     ..row(12.0)
                 };
                 pad(p, if on { Style::On } else { Style::Light }, n, Tap::Golfer(i), |p| {
                     face(p, c, &g.id, if t.small { 36.0 } else { 58.0 });
-                    text(p, t, g.name.clone(), BODY, Face::Bold, if on { Color::WHITE } else { hue(INK) });
+                    if named {
+                        text(p, t, g.name.clone(), BODY, Face::Bold, if on { Color::WHITE } else { hue(INK) });
+                    }
                 });
             }
         });

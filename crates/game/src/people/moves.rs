@@ -5,7 +5,7 @@
 use super::{
     girth::Girth,
     rig::{Foot, Hand, Pose, Skeleton, Solved, play},
-    show,
+    show, style_b,
 };
 use crate::play::Feeling;
 use bevy::prelude::*;
@@ -140,6 +140,8 @@ impl Stance {
         } else {
             -8.0
         };
+        // A punch is played from further back.
+        let x = if style == SwingStyle::Punch && club != Club::Putter { x - 0.05 } else { x };
         let make = Make::of(club, putter);
         let mut s = Self { club, make, size, ball: v(x, 0.0, 0.0), tee: 0.0, lean: 34.0, dip: 0.0, sink: 0.0, tilt, style };
         s.stand_off(0.30);
@@ -158,10 +160,6 @@ impl Stance {
         } else {
             (0.99, 13.0, 43.0)
         };
-        // One of his shoes is longer than the other.
-        let shoes = if self.stick() { SHOES + 0.03 } else { SHOES };
-        // The upper arm of a wide grip is a little softer.
-        let far = if self.slaps() { (lead - 0.080, lead - 0.018) } else { (lead, lead - 0.018) };
         // Long putter shafts stand steep: there the back bends more, or the wrists would.
         let give = if putt { (1.0, 20.0, 5.0, 3.0) } else { (2.0, 6.0, if self.club.is_wedge() { 4.0 } else { 2.2 }, 1.5) };
         // How far the knees bend, and how closely he keeps to it.
@@ -169,9 +167,36 @@ impl Stance {
             Club::Driver if self.stick() => (30.0, 1.5),
             c if self.stick() && c.is_wedge() => (27.0, 1.5),
             _ if self.stick() => (30.0, 3.0),
+            // Short legs under a long back.
+            _ if self.style == SwingStyle::Clockwork => (17.0, 2.0),
             _ => (23.0, 3.0),
         };
-        let straight = if self.stick() { SIDEWAYS - 8.0 } else { SIDEWAYS };
+        // Short arms reach less far out, and bend a little to spare the wrists.
+        let (lead, hang) = match self.style {
+            SwingStyle::Punch if putt => (lead + 0.02, hang - 3.0),
+            SwingStyle::Punch => {
+                (lead - if self.club.is_wedge() { 0.012 } else { 0.02 }, hang - if self.club.is_wedge() { 6.0 } else { 4.0 })
+            }
+            _ => (lead, hang),
+        };
+        // One of his shoes is longer than the other.
+        let shoes = if self.stick() { SHOES + 0.03 } else { SHOES };
+        // The upper arm of a wide grip is a little softer.
+        let far = if self.slaps() { (lead - 0.080, lead - 0.018) } else { (lead, lead - 0.018) };
+        let straight = match self.style {
+            SwingStyle::Punch => {
+                SIDEWAYS
+                    - if putt {
+                        16.0
+                    } else if self.club.is_wedge() {
+                        30.0
+                    } else {
+                        14.0
+                    }
+            }
+            _ if self.stick() => SIDEWAYS - 8.0,
+            _ => SIDEWAYS,
+        };
         let side = self.tilt;
         let cost = |s: &Self, whole: bool| {
             let r = skel.solve(&s.address(), [0.0; 2], [Vec2::ZERO; 2]);
@@ -179,7 +204,13 @@ impl Stance {
             let hands = r.wrists[0].midpoint(r.wrists[1]);
             let hangs = (hands.z - mid.z).atan2(mid.y - hands.y).to_degrees();
             // Air between the hands and the legs, and between the club and the shoes, whatever the body is like.
-            let room = |p: &Pose, r: &Solved| skel.room(p, r, s.make.len, s.make.toe);
+            // Left-handed too: a full pocket or a longer shoe is on one side only.
+            let room = |p: &Pose, r: &Solved| {
+                let m = p.mirror();
+                let a = skel.room(p, r, s.make.len, s.make.toe);
+                let b = skel.room(&m, &skel.solve(&m, [0.0; 2], [Vec2::ZERO; 2]), s.make.len, -s.make.toe);
+                [a[0].min(b[0]), a[1].min(b[1])]
+            };
             let tight = |air: f32, least: f32| ((least - air).max(0.0) / 0.005).powi(2);
             let [hands, club] = room(&s.address(), &r);
             let way = if whole { [-0.8, -0.45, 0.4].map(|x| s.stroke(x)).to_vec() } else { vec![] };
@@ -251,12 +282,12 @@ impl Stance {
 
     /// Club laid to the ball with the sole flat and the middle of the face
     /// behind it, and the end of the grip at `x`.
-    fn at_ball(&self, p: &mut Pose, x: f32) {
+    pub(super) fn at_ball(&self, p: &mut Pose, x: f32) {
         self.meet(p, x, 0.0, self.behind());
     }
 
     /// `lift` raises the club to a ball on a tee, `gap` is the air before the ball.
-    fn meet(&self, p: &mut Pose, x: f32, lift: f32, gap: f32) {
+    pub(super) fn meet(&self, p: &mut Pose, x: f32, lift: f32, gap: f32) {
         let (m, k) = (&self.make, 1.0 / self.size);
         let (s, c) = self.angle().sin_cos();
         let (lay, middle) = (self.lay(), self.tee + BALL);
@@ -315,22 +346,22 @@ impl Stance {
         (self.lean + self.stoop()) * 0.84
     }
 
-    fn see_ball(&self) -> Vec3 {
+    pub(super) fn see_ball(&self) -> Vec3 {
         (self.ball - v(0.0, 1.50, 0.33)).normalize()
     }
 
     /// Normal of the swing plane. The face always looks along the path.
-    fn plane(&self) -> Vec3 {
+    pub(super) fn plane(&self) -> Vec3 {
         let a = self.angle();
         v(0.0, a.cos(), a.sin())
     }
 
-    fn face(&self, shaft: Vec3) -> Vec3 {
+    pub(super) fn face(&self, shaft: Vec3) -> Vec3 {
         self.plane().cross(shaft).normalize_or(Vec3::X)
     }
 
     /// How much deeper the knees bend for a ball below the feet, and how much less for one above them.
-    fn low(&self) -> f32 {
+    pub(super) fn low(&self) -> f32 {
         // The arms are soft in a putt and give enough.
         let part = match self.club {
             Club::Putter if self.stick() => {
@@ -388,6 +419,11 @@ impl Stance {
         }
         p.hips.z -= self.away();
         self.at_ball(&mut p, self.ball.x + self.ahead());
+        match self.style {
+            SwingStyle::Punch => style_b::punch_address(self, &mut p),
+            SwingStyle::Clockwork => style_b::clock_address(self, &mut p),
+            _ => {}
+        }
         p
     }
 
@@ -398,7 +434,7 @@ impl Stance {
     }
 
     /// How far the hands are ahead of the ball.
-    fn ahead(&self) -> f32 {
+    pub(super) fn ahead(&self) -> f32 {
         match self.club {
             Club::Putter => 0.012,
             Club::Driver => -0.02,
@@ -409,7 +445,7 @@ impl Stance {
     }
 
     /// How far the club comes up to a ball on a tee.
-    fn lift(&self) -> f32 {
+    pub(super) fn lift(&self) -> f32 {
         (self.tee + BALL - self.make.face.y).max(0.0)
     }
 
@@ -419,6 +455,11 @@ impl Stance {
 
     /// Key positions of a full swing.
     fn key(&self, n: usize) -> Pose {
+        match self.style {
+            SwingStyle::Punch => return style_b::punch(self, n),
+            SwingStyle::Clockwork if n == 7 => return style_b::clock_hit(self),
+            _ => {}
+        }
         let a = self.address();
         let full = match self.style {
             SwingStyle::Elegant => 1.05,
@@ -575,6 +616,9 @@ impl Stance {
         if self.slaps() {
             return self.wind_up(pull);
         }
+        if self.style == SwingStyle::Clockwork {
+            return style_b::clock_back(self, pull);
+        }
         // The lead arm straightens at once.
         let off = self.key(1).mix(&self.key(2), 0.15).with(|p| p.taut = 1.0);
         let keys = [(0.0, self.key(1)), (0.04, off), (0.30, self.key(2)), (0.62, self.key(3)), (1.0, self.key(4))];
@@ -585,6 +629,9 @@ impl Stance {
     pub fn down(&self, k: f32, power: f32) -> Pose {
         if self.club == Club::Putter {
             return self.stroke(self.touch() * k - power * (1.0 - k) * (1.0 - k * 0.4));
+        }
+        if self.style == SwingStyle::Clockwork {
+            return style_b::clock_down(self, k, power);
         }
         let top = if power > 0.92 { self.key(4) } else { self.back(power) };
         let p = power.clamp(0.0, 1.0);
@@ -611,6 +658,11 @@ impl Stance {
         }
         if self.slaps() {
             return self.slap_through(t, power);
+        }
+        match self.style {
+            SwingStyle::Punch => return style_b::punch_through(self, t, power),
+            SwingStyle::Clockwork => return style_b::clock_through(self, t, power),
+            _ => {}
         }
         let p = power.clamp(0.25, 1.0);
         let round = ((p - 0.45) / 0.45).clamp(0.0, 1.0);
@@ -957,6 +1009,9 @@ pub(super) fn smooth(x: f32) -> f32 {
 
 /// How somebody carries themselves whatever they do.
 pub fn manner(style: SwingStyle, p: &mut Pose) {
+    if matches!(style, SwingStyle::Punch | SwingStyle::Clockwork) {
+        style_b::carriage(style, p);
+    }
     if style == SwingStyle::SlapShot {
         // Round back, chin out, feet apart.
         p.chest.y += 13.0;
@@ -1010,6 +1065,7 @@ pub fn wait(style: SwingStyle, t: f32) -> Pose {
             p.shaft = v(0.10, 0.62, -0.78).normalize();
             p.face = face(&[(SMIRK, 0.8), (SMILE, 0.3)]);
         }
+        SwingStyle::Punch | SwingStyle::Clockwork => p = style_b::wait_b(style, t),
         SwingStyle::Smooth => {}
     }
     manner(style, &mut p);
@@ -1058,6 +1114,7 @@ pub fn portrait(style: SwingStyle) -> [f32; 11] {
         SwingStyle::Smooth => face(&[(SMILE, 0.7)]),
         SwingStyle::Elegant => face(&[(SMILE, 0.9), (SMIRK, 0.25), (BROWS, 0.15)]),
         SwingStyle::SlapShot => face(&[(SMIRK, 1.0), (SMILE, 0.6), (BROWS, 0.35)]),
+        SwingStyle::Punch | SwingStyle::Clockwork => style_b::portrait_b(style),
     }
 }
 
@@ -1082,6 +1139,7 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
         (SwingStyle::Elegant, Feeling::Cross) => shrug(t),
         (SwingStyle::Elegant, Feeling::Furious) => show::composure(t),
         (SwingStyle::Smooth, Feeling::Record) => show::eureka(t),
+        (SwingStyle::Punch | SwingStyle::Clockwork, _) => style_b::feel_b(style, f, t),
         (_, Feeling::Thrilled) => jump(t),
         (_, Feeling::Pleased) => pump(t),
         (_, Feeling::Cross) => shake_head(t),

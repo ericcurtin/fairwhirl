@@ -478,20 +478,21 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                     });
                 }
                 if team.is_none() && !((t.small || t.tall) && c.desk.keys) && !(short && t.size.y < 560.0 * t.text) {
-                    p.spawn(row(if t.tall { 7.0 } else { 10.0 })).with_children(|p| {
+                    // Their faces, and the name of the chosen one.
+                    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(6.0) }).with_children(|p| {
                         for (i, g) in c.book.golfers.iter().enumerate() {
                             let on = i == c.desk.golfer;
                             let n = Node {
-                                flex_grow: 1.0,
-                                flex_basis: px(0),
-                                padding: UiRect::axes(px(if t.tall { 5.0 } else { 8.0 }), px(7)),
-                                min_height: px(if t.tall { 60.0 } else { 0.0 }),
-                                border_radius: round(18.0),
-                                ..row(if t.tall { 6.0 } else { 9.0 })
+                                padding: UiRect::all(px(5)),
+                                min_width: px(t.touch(48.0)),
+                                min_height: px(t.touch(48.0)),
+                                justify_content: JustifyContent::Center,
+                                border_radius: round(24.0),
+                                ..row(8.0)
                             };
                             pad(p, if on { Style::On } else { Style::Off }, n, Tap::Favourite(i), |p| {
-                                badge(p, c, &g.id, c.desk.colour, if t.tall { 42.0 } else { 46.0 });
-                                p.spawn(Node { flex_shrink: 1.0, ..default() }).with_children(|p| {
+                                badge(p, c, &g.id, c.desk.colour, 38.0);
+                                if on {
                                     let first = g.name.split(' ').next().unwrap_or_default().to_string();
                                     text(
                                         p,
@@ -499,9 +500,9 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                                         if t.tall { first } else { g.name.clone() },
                                         SMALL + 1.0,
                                         Face::Bold,
-                                        if on { Color::WHITE } else { hue(INK) },
+                                        Color::WHITE,
                                     );
-                                });
+                                }
                             });
                         }
                     });

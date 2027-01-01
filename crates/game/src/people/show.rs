@@ -503,6 +503,8 @@ pub fn entrance(style: SwingStyle) -> Entrance {
         SwingStyle::Elegant => Entrance { long: 1.1, pose: turn_round },
         SwingStyle::SlapShot => Entrance { long: 1.2, pose: skid },
         SwingStyle::Smooth => Entrance { long: 2.1, pose: jog_in },
+        SwingStyle::Punch => Entrance { long: super::style_b::ENTER, pose: super::style_b::dock },
+        SwingStyle::Clockwork => Entrance { long: super::style_b::ENTER, pose: super::style_b::strike },
     }
 }
 
@@ -521,6 +523,7 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
     let mut p = match style {
         SwingStyle::Elegant => catwalk(t),
         SwingStyle::SlapShot => loiter(t),
+        SwingStyle::Punch | SwingStyle::Clockwork => super::style_b::idle_b(style, t).0,
         SwingStyle::Smooth => match t.rem_euclid(9.6) {
             u if u < 2.0 => on_toes(u, 1.0),
             u if u < 4.2 => feel(style, Feeling::Pleased, u - 2.0, 0),

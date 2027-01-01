@@ -12,7 +12,7 @@ use super::{
     moves::{self, Stance, THROW, Watch},
     pals,
     rig::{Limb, Pose, Skeleton, Solved},
-    score, show, swing_pose,
+    score, show, style_b, swing_pose,
 };
 use crate::play::{Feeling, Motion, SLAP};
 use bevy::prelude::*;
@@ -216,6 +216,11 @@ pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
             add(&mut s, dt, "wrestle", 8.0, |t| (show::wrestle(t).with(|p| p.root_yaw += 38.0), moves::settle(t)));
             all.push(s);
         }
+        SwingStyle::Punch => {
+            one("wind", 2.5, &|t| (style_b::feel_wind(t), 14.0));
+            one("cap", 1.3, &|t| (style_b::tug(t), 14.0));
+        }
+        SwingStyle::Clockwork => one("key", 2.3, &|t| (style_b::key_up(t), 14.0)),
     }
     all
 }
