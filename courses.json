@@ -223,7 +223,87 @@
       "place": "Low oaks on dry white hills",
       "sha256": "3ae8cb518dac43a13907457813df4a55da4718b6ef56666e75dd31123e36f354",
       "version": 1
+    },
+    {
+      "bytes": 36519451,
+      "format": 2,
+      "holes": 18,
+      "id": "oakmount",
+      "long": 6691.0,
+      "name": "Oakmount",
+      "par": 71,
+      "phone": {
+        "bytes": 22804831,
+        "sha256": "ca784c4bd47c449738b402287c49967bef03241b2a26aff88e92a52dcf7349c5"
+      },
+      "place": "A bare green hill above a wide river",
+      "sha256": "7e791ac967fd7d5c44edb1254613bfcdb00a83945aa83db1d1ac74facbeba844",
+      "version": 1
+    },
+    {
+      "bytes": 37662729,
+      "format": 2,
+      "holes": 18,
+      "id": "wolfe-creek",
+      "long": 6169.0,
+      "name": "Wolfe Creek",
+      "par": 72,
+      "phone": {
+        "bytes": 20638516,
+        "sha256": "fdfa62cb7040c23b6b317d33cdf6002154de8f06a395e9943fc57f3f207bacd7"
+      },
+      "place": "Green ribbons in a red canyon",
+      "sha256": "4c41ada4581c28eaa69dfddf9ce5def5dedb9d1474793f6d3e3d1592fd54ac78",
+      "version": 1
+    },
+    {
+      "bytes": 35386844,
+      "format": 2,
+      "holes": 18,
+      "id": "river-highland",
+      "long": 6254.0,
+      "name": "River Highland",
+      "par": 70,
+      "phone": {
+        "bytes": 21663088,
+        "sha256": "c53b7ec11f17e1eed7e9c0157143150a950a9b010762e4380c37824372479c2a"
+      },
+      "place": "Green terraces above a slow, broad river",
+      "sha256": "0399602ec00b9450f4c1362db745bc03fd9c8a666fcdb302ab46ad594cc73e76",
+      "version": 1
+    },
+    {
+      "bytes": 27076966,
+      "format": 2,
+      "holes": 18,
+      "id": "mission-mills",
+      "long": 6630.0,
+      "name": "Mission Mills",
+      "par": 72,
+      "phone": {
+        "bytes": 20436829,
+        "sha256": "5eac93452175bd0481e4d0dcb0697bf21276ccbae43c4e76053689ad72f00ed0"
+      },
+      "place": "A green garden under bare mountains",
+      "sha256": "9bf826cb7682b351cff45cf19432b7566166d64b69d1d34bd04adb232c679152",
+      "version": 1
+    },
+    {
+      "bytes": 36738301,
+      "format": 2,
+      "holes": 18,
+      "id": "kennemere",
+      "long": 6221.0,
+      "name": "Kennemere",
+      "par": 72,
+      "phone": {
+        "bytes": 25553008,
+        "sha256": "b1111ea3a01f40aec6a49811c2f11a4202a3fd14d6652549e7988f3cec57ac43"
+      },
+      "place": "Old dunes behind a Dutch beach",
+      "sha256": "ed7fb5e9fecd427f6aa13e97dd949e694080214456f182a604d352f9e0223013",
+      "version": 1
     }
   ],
-  "number": 6
+  "number": 7
 }
