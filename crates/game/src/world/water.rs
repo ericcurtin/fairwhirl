@@ -74,13 +74,13 @@ pub fn mirrored() -> bevy::camera::visibility::RenderLayers {
     bevy::camera::visibility::RenderLayers::from_layers(&[0, MIRRORED])
 }
 
-/// Flat rectangles: corner, size and height.
-fn sheet(cells: impl IntoIterator<Item = (Vec2, Vec2, f32)>) -> Mesh {
+/// Rectangles: corner, size and the heights of their corners.
+fn sheet(cells: impl IntoIterator<Item = (Vec2, Vec2, [f32; 4])>) -> Mesh {
     let (mut pos, mut index) = (Vec::new(), Vec::new());
-    for (at, size, y) in cells {
+    for (at, size, [a, b, c, d]) in cells {
         let i = pos.len() as u32;
         let (Vec2 { x, y: z }, to) = (at, at + size);
-        pos.extend([[x, y, z], [to.x, y, z], [x, y, to.y], [to.x, y, to.y]]);
+        pos.extend([[x, a, z], [to.x, b, z], [x, c, to.y], [to.x, d, to.y]]);
         index.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
     }
     let n = pos.len();
@@ -179,10 +179,23 @@ pub fn spawn(
         let (first, size) = squares(edge, low);
         // They lie a little over each other, so that no dot between them stays free.
         let cells = joined(size, |c| {
-            let c = (first + c).dot(IVec2::new(1, n.x)) as usize;
+            let cell = first + c;
+            let c = cell.dot(IVec2::new(1, n.x)) as usize;
             let (off, owner) = nearest[c];
             if owner != i {
                 return false;
+            }
+            if off > -1.42 && map.land.bank(level) < 2.0 {
+                let ends = SQUARE.map(|k| {
+                    let p = at(cell + k);
+                    dip(outline(edge, p), level - map.spot(p.x, p.y).height as f64)
+                });
+                if ends.iter().any(|(y, _)| *y < 0.0) {
+                    if ends.iter().any(|(_, seen)| *seen) {
+                        pools.push((at(cell).as_vec2(), Vec2::splat(2.01), ends.map(|(y, _)| (level + y) as f32)));
+                    }
+                    return false;
+                }
             }
             // The bank of a pond as low as the sea is under water with it.
             if off < if level < 0.6 { 4.0 } else { 0.0 } {
@@ -190,7 +203,9 @@ pub fn spawn(
             }
             true
         });
-        pools.extend(cells.into_iter().map(|(a, b)| (at(first + a).as_vec2(), (b - a + 1).as_vec2() * 2.0 + 0.01, level as f32)));
+        pools.extend(
+            cells.into_iter().map(|(a, b)| (at(first + a).as_vec2(), (b - a + 1).as_vec2() * 2.0 + 0.01, [level as f32; 4])),
+        );
     }
     if !pools.is_empty() {
         commands.spawn((
@@ -206,7 +221,7 @@ pub fn spawn(
         let low = if ponds.is_empty() { Vec2::ZERO } else { low.as_vec2() - mid };
         commands.spawn((
             Sea,
-            Mesh3d(meshes.add(sheet(open_sea(low, n, &inland).into_iter().map(|(at, size)| (at, size, 0.0))))),
+            Mesh3d(meshes.add(sheet(open_sea(low, n, &inland).into_iter().map(|(at, size)| (at, size, [0.0; 4]))))),
             MeshMaterial3d(waters.add(make(false))),
             Transform::from_xyz(mid.x, 0.0, mid.y),
             still.clone(),
@@ -219,6 +234,19 @@ pub fn spawn(
 fn squares(edge: &[DVec2], low: DVec2) -> (IVec2, IVec2) {
     let (lo, hi) = edge.iter().fold((DVec2::MAX, DVec2::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
     (((lo - low) / 2.0).floor().as_ivec2() - 2, ((hi - lo) / 2.0).ceil().as_ivec2() + 5)
+}
+
+/// The corners of a square in the order of `sheet`.
+const SQUARE: [IVec2; 4] = [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE];
+
+/// How far the water goes down `off` metres past the edge of its pond, where the ground is `over` metres under the level:
+/// it ends in the ground there and does not hang in the air. Then whether any of it may still be seen.
+fn dip(off: f64, over: f64) -> (f64, bool) {
+    if off <= 0.0 || over <= 0.02 {
+        return (0.0, true);
+    }
+    let part = (off / 1.5).min(1.0);
+    (-(over + 0.15) * part, part < 1.0)
 }
 
 /// How far each square is from the nearest pond, and which one that is. A steep creek is a row of ponds, each a step
@@ -292,6 +320,16 @@ mod tests {
             assert_eq!(over(p), 1, "{p}");
         }
         assert_eq!(open_sea(Vec2::ZERO, IVec2::ZERO, &[]).len(), 4);
+    }
+
+    #[test]
+    fn a_pond_ends_where_the_ground_falls_away() {
+        // In the pond, and where the bank is higher, the water is flat.
+        assert_eq!([dip(-1.0, 2.0), dip(3.0, -1.0)], [(0.0, true); 2]);
+        // Beside it, it goes down into the ground.
+        let (y, seen) = dip(1.5, 2.0);
+        assert!(y < -2.0 && !seen);
+        assert!(dip(0.5, 2.0).0 > -1.0 && dip(0.5, 2.0).1);
     }
 
     #[test]

@@ -515,7 +515,10 @@ impl Land {
     fn pond(&self, p: DVec2, h: f64) -> Option<f64> {
         let off = |i: usize, most: f64| self.shores[i].outline(&self.ponds[i].0, p, most).unwrap_or(f64::MAX);
         let mut all = self.ponds.iter().enumerate();
-        let mut best = all.find_map(|(i, (_, level))| (h < *level).then(|| (off(i, 4.0), i)).filter(|b| b.0 < 4.0))?;
+        let mut best = all.find_map(|(i, (_, level))| {
+            let bank = self.bank(*level);
+            (h < *level).then(|| (off(i, bank), i)).filter(|b| b.0 < bank)
+        })?;
         for i in 0..self.ponds.len() {
             let d = off(i, best.0.max(0.0));
             if (d, i) < best {
@@ -523,6 +526,12 @@ impl Land {
             }
         }
         Some(self.ponds[best.1].1).filter(|level| h < *level)
+    }
+
+    /// How far past its edge a pond wets lower ground. Banks made by `base` need some metres, and a pond as low as the
+    /// sea goes over into it. Measured ground beside a raised pond is dry, however low it lies.
+    pub fn bank(&self, level: f64) -> f64 {
+        if self.baked.is_none() || (self.has_sea() && level < 0.6) { 4.0 } else { 1.0 }
     }
 
     /// Land before greens, bunkers and water. `wild` is 0 on mown turf, 1 far away.

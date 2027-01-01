@@ -54,6 +54,9 @@ plants/oak_b.glb
 plants/oak_c.glb
 plants/oleander_a.glb
 plants/oleander_b.glb
+plants/olive_a.glb
+plants/olive_b.glb
+plants/olive_c.glb
 plants/pricklypear_a.glb
 plants/pricklypear_b.glb
 plants/reeds_a.glb
@@ -71,6 +74,7 @@ plants/tex/oak_leaves.png
 plants/tex/oleander_leaves.png
 plants/tex/olive_bark_c.jpg
 plants/tex/olive_bark_n.jpg
+plants/tex/olive_leaves.png
 plants/tex/palm_bark_c.jpg
 plants/tex/palm_bark_n.jpg
 plants/tex/palm_leaves.png

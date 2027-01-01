@@ -143,7 +143,87 @@
       "place": "Desert under bare mountains",
       "sha256": "d0e9a68630c874ce0bde3e733c1df376225649f51b06238ae12515dab222b409",
       "version": 1
+    },
+    {
+      "bytes": 34772075,
+      "format": 2,
+      "holes": 18,
+      "id": "atlantic-athletic-club",
+      "long": 6933.0,
+      "name": "Atlantic Athletic Club",
+      "par": 72,
+      "phone": {
+        "bytes": 21693790,
+        "sha256": "12919d57773fb80a285b859068af4a75fe7e2dd465003df8324287ff1f352e2c"
+      },
+      "place": "Tall pines and quiet lakes above a southern river",
+      "sha256": "71c434d68415fad3256ff06aa9d98a943234f36de710c8702c5240952a2e31e4",
+      "version": 1
+    },
+    {
+      "bytes": 41663465,
+      "format": 2,
+      "holes": 18,
+      "id": "bethpaige-black",
+      "long": 6845.0,
+      "name": "Bethpaige Black",
+      "par": 71,
+      "phone": {
+        "bytes": 27931089,
+        "sha256": "b08bd10c04326fb5aa1d97c853a9d271eeac25a55b88a2f732ac9a7d5ce1ebdb"
+      },
+      "place": "A steep public walk through dark woods",
+      "sha256": "3a4415c8ee29cb4e6f1fff9cdb8626961afbe4cfde3603bd7bfdc607194a1470",
+      "version": 1
+    },
+    {
+      "bytes": 37587250,
+      "format": 2,
+      "holes": 18,
+      "id": "crans-sur-serre",
+      "long": 6239.0,
+      "name": "Crans-sur-Serre",
+      "par": 71,
+      "phone": {
+        "bytes": 21905640,
+        "sha256": "51575d5dfd65f1becee459813f83e0358b547e156f3fd51af149935774aec942"
+      },
+      "place": "A sunny shelf high above a deep valley",
+      "sha256": "9e315c606f3dc59611a8339579b527618d79e4b825e94f876c5f72a06ab6acb2",
+      "version": 1
+    },
+    {
+      "bytes": 36140536,
+      "format": 2,
+      "holes": 18,
+      "id": "kapaloa-plantations",
+      "long": 6877.0,
+      "name": "Kapaloa, Plantations",
+      "par": 73,
+      "phone": {
+        "bytes": 23428948,
+        "sha256": "d82a42be677bfb04ebf88c3c236829733f2b35b70c28e228780072012dbfee5f"
+      },
+      "place": "On the shoulder of an old volcano",
+      "sha256": "dad1860db6d78e640ebab12a3b578ad7387f5354c9c186876de00c6f46e1bcd1",
+      "version": 1
+    },
+    {
+      "bytes": 14629609,
+      "format": 2,
+      "holes": 18,
+      "id": "san-antonia",
+      "long": 6811.0,
+      "name": "San Antonia",
+      "par": 72,
+      "phone": {
+        "bytes": 14629347,
+        "sha256": "f71c3b9192abe61232ba6156c2cc1b7dbcecc4edd5a5b02c0995717b99dbdf96"
+      },
+      "place": "Low oaks on dry white hills",
+      "sha256": "3ae8cb518dac43a13907457813df4a55da4718b6ef56666e75dd31123e36f354",
+      "version": 1
     }
   ],
-  "number": 4
+  "number": 5
 }
