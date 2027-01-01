@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Sounds that belong to the ferry captain and the clock repairer's apprentice. Usage: golfers_b.py <out dir>"""
+"""Sounds that belong to the ferry captain, the clock repairer's apprentice and the baritone. Usage: golfers_b.py <out dir>"""
 import sys, subprocess
 import numpy as np
 import synth
@@ -44,6 +44,27 @@ def ship_bell():
     return fade(reverb(y, .16, 1.4, 5000), .0004, .7)
 
 
-for f in (ship_horn, clock_tick, clock_wind, clock_alarm, ship_bell):
+def voice(f0, d, late=.35):
+    """One open vowel from a large chest: a buzzing source, five formants, and vibrato that comes in late."""
+    t = t_(d); vib = smoothstep((t - late) / .5); f = f0 * 2 ** ((-1.6 * np.exp(-t * 14) + .42 * vib * np.sin(TAU * 5.4 * t) + .05 * lp(noise(d), 3) * 20) / 12)
+    ph = np.cumsum(f) / SR; n = int(9000 / f0); y = sum(np.sin(TAU * ph * k) * k ** -1.15 for k in range(1, n)); y += .02 * noise(d)
+    out = sum(g * bp(y, c - w, c + w, 1) for c, w, g in ((620, 60, 1.0), (1060, 70, .62), (2550, 110, .34), (2900, 120, .36), (3350, 150, .20))) + .10 * lp(y, 500)
+    swell = np.minimum(t / .09, 1) * np.minimum((d - t) / .12, 1) * (.72 + .28 * np.sin(np.pi * np.clip(t / d, 0, 1)))
+    return out * swell
+
+
+def smoothstep(x): x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
+
+
+def aria_note():
+    y = voice(293.7, 1.65); return fade(reverb(np.r_[y, np.zeros(int(.9 * SR))], .30, 1.9, 4500), .003, .5)
+
+
+def aria_long():
+    """Up a step in the middle, because he can."""
+    a, b = voice(293.7, 1.0, .5), voice(392.0, 1.75, .25); y = np.zeros(int(3.7 * SR)); add(y, a, 0, 1); add(y, b, .93, 1.0); return fade(reverb(y, .32, 2.2, 4500), .003, .6)
+
+
+for f in (ship_horn, clock_tick, clock_wind, clock_alarm, ship_bell, aria_note, aria_long):
     synth.rng = globals()["rng"] = np.random.default_rng(sum(map(ord, f.__name__))); x = st(f()); x = limit(trim(x - x.mean(0), -58), -1.5)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-map_metadata", "-1", "-c:a", "libvorbis", "-q:a", "5", OUT + f.__name__ + ".ogg"], input=x.astype(np.float32).tobytes(), check=True); print(f.__name__, len(x) / SR)

@@ -7,7 +7,7 @@
 Golf in 3D on a cliff above the sea. Pull down, flick up, and watch the ball go: over the harbour, past the bell tower, and into the bunker you swore you would miss.
 
 - **Easy to start, hard to put down.** One move for the swing. Then a slanted flick for the curve, a held breath for the power boost, and a swipe to spin the ball while it flies.
-- **Ten golfers with a story.** Juno measures everything. Saige films everything. Crappy Gilmoor played hockey for fourteen years, and it shows. Odalys steered a ferry for forty-one. Pim mends clocks, and swings like one. Xiulan grows tea, Marisol came from the wrestling ring, and Ignatius makes the ball vanish. Liger Goods wants one last win, and Cory Gilroy will tell you about his.
+- **Twelve golfers with a story.** Juno measures everything. Saige films everything. Crappy Gilmoor played hockey for fourteen years, and it shows. Odalys steered a ferry for forty-one. Pim mends clocks, and swings like one. Desmond sings opera, Baz shears sheep, Xiulan grows tea, Marisol came from the wrestling ring, and Ignatius makes the ball vanish. Liger Goods wants one last win, and Cory Gilroy will tell you about his.
 - **Real physics.** Wind, slope, spin, bounce and lie are worked out for every shot, and checked against published numbers.
 - **Your own clubs, too.** Hit real balls into a [launch monitor](docs/sensors.md), and they fly here as they were measured.
 - **A cup to win.** Three days against a field about as good as you, with a board that moves at every hole.
@@ -41,7 +41,7 @@ More pictures are in the [progress album](https://github.com/ericcurtin/fairwhir
 ## What works
 
 - [x] One complete course of 18 holes in the game, with three tees, and [more to fetch](docs/manual.md#the-courses): press **Courses** on the first page, then **Get**. After that they play without a network
-- [x] Ten golfers, three caddies, and crowds that know when to be quiet
+- [x] Twelve golfers, four caddies, and crowds that know when to be quiet
 - [x] Swing with finger, mouse, keyboard or controller: power boost, draw and fade, spin in the air, five kinds of shot
 - [x] A lesson, stroke play, practice, and rounds for up to eight players
 - [x] Six putting rules, from auto-putt to real putts

@@ -788,7 +788,15 @@ pub fn golfers(p: &mut Kids, c: &Ctx) {
                     .with_children(|p| {
                         p.spawn(col(1.0)).with_children(|p| {
                             text(p, t, g.title.clone(), BODY, Face::Heavy, hue(CORAL));
-                            text(p, t, g.name.clone(), if t.small { 28.0 } else { 40.0 }, Face::Slant, hue(INK));
+                            // A long name stays on one line, the words below need the room.
+                            let size = if !t.small {
+                                40.0
+                            } else if g.name.chars().count() > 18 {
+                                25.0
+                            } else {
+                                28.0
+                            };
+                            text(p, t, g.name.clone(), size, Face::Slant, hue(INK));
                             if !t.small {
                                 text(p, t, format!("From {}", g.home), SMALL + 1.0, Face::Semi, hue(MUTED));
                             }

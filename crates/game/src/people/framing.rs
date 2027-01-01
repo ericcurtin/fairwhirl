@@ -203,13 +203,13 @@ fn cast(all: &[Golfer]) -> Option<Cast> {
         let points = [1.0, -1.0].map(|k| {
             let l = caddie::Line { ball: Vec3::ZERO, ahead: Vec3::X, side: Vec3::Z * k, left: k < 0.0 };
             let turn = facing(&l);
-            super::beside_bag(Watch::Point, 0.0, look, turn.inverse() * l.ahead, false)
+            super::beside_bag(Watch::Point, 0.0, look, turn.inverse() * l.ahead, false, m.skel.size)
         });
         for (legs, pose) in legs.iter_mut().zip(&points) {
             legs.extend(hull(&flesh::posed(&m, pose).into_iter().filter(|p| p.y < 0.95).collect::<Vec<_>>()));
         }
         let points = points.map(|p| person(&m, &p));
-        let wait = person(&m, &super::beside_bag(Watch::Idle, 0.0, look, Vec3::X, true));
+        let wait = person(&m, &super::beside_bag(Watch::Idle, 0.0, look, Vec3::X, true, m.skel.size));
         caddies.push((n, points, wait));
     }
     let thing = |name: &str| {

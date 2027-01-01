@@ -793,6 +793,7 @@ pub fn beaten(style: SwingStyle) -> Option<&'static Score> {
         | SwingStyle::Flourish
         | SwingStyle::Flow
         | SwingStyle::Axe
+        | SwingStyle::Aria
         | SwingStyle::Prowl
         | SwingStyle::Spring => return None,
     })

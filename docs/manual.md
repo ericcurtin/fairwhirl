@@ -17,7 +17,7 @@ The sun is up over Porto Velara. The harbour is full of sails, somebody is cutti
 
 Anyone can hit the ball. Hitting it where you want, with the sea on one side and the wind on the other, is what the next eighteen holes are for.
 
-One course to start with and more to fetch, ten golfers, three caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
+One course to start with and more to fetch, twelve golfers, four caddies. No accounts, no adverts, nothing to buy, and everything you do stays on your own device.
 
 ## Getting started
 
@@ -337,39 +337,39 @@ How far a new golfer carries each club with a full, clean swing, in yards, on le
 | Sand wedge | 85 | 113 | 84 | 76 |
 | Lob wedge | 68 | 92 | 67 | 61 |
 
-| Club | Pim Aldervink | Xiulan Fei | Marisol Quintanar | Ignatius Vell |
+| Club | Pim Aldervink | Desmond Pryce-Adeyemi | Xiulan Fei | Baz Tulloch |
 | --- | --- | --- | --- | --- |
-| Driver | 227 | 208 | 268 | 212 |
-| 3 wood | 207 | 190 | 244 | 193 |
-| 5 wood | 195 | 179 | 229 | 182 |
-| 4 hybrid | 184 | 169 | 218 | 172 |
-| 4 iron | 168 | 153 | 200 | 156 |
-| 5 iron | 158 | 144 | 188 | 147 |
-| 6 iron | 149 | 136 | 176 | 139 |
-| 7 iron | 137 | 126 | 162 | 128 |
-| 8 iron | 129 | 119 | 152 | 121 |
-| 9 iron | 120 | 110 | 142 | 112 |
-| Pitching wedge | 109 | 101 | 129 | 102 |
-| Gap wedge | 96 | 88 | 114 | 89 |
-| Sand wedge | 82 | 75 | 99 | 76 |
-| Lob wedge | 66 | 60 | 80 | 61 |
+| Driver | 227 | 216 | 208 | 271 |
+| 3 wood | 207 | 197 | 190 | 247 |
+| 5 wood | 195 | 185 | 179 | 231 |
+| 4 hybrid | 184 | 175 | 169 | 220 |
+| 4 iron | 168 | 159 | 153 | 202 |
+| 5 iron | 158 | 150 | 144 | 191 |
+| 6 iron | 149 | 141 | 136 | 178 |
+| 7 iron | 137 | 130 | 126 | 164 |
+| 8 iron | 129 | 123 | 119 | 154 |
+| 9 iron | 120 | 114 | 110 | 143 |
+| Pitching wedge | 109 | 104 | 101 | 130 |
+| Gap wedge | 96 | 91 | 88 | 116 |
+| Sand wedge | 82 | 78 | 75 | 100 |
+| Lob wedge | 66 | 62 | 60 | 81 |
 
-| Club | Liger Goods | Cory Gilroy |
-| --- | --- | --- |
-| Driver | 265 | 286 |
-| 3 wood | 241 | 261 |
-| 5 wood | 226 | 244 |
-| 4 hybrid | 215 | 233 |
-| 4 iron | 197 | 214 |
-| 5 iron | 186 | 202 |
-| 6 iron | 174 | 189 |
-| 7 iron | 160 | 173 |
-| 8 iron | 150 | 163 |
-| 9 iron | 140 | 151 |
-| Pitching wedge | 127 | 138 |
-| Gap wedge | 113 | 122 |
-| Sand wedge | 97 | 106 |
-| Lob wedge | 79 | 86 |
+| Club | Marisol Quintanar | Ignatius Vell | Liger Goods | Cory Gilroy |
+| --- | --- | --- | --- | --- |
+| Driver | 268 | 212 | 265 | 286 |
+| 3 wood | 244 | 193 | 241 | 261 |
+| 5 wood | 229 | 182 | 226 | 244 |
+| 4 hybrid | 218 | 172 | 215 | 233 |
+| 4 iron | 200 | 156 | 197 | 214 |
+| 5 iron | 188 | 147 | 186 | 202 |
+| 6 iron | 176 | 139 | 174 | 189 |
+| 7 iron | 162 | 128 | 160 | 173 |
+| 8 iron | 152 | 121 | 150 | 163 |
+| 9 iron | 142 | 112 | 140 | 151 |
+| Pitching wedge | 129 | 102 | 127 | 138 |
+| Gap wedge | 114 | 89 | 113 | 122 |
+| Sand wedge | 99 | 76 | 97 | 106 |
+| Lob wedge | 80 | 61 | 79 | 86 |
 
 Then the ball rolls: a driver up to 30 yards, a wedge hardly at all. What your own clubs do stands under [Your clubs](#your-clubs).
 
@@ -605,7 +605,7 @@ On the course page, **Against nobody** changes to one of the other golfers. You 
 
 The **Seven Lanterns Cup** on the first page goes over three days. Three days of nine holes: the front nine, the back nine and the front nine again, stroke by stroke. Play a day whenever you like, also years later. The game keeps the board.
 
-- **The field:** 24 on the board: you, the other golfers of the game, and 14 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
+- **The field:** 24 on the board: you, the other golfers of the game, and 12 invented players who live only there. How good they are follows from your last rounds and your last cups. Their scores move with every hole you finish.
 - **After two days** the first twelve go on, with everybody level with the last of them. If you go home, the cup is over for you, but **Finish for your card** lets you play the last nine holes all the same.
 - **The last day:** if one of the other golfers stands next to you on the board, they play beside you, as in [a match](#a-match). Only the board hears of their shots.
 - **Level at the end?** A play-off, one hole at a time on the ninth. Whoever needs more strokes than the best is out.
@@ -624,7 +624,9 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 | Saige Marinac | 20 to 38 | 78 to 98 | 85 to 100 | 75 to 100 | 65 to 92 |
 | Odalys Brightwater | 8 to 28 | 66 to 90 | 35 to 65 | 95 to 100 | 60 to 88 |
 | Pim Aldervink | 18 to 35 | 92 to 100 | 25 to 60 | 30 to 65 | 15 to 66 |
+| Desmond Pryce-Adeyemi | 10 to 28 | 70 to 88 | 78 to 100 | 35 to 66 | 72 to 92 |
 | Xiulan Fei | 5 to 22 | 85 to 97 | 75 to 95 | 60 to 80 | 80 to 100 |
+| Baz Tulloch | 50 to 65 | 30 to 66 | 35 to 60 | 85 to 100 | 40 to 72 |
 | Marisol Quintanar | 48 to 65 | 42 to 79 | 35 to 62 | 70 to 95 | 40 to 78 |
 | Ignatius Vell | 8 to 25 | 60 to 86 | 80 to 97 | 88 to 100 | 55 to 85 |
 | Liger Goods | 45 to 62 | 52 to 84 | 72 to 93 | 90 to 100 | 80 to 100 |
@@ -664,11 +666,23 @@ The first number is level 1, the second level 20. Golfers get better when you fi
 - Take him if you play from the fairway and do not mind holding your breath on the green.
 - Favourite: 7 iron. Caddie: Bruno Testa.
 
+**Desmond Pryce-Adeyemi, The Aria.** Thirty years of opera, nine hundred deaths, two of them planned by the composer. His swing takes as long as a second act, and he bows to everyone, the flag included. The opera house in Vellamy Heights has a hole in its roof, right over the good seats. A new one costs exactly one Tour prize.
+
+- Good at high balls that land like a feather, and calm on the green. Not long, and lost in the deep grass.
+- Take him if you stay on the fairway and like to attack the flag.
+- Favourite: 9 iron. Caddie: Inga.
+
 **Xiulan Fei, The Long Pour.** Seventy-two, fifty harvests on the same steep hill, with a golf course at the bottom of it. The club wants her top terrace for a car park. If a tea grower wins the Tour, the car park grows tea instead. They signed that.
 
 - Good at nearly everything that is not far: few hit it straighter, and nobody putts better. No great help in the rough.
 - Take her if you play in small steps and like to know where the ball will be.
 - Favourite: pitching wedge. Caddie: Bruno Testa.
+
+**Baz Tulloch, The Woolshed.** Shears sheep at Dunnock Flat and has a back like a barn door. He took up golf because the course was next to the pub, and swings as if there were firewood under the ball. The shearing shed lost its roof in the spring storm, and he has promised twelve hundred sheep a dry haircut.
+
+- Good at distance, and nothing in the rough stops him. Not so good at straight.
+- Take him if you would rather go through the bush than round it.
+- Favourite: 3 wood. Caddie: Bruno Testa.
 
 **Marisol Quintanar, The Main Event.** Three hundred nights a year she flew off the top rope as La Centella. Now she wrestles golf holes, turns once all the way round with every full shot, and calls it off herself. Laguna Hall, where she won her belt, needs a new roof, and she means to buy it.
 
@@ -702,7 +716,7 @@ Crappy and Saige have three outfits each, all the others two. Clothes change not
 
 Before every shot your caddie tries dozens in his head, in today's wind, and sets the club, the line and the power he likes best. That is usually the safe way. For real balls he goes by [your clubs](#your-clubs). If you have changed things and want his idea back, press **Caddie**.
 
-**Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself. **Wilf Tansy:** Cory's. Knows a safe way to play every hole, and is told how lovely that sounds.
+**Bruno Testa:** white moustache, flat cap, has seen it all, says half of it. **Moss:** Crappy's caddie since Tuesday. He found the bag by himself. **Wilf Tansy:** Cory's. Knows a safe way to play every hole, and is told how lovely that sounds. **Inga:** Desmond's. For forty years she whispered the next line to singers who had forgotten it. Now it is the next club.
 
 ## The courses
 

@@ -16,6 +16,20 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
+path = "people/face/baz_v2.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/baz_v2_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
 path = "people/face/bruno_v3.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
@@ -51,6 +65,13 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
+path = "people/face/crappy_v3_c.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
 path = "people/face/crappy_v4.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
@@ -65,7 +86,14 @@ source = []
 made_by = "tools/people/portraits.sh"
 
 [[file]]
-path = "people/face/crappy_v3_c.png"
+path = "people/face/desmond_v2.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/desmond_v2_b.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []
@@ -192,6 +220,13 @@ made_by = "tools/people/portraits.sh"
 
 [[file]]
 path = "people/face/ignatius_v2_b.png"
+author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/people/portraits.sh"
+
+[[file]]
+path = "people/face/inga_v2.png"
 author = "Fairwhirl project; MakeHuman team and others for the bodies, as listed for the models"
 licence = "CC0-1.0"
 source = []

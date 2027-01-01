@@ -12,7 +12,7 @@ use super::{
     moves::{self, Stance, THROW, Watch},
     pals,
     rig::{Limb, Pose, Skeleton, Solved},
-    score, show, style_b, style_c, style_d, style_e, swing_pose,
+    score, show, style_aria, style_b, style_c, style_d, style_e, swing_pose,
 };
 use crate::play::{Feeling, Motion, SLAP};
 use bevy::prelude::*;
@@ -225,6 +225,7 @@ pub(super) fn turns(st: &Stance, dt: f32) -> Vec<Script> {
         SwingStyle::Flourish => {
             one("overture", 2.22, &|t| (style_d::overture(t, swing_pose(st, st.style, Motion::Address, t).0), 14.0))
         }
+        SwingStyle::Aria => one("warm up", 2.6, &|t| (style_aria::warm_up(t), 14.0)),
         SwingStyle::Axe => one("rub", 1.7, &|t| (style_c::rub(t), 14.0)),
         SwingStyle::Prowl | SwingStyle::Spring => {
             let (name, long, f) = style_e::calls(st.style);
@@ -894,7 +895,8 @@ fn bags_stand_beside_caddies() {
             for n in 0..240 {
                 let t = i as f32 * 4.0 + n as f32 * DT;
                 // Half towards the golfer, half towards the camera, as `act` turns him.
-                let want = beside_bag(watch, t, Vec3::new(0.3, -0.1, 0.95).normalize(), Vec3::new(0.79, 0.0, -0.61), true);
+                let want =
+                    beside_bag(watch, t, Vec3::new(0.3, -0.1, 0.95).normalize(), Vec3::new(0.79, 0.0, -0.61), true, skel.size);
                 let pose = now.map_or(want, |old: Pose| old.follow(&want, 8.0, DT));
                 now = Some(pose);
                 let s = skel.solve(&pose, [0.0; 2], [Vec2::ZERO; 2]);

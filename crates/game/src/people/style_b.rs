@@ -6,6 +6,7 @@ use super::{
     act::felt,
     moves::*,
     rig::{Foot, Hand, Pose, Skeleton, Solved, play},
+    style_aria,
 };
 use crate::{
     app::{Book, Play, Round, Screen, Stage},
@@ -277,6 +278,9 @@ pub(super) fn eased(p: Pose, club: [f32; 12], free: [f32; 13]) -> Pose {
 }
 
 pub fn carriage(style: SwingStyle, p: &mut Pose) {
+    if style == SwingStyle::Aria {
+        return style_aria::carriage(p);
+    }
     if style == SwingStyle::Punch {
         // Sea legs.
         p.feet[0].at.x += 0.045;
@@ -294,6 +298,13 @@ pub fn carriage(style: SwingStyle, p: &mut Pose) {
 
 /// Moves made for all, for somebody with wide hips and for somebody tall.
 pub fn greets(style: SwingStyle, p: &mut Pose) {
+    if style == SwingStyle::Axe {
+        *p = eased(
+            *p,
+            [-0.003, -0.012, 0.003, 0.001, 0.093, 0.257, -0.011, 0.028, 0.001, -0.045, 0.080, 0.048],
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.001, 0.004, 0.003, -0.192, -0.022, -0.189, 0.0],
+        );
+    }
     if !matches!(style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Spring) {
         return;
     }
@@ -314,6 +325,9 @@ pub fn greets(style: SwingStyle, p: &mut Pose) {
 }
 
 pub fn wait_b(style: SwingStyle, t: f32) -> Pose {
+    if style == SwingStyle::Aria {
+        return style_aria::wait(t);
+    }
     if style == SwingStyle::Punch {
         // The deck goes up and down under her.
         let swell = (t * 0.9).sin();
@@ -356,6 +370,9 @@ pub fn wait_b(style: SwingStyle, t: f32) -> Pose {
 }
 
 pub fn portrait_b(style: SwingStyle) -> [f32; 11] {
+    if style == SwingStyle::Aria {
+        return style_aria::portrait();
+    }
     if style == SwingStyle::Punch {
         face(&[(SMILE, 0.6), (SMIRK, 0.35)])
     } else {
@@ -502,6 +519,9 @@ fn glasses(base: Pose, k: f32) -> Pose {
 pub fn before_b(style: SwingStyle, club: Club, u: f32, first: bool, lie: Surface) -> Option<Pose> {
     if club == Club::Putter {
         return None;
+    }
+    if style == SwingStyle::Aria {
+        return (first && u < 2.6).then(|| style_aria::warm_up(u));
     }
     if style == SwingStyle::Clockwork {
         return (first && u < 2.3).then(|| key_up(u));
@@ -1239,6 +1259,9 @@ fn sums(t: f32) -> Pose {
 }
 
 pub fn feel_b(style: SwingStyle, f: Feeling, t: f32) -> Pose {
+    if style == SwingStyle::Aria {
+        return style_aria::feel(f, t);
+    }
     match (style, f) {
         (SwingStyle::Punch, Feeling::Record) => helm(t),
         (SwingStyle::Punch, Feeling::Thrilled) => horn(t),
@@ -1258,6 +1281,7 @@ pub fn feel_b(style: SwingStyle, f: Feeling, t: f32) -> Pose {
 /// How long the camera stays with them.
 pub fn stay_b(style: SwingStyle, f: Feeling) -> f32 {
     match (style, f) {
+        (SwingStyle::Aria, Feeling::Thrilled | Feeling::Furious) => 5.0,
         (SwingStyle::Punch, Feeling::Furious) => 4.6,
         (SwingStyle::Clockwork, Feeling::Thrilled | Feeling::Furious) => 5.0,
         (SwingStyle::Punch, Feeling::Thrilled) => 3.8,
@@ -1347,7 +1371,14 @@ pub fn idle_b(style: SwingStyle, t: f32) -> (Pose, Option<(Feeling, f32)>) {
     let punch = style == SwingStyle::Punch;
     let u = t.rem_euclid(if punch { 16.0 } else { 12.0 });
     let mood = |f: Feeling, s: f32| (feel_b(style, f, s), Some((f, s)));
+    let indoors = |(p, m)| (super::style_aria::indoors(p), m);
     match u {
+        u if style == SwingStyle::Aria => match u {
+            u if (1.0..3.7).contains(&u) => indoors(mood(Feeling::Calm, u - 1.0)),
+            u if (4.6..7.4).contains(&u) => indoors(mood(Feeling::Pleased, u - 4.6)),
+            u if (8.2..11.6).contains(&u) => indoors(mood(Feeling::Thrilled, u - 8.2)),
+            _ => indoors((wait_b(style, t), None)),
+        },
         u if punch && (1.0..3.5).contains(&u) => (feel_wind(u - 1.0), None),
         u if punch && (5.0..8.0).contains(&u) => mood(Feeling::Calm, u - 5.0),
         u if punch && (9.0..11.6).contains(&u) => mood(Feeling::Pleased, u - 9.0),
@@ -1441,6 +1472,9 @@ pub fn carry(
         pose_hat(c.mood, skel, s, left, c);
         return;
     }
+    if style != SwingStyle::Clockwork {
+        return;
+    }
     let hand = usize::from(!left);
     let shown = match c.mood {
         Some((Feeling::Calm, t)) => (WATCH.0..WATCH.1).contains(&t),
@@ -1519,6 +1553,8 @@ pub enum Prop {
     Bell,
     /// A tall clock.
     Clock,
+    /// A music stand.
+    Stand,
 }
 
 /// The part of a prop that swings, and how it was last rung.
@@ -1579,6 +1615,7 @@ pub fn build(e: &mut EntityCommands, what: Prop, meshes: &mut Assets<Mesh>, mats
                 );
             });
         }
+        Prop::Stand => style_aria::stand_of_music(e, meshes, mats),
         Prop::Clock => {
             let (wood, dark, brass) = (paint(0x7A3F22, 0.45, 0.0), paint(0x3C2015, 0.6, 0.0), paint(0xE2B04E, 0.25, 0.9));
             let (white, ink) = (paint(0xFBF6E8, 0.4, 0.0), paint(0x2A2230, 0.5, 0.0));
@@ -1696,7 +1733,7 @@ fn sounds(
 ) {
     let (Some(g), Some(round)) = (game, round) else { return };
     let style = book.golfer(&round.players[round.turn].golfer).style;
-    if !matches!(style, SwingStyle::Punch | SwingStyle::Clockwork) || g.stage == Stage::Replay {
+    if !matches!(style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria) || g.stage == Stage::Replay {
         return;
     }
     let (teeth, s) = match g.motion {
@@ -1710,6 +1747,11 @@ fn sounds(
     }
     let past = |t: f32| was.1 < t && s >= t && s - was.1 < 0.5;
     match g.motion {
+        Motion::Feel(f @ (Feeling::Thrilled | Feeling::Record), _) if style == SwingStyle::Aria => {
+            if past(style_aria::NOTE) {
+                play.write(Play(if f == Feeling::Record { "aria_long" } else { "aria_note" }));
+            }
+        }
         Motion::Feel(Feeling::Thrilled, _) if style == SwingStyle::Punch && HORN.into_iter().any(past) => {
             play.write(Play("ship_horn"));
         }

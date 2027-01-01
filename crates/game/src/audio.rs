@@ -51,7 +51,7 @@ const GAINS: &[(f32, &[&str])] = &[
     (0.95, &["hit_iron_pure"]),
     (0.96, &["hit_wood_pure"]),
     (1.0, &["hit_driver_pure"]),
-    (0.6, &["clock_alarm", "clock_tick", "clock_wind", "ship_bell", "ship_horn"]),
+    (0.6, &["aria_long", "aria_note", "clock_alarm", "clock_tick", "clock_wind", "ship_bell", "ship_horn"]),
     (0.45, &["wow_birds", "wow_fire", "wow_pop", "wow_saucer"]),
     (0.55, &["wow_boom", "wow_fountain", "wow_oink", "wow_quack", "wow_screech"]),
     (0.75, &["wow_mega", "wow_super"]),

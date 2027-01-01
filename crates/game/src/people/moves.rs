@@ -5,7 +5,7 @@
 use super::{
     girth::Girth,
     rig::{Foot, Hand, Pose, Skeleton, Solved, play},
-    show, stances, style_b, style_c, style_d, style_e,
+    show, stances, style_aria, style_b, style_c, style_d, style_e,
 };
 use crate::play::Feeling;
 use bevy::prelude::*;
@@ -427,6 +427,10 @@ impl Stance {
         match self.style {
             SwingStyle::Punch => style_b::punch_address(self, &mut p),
             SwingStyle::Clockwork => style_b::clock_address(self, &mut p),
+            SwingStyle::Aria => {
+                style_aria::address(self, &mut p);
+                stances::address(self, &mut p);
+            }
             _ => stances::address(self, &mut p),
         }
         p
@@ -629,6 +633,9 @@ impl Stance {
         if self.style == SwingStyle::Clockwork {
             return style_b::clock_back(self, pull);
         }
+        if self.style == SwingStyle::Aria {
+            return style_aria::back(pull, |n| self.key(n));
+        }
         // The lead arm straightens at once.
         let off = self.key(1).mix(&self.key(2), 0.15).with(|p| p.taut = 1.0);
         let keys = [(0.0, self.key(1)), (0.04, off), (0.30, self.key(2)), (0.62, self.key(3)), (1.0, self.key(4))];
@@ -672,6 +679,7 @@ impl Stance {
         match self.style {
             SwingStyle::Punch => return style_b::punch_through(self, t, power),
             SwingStyle::Clockwork => return style_b::clock_through(self, t, power),
+            SwingStyle::Aria => return style_aria::through(t, power, |n| self.key(n)),
             _ => {}
         }
         if let Some(p) = style_c::through(self, t, power) {
@@ -1089,7 +1097,7 @@ pub(super) fn smooth(x: f32) -> f32 {
 
 /// How somebody carries themselves whatever they do.
 pub fn manner(style: SwingStyle, p: &mut Pose) {
-    if matches!(style, SwingStyle::Punch | SwingStyle::Clockwork) {
+    if matches!(style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria) {
         style_b::carriage(style, p);
     }
     if style == SwingStyle::SlapShot {
@@ -1148,7 +1156,7 @@ pub fn wait(style: SwingStyle, t: f32) -> Pose {
             p.shaft = v(0.10, 0.62, -0.78).normalize();
             p.face = face(&[(SMIRK, 0.8), (SMILE, 0.3)]);
         }
-        SwingStyle::Punch | SwingStyle::Clockwork => p = style_b::wait_b(style, t),
+        SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria => p = style_b::wait_b(style, t),
         SwingStyle::Whirl | SwingStyle::Flourish => return style_d::wait(style, t),
         SwingStyle::Prowl | SwingStyle::Spring => return style_e::wait(style, t),
         SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe => {}
@@ -1198,7 +1206,7 @@ pub fn portrait(style: SwingStyle) -> [f32; 11] {
     match style {
         SwingStyle::Elegant => face(&[(SMILE, 0.9), (SMIRK, 0.25), (BROWS, 0.15)]),
         SwingStyle::SlapShot => face(&[(SMIRK, 1.0), (SMILE, 0.6), (BROWS, 0.35)]),
-        SwingStyle::Punch | SwingStyle::Clockwork => style_b::portrait_b(style),
+        SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria => style_b::portrait_b(style),
         SwingStyle::Whirl | SwingStyle::Flourish => style_d::portrait(style),
         SwingStyle::Prowl | SwingStyle::Spring => style_e::portrait(style),
         _ => style_c::portrait(style).unwrap_or(face(&[(SMILE, 0.7)])),
@@ -1229,7 +1237,7 @@ pub fn feel(style: SwingStyle, f: Feeling, t: f32, n: u32) -> Pose {
         (SwingStyle::Elegant, Feeling::Cross) => shrug(t),
         (SwingStyle::Elegant, Feeling::Furious) => show::composure(t),
         (SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe, Feeling::Record) => show::eureka(t),
-        (SwingStyle::Punch | SwingStyle::Clockwork, _) => style_b::feel_b(style, f, t),
+        (SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria, _) => style_b::feel_b(style, f, t),
         (SwingStyle::Whirl | SwingStyle::Flourish, _) => style_d::feel(style, f, t, n),
         (SwingStyle::Prowl | SwingStyle::Spring, _) => style_e::feel(style, f, t),
         (_, Feeling::Thrilled) => jump(t),

@@ -29,6 +29,8 @@ fn sitter(id: &str) -> Option<Sitter> {
         "baz" => (18.0, -3.0, 2.0, &[(SMILE, 0.9), (LAUGH, 0.35)]),
         "marisol" => (-28.0, 3.0, 5.0, &[(SMILE, 0.7), (SMIRK, 0.4), (ANGRY, 0.15)]),
         "ignatius" => (30.0, 4.0, 3.0, &[(SMIRK, 0.7), (SMILE, 0.4), (BROWS, 0.7)]),
+        "desmond" => (-24.0, 4.0, 5.0, &[(SMILE, 0.75), (BROWS, 0.5)]),
+        "inga" => (20.0, -4.0, -2.0, &[(SMILE, 0.6), (BROWS, 0.3)]),
         "bruno" => (-22.0, 3.0, 0.0, &[(SMILE, 0.9), (BROWS, 0.2)]),
         "moss" => (20.0, -5.0, -1.0, &[(SMILE, 0.45), (BROWS, 0.5)]),
         "guest_gran" => (-20.0, 5.0, 0.0, &[(SMILE, 1.0)]),

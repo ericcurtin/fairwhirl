@@ -23,8 +23,9 @@ pub enum Meet {
 impl Meet {
     pub const ALL: [Meet; 2] = [Meet::Five, Meet::Bump];
 
-    pub fn of(n: u32) -> Self {
-        Self::ALL[n as usize % 2]
+    /// The `n`th time with somebody of this size. A hand up high is too far for the smallest.
+    pub fn of(n: u32, size: f32) -> Self {
+        if size < LOW { Meet::Bump } else { Self::ALL[n as usize % 2] }
     }
 
     pub fn golfer(self) -> &'static Score {
@@ -42,6 +43,9 @@ impl Meet {
         }
     }
 }
+
+/// Whoever is smaller than this only meets fist to fist.
+pub const LOW: f32 = 0.84;
 
 /// Seconds until he is there, until the hands meet and for how long they stay, and until all of it is over.
 pub const THERE: f32 = 1.40;
@@ -133,6 +137,7 @@ impl Pair {
             p.face = face(&[(SMILE, 0.9), (BROWS, 0.4)]);
             (p.hands[0].at.x, p.hands[1].at.x) = (0.35, -0.35);
         });
+        let base = small(REST, size, base);
         if self.t < THERE {
             // The last step ends with one foot beside the other.
             let all = (FROM - Pair { t: THERE, ..*self }.far(size)) / (gallery::STEP * size);
@@ -142,6 +147,7 @@ impl Pair {
         // The elbow stays outside his wide bib.
         let hand = |palm, fingers, curl| Hand { palm, fingers, curl, elbow: OUT, ..default() };
         let at = |at: Vec3, h: Hand| base.with(|p| p.hands[1] = Hand { at, ..h });
+        let own = |by: [f32; 13], p: Pose| if size < LOW { super::style_b::eased(p, [0.0; 12], by) } else { p };
         let aim = |h: Hand| at(hands - self.how.deep(&h), h);
         let glad = |p: Pose| p.with(|p| p.face = face(&[(LAUGH, 0.9), (JAW, 0.3), (BROWS, 0.6)]));
         let keys = match self.how {
@@ -181,10 +187,19 @@ impl Pair {
                 // Somebody small holds the fist low: he goes down a little.
                 let hit = aim(closed).with(|p| p.hips.y -= (1.04 - hands.y).clamp(0.0, 0.10) * 0.8);
                 // Fingers open on the way back.
-                let burst = at(v(-0.36, 1.28, 0.38), Hand { curl: 0.1, fingers: v(-0.1, 0.8, 0.6), ..closed });
+                let burst = own(
+                    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.042],
+                    at(v(-0.36, 1.28, 0.38), Hand { curl: 0.1, fingers: v(-0.1, 0.8, 0.6), ..closed }),
+                );
                 vec![
                     (THERE, base),
-                    (THERE + 0.24, at(v(-0.42, 1.04, 0.26), closed)),
+                    (
+                        THERE + 0.24,
+                        own(
+                            [-0.014, 0.041, 0.038, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.107, 0.098, -0.004, 0.0],
+                            at(v(-0.42, 1.04, 0.26), closed),
+                        ),
+                    ),
                     (MEETS, hit),
                     (MEETS + STAYS, hit),
                     (MEETS + 0.40, glad(burst)),
@@ -213,17 +228,27 @@ fn turned(mut p: Pose, yaw: f32, u: f32) -> Pose {
     p
 }
 
+/// How the smallest caddie stands, with her hands off her hips.
+const REST: [f32; 13] = [0.007, 0.014, 0.021, 0.080, -0.099, 0.130, -0.201, -0.160, -0.119, 0.103, 0.461, -0.702, -0.048];
+
+/// A pose for all in the measure of the smallest caddie, who is broad for her height, with both hands alike.
+fn small(by: [f32; 13], size: f32, p: Pose) -> Pose {
+    let own = |p: Pose| super::style_b::eased(p, [0.0; 12], by);
+    if size < LOW { own(own(p).mirror()).mirror() } else { p }
+}
+
 /// Where his right elbow goes.
 const OUT: Vec3 = Vec3::new(-1.0, 0.25, 0.0);
 
 /// He claps, gives his bag two pats as if it had done it, and puts a thumb up.
-pub fn praise(t: f32, bag: bool) -> Pose {
+pub fn praise(t: f32, bag: bool, size: f32) -> Pose {
     let claps = |t: f32| {
-        bystander(Watch::Clap, t, 0.31, Habit::Loose, &default(), v(0.30, 0.02, 1.0)).with(|p| {
+        let p = bystander(Watch::Clap, t, 0.31, Habit::Loose, &default(), v(0.30, 0.02, 1.0)).with(|p| {
             for (h, k) in p.hands.iter_mut().zip([-1.0, 1.0]) {
                 (h.at.y, h.at.z, h.elbow) = (1.24, 0.42, v(OUT.x * k, OUT.y, 0.0));
             }
-        })
+        });
+        small([-0.008, 0.005, -0.007, -0.008, 0.032, 0.216, 0.134, 0.090, -0.028, 0.213, 0.163, 0.571, -0.054], size, p)
     };
     if t < 1.0 {
         return claps(t);
@@ -235,6 +260,7 @@ pub fn praise(t: f32, bag: bool) -> Pose {
             h.at.x = 0.34 * k;
         }
     });
+    let base = small(REST, size, base);
     let pats = |up: f32| {
         base.with(|p| {
             p.look = v(0.55, -0.30, 0.8);
@@ -271,17 +297,21 @@ pub fn praise(t: f32, bag: bool) -> Pose {
         (1.0, claps(1.0)),
         (
             1.14,
-            base.with(|p| {
-                for (h, k) in p.hands.iter_mut().zip([1.0, -1.0]) {
-                    *h = Hand {
-                        at: v(0.42 * k, 1.08, 0.36),
-                        palm: v(-0.4 * k, -0.8, 0.0),
-                        fingers: v(0.2 * k, 0.0, 1.0),
-                        elbow: v(-OUT.x * k, OUT.y, 0.0),
-                        ..*h
-                    };
-                }
-            }),
+            small(
+                [-0.011, 0.009, 0.006, 0.071, 0.020, -0.099, 0.039, -0.144, 0.078, -0.659, 0.245, -0.243, 0.0],
+                size,
+                base.with(|p| {
+                    for (h, k) in p.hands.iter_mut().zip([1.0, -1.0]) {
+                        *h = Hand {
+                            at: v(0.42 * k, 1.08, 0.36),
+                            palm: v(-0.4 * k, -0.8, 0.0),
+                            fingers: v(0.2 * k, 0.0, 1.0),
+                            elbow: v(-OUT.x * k, OUT.y, 0.0),
+                            ..*h
+                        };
+                    }
+                }),
+            ),
         ),
         (1.28, pats(0.30)),
         (1.44, pats(-0.02)),
@@ -395,15 +425,21 @@ pub(super) fn scripts(pal: &Skeleton, cap: bool) -> Vec<super::drill::Script> {
     use super::drill::{DT, dressed, raw};
     let frames = |long: f32| (0..(long / DT) as usize).map(|i| i as f32 * DT);
     let mut all = vec![
-        frames(5.0).map(|t| ("praise", t, praise(t, true), 22.0)).collect(),
+        frames(5.0).map(|t| ("praise", t, praise(t, true, pal.size), 22.0)).collect(),
         frames(if cap { 6.0 } else { 0.0 }).map(|t| ("cap off", t, cap_off(t).0, 22.0)).collect(),
     ];
-    for g in fairwhirl_content::golfers::golfers() {
-        let Some(skel) = raw(g.worn(0)).and_then(|r| dressed(&r)) else { continue };
-        let from = feel(g.style, crate::play::Feeling::Thrilled, 3.2, 0).with(|p| p.root_yaw += CAMERA);
+    static ALL: std::sync::LazyLock<Vec<(super::SwingStyle, Skeleton)>> = std::sync::LazyLock::new(|| {
+        let dress = |g: &fairwhirl_content::golfers::Golfer| Some((g.style, dressed(&raw(g.worn(0))?)?));
+        fairwhirl_content::golfers::golfers().iter().filter_map(dress).collect()
+    });
+    for (style, skel) in ALL.iter() {
+        let from = feel(*style, crate::play::Feeling::Thrilled, 3.2, 0).with(|p| p.root_yaw += CAMERA);
         let [to, front] = ways();
         for (how, name) in [(Meet::Five, "meets five"), (Meet::Bump, "meets fists")] {
-            let hands = hands(how, g.style, &skel, &from);
+            if Meet::of(how as u32, pal.size) != how {
+                continue;
+            }
+            let hands = hands(how, *style, skel, &from);
             let pair = |t: f32| Pair { how, t, at: from.root.with_y(0.0) * skel.size, to, front, hands };
             let (at, way) = pair(MEETS).place(pal.size);
             let own = Quat::from_rotation_y(-way.x.atan2(way.z)) * (hands - at) / pal.size;
@@ -443,9 +479,10 @@ mod tests {
             .collect();
         everybody(|g, name, skel| {
             let (st, own) = (stances(g, skel)[0], raw(name).expect("a model"));
-            for ((c, pal, theirs), how, left) in
-                caddies.iter().flat_map(|c| Meet::ALL.into_iter().flat_map(move |m| [(c, m, false), (c, m, true)]))
-            {
+            for ((c, pal, theirs), how, left) in caddies.iter().flat_map(|c| {
+                let ways = [0, 1].map(|n| Meet::of(n, c.1.size));
+                ways.into_iter().flat_map(move |m| [(c, m, false), (c, m, true)])
+            }) {
                 let from = feel(g.style, crate::play::Feeling::Thrilled, 3.2, 0).with(|p| p.root_yaw += CAMERA);
                 let mirror = |p: Pose| if left { p.mirror() } else { p };
                 let x = |p: Vec3| if left { p * Vec3::new(-1.0, 1.0, 1.0) } else { p };

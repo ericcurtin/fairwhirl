@@ -34,6 +34,7 @@ mod show;
 pub mod sitter;
 pub mod skin;
 mod stances;
+mod style_aria;
 mod style_b;
 mod style_c;
 mod style_d;
@@ -776,6 +777,8 @@ fn act(
     let mut met = pair.take();
     let other = game.as_ref().zip(round.as_ref()).and_then(|(g, r)| act::other(g, r, profile.settings.calm, left));
     let other = other.filter(|_| director.on_golfer());
+    let caddies = actors.iter().filter(|a| matches!(a.1.who, Who::Caddie));
+    let sizes: Vec<_> = caddies.filter_map(|a| Some((a.1.id.clone(), a.1.skel.as_ref()?.size))).collect();
     for (root, mut a, mut place, mut vis) in &mut actors {
         let Some(skel) = a.skel.take() else { continue };
         let k = skel.size;
@@ -915,7 +918,9 @@ fn act(
                     let end = act::meets(a.style, g, round, profile.settings.calm, left).filter(|_| f == Feeling::Thrilled);
                     let end = end.map(|end| act::felt(g, round, since) - end).filter(|_| other.is_none());
                     if let Some(t) = other.as_ref().and_then(|o| o.meets).or(end).filter(|t| *t > 0.0) {
-                        let how = pals::Meet::of(round.players[round.turn].felt[f as usize] + n);
+                        let pal = sizes.iter().find(|p| p.0 == book.golfer(&round.players[round.turn].golfer).caddie);
+                        let pal = pal.filter(|_| other.is_none()).map_or(1.0, |p| p.1);
+                        let how = pals::Meet::of(round.players[round.turn].felt[f as usize] + n, pal);
                         let (from, hand) = *a.met.get_or_insert_with(|| (now, pals::hands(how, style, &skel, &now)));
                         (want, rate) = how.golfer().at(a.style, t, &from);
                         pals::eye_to_eye(&mut want, k, t);
@@ -1048,7 +1053,7 @@ fn act(
                     a.pose = None;
                 }
                 a.clock = if director.friend.is_some() { a.clock + dt } else { 0.0 };
-                want = beside_bag(watch, t, look, place.rotation.inverse() * f, beside);
+                want = beside_bag(watch, t, look, place.rotation.inverse() * f, beside, k);
                 if watch == Watch::Point && l.order.wind.length() > WINDY {
                     pals::holds_cap(&mut want, usize::from((place.rotation.inverse() * f).x > 0.0), t);
                 }
@@ -1056,7 +1061,7 @@ fn act(
                     && let Motion::Feel(_, s) = g.motion
                 {
                     let bag = caddie::bag_lies(&l.map, at);
-                    want = pals::praise(s, bag);
+                    want = pals::praise(s, bag, k);
                     if left {
                         want = want.mirror();
                     }
@@ -1139,7 +1144,7 @@ fn act(
                 let since = a.since.map_or(0.0, |s| s + dt.min(0.05));
                 a.since = Some(since);
                 (want, rate) = show::on_show(a.style, since, profile.settings.calm);
-                if matches!(a.style, SwingStyle::Punch | SwingStyle::Clockwork) {
+                if matches!(a.style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria) {
                     a.gear.mood = style_b::mood_b(a.style, since, profile.settings.calm);
                 }
                 if let Some((yaw, face, _)) = director.posed {
@@ -1246,7 +1251,9 @@ fn act(
             }
             skel.sway(&mut s, &by);
         }
-        if matches!(a.style, SwingStyle::Punch | SwingStyle::Clockwork) && !matches!(a.who, Who::Fan { .. } | Who::Caddie) {
+        if matches!(a.style, SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria)
+            && !matches!(a.who, Who::Fan { .. } | Who::Caddie)
+        {
             let mut mine = std::mem::take(&mut a.gear);
             style_b::carry(&mut commands, root, &own, &mut mine, a.style, &skel, &mut s, base, left, &mut parts);
             a.gear = mine;
@@ -1393,8 +1400,8 @@ const BAG: Transform = Transform {
     scale: Vec3::ONE,
 };
 
-/// A caddie with his bag. `ahead` is the way to the hole.
-fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool) -> Pose {
+/// A caddie of this size with his bag. `ahead` is the way to the hole.
+fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool, size: f32) -> Pose {
     let mut p = moves::bystander(watch, t, if watch == Watch::Cheer { 0.55 } else { 0.31 }, Habit::Loose, &default(), look);
     if watch == Watch::Point {
         // With the arm on the side of the hole.
@@ -1407,8 +1414,10 @@ fn beside_bag(watch: Watch, t: f32, look: Vec3, ahead: Vec3, bag: bool) -> Pose 
         let u = (t * 0.42).fract() * 2.4;
         let jab = [0.25f32, 0.62].iter().map(|at| 1.0 - ((u - at) / 0.13).abs().min(1.0)).fold(0.0, f32::max);
         // The camera behind the ball sees the arm end on: it leads a little across, over to the line.
-        let across = Quat::from_rotation_y(-0.75 * k) * ahead;
-        let to = (across + Vec3::Y * (0.24 - 0.06 * jab)).normalize();
+        // The arm of the smallest is as low as the signs there, so it goes straight ahead and points higher.
+        let (turn, up) = if size < pals::LOW { (0.20, 0.42) } else { (0.75, 0.24) };
+        let across = Quat::from_rotation_y(-turn * k) * ahead;
+        let to = (across + Vec3::Y * (up - 0.06 * jab)).normalize();
         p.hands[hand] = rig::Hand {
             at: Vec3::new(0.19 * k, 1.42, 0.02) + to * (0.60 + 0.06 * jab),
             // The thumb on top.

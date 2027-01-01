@@ -412,7 +412,7 @@ def puff(h, look):
     nod = chain(h, np.stack([p0, p0 + ax * R]), 1); H.W[0] = np.pad(H.W[0], ((0, 0), (0, 1)))    # the ball bobs on its band
     # dark core so no gaps show
     a = np.arange(14) * 2 * np.pi / 14; el = np.radians(np.linspace(-85, 88, 9)); S1 = np.cross(ax, [1, 0, 0]); S1 /= np.linalg.norm(S1); S2 = np.cross(ax, S1)
-    V = np.array([c + R * .80 * (np.cos(e) * (np.cos(t) * S1 + np.sin(t) * S2) + np.sin(e) * ax) for e in el for t in a])
+    V = np.array([c + R * look.get("core", .80) * (np.cos(e) * (np.cos(t) * S1 + np.sin(t) * S2) + np.sin(e) * ax) for e in el for t in a])
     F = geo.grid(9, 14, True); f = F[60]
     if np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ (V[f[0]] - c) < 0: F = [q[::-1] for q in F]
     uv = np.array([(abs((j / 14 * 4) % 2 - 1) * H.CAP * .95 + .01, .35 + .5 * i / 8) for i in range(9) for j in range(14)])

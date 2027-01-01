@@ -477,7 +477,9 @@ pub fn name(p: &mut Kids, c: &Ctx) {
                         }
                     });
                 }
-                if team.is_none() && !((t.small || t.tall) && c.desk.keys) && !(short && t.size.y < 560.0 * t.text) {
+                // Upright six fit beside each other, and the chosen one takes the room of two.
+                let faces = 54.0 * (c.book.golfers.len() + 1).div_ceil(6) as f32;
+                if team.is_none() && !((t.small || t.tall) && c.desk.keys) && !(short && t.size.y < (452.0 + faces) * t.text) {
                     // Their faces, and the name of the chosen one.
                     p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(6), ..row(6.0) }).with_children(|p| {
                         for (i, g) in c.book.golfers.iter().enumerate() {

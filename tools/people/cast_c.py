@@ -46,7 +46,7 @@ BAZ = dict(
             "mouth-scale-horiz-incr": .6, "mouth-angles-up": .5, "mouth-laugh-lines-in": .1, "chin-width-decr": .25, "chin-height-incr": .45, "chin-prominent-incr": .4, "chin-bones-incr": .3,
             "cheek-bones-incr": .9, "cheek-volume-decr": .25, "ear-scale-incr": .55, "ear-wing-incr": .7, "eyebrows-trans-down": .2, "neck-scale-vert-incr": .3, "stomach-tone-incr": .5,
             "torso-vshape-incr": .6, "upperarm-shoulder-muscle-incr": .8, "upperleg-muscle-incr": .5, "lowerleg-muscle-incr": .5},
-    style=dict(head=1.20, eye=1.28, hand=1.08, foot=1.1, eye_open=-.06),
+    style=dict(head=1.20, eye=1.28, hand=1.04, foot=1.1, eye_open=-.06),
     mood={"mouthSmileLeft": .70, "mouthSmileRight": .70, "cheekSquintLeft": .3, "cheekSquintRight": .3, "eyeSquintLeft": .28, "eyeSquintRight": .28, "browInnerUp": .02, "browOuterUpLeft": .25, "browOuterUpRight": .32},
     morphs={"smile": {"browInnerUp": 0, "browOuterUpLeft": .40, "browOuterUpRight": .40, "eyeSquintLeft": .35, "eyeSquintRight": .35},
             "laugh": {"browInnerUp": 0, "browOuterUpLeft": .55, "browOuterUpRight": .55}},
@@ -353,7 +353,7 @@ BAZ_LOOKS = {
 }
 
 
-def baz(kind="work"):
+def baz_v2(kind="work"):
     sp = dict(BAZ, look=dict(BAZ["look"], extra=tan_lines)); o = BAZ_LOOKS[kind]; col = {k: rgb(v) for k, v in o.items() if isinstance(v, str)}; h = body.Human(sp); h.bvh(); sk = h.skull = hair.Skull(h); J = h.J
     H = mullet(h, sp["hair"]); hat_bone(h); D = Dress(h); hip = D.hip; sh = J["l-shoulder"][1]; kn = J["l-knee"][1]; an = J["l-ankle"][1]; zc = J["l-shoulder"][2] - .005
     yt = J["spine-4"][1] + .015; end = hip - .145; s, d = trousers(D, yt, end, .007, .0, .0, thigh_r=.0, slack=-.015, frames=24); worn = (d, s.F)
@@ -368,7 +368,9 @@ def baz(kind="work"):
         x, y, z = P[..., 0], P[..., 1], P[..., 2]; fr = N[..., 2] > 0; u = np.where(np.abs(N[..., 0]) > .8, z, x); n = fbm(P * 13, 4, 5); fold = cloth_folds(P, 1.1, 4)
         if o["shirt"]:
             tw = np.sin((u + y) * 2400); s1 = lambda q, p, w: smooth(w + .0005, w - .0005, np.abs((q / p) % 1 - .5) * p); c = np.broadcast_to(col["top"], P.shape).copy()
-            for q in (u, y): c = mix(c, col["line"], .42 * s1(q + .013, .064, .010)); c = mix(c, col["dark"], .62 * s1(q - .014, .064, .0062) * (.85 + .15 * tw)); c = mix(c, col["rust"], .55 * s1(q + .013, .064, .0016))
+            # over the shoulder the stripes follow its seam, or they would close to rings there
+            v = y + .40 * np.maximum(np.abs(x) - .06, 0) * smooth(sh - .09, sh - .01, y)
+            for q in (u, v): c = mix(c, col["line"], .42 * s1(q + .013, .064, .010)); c = mix(c, col["dark"], .62 * s1(q - .014, .064, .0062) * (.85 + .15 * tw)); c = mix(c, col["rust"], .55 * s1(q + .013, .064, .0016))
             h1 = .00006 * tw + fold; pl = fr * (np.abs(x) < .0165) * (y < ry); c = c * (1 - .16 * smooth(.0015, .0005, np.abs(np.abs(x) - .0165)) * fr * (y < ry))[..., None]; h1 = h1 + .0007 * pl
             px, py = np.abs(x) - .072, y - (sh - .155); pk = np.maximum(np.abs(px) - .040, np.abs(py) - .042 - .010 * smooth(.04, .0, np.abs(px)) * (py < 0)); fl = np.maximum(np.abs(px) - .042, np.abs(py - .034) - .011 - .010 * smooth(.04, .0, np.abs(px)) * (py < .034))
             for q in (pk, fl): c = c * (1 - .30 * smooth(.0014, .0004, np.abs(q)) * fr)[..., None]; h1 = h1 - .0010 * smooth(.0016, .0004, np.abs(q)) * fr
@@ -396,4 +398,4 @@ def baz(kind="work"):
     return h, D, H, dict(top=(g2, paint_shirt, 2048), bottom=(g, pt, 512), socks=socks, hat=(g4, paint_hat, 1024), shoes=boot)
 
 
-def baz_b(): return baz("shed")
+def baz_v2_b(): return baz_v2("shed")

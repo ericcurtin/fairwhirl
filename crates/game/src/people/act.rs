@@ -100,6 +100,12 @@ fn layout(g: &Golfer, hole: usize) -> Vec<(Thing, f32, f32)> {
             v.push((Fan("fan_10", Polite), -6.4, -1.2));
             v.push((Fan("fan_01", Polite), -7.2, -2.2));
         }
+        SwingStyle::Aria => {
+            v.push((Own(super::style_b::Prop::Stand), -2.10, -0.65));
+            for (i, id) in ["fan_10", "fan_04", "fan_12"].into_iter().enumerate() {
+                v.push((Fan(id, Polite), -6.4 - (i % 2) as f32 * 0.9, -0.2 - i as f32 * 1.1));
+            }
+        }
         SwingStyle::Whirl | SwingStyle::Flourish => return super::style_d::layout(g.style),
         SwingStyle::Prowl | SwingStyle::Spring => return super::style_e::layout(g.style, hole),
         SwingStyle::Smooth | SwingStyle::Flow | SwingStyle::Axe => {}
@@ -570,7 +576,7 @@ pub fn stay(golfer: &Golfer, g: &Game, round: &Round, less: bool, left: bool) ->
         (SwingStyle::SlapShot, Feeling::Cross | Feeling::Furious) => 4.0,
         (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Thrilled) => 3.6,
         (SwingStyle::SlapShot | SwingStyle::Elegant, Feeling::Pleased | Feeling::Furious) => 3.0,
-        (SwingStyle::Punch | SwingStyle::Clockwork, f) => super::style_b::stay_b(golfer.style, f),
+        (SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria, f) => super::style_b::stay_b(golfer.style, f),
         (SwingStyle::Whirl | SwingStyle::Flourish, f) => super::style_d::stay(f),
         (SwingStyle::Prowl | SwingStyle::Spring, f) => super::style_e::stay(golfer.style, f),
         (style, f) => super::style_c::stay(style, f),
@@ -699,7 +705,9 @@ pub fn before(
             Some(if tries(g, round).is_multiple_of(2) { show::juggle(u) } else { show::dribble(u) })
         }
         SwingStyle::Elegant if g.club != Club::Putter && first && u < 2.1 => Some((show::hair_flick(u), None)),
-        SwingStyle::Punch | SwingStyle::Clockwork => super::style_b::before_b(style, g.club, u, first, lie).map(|p| (p, None)),
+        SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria => {
+            super::style_b::before_b(style, g.club, u, first, lie).map(|p| (p, None))
+        }
         SwingStyle::Whirl | SwingStyle::Flourish => super::style_d::before(style, g, first, p).map(|p| (p, None)),
         SwingStyle::Prowl | SwingStyle::Spring => {
             let play = g.play(round.turn);

@@ -499,6 +499,20 @@ source = []
 made_by = "tools/sound/golfers_b.py"
 
 [[file]]
+path = "sound/aria_long.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/golfers_b.py"
+
+[[file]]
+path = "sound/aria_note.ogg"
+author = "Fairwhirl project (model or synthesis)"
+licence = "CC0-1.0"
+source = []
+made_by = "tools/sound/golfers_b.py"
+
+[[file]]
 path = "sound/wow_birds.ogg"
 author = "Fairwhirl project (model or synthesis)"
 licence = "CC0-1.0"

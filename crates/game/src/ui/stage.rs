@@ -149,7 +149,7 @@ fn arrive(
 ) {
     *frames = if all.is_empty() { 0 } else { *frames + 1 };
     for (e, mut n, mut a, mut t) in &mut all {
-        n.0 = if a.stands() && pipes.waiting() == 0 { n.0 + 1 } else { 0 };
+        n.0 = if a.stands() && pipes.waiting() == 0 && pipes.pictures() == 0 { n.0 + 1 } else { 0 };
         if *screen.get() != Screen::Play && (n.0 > 4 || (a.stands() && *frames > 240)) {
             t.translation.y += DEEP;
             a.afresh();

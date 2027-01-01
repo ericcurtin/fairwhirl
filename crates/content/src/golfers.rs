@@ -27,6 +27,8 @@ pub enum SwingStyle {
     Prowl,
     /// Winds right up and lets go.
     Spring,
+    /// Slow and grand, with a pause at the top.
+    Aria,
 }
 
 /// Lines a golfer says, by moment. One is picked by chance.

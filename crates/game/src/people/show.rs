@@ -505,6 +505,7 @@ pub fn entrance(style: SwingStyle) -> Entrance {
         SwingStyle::SlapShot => Entrance { long: 1.2, pose: skid },
         SwingStyle::Smooth => Entrance { long: 2.1, pose: jog_in },
         SwingStyle::Punch => Entrance { long: super::style_b::ENTER, pose: super::style_b::dock },
+        SwingStyle::Aria => Entrance { long: super::style_b::ENTER, pose: super::style_aria::enter },
         SwingStyle::Clockwork => Entrance { long: super::style_b::ENTER, pose: super::style_b::strike },
         SwingStyle::Whirl => Entrance { long: style_d::ENTRANCE, pose: style_d::drop_in },
         SwingStyle::Flourish => Entrance { long: style_d::ENTRANCE, pose: style_d::appear },
@@ -530,7 +531,7 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
     let mut p = match style {
         SwingStyle::Elegant => catwalk(t),
         SwingStyle::SlapShot => loiter(t),
-        SwingStyle::Punch | SwingStyle::Clockwork => super::style_b::idle_b(style, t).0,
+        SwingStyle::Punch | SwingStyle::Clockwork | SwingStyle::Aria => super::style_b::idle_b(style, t).0,
         SwingStyle::Whirl | SwingStyle::Flourish => style_d::show(style, t),
         SwingStyle::Prowl | SwingStyle::Spring => style_e::show(style, t),
         SwingStyle::Smooth => match t.rem_euclid(9.6) {
@@ -543,7 +544,7 @@ fn linger(style: SwingStyle, t: f32) -> Pose {
         },
         SwingStyle::Flow | SwingStyle::Axe => super::style_c::stroll(style, t).unwrap_or_else(|| wait(style, t)),
     };
-    if matches!(style, SwingStyle::Flourish | SwingStyle::Prowl | SwingStyle::Spring) {
+    if matches!(style, SwingStyle::Flourish | SwingStyle::Prowl | SwingStyle::Spring | SwingStyle::Axe | SwingStyle::Aria) {
         beside_page(&mut p);
     }
     p.face[SMILE] = p.face[SMILE].max(if style == SwingStyle::SlapShot { 0.0 } else { 0.45 });
