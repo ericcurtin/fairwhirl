@@ -303,7 +303,23 @@
       "place": "Old dunes behind a Dutch beach",
       "sha256": "ed7fb5e9fecd427f6aa13e97dd949e694080214456f182a604d352f9e0223013",
       "version": 1
+    },
+    {
+      "bytes": 19152890,
+      "format": 2,
+      "holes": 18,
+      "id": "broeira-one",
+      "long": 6013.0,
+      "name": "Broeira No. 1",
+      "par": 72,
+      "phone": {
+        "bytes": 9697750,
+        "sha256": "86f4f3e787bea8af9e352561afc1e4f65522ff9a9af37749b1de0316553b30e7"
+      },
+      "place": "Under old umbrella pines, near the ocean",
+      "sha256": "b487a6e32b316fbadc2b1a6dcafb3c52507c59bb880ab36cd21f47816d0bffbd",
+      "version": 1
     }
   ],
-  "number": 7
+  "number": 8
 }

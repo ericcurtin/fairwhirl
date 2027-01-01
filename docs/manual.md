@@ -750,6 +750,7 @@ Before every shot your caddie tries dozens in his head, in today's wind, and set
 | **River Highland** | 6839 | 70 | Short holes and small greens on the high bank, and at the end a lake that everyone has to go round |
 | **Mission Mills** | 7251 | 72 | Level lawns, tall palms and still ponds, with the brown mountains looking on |
 | **Kennemere** | 6803 | 72 | Valleys of moss and thin grass between hills of white sand, crooked pines, and a sea you hear but never see |
+| **Broeira No. 1** | 6576 | 72 | Narrow lanes through a tall old wood of umbrella pines, small greens, and needles underfoot |
 
 Before each hole your caddie has a tip, on every course.
 
@@ -1171,6 +1172,6 @@ Fairwhirl is made by Eric Curtin and contributors, in Rust with the [Bevy](https
 
 People, buildings, trees, music and most sounds were made for this game. Ground, rock and sky come from Poly Haven and ambientCG, the bodies began with MakeHuman, some sounds are from OpenGameArt, and the letters are Aileron by Sora Sagano. Everybody is named in [assets.toml](../assets.toml) and [THIRD_PARTY.md](../THIRD_PARTY.md).
 
-All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land. Their heights come from public surveys. Every line of Ukit Randawa was drawn for this game; the outlines of all the others are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
+All people and events in this game are made up, and so is Porto Velara. The courses to fetch are made from open data about real land. Their heights come from public surveys. Every line of Ukit Randawa was drawn for this game; the others use the map of the [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL), and some were traced from open air photographs. The page of each course names its sources. None of them is connected with a golf club. Fairwhirl is an independent project and is not affiliated with any maker of launch monitors or golf programs.
 
 *Thank you for playing. Mind the flowers.*

@@ -129,6 +129,8 @@ sky/day_low.jpg
 sky/gold.jpg
 sky/gold_env.rgbe.png
 sky/gold_low.jpg
+village/clubhouse.glb
+village/clubhouse_lod1.glb
 village/tex/block_c.jpg
 village/tex/block_n.jpg
 village/tex/cobble_c.jpg
